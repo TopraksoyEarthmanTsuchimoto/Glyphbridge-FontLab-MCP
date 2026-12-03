@@ -1,6 +1,6 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.99)
-===============================================
+Glyphbridge-FontLab-MCP  -  MCP server (v0.101)
+================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
 Runs in your normal venv (MCP SDK v2). Claude Desktop launches it over
@@ -43,7 +43,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.99"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.101"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -94,6 +94,8 @@ def _client_headers() -> dict:
     headers["X-Glyphbridge-Server-Run"] = SERVER_RUN                  # v0.85: this server process, for the change log
     if _CHANGE_LOG["pending_id"]:
         headers["X-Glyphbridge-Request-Id"] = _CHANGE_LOG["pending_id"]   # v0.85: set by _write_post for one write
+    if _EXPECT["value"] is not None:
+        headers["X-Glyphbridge-Expect-Master"] = _EXPECT["value"]         # v0.101: the masters named before this tool call began
     return headers
 
 
@@ -373,6 +375,16 @@ def _do_request(req_or_url, path: str, timeout: float = TIMEOUT_SECONDS) -> dict
 # several fonts are open or the font in front changed; since v0.39 a ToolError gets the font_note appended to its message (test
 # 277: a failed first call after a window switch hid the switch). An older listener sends no headers: nothing is added.
 _FONT_CALLS: list = []                         # (name, key, fonts_open) of each listener reply in the current tool call
+_MASTER_CALLS: list = []                       # v0.100 (listener 0.224): the master headers of each listener reply in the current tool call
+_MASTER_SEEN: dict = {}                        # v0.100: font identity -> the master last named for it in this server process
+# v0.101 (listener 0.225; DECISIONS 2026-11-28, choices b and i): the masters named to the agent so far, per font, kept exactly as the
+# listener sent them ((X-Glyphbridge-Font, -Font-Key) -> X-Glyphbridge-Master, all still quoted), newest last. A tool call sends them,
+# as they stood when the call began, in X-Glyphbridge-Expect-Master; the listener refuses a write on a font with several masters whose
+# current master is not among them. A refusal names the master in its headers too, so it is recorded and the same call repeated goes through.
+_EXPECT_SEEN: dict = {}
+_EXPECT = {"value": None}                      # the header value for the tool call in progress; None outside a tool call: no header
+_EXPECT_MAX = 20
+_EXPECT_PART_RE = re.compile(r"^[A-Za-z0-9_.~%/-]{1,400}$")
 _FONT_SEEN = {"name": None, "key": None, "seen": False}   # the font of the previous tool call in this server process
 _FONT_KEY_RE = re.compile(r"^[0-9a-f]{12}$")
 FONT_NAME_MAX = 100
@@ -396,8 +408,122 @@ def _note_font_headers(headers: Any) -> None:
         count = headers.get("X-Glyphbridge-Fonts-Open")
         count = int(count) if isinstance(count, str) and count.isdigit() and len(count) <= 4 else None
         _FONT_CALLS.append((name, key, count))
+        _note_master_headers(headers)
+        _note_expect(raw, headers.get("X-Glyphbridge-Font-Key"), headers.get("X-Glyphbridge-Master"), headers.get("X-Glyphbridge-Masters"))
     except Exception:
         pass
+
+
+def _note_expect(font_raw: Any, key_raw: Any, master_raw: Any, count_raw: Any) -> None:
+    """v0.101: remember the master a reply named for its font, exactly as sent (see _EXPECT_SEEN). Only well-formed quoted values are
+    kept, so none can break the header's separators. Never raises."""
+    try:
+        if not (isinstance(count_raw, str) and count_raw.isdigit()):
+            return
+        parts = (font_raw, key_raw, master_raw)
+        if not all(isinstance(p, str) and _EXPECT_PART_RE.match(p) for p in parts):
+            return
+        ident = (font_raw, key_raw)
+        _EXPECT_SEEN.pop(ident, None)
+        _EXPECT_SEEN[ident] = master_raw
+        while len(_EXPECT_SEEN) > _EXPECT_MAX:
+            _EXPECT_SEEN.pop(next(iter(_EXPECT_SEEN)))
+    except Exception:
+        pass
+
+
+def _expect_header_value() -> str:
+    """The X-Glyphbridge-Expect-Master value: "font|key|master" per font, joined by ",", or "-" when no master has been named yet."""
+    return ",".join(f"{f}|{k}|{m}" for (f, k), m in _EXPECT_SEEN.items()) or "-"
+
+
+def _says_nothing_changed(text: str) -> bool:
+    """v0.101 (MM2 2178): True when a listener refusal already says that nothing was changed, anywhere in it, so the tool's
+    "Nothing was changed." is not added a second time."""
+    return "nothing was " in str(text).lower()
+
+
+def _master_pairs(raw: Any) -> list:
+    """'glyph:value,glyph:value' (each part quoted) -> [(glyph, value)], at most 30, cleaned. Never raises."""
+    out = []
+    if not isinstance(raw, str):
+        return out
+    for part in raw.split(",")[:30]:
+        g, sep, v = part.partition(":")
+        if sep:
+            g, v = _clean_font_text(unquote(g)), _clean_font_text(unquote(v))
+            if g and v:
+                out.append((g, v))
+    return out
+
+
+def _note_master_headers(headers: Any) -> None:
+    """v0.100 (listener 0.224): record the master a listener reply names (X-Glyphbridge-Master, -Masters), the glyphs it aligned to it
+    (-Master-Aligned) and the layers it created (-Master-Layers). A reply without them records nothing. Never raises."""
+    try:
+        raw = headers.get("X-Glyphbridge-Masters")
+        if not isinstance(raw, str):
+            return
+        if raw == "unknown":
+            count: Any = "unknown"
+        elif raw.isdigit() and len(raw) <= 3:
+            count = int(raw)
+        else:
+            return
+        master = headers.get("X-Glyphbridge-Master")
+        master = _clean_font_text(unquote(master)) if isinstance(master, str) else None
+        _MASTER_CALLS.append({"master": master or None, "count": count,
+                              "aligned": _master_pairs(headers.get("X-Glyphbridge-Master-Aligned")),
+                              "created": _master_pairs(headers.get("X-Glyphbridge-Master-Layers"))})
+    except Exception:
+        pass
+
+
+_WIDTH_TOOLS = ("write_glyph_width", "write_glyph_sidebearings")
+
+
+def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False) -> dict:
+    """v0.100 (design d, DECISIONS 2026-11-27, choice b): master and master_count for one tool call, and master_note when the person
+    should hear about it: the first call on a font with several masters in this server process, a change of FontLab's current master
+    since the previous call on that font, a glyph aligned or given layers, a width write that another master may follow, or masters
+    that could not be read."""
+    if not mcalls:
+        return {}
+    last = mcalls[-1]
+    fields: dict = {"master": last["master"], "master_count": last["count"]}
+    notes = []
+    if last["count"] == "unknown":
+        fields.pop("master")
+        notes.append("The font's masters could not be read, so this reply cannot say which master the tool used.")
+    elif isinstance(last["count"], int) and last["count"] > 1:
+        ident = (fcalls[-1][1] or fcalls[-1][0]) if fcalls else None
+        before = _MASTER_SEEN.get(ident)
+        if before is None:
+            notes.append(f"This font has {last['count']} masters. Glyphbridge works on FontLab's current master, {last['master']}: "
+                         "tell the person once which master the tools work on, and again whenever it changes.")
+        elif before != last["master"]:
+            notes.append(f"FontLab's current master changed since the previous Glyphbridge call on this font (was {before}, now "
+                         f"{last['master']}): tell the person before any further change.")
+        _MASTER_SEEN[ident] = last["master"]
+        if tool in _WIDTH_TOOLS and not refused:      # v0.101: a refused call wrote nothing (found by test 60d)
+            notes.append(f"Only master {last['master']} was written. On a font with several masters FontLab can later carry this width "
+                         "over to another master whose width was never set itself (seen at a switch of master in FontLab): mention it, "
+                         "and check the other masters in FontLab if their widths matter.")
+    aligned = [{"glyph": g, "was_active": v} for c in mcalls for g, v in c["aligned"]]
+    created = [{"glyph": g, "master": v} for c in mcalls for g, v in c["created"]]
+    if aligned:
+        fields["master_aligned"] = aligned
+        notes.append("Before writing, Glyphbridge made the current master's layer the active layer of "
+                     + ", ".join(f"{a['glyph']} (was {a['was_active']})" for a in aligned)
+                     + ", so that the write reaches the master FontLab shows and selecting the glyph does not switch FontLab's master.")
+    if created:
+        fields["master_layers_created"] = created
+        names = sorted(set(c["glyph"] for c in created))
+        notes.append("Glyphbridge created a layer for every master of " + ", ".join(names)
+                     + " (as FontLab's own New Glyph does) and synced the glyph at once.")
+    if notes:
+        fields["master_note"] = " ".join(notes)
+    return fields
 
 
 def _same_font(a: tuple, b: tuple) -> bool:
@@ -440,6 +566,8 @@ def _with_font(fn: Any, *args: Any) -> Any:
     """Run one tool's work and add the font fields to its reply. A refusal (an exception) still updates the remembered font, and a
     ToolError carries the font_note at the end of its message (the same exception object, so its class is kept)."""
     _FONT_CALLS.clear()
+    _MASTER_CALLS.clear()
+    _EXPECT["value"] = _expect_header_value()      # v0.101: as the call begins, so a read inside the call cannot confirm its own write
     result = None
     refusal = None
     try:
@@ -448,13 +576,21 @@ def _with_font(fn: Any, *args: Any) -> Any:
         refusal = exc
         raise
     finally:
+        _EXPECT["value"] = None
         calls = list(_FONT_CALLS)
         _FONT_CALLS.clear()
+        mcalls = list(_MASTER_CALLS)
+        _MASTER_CALLS.clear()
         fields = _font_fields(calls, result)
-        if refusal is not None and fields.get("font_note"):
-            text = str(refusal)
-            sep = " " if text.rstrip().endswith((".", "!", "?")) else ". "   # v0.88: a full stop before the note (WF 1646 ran them together)
-            refusal.args = (f"{text.rstrip()}{sep}{fields['font_note']}",) + refusal.args[1:]
+        mfields = _master_fields(mcalls, calls, getattr(fn, "__name__", ""),      # v0.100; v0.101: an unknown outcome may have written
+                                 refused=refusal is not None and not isinstance(refusal, OutcomeUnknown))
+        if refusal is not None:
+            for note_key in ("font_note", "master_note"):
+                if fields.get(note_key) or mfields.get(note_key):
+                    text = str(refusal)
+                    sep = " " if text.rstrip().endswith((".", "!", "?")) else ". "   # v0.88: a full stop before the note (WF 1646 ran them together)
+                    refusal.args = (f"{text.rstrip()}{sep}{fields.get(note_key) or mfields.get(note_key)}",) + refusal.args[1:]
+        fields.update(mfields)
     if isinstance(result, dict) and fields:
         result.update(fields)
     return result
@@ -789,7 +925,7 @@ def _fontlab_safe_name(name: str) -> str:
 _GUARD_FLAG_KEYS = ("synced_with_fontlab",)
 _SYNC_BOOL_KEYS = ("attempted", "synced")
 _SYNC_TEXT_KEYS = ("verdict", "call_error", "reason")
-_GUARD_TEXT_KEYS = ("durability_note", "display_refresh", "display_refresh_note")
+_GUARD_TEXT_KEYS = ("durability_note", "display_refresh", "display_refresh_note", "sync_check")   # sync_check: v0.100 (listener 0.224)
 _GUARD_LIST_KEYS = ("display_refresh_skipped_to_protect", "display_refresh_unreadable_glyphs", "layers_missing_since_drawn")
 _GUARD_UNSYNCED_INSTRUCTION = ("The change is held only in FontLab's memory and FontLab has not synced it (synced_with_fontlab is false): the grid "
                                "thumbnail may stay blank, and create_glyph, delete_glyph and set_glyph_unicode skip FontLab's display refresh while it is "
@@ -827,6 +963,8 @@ def _add_guard_fields(result: dict, data: dict) -> None:
             for key in _SYNC_TEXT_KEYS:
                 if isinstance(fs.get(key), str) and fs[key]:
                     fwd[key] = fs[key]
+            if fwd.get("verdict") == "multi_master":
+                fwd["synced"] = None        # v0.101 (MM2 2159): the check was skipped, so not known; false read as a failed sync
             if fwd:
                 result["fontlab_sync"] = fwd
         mark = data.get("fontlab_changed_mark")          # v0.51 (listener 0.132); never claims FontLab's icon or that it will ask
@@ -1728,7 +1866,7 @@ def write_kerning(pairs: Any, confirmed_large_write: Any = None) -> dict:
         raise ToolError(NO_FONT)
     if isinstance(data.get("error"), str) and data["error"]:
         refusal = data["error"][:600].rstrip(" .")
-        raise ToolError(f"Kerning was NOT set: {refusal}." + ("" if refusal.endswith("nothing was set") else " Nothing was changed."))
+        raise ToolError(f"Kerning was NOT set: {refusal}." + ("" if _says_nothing_changed(refusal) else " Nothing was changed."))
     raw_results = data.get("results")
     if not isinstance(raw_results, list) or len(raw_results) != len(wanted):
         _note_change(sure=False)
@@ -1941,7 +2079,7 @@ def remove_kerning_write(pairs: Any, confirmed_large_write: Any = None) -> dict:
         raise ToolError(NO_FONT)
     if isinstance(data.get("error"), str) and data["error"]:
         refusal = data["error"][:600].rstrip(" .")
-        raise ToolError(f"Kerning was NOT removed: {refusal}." + ("" if refusal.endswith("nothing was removed") else " Nothing was changed."))
+        raise ToolError(f"Kerning was NOT removed: {refusal}." + ("" if _says_nothing_changed(refusal) else " Nothing was changed."))
     raw_results = data.get("results")
     if not isinstance(raw_results, list) or len(raw_results) != len(wanted):
         _note_change(sure=False)
@@ -2230,7 +2368,7 @@ def rename_group_write(group: Any, new_name: Any) -> dict:
         raise ToolError(NO_FONT)
     if isinstance(data.get("error"), str) and data["error"]:
         refusal = data["error"][:600].rstrip(" .")
-        raise ToolError(f"The kerning group was NOT renamed: {refusal}." + ("" if refusal.endswith("nothing was renamed") else " Nothing was changed."))
+        raise ToolError(f"The kerning group was NOT renamed: {refusal}." + ("" if _says_nothing_changed(refusal) else " Nothing was changed."))
     if data.get("group") != old or data.get("new_name") != new:
         _note_change(sure=False)
         raise ToolError(f"The listener's answer to rename_kerning_group did not match the request, so whether the group was renamed is not known. {_UNSURE_NOTE}")
@@ -2275,7 +2413,7 @@ def remove_group_write(group: Any, pairs: Any) -> dict:
         raise ToolError(NO_FONT)
     if isinstance(data.get("error"), str) and data["error"]:
         refusal = data["error"][:600].rstrip(" .")
-        raise ToolError(f"The kerning group was NOT removed: {refusal}." + ("" if refusal.endswith("nothing was removed") else " Nothing was changed."))
+        raise ToolError(f"The kerning group was NOT removed: {refusal}." + ("" if _says_nothing_changed(refusal) else " Nothing was changed."))
     if data.get("group") != name or data.get("pairs") != pairs:
         _note_change(sure=False)
         raise ToolError(f"The listener's answer to remove_kerning_group did not match the request, so whether the group was removed is not known. {_UNSURE_NOTE}")
@@ -3053,11 +3191,13 @@ _EXPAND_UNCONFIRMED_INSTRUCTION = (
     "were not attempted. Tell the person what happened, in plain words. Do NOT repeat or repair it on your own: ask the person first "
     "(Edit > Undo in FontLab may take it back).")
 # v0.98, case 1 of the design: the edit tools' refusal of a shape that carries a transform offers the expansion
-_EXPAND_OFFER = (
-    "This shape carries an element transform (set with FontLab's Element tool). expand_transformation can make the transform permanent, "
+_EXPAND_OFFER_FIRST = "This shape carries an element transform (set with FontLab's Element tool)."
+_EXPAND_OFFER_REST = (
+    "expand_transformation can make the transform permanent, "
     "after which this edit can be made: call it with preview=true for this glyph, then offer it to the person in the chat, stating the "
     "three facts the preview gives (what becomes permanent, the largest rounding shift, how to take it back). Only after their yes "
     "expand it, read the glyph again with get_glyph_outline (its node coordinates change) and retry the edit.")
+_EXPAND_OFFER = f"{_EXPAND_OFFER_FIRST} {_EXPAND_OFFER_REST}"
 
 
 def _with_expand_offer(exc: ToolError, data: dict) -> ToolError:
@@ -3067,7 +3207,9 @@ def _with_expand_offer(exc: ToolError, data: dict) -> ToolError:
         text = str(exc).rstrip()
         if not text.endswith((".", "!", "?")):
             text += "."
-        exc.args = (f"{text} {_EXPAND_OFFER}",) + exc.args[1:]
+        # v0.101 (XT6 2027): when the refusal already says the shape carries an element transform, the offer does not say it again
+        offer = f"The tool {_EXPAND_OFFER_REST}" if "element transform" in text else _EXPAND_OFFER
+        exc.args = (f"{text} {offer}",) + exc.args[1:]
     return exc
 
 
@@ -4337,7 +4479,8 @@ def _describe_matrix(mx) -> str:
         return "identity (no transformation)"
     parts = []
     if abs(m12) < eps and abs(m21) < eps:
-        parts.append(f"scale {m11 * 100:.2f}% horizontally, {m22 * 100:.2f}% vertically")
+        if not (abs(m11 - 1) < eps and abs(m22 - 1) < eps):     # v0.101 (XT6 2030): an offset alone is described without "scale 100 %"
+            parts.append(f"scale {m11 * 100:.2f}% horizontally, {m22 * 100:.2f}% vertically")
         if m11 < 0:
             parts.append("MIRRORED horizontally")
         if m22 < 0:
@@ -5273,6 +5416,17 @@ _OUTLINE_LAG_INSTRUCTION = (
     "recent edit through the API. Mention it to the person only when the sidebearings or the ink width matter to what they are doing, "
     "then in plain words, giving computed_from_nodes beside FontLab's values; give no steps to refresh FontLab's display. Reading the "
     "outline again later shows whether FontLab has caught up.")
+# v0.101 (MM2 2170): FontLab's ink box disagrees with the nodes only vertically; its left sidebearing and ink width agree
+_OUTLINE_LAG_V_NOTE = (
+    "FontLab's own ink box for this glyph does not match the nodes read here vertically, while its left sidebearing and ink width do. "
+    "Right after an edit through the API (move_nodes, add_contours, remove_contours) FontLab's ink box has been seen to lag behind the "
+    "outline vertically, also after its sidebearings had caught up (FontLab 8.9.5, MM2 2170); that may be the cause here, but one read "
+    "cannot tell. computed_from_nodes gives the vertical extent computed from the nodes beside FontLab's.")
+_OUTLINE_LAG_V_INSTRUCTION = (
+    "FontLab's own ink box for this glyph disagrees with its nodes vertically (see outline_lag_note); it may still lag after a recent "
+    "edit through the API. The nodes and the horizontal values are confirmed. Mention it to the person only when the glyph's height "
+    "matters to what they are doing, then in plain words; give no steps to refresh FontLab's display. Reading the outline again later "
+    "shows whether FontLab has caught up.")
 
 
 def _lag_element_ok(row: dict) -> bool:
@@ -5293,12 +5447,27 @@ def _apply_outline_lag(result: dict) -> None:
     bm = v.get("bounding_box_vs_margins")
     box, adv, rows = result.get("ink_bbox"), result.get("advance_width"), result.get("elements")
     if not (result.get("source") == "modern layer" and v.get("status") == "unverified" and isinstance(bm, dict)
-            and not (bm.get("left_ok") and bm.get("width_ok")) and result.get("ink_bbox_exact") is True
+            and result.get("ink_bbox_exact") is True
             and isinstance(box, dict) and _num(box.get("left")) and _num(box.get("right")) and _num(adv)):
+        return
+    # v0.101 (MM2 2170): FontLab's vertical ink box alone can lag too, with its left sidebearing and ink width already current
+    iv = v.get("ink_box_vs_fontlab")
+    horizontal = not (bm.get("left_ok") and bm.get("width_ok"))
+    vertical = (not horizontal and v.get("y_extent_checked") is True and isinstance(iv, dict) and iv.get("y_ok") is False
+                and all(_num(iv.get(k)) for k in ("fontlab_bottom", "fontlab_top")) and _num(box.get("bottom")) and _num(box.get("top")))
+    if not (horizontal or vertical):
         return
     if not (isinstance(rows, list) and rows and all(isinstance(r.get("matrix"), dict) and
                                                     all(_num(r["matrix"].get(k)) for k in _MATRIX_KEYS) and
                                                     _lag_element_ok(r) for r in rows)):
+        return
+    if vertical:
+        result["computed_from_nodes"] = {"bottom": _tidy_number(round(box["bottom"], 3)), "top": _tidy_number(round(box["top"], 3)),
+                                         "fontlab_bottom": _tidy_number(iv["fontlab_bottom"]), "fontlab_top": _tidy_number(iv["fontlab_top"]),
+                                         "source": "the nodes read here (exact curve extents); fontlab_bottom and fontlab_top are FontLab's ink box"}
+        result["outline_lag_note"] = _OUTLINE_LAG_V_NOTE
+        existing = result.get("agent_instruction")
+        result["agent_instruction"] = (existing + " " + _OUTLINE_LAG_V_INSTRUCTION) if existing else _OUTLINE_LAG_V_INSTRUCTION
         return
     result["computed_from_nodes"] = {"left": _tidy_number(round(box["left"], 3)), "right": _tidy_number(round(adv - box["right"], 3)),
                                      "ink_width": _tidy_number(round(box["right"] - box["left"], 3)),
@@ -5406,6 +5575,9 @@ def read_glyph_outline(name: str) -> dict:
         notes = ["This glyph has no contours of its own." + extra]
         if data.get("layer_count") == 0:
             notes.append("FontLab holds no layer at all for this glyph, which means it has no outline data.")
+        if data.get("master_layer_missing") is True:      # v0.100 (listener 0.224)
+            notes.append("The glyph has no layer for FontLab's current master (see master), so it has no outline on that master; "
+                         "another master may hold one.")
         result = {"name": clean, "empty": True, "contour_count": 0, "node_count": 0, "notes": notes}
         if clean == ".notdef":
             notes.append(".notdef is the glyph shown when a character is missing from the font. An empty .notdef is normal "
@@ -5556,7 +5728,8 @@ def get_glyph_outline(name: str, ctx: Context | None = None) -> dict[str, Any]:
     modern-layer read without element transforms (components moved by an offset and in step with their source count as none) is
     'unverified' because its exact box disagrees with FontLab's left sidebearing or ink
     width, the top-level left, right and ink_width stay FontLab's values, computed_from_nodes gives the values computed from the nodes,
-    and outline_lag_note and agent_instruction say what that means and when to mention it.
+    and outline_lag_note and agent_instruction say what that means and when to mention it. When only FontLab's ink box disagrees
+    vertically (server 0.101), computed_from_nodes gives bottom and top beside FontLab's, with the same note fields.
 
     .notdef: this is the mandatory glyph shown when a character is missing from the font; it may legitimately be empty
     (an empty one comes back as empty: true, with notdef_check saying what to tell the person). If a glyph's layer cannot be read at all,
@@ -5681,9 +5854,10 @@ def create_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     reported after re-checking the font's glyph list confirms the glyph
     is really there.
 
-    In a font with one master the new glyph also gets its editable layer at once (the reply says layer_created). When it
-    cannot, the glyph is still created, 'layer_note' says why, and the person must be told not to use Glyph > Add Component
-    on that glyph: FontLab crashed on glyphs without a layer in testing.
+    The new glyph also gets its editable layer at once (the reply says layer_created); in a font with several masters it gets a
+    layer for every master, synced at once, as FontLab's own New Glyph does (master_layers_created). When it cannot, the glyph is
+    still created, 'layer_note' says why, and the person must be told not to use Glyph > Add Component on that glyph: FontLab
+    crashed on glyphs without a layer in testing.
 
     FontLab assigns a Unicode value by itself when the name is a standard one
     ('B' -> 66, 'eacute' -> 233); other names (alternates like 'A.alt',
@@ -6003,9 +6177,10 @@ def draw_polygon(name: str, points: list[list[float]] | None = None,
     clockwise; a quadratic (TrueType-flavoured) font uses the opposite convention. In the ring example above the outer
     rectangle runs counterclockwise and the hole clockwise.
 
-    A glyph without an editable layer (for example one in a multi-master font, or made by a listener older than 0.127) gets one from
-    this tool (the reply then says layer_created); nobody needs to open the glyph in an editor tab. If the layer cannot be created safely (no other glyph of the font shows the right layer
-    name, or they disagree) the call is refused and says so.
+    A glyph without an editable layer (for example one made by a listener older than 0.127) gets one from this tool (the reply then
+    says layer_created); in a font with several masters it gets a layer for every master (master_layers_created). Nobody needs to
+    open the glyph in an editor tab. In a font with one master the layer's name comes from the other glyphs: if none shows one, or
+    they disagree, the call is refused and says so.
     Success (verified: true) is only reported after re-reading the layer confirms 1 shape, one node per point and one contour per polygon; the reply
     also gives left, right, advance_width and ink_width. Drawing does NOT change the advance width: set it afterwards with
     set_glyph_width, or place the outline together with the width via set_glyph_sidebearings.
@@ -6056,8 +6231,10 @@ def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], 
     RULE B (whole units): FontLab stores whole numbers here. Every coordinate is rounded to the nearest whole unit (a half rounds up)
     and the reply lists each coordinate that changed in coordinates_rounded (with a rounding_note); give whole numbers to avoid that.
 
-    The glyph must hold nothing yet, otherwise the call is refused and nothing changes. A glyph made by create_glyph has no editable
-    layer: the tool creates it by itself (the reply says layer_created). Success (verified: true) is only reported after the re-read layer
+    The glyph must hold nothing yet, otherwise the call is refused and nothing changes. A glyph without an editable layer gets one from
+    the tool (the reply says layer_created). In a font with several masters this tool only draws into a glyph that has no layer yet,
+    giving it a layer for every master (master_layers_created); any other glyph of such a font is refused, because the tool has not
+    been run on two masters (draw_polygon draws there). Success (verified: true) is only reported after the re-read layer
     matches your request node by node (nodes_match). get_glyph_outline computes the exact extents of cubic curves, so it reports
     such outlines as verified when the computed cubic extents equal FontLab's own margins; the node list is exact. Drawing does NOT change the advance width: use set_glyph_width or
     set_glyph_sidebearings afterwards. The reply's display_note explains that parts of FontLab's screen may show old values until the person

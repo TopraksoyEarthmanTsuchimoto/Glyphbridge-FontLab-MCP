@@ -6939,7 +6939,8 @@ class MKItems:
         MK["calls"].append(tuple(x if isinstance(x, (str, bool)) else type(x).__name__ for x in a)); MK["seq"].append("notify")
         if MK["mode"].get("raises"): raise RuntimeError("notify boom")
 _mk_keys = ("_find_glyph", "_modern_wrapper", "_auto_sync", "_guard_register", "_guard_state", "_MARK_CHANGED", "_guard_mark", "_mark_font_changed", "_repaint_viewport",
-            "_open_font", "_guard_decide", "_other_glyphs_with_unicode", "_one_master_problem", "_modern_edit_target")
+            "_open_font", "_guard_decide", "_other_glyphs_with_unicode", "_one_master_problem", "_modern_edit_target",
+            "_masters_count_problem")
 _mk_ns = {k: ns[k] for k in _mk_keys}
 _mk_mods = [(m, getattr(m, "flItems", None)) for m in _tf_mods]
 def mk_setup(mode=None, items=True, sync=True):
@@ -7020,15 +7021,20 @@ mk_uni("2245 Unicode stays the same        ", 66, 66)
 mk_uni("2246 Unicode cleared               ", 66, 0)
 mk_uni("2247 another glyph unsynced        ", None, 66, guard_ok=False)
 mk_uni("2248 the write raises              ", None, 66, raises=True)
-def mk_create(tag, problem=None, ctx=None, refusal=None):
+def mk_create(tag, problem=None, ctx=None, refusal=None, count=None):
     mk_setup(); GM.clear()
-    ns.update(_one_master_problem=lambda: problem, _modern_edit_target=lambda n, create_layer=False: (ctx, refusal))
+    ns.update(_one_master_problem=lambda: problem, _modern_edit_target=lambda n, create_layer=False, mm=None: (ctx, refusal),
+              _masters_count_problem=lambda: (count if count is not None else (1 if problem is None else None), problem))
     ns["_guard_mark"] = lambda f, n, h, r, no_mark=None: GM.append((h, no_mark))
     print(tag, ":", ns["_create_glyph_layer"]("g"), "| guard_mark", GM)
 mk_create("2249 several masters               ", problem="two masters")
 mk_create("2250 the layer cannot be made      ", refusal={"reason": "no name"})
 mk_create("2251 the layer is made             ", ctx={"layer_created": "Regular", "layer_name_source": "package master", "font": "F"})
 mk_create("2252 no layer made here            ", ctx={"font": "F"})
+# v0.224: several masters no longer stop create_glyph's layer step: _modern_edit_target makes one layer per master (mm="create")
+mk_create("2252a two masters, layers made     ", problem="this font has 2 masters, and a layer at creation was tested only with one", count=2,
+          ctx={"layer_created": "Regular", "layer_name_source": "masters", "layers_created": ["Regular", "Bold"], "font": "F"})
+mk_create("2252b workspace unreadable         ", problem="the workspace could not be read (RuntimeError: boom)")
 # v0.133: a verified delete is marked through one surviving glyph (live 684-687 are the reason; stubs only)
 MD = []
 def mkd_setup(no_layer=(), **kw):
@@ -12370,7 +12376,7 @@ for _g in ("xt1a", "xt1b", "xt1c", "xt1d", "xt1e", "xt1f", "xt1g", "xt1h", "xt1i
 # ================= v0.222: /debug/trymaster (gated research probe: masters addressed by name, design d) =================
 print("\n==== v0.222 /debug/trymaster ====")
 MR = {"calls": [], "forbidden": [], "glyphs": {}, "cfg": {}}
-_MR_FORBIDDEN = ("removeLayer", "setActive", "updateActiveLayer", "boundingBox", "update", "save", "removeMaster", "addMaster", "renameMaster",
+_MR_FORBIDDEN = ("removeLayer", "updateActiveLayer", "boundingBox", "update", "save", "removeMaster", "addMaster", "renameMaster",
                  "clearMasters", "release", "remove", "notifyChangesApplied", "setLayers", "addLayer", "addLayers")
 class MRSpy:
     def __getattribute__(self, n):
@@ -12391,8 +12397,18 @@ class MRLayer(MRSpy):
         self._g, self._name, self._nodes, self._w, self._box = gname, name, nodes, width, box
     @property
     def name(self): return self._name
-    def isMasterLayer(self): return True
-    def isActive(self): return MR["glyphs"][self._g]["active"] == self._name
+    def _flag(self, v):          # v0.223: live, both read as bool attributes (MR5 2101); stubbed as methods unless bool_props
+        if MR["cfg"].get("flag_raises"): raise RuntimeError("flag read boom")
+        if MR["cfg"].get("flag_int"): v = int(v)
+        return v if (MR["cfg"].get("bool_props") or MR["cfg"].get("flag_int")) else (lambda: v)
+    @property
+    def isMasterLayer(self): return self._flag(True)
+    @property
+    def isActive(self): return self._flag(MR["glyphs"][self._g]["active"] == self._name)
+    def setActive(self):
+        MR["calls"].append(("setActive", self._g, self._name))
+        if MR["cfg"].get("setactive_raises"): raise RuntimeError("setActive boom")
+        if not MR["cfg"].get("setactive_noop"): MR["glyphs"][self._g]["active"] = self._name
     def shapesCount(self): return 1 if self._nodes else 0
     def nodesCount(self): return self._nodes
     @property
@@ -12541,10 +12557,38 @@ MR["calls"].clear(); mrc("3098f request 11 refused       ", _MRQ + "stage=state&
 mr_setup(); _mr_real = ns["debug_try_master"]
 def _mr_boom(*a): raise RuntimeError("probe boom")
 ns["debug_try_master"] = _mr_boom; mrc("3098g probe raises: HTTP 500    ", _MRQ + "stage=state&name=mr_a&go=yes"); ns["debug_try_master"] = _mr_real
+# v0.223: stage setactive, and isMasterLayer / isActive read as bool attributes (MR5 2101)
+mr_setup(); mrc("3100 setactive no go: nothing runs", _MRQ + "stage=setactive&name=mr_a&master=Bold")
+mr_setup(); mrc("3100b setactive name without mr ", _MRQ + "stage=setactive&name=zz_x&master=Bold&go=yes")
+mr_setup(); mrc("3100c setactive unknown master  ", _MRQ + "stage=setactive&name=mr_a&master=Black&go=yes")
+mr_setup(); mrc("3100d setactive without master  ", _MRQ + "stage=setactive&name=mr_a&go=yes")
+mr_setup(master="Bold"); mrc("3101 setactive Bold on mr_a     ", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes",
+                keys=("call", "set_error", "set_returned", "current_master", "current_master_after", "active_layers_before", "active_layers_after", "rebuilt_wrapper"))
+mr_setup(master="Bold"); _c, _d = call(_MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes")
+print("3101a states :", "before", _d["state_before"]["active_layer"], {m: v.get("is_active") for m, v in _d["state_before"]["masters"].items()},
+      "| after", _d["state_after"]["active_layer"], {m: v.get("is_active") for m, v in _d["state_after"]["masters"].items()},
+      "| rebuilt", _d["state_after_rebuilt_wrapper"]["active_layer"], "| setActive calls", [c for c in MR["calls"] if c[0] == "setActive"])
+mr_setup(); mrc("3101b setactive, no Bold layer  ", _MRQ + "stage=setactive&name=mr_c&master=Bold&go=yes", keys=("error", "calls_so_far"))
+mr_setup(); mrc("3101c setactive, no layer at all", _MRQ + "stage=setactive&name=mr_d&master=Regular&go=yes", keys=("error",))
+mr_setup(setactive_raises=True); mrc("3101d setActive raises         ", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes",
+                keys=("set_error", "active_layers_after"))
+mr_setup(setactive_noop=True); mrc("3101e setActive changes nothing ", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes",
+                keys=("set_error", "active_layers_before", "active_layers_after"))
+mr_setup(); mrc("3101f setactive on the active layer", _MRQ + "stage=setactive&name=mr_a&master=Regular&go=yes", keys=("set_error", "active_layers_after"))
+for _tag, _over in (("3102 flags as bool attributes", dict(bool_props=True)), ("3102b flags as methods    ", dict()),
+                    ("3102c flags read as int     ", dict(flag_int=True)), ("3102d flag read raises     ", dict(flag_raises=True))):
+    mr_setup(**_over); _c, _d = call(_MRQ + "stage=state&name=mr_a&go=yes")
+    print(_tag, ":", _c, {m: (v.get("is_master_layer"), v.get("is_active")) for m, v in _d["state"]["masters"].items()})
+mr_setup(calls=9); mrc("3103 setactive request 10 allowed", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes", keys=("calls_so_far", "set_error"))
+MR["calls"].clear(); mrc("3103b setactive request 11 refused", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes", keys=("error",))
+mr_setup(); _c, _d = call(_MRQ + "stage=zap&go=yes"); print("3103c the stage list names setactive:", "setactive" in _d.get("error", ""))
 print("3099 spies over all cases: forbidden members touched:", MR["forbidden"])
 _mr_src = src[src.index("_TRYMASTER_MAX = 10"):src.index("# /debug/tryopen (v0.125)")]
 _mr_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _mr_src).splitlines())
-print("3099a static scan: forbidden call syntax:", _re83.findall(r"\.(?:update|save\w*|export\w*|close|release|removeLayer|removeMaster|addMaster|renameMaster|boundingBox|setActive|updateActiveLayer|notify\w*|addLayers?|setLayers)\b", _mr_code),
+print("3099a static scan: forbidden call syntax:", _re83.findall(r"\.(?:update|save\w*|export\w*|close|release|removeLayer|removeMaster|addMaster|renameMaster|boundingBox|updateActiveLayer|notify\w*|addLayers?|setLayers)\b", _mr_code),
+      "| setActive calls:", len(_re83.findall(r"\.setActive\b", _mr_code)), "only in stage setactive:",
+      (_mr_src.index('if stage == "setactive":') < _mr_src.index("layer.setActive()") < _mr_src.index("# stage == setmaster")) if "layer.setActive()" in _mr_src else None,
+      "| setActive after the counter:", _mr_src.index('_TRYMASTER[stage] += 1') < _mr_src.index(".setActive("),
       "| one write per stage:", len(_re83.findall(r'setattr\(layer, "advanceWidth"', _mr_src)), len(_re83.findall(r"kt\.set\(", _mr_code)),
       len(_re83.findall(r"w\.findLayerCreate\(", _mr_code)), len(_re83.findall(r"setter\(master", _mr_code)),
       "| counter before the stage's calls:", _mr_src.index('_TRYMASTER[stage] += 1') < _mr_src.index('setattr(layer, "advanceWidth"'),
@@ -12556,3 +12600,248 @@ for _m, _a, _v in _mr_saved:
     else: setattr(_m, _a, _v)
 for s in ns["_TRYMASTER"]: ns["_TRYMASTER"][s] = 0
 ns["_MODERN_CACHE"].clear()
+# ================= v0.224: fonts with several masters (design d; DECISIONS 2026-11-27, 2026-11-28) =================
+print("\n==== v0.224 several masters ====")
+MM = {"calls": [], "cfg": {}, "reg": [], "gst": {"glyphs": {}, "overflow": False}}
+
+
+class MMPkg:
+    def __init__(self, masters, master):
+        self._m, self._c = masters, master
+    @property
+    def masters(self):
+        if MM["cfg"].get("masters_raise"): raise RuntimeError("masters boom")
+        return self._m
+    @property
+    def master(self):
+        return self._c
+
+
+class MMLayer:
+    def __init__(self, g, name, nodes=0, width=500.0):
+        self._g, self._name, self._nodes, self._w = g, name, nodes, width
+    @property
+    def name(self): return self._name
+    def nodesCount(self): return self._nodes
+    def shapesCount(self): return 1 if self._nodes else 0
+    def componentsCount(self): return 0
+    @property
+    def advanceWidth(self): return self._w
+    def setActive(self):
+        MM["calls"].append(("setActive", self._g._n, self._name))
+        if MM["cfg"].get("setactive_raises"): raise RuntimeError("setActive boom")
+        if not MM["cfg"].get("setactive_noop"): self._g._active = self._name
+
+
+class MMGlyph:
+    def __init__(self, n, layers, active, pkg):
+        self._n, self._active, self._pkg = n, active, pkg
+        self._layers = {l: MMLayer(self, l, *v) for l, v in layers.items()}
+    @property
+    def name(self): return self._n
+    @property
+    def package(self):
+        if MM["cfg"].get("package_raises"): raise RuntimeError("package boom")
+        return self._pkg
+    @property
+    def activeLayer(self): return self._layers.get(self._active) if self._active else None
+    @property
+    def advanceWidth(self):
+        MM["calls"].append(("glyph.advanceWidth", self._n)); return 999.0
+    def findLayer(self, name):
+        return self._layers.get(name)
+    def findLayerCreate(self, name):
+        MM["calls"].append(("findLayerCreate", self._n, name))
+        if MM["cfg"].get("create_raises"): raise RuntimeError("create boom")
+        lay = self._layers.setdefault(name, MMLayer(self, name))
+        if not self._active: self._active = name
+        return lay
+
+
+class MMLegacy:
+    def __init__(self, n): self.name = n
+    @property
+    def width(self):
+        MM["calls"].append(("legacy width", self.name)); return 777.0
+
+
+_mm_keys = ("_open_font", "_find_glyph", "_modern_wrapper", "_tryshape_state", "_tryshape_known_empty", "_trymetrics_transform",
+            "_guard_register", "_guard_state", "_mark_font_changed", "_get_glyph_outline_legacy", "_MODERN_FIRST", "_read_modern_outline")
+_mm_saved = {k: ns[k] for k in _mm_keys}
+_mm_mods = [(m, getattr(m, "Update", None)) for m in _tf_mods]
+MMFONT = object()
+
+
+def mm_setup(masters=("Regular", "Bold"), master="Bold", **cfg):
+    MM["calls"].clear(); MM["reg"].clear(); MM["cfg"] = dict(cfg); MM["gst"] = {"glyphs": {}, "overflow": False}
+    pkg = MMPkg(list(masters), master)
+    G = MM["G"] = {
+        "mm_a": MMGlyph("mm_a", {"Regular": (4, 500.0), "Bold": (4, 600.0)}, "Bold", pkg),        # aligned with Bold
+        "mm_b": MMGlyph("mm_b", {"Regular": (4, 500.0), "Bold": (4, 600.0)}, "Regular", pkg),     # misaligned
+        "mm_c": MMGlyph("mm_c", {}, None, pkg),                                                     # empty, no layer
+        "mm_d": MMGlyph("mm_d", {"Regular": (4, 500.0)}, "Regular", pkg),                           # an outline on Regular only
+        "mm_e": MMGlyph("mm_e", {"Regular": (4, 500.0), "Bold": (0, 500.0)}, "Bold", pkg)}       # Bold empty
+    ns["_open_font"] = lambda: MMFONT
+    ns["_find_glyph"] = lambda f, n: MMLegacy(n) if n in G else None
+    ns["_modern_wrapper"] = lambda g, f: (G[g.name], "cached")
+    ns["_tryshape_state"] = lambda g: {"empty": g.name in ("mm_c",)}
+    ns["_tryshape_known_empty"] = lambda st: st.get("empty") is True
+    ns["_trymetrics_transform"] = lambda: (None, "stub")
+    ns["_guard_register"] = lambda f, n, h: MM["reg"].append((n, h))
+    ns["_guard_state"] = lambda f: MM["gst"]
+    ns["_mark_font_changed"] = lambda f, n, h: {"called": True, "glyph_has_changes": True}
+    ns["_get_glyph_outline_legacy"] = lambda name, route="body", modern=True: {"LEGACY": True}
+    ns["_MODERN_FIRST"] = True
+    ns["_read_modern_outline"] = lambda name: {"available": True, "node_count": 4, "contours": [{"index": 0}]}
+    for m, _u in _mm_mods:
+        m.Update = lambda w: MM["calls"].append(("Update", w._n))
+    ns["_forget_request_font"]()
+    ns["_REQUEST_FONT"].update(used=True, family="F", style="R", key="none", count=1)
+
+
+def mm_headers():
+    return [l for l in ns["_font_headers"]().split("\r\n") if "Master" in l]
+
+
+def mm_ctx(c):
+    return {k: c[k] for k in ("master", "master_count", "aligned_from", "layers_created", "layer_created", "layer_nodes") if k in c}
+
+
+def mm_ref(r):
+    return {k: (r[k][:90] if isinstance(r[k], str) else r[k]) for k in ("reason", "multi_master_refused", "master", "master_count") if k in r}
+
+
+mm_setup(); print("3110 masters, two     :", ns["_glyph_masters"](MM["G"]["mm_a"]), "| headers", mm_headers())
+mm_setup(masters=("Regular",), master="Regular"); print("3110b masters, one     :", ns["_glyph_masters"](MM["G"]["mm_a"]), "| headers", mm_headers())
+mm_setup(package_raises=True); print("3110c package raises  :", ns["_glyph_masters"](MM["G"]["mm_a"]), "| headers", mm_headers())
+mm_setup(master="Black"); print("3110d master not listed:", ns["_glyph_masters"](MM["G"]["mm_a"]))
+mm_setup(masters_raise=True); ns["_note_request_master"]("Bold", 2); ns["_glyph_masters"](MM["G"]["mm_a"])
+print("3110e unknown never overwrites a known master:", mm_headers())
+mm_setup(); print("3111 the layer, two masters, misaligned glyph:", ns["_glyph_layer"](MM["G"]["mm_b"]).name, "| active stays",
+                   MM["G"]["mm_b"]._active, "| no layer:", ns["_glyph_layer"](MM["G"]["mm_c"]), "| calls", MM["calls"])
+mm_setup(masters=("Regular",), master="Regular"); print("3111b the layer, one master: the active one:", ns["_glyph_layer"](MM["G"]["mm_b"]).name)
+T = ns["_modern_edit_target"]
+mm_setup(); c, r = T("mm_a"); print("3112 mm=None on two masters :", c, mm_ref(r), "| calls", MM["calls"])
+mm_setup(); c, r = T("mm_a", mm="ok"); print("3112b ok, aligned           :", mm_ctx(c), r, "| calls", MM["calls"], "| headers", mm_headers())
+mm_setup(); c, r = T("mm_b", mm="ok"); print("3112c ok, misaligned        :", mm_ctx(c), r, "| active now", MM["G"]["mm_b"]._active, "| calls", MM["calls"], "| headers", mm_headers())
+mm_setup(setactive_raises=True); c, r = T("mm_b", mm="ok"); print("3112d setActive raises      :", c, mm_ref(r), "| calls", MM["calls"])
+mm_setup(setactive_noop=True); c, r = T("mm_b", mm="ok"); print("3112e setActive changes nothing:", c, mm_ref(r))
+mm_setup(); c, r = T("mm_d", create_layer=True, mm="ok"); print("3112f no Bold layer, not empty:", c, mm_ref(r), "| calls", MM["calls"])
+mm_setup(); c, r = T("mm_c", mm="ok"); print("3112g no layer, create not asked:", c, mm_ref(r), "| calls", MM["calls"])
+mm_setup(); c, r = T("mm_c", create_layer=True, mm="ok")
+print("3112h empty, layers made    :", mm_ctx(c), r, "| active", MM["G"]["mm_c"]._active, "| calls", MM["calls"], "| registered", MM["reg"], "| headers", mm_headers())
+mm_setup(create_raises=True); c, r = T("mm_c", create_layer=True, mm="ok"); print("3112i findLayerCreate raises:", c, mm_ref(r), "| registered", MM["reg"])
+mm_setup(); c, r = T("mm_a", create_layer=True, mm="create"); print("3112j create on a glyph with its layer:", c, mm_ref(r), "| calls", MM["calls"])
+mm_setup(); c, r = T("mm_c", create_layer=True, mm="create"); print("3112k create on an empty glyph:", mm_ctx(c), r)
+mm_setup(masters=("Regular",), master="Regular"); c, r = T("mm_a"); print("3112l one master, mm=None:", sorted(k for k in c if k in ("master", "aligned_from")), r, "| calls", MM["calls"])
+mm_setup(); print("3113 guard verdict, two masters:", ns["_guard_classify"](MMFONT, "mm_a"))
+mm_setup(masters=("Regular",), master="Regular"); print("3113b guard verdict, one master (stub legacy state):", ns["_guard_classify"](MMFONT, "mm_a"))
+mm_setup(); MM["gst"]["glyphs"]["mm_a"] = {"how": "move_nodes"}; _res = {}
+ns["_guard_mark"](MMFONT, "mm_a", "move_nodes", _res)
+print("3113c guard mark, two masters:", {k: (v[:60] if isinstance(v, str) else v) for k, v in _res.items()}, "| forgotten", "mm_a" not in MM["gst"]["glyphs"],
+      "| calls", MM["calls"])
+W = ns["get_glyph_width"]
+mm_setup(); print("3114 width, two masters     :", W("mm_a"), "| calls", MM["calls"])
+mm_setup(); print("3114b width, no Bold layer   :", {k: v for k, v in W("mm_d").items() if k in ("width", "source", "readable", "reason")})
+mm_setup(masters=("Regular",), master="Regular"); print("3114c width, one master      :", {k: v for k, v in W("mm_a").items() if k in ("width", "source", "legacy_width")}, "| calls", MM["calls"])
+O = ns["get_glyph_outline"]
+mm_setup(); print("3115 outline, no layer at all:", O("mm_c"))
+mm_setup(); print("3115b outline, Bold layer empty:", O("mm_e"))
+mm_setup(); _o = O("mm_a"); print("3115c outline, Bold drawn: modern route", _o.get("source"), _o.get("layer_name"), "| legacy used", "LEGACY" in _o)
+mm_setup(masters=("Regular",), master="Regular"); print("3115d outline, one master, no layer: the legacy route as before:", O("mm_c"))
+_kt = {"masters": ["Regular", "Bold"], "master": "Bold"}
+print("3116 kerning refusal, two masters:", ns["_kern_mm_refusal"](_kt, "removed"))
+print("3116b kerning refusal, one master:", ns["_kern_mm_refusal"]({"masters": ["Regular"], "master": "Regular"}, "set"))
+print("3116c kerning refusal calls (groups read, class set, removal, group edit):", src.count("= _kern_mm_refusal(target,"), "| in get_kerning_pairs (run on two masters, MM 2053):", "_kern_mm_refusal" in src[src.index("def get_kerning_pairs("):src.index("def get_kerning_groups(")])
+_code224 = "\n".join(l.split("#")[0] for l in src.splitlines())
+_blk224 = src[src.index("def _glyph_masters("):src.index("_MM_NOT_RUN = (")]
+_blk224c = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _re83.sub(r'"""[\s\S]*?"""', '""', _blk224)).splitlines())
+print("3117 static scan of the v0.224 helpers: setActive calls:", _re83.findall(r"\w+\.setActive\(\)", _blk224c),
+      "| findLayerCreate calls:", _re83.findall(r"\w+\.findLayerCreate\(\w+\)", _blk224c),
+      "| font.update / save / removeLayer / addMaster / setMaster:", _re83.findall(r"\.(?:update|save\w*|removeLayer|addMaster|setMaster)\(", _blk224c),
+      "| Update(w) calls:", len(_re83.findall(r"upd\(w\)", _blk224c)))
+print("3117a tools that opt in: mm=ok:", sorted(set(_re83.findall(r'def (\w+)\([^)]*\):(?:(?!\ndef ).)*?_modern_edit_target\(name(?:, create_layer=True)?, mm="ok"\)', _code224, _re83.S))),
+      "| mm=create:", sorted(set(_re83.findall(r'def (\w+)\([^)]*\):(?:(?!\ndef ).)*?_modern_edit_target\(name, create_layer=True, mm="create"\)', _code224, _re83.S))),
+      "| every call with mm=:", len(_re83.findall(r'_modern_edit_target\([^)]*mm="', _code224)))
+print("3117b the refusal text:", ns["_MM_NOT_RUN"].format(n=2, m="Bold", extra="", what="changed"))
+# ---- v0.225: a write on several masters waits until the server has named the current master (DECISIONS 2026-11-28, b and i) ----
+print("\n==== v0.225 master confirmation ====")
+NE, UC = ns["_note_request_expect"], ns["_master_unconfirmed"]
+_F, _K = "F/R", "none"                                  # how _font_headers names the stub font: family F, style R, no path
+def mm_told(value):
+    MM["calls"].clear(); NE(value)
+for _tag, _raw in (("absent", None), ("dash", "-"), ("two fonts", f"{_F}|none|Bold,A/B|0123456789ab|Regular"),
+                   ("malformed parts", "a|b,|c|d,x|y|z|w,F/R|none|"), ("too long", "x" * 20001)):
+    NE(_raw); print("3120 header", _tag, ":", ns["_REQUEST_EXPECT"]["sent"], sorted(ns["_REQUEST_EXPECT"]["told"].items()))
+mm_setup(); NE(None); print("3121 no header         :", UC("Bold", 2))
+mm_setup(); NE("-"); print("3121b one master       :", UC("Regular", 1), "| unknown count:", UC("Bold", "unknown"))
+mm_setup(); NE("-"); print("3121c none named       :", UC("Bold", 2))
+mm_setup(); NE(f"{_F}|{_K}|Bold"); print("3121d named, same       :", UC("Bold", 2), "| checked", ns["_REQUEST_EXPECT"]["checked"],
+                                         "| then a changed master is not checked again:", UC("Regular", 2))
+mm_setup(); NE(f"{_F}|{_K}|Regular"); print("3121e named, changed    :", UC("Bold", 2))
+mm_setup(); NE(f"A/B|{_K}|Bold"); print("3121f another font named:", (UC("Bold", 2) or "")[:70])
+mm_setup(); NE(f"{_F}|0123456789ab|Bold"); print("3121g same name, other file:", (UC("Bold", 2) or "")[:70])
+mm_setup(); NE("-"); ns["_REQUEST_FONT"]["used"] = False; print("3121h no font noted     :", UC("Bold", 2))
+mm_setup(); NE(f"{_F}|{_K}|Bold%20Italic"); print("3121i quoted name        :", UC("Bold Italic", 2))
+mm_setup(); mm_told("-"); c, r = T("mm_b", mm="ok")
+print("3122 misaligned, none named:", c, {k: r.get(k) for k in ("master_unconfirmed", "master", "master_count")}, "| calls", MM["calls"],
+      "| active", MM["G"]["mm_b"]._active, "| headers", mm_headers())
+mm_setup(); mm_told(f"{_F}|{_K}|Bold"); c, r = T("mm_b", mm="ok"); print("3122b misaligned, Bold named:", mm_ctx(c), r, "| calls", MM["calls"])
+mm_setup(); mm_told("-"); c, r = T("mm_c", create_layer=True, mm="ok"); print("3122c no layer, none named:", c, r.get("master_unconfirmed"), "| calls", MM["calls"], "| registered", MM["reg"])
+mm_setup(); mm_told("-"); c, r = T("mm_c", create_layer=True, mm="create"); print("3122d create, none named:", c, r.get("master_unconfirmed"), "| calls", MM["calls"])
+mm_setup(); mm_told(f"{_F}|{_K}|Regular"); c, r = T("mm_a", mm="ok"); print("3122e changed master    :", c, (r.get("reason") or "")[:95])
+mm_setup(); mm_told("-"); c, r = T("mm_a"); print("3122f mm=None still refuses as not run first:", c, mm_ref(r).get("multi_master_refused"), r.get("master_unconfirmed"))
+mm_setup(masters=("Regular",), master="Regular"); mm_told("-"); c, r = T("mm_b", mm="ok"); print("3122g one master, none named:", r, "| calls", MM["calls"])
+mm_setup(); mm_told(None); c, r = T("mm_b", mm="ok"); print("3122h no header (older server): as 0.224:", mm_ctx(c), r)
+# create_glyph's check, before the glyph is created: the package in front through flWorkspace (stubbed here)
+class _CWs:
+    def __init__(self, pkg): self.currentPackage = pkg
+_cws_saved = [(m, getattr(m, "flWorkspace", None)) for m in _tf_mods]
+def cws(pkg):
+    for m in _tf_mods: m.flWorkspace = type("W", (), {"instance": staticmethod(lambda: _CWs(pkg))})
+CU = ns["_create_master_unconfirmed"]
+mm_setup(); mm_told("-"); cws(MMPkg(["Regular", "Bold"], "Bold")); print("3123 create check, none named:", (CU() or "")[:80], "| headers", mm_headers())
+mm_setup(); mm_told(f"{_F}|{_K}|Bold"); cws(MMPkg(["Regular", "Bold"], "Bold")); print("3123b create check, named:", CU(), "| checked", ns["_REQUEST_EXPECT"]["checked"])
+mm_setup(); mm_told("-"); cws(MMPkg(["Regular"], "Regular")); print("3123c create check, one master:", CU())
+mm_setup(); mm_told(None); cws(MMPkg(["Regular", "Bold"], "Bold")); print("3123d create check, no header:", CU())
+mm_setup(); mm_told("-"); cws(None); print("3123e create check, no package:", CU())
+mm_setup(); mm_told("-"); cws(MMPkg(["Regular", "Bold"], "Black")); print("3123f create check, master not listed:", CU())
+for m, w in _cws_saved:
+    m.flWorkspace = w
+_cg = src[src.index("def create_glyph("):src.index("def _create_master_unconfirmed(")]
+print("3123g create_glyph checks before createGlyph:", _cg.index("_create_master_unconfirmed()") < _cg.index("font.createGlyph(name)"))
+_ks = src[src.index("def set_kerning_pairs("):] if "def set_kerning_pairs(" in src else ""
+_ks = _ks[:_ks.index("\ndef ", 10)] if _ks else ""
+print("3123h set_kerning checks before kerning.set:", bool(_ks) and _ks.index("_master_unconfirmed(") < _ks.index("setter = kerning.set"))
+print("3123i calls of the check:", len(_re83.findall(r"_master_unconfirmed\(", "\n".join(l.split("#")[0] for l in src.splitlines()))))
+_code225 = "\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
+print("3123j every call site refuses on a reason:", _re83.findall(r"why = _(?:create_)?master_unconfirmed\([^\n]*\)\n\s+if why is not None:\n\s+return[^\n]*master_unconfirmed", _code225).__len__(),
+      "| refusals marked master_unconfirmed:", len(_re83.findall(r"master_unconfirmed(?:=True|\"\: True)", _code225)))
+# the sync flag: unknown, not false, on several masters (MM2 2159)
+_as_saved = {k: ns[k] for k in ("_guard_classify",)}
+for _v in ("multi_master", "synced", "at_risk"):
+    mm_setup(); ns["_guard_classify"] = lambda f, n, _v=_v: _v
+    print("3124 sync flag,", _v, ":", {k: v for k, v in ns["_auto_sync"](MMFONT, "mm_a").items() if k in ("attempted", "verdict", "synced")})
+ns.update(_as_saved)
+# a refused read in FontLab's OUTPUT panel (MM2 2177, 2179)
+_ar_saved = {k: ns[k] for k in ("_now_hms", "_clock", "_ACTIVITY_LOG")}
+ns["_now_hms"], ns["_clock"] = (lambda: "12:00:00"), (lambda: 1000.0)
+for _mode in ("normal", "writes"):
+    ns["_ACTIVITY_LOG"] = _mode
+    ns["_ACT"].update(kind=None, shown=0, more=0, reads={}, no_font={}, kern_pairs=0, read_errors=0, last=0.0, pending=False, client=None)
+    print("3125 refused reads, log", _mode, ":")
+    ns["_activity_note"]("GET", "/glyph/sidebearings?name=mm_a", b"", ns["_build_response"](200, {"open": True, "found": True, "multi_master_refused": True,
+                         "reason": ns["_MM_NOT_RUN"].format(n=2, m="Regular", extra="", what="changed")}))
+    ns["_activity_note"]("POST", "/kerning/groups", b"{}", ns["_build_response"](200, {"open": True, "multi_master_refused": True, "error": "refused here"}))
+    ns["_activity_note"]("GET", "/glyph/outline?name=mm_a", b"", ns["_build_response"](200, {"open": True, "contours": []}))
+    print("3125b counted reads:", dict(ns["_ACT"]["reads"]), "| errors", ns["_ACT"]["read_errors"])
+    ns["_act_flush"]()
+ns.update(_ar_saved)
+for _k, _v in _mm_saved.items():
+    ns[_k] = _v
+for _m, _u in _mm_mods:
+    if _u is None:
+        if hasattr(_m, "Update"): delattr(_m, "Update")
+    else:
+        _m.Update = _u
+ns["_forget_request_font"]()

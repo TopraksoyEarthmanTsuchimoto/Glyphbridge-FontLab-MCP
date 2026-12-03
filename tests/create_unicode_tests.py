@@ -2031,8 +2031,9 @@ T30 = {"target": None, "calls": []}
 _saved30 = {k: ns[k] for k in ("_modern_edit_target", "_guard_mark")}
 
 
-def _target30(name, create_layer=False):
+def _target30(name, create_layer=False, mm=None):
     T30["calls"].append(f"target({name}, create_layer={create_layer})")
+    T30["mm"] = mm      # v0.224: _create_glyph_layer passes mm="create" (30q checks it)
     if isinstance(T30["target"], Exception):
         raise T30["target"]
     return T30["target"]
@@ -2072,7 +2073,7 @@ c30("30b one master, already has a layer", Pk30(1), ({"font": "F", "layer_create
 c30("30c layer refused, with its reason", Pk30(1), (None, {"reason": "the glyphs of this font have different layer names"}))
 c30("30d layer refused, no reason given", Pk30(1), (None, {}))
 c30("30e the layer step raises", Pk30(1), RuntimeError("boom"))
-c30("30f two masters: nothing attempted", Pk30(2), _made30)
+c30("30f two masters: the layer step runs (v0.224)", Pk30(2), _made30)
 c30("30g no master at all", Pk30(0), _made30)
 c30("30h mastersCount raises", Pk30(RuntimeError("no count")), _made30)
 c30("30i mastersCount is True, not a number", Pk30(True), _made30)
@@ -2108,6 +2109,7 @@ r30("30o route: the layer step raises, glyph still created", Font30(), 1, Runtim
 r30("30p route: two masters, glyph still created", Font30(), 2, _made30)
 r30("30q route: createGlyph did nothing, no layer step", Font30(noop=True), 1, _made30)
 r30("30r route: name exists, no layer step", Font30(glyphs=[Gl("g30")]), 1, _made30)
+print("30s v0.224: create_glyph's layer step asks _modern_edit_target for mm =", repr(T30.get("mm")))
 for k, v in _saved30.items():
     ns[k] = v
 ns["_create_glyph_layer"] = lambda name: {}
@@ -2291,6 +2293,7 @@ class Lay32(Spy32):
 
 
 class W32(Spy32):
+    package = None      # v0.224: the glyph's package is read for its masters; None = not readable, so the one-master path as before
     def __init__(self, layer):
         self.__dict__["activeLayer"] = layer
 
@@ -2347,15 +2350,15 @@ a32("32q the source's inkBox raises", [C32()], [Sh32(0, _A32)], sources={"acc": 
 a32("32r one source used twice: read once", [C32(), C32()], [Sh32(0, _A32), Sh32(1, _A32)])
 patch32(src32())
 ns["_open_font"] = lambda: object()
-ns["_tryshape_modern_state"] = lambda w: ({"nodes": 4, "layer_name": "Regular", "components": 0, "shapes": 1}, w.activeLayer)
+ns["_tryshape_modern_state"] = lambda w, by_master=False: ({"nodes": 4, "layer_name": "Regular", "components": 0, "shapes": 1}, w.activeLayer)
 ns["_read_modern_outline"] = lambda name: {"available": True, "node_count": 4, "contours": []}
-ns["_describe_modern_glyph"] = lambda w, out: out.update(layer_name="Regular", shapes=[C32()])
+ns["_describe_modern_glyph"] = lambda w, out, by_master=False: out.update(layer_name="Regular", shapes=[C32()])
 _mw32 = ns["_modern_wrapper"]
 ns["_modern_wrapper"] = lambda g, f: (W32(Lay32([Sh32(0, _A32)])), "cached") if g == "G:acc" and not SPY32.get("target") and not SPY32.update(target=True) else _mw32(g, f)
 _o32 = ns["_modern_only_outline"]("acc", "body")
 print("32s the outline route adds the boxes ->", {k: b32(_o32["elements"]["shapes"][0][k]) for k in ("ink_box", "source_ink_box")}, "| forbidden", SPY32["forbidden"])
 print("32s2 v0.174: the outline route times them ->", type(_o32["elements"].get("boxes_seconds")).__name__)
-ns["_describe_modern_glyph"] = lambda w, out: out.update(shapes_error="no list")
+ns["_describe_modern_glyph"] = lambda w, out, by_master=False: out.update(shapes_error="no list")
 SPY32.pop("target", None)
 _o32 = ns["_modern_only_outline"]("acc", "body")
 print("32t no element list: no boxes, the error stays ->", _o32["elements"])
@@ -4202,7 +4205,7 @@ print("57o2 the instruction asks for the list:", "confirmed_large_write=true" in
 _x57 = srv._with_expand_offer(srv._refusal("a", "nothing was moved", "shape 0 of the glyph carries an element transform (scale): nothing was moved"),
                               {"edit_case": "shape_transform"})
 _y57 = srv._with_expand_offer(srv._refusal("a", "nothing was moved", "the glyph holds no shape yet"), {"edit_case": "empty"})
-print("57p case 1 -> with a transform ends with the offer:", str(_x57).endswith(srv._EXPAND_OFFER), "| another case unchanged:", srv._EXPAND_OFFER not in str(_y57))
+print("57p case 1 -> with a transform ends with the offer:", str(_x57).endswith(srv._EXPAND_OFFER_REST), "| another case unchanged:", srv._EXPAND_OFFER_REST not in str(_y57))
 s9_reset(); S9["version"] = "0.215"; S9["post"]["/glyph/move"] = {"open": True, "found": True, "moved": False, "changed": False, "edit_case": "shape_transform",
                                                                     "reason": "the glyph's shape carries an element transform (scale 150%), so its stored node positions are not the positions FontLab draws; move_nodes does not support such a glyph yet: nothing was moved"}
 r = s9_try(lambda: srv.write_glyph_moves("a", [{"contour": 0, "node": 0, "from": {"x": 0, "y": 0}, "to": {"x": 1, "y": 0}}]))
@@ -4268,11 +4271,155 @@ _REF58 = dict(REF57, reason="x5_d: no plain shape of the glyph carries a transfo
 r = ex57("58f a preview refused         ", _REF58, ["x5_d"], preview=True)
 print("58f2 'nothing was changed' times:", str(r).count("nothing was changed"))
 # 5. the offer after a full stop
-print("58g offer after a full stop    ->", "yet. This shape carries" in str(_x57) or "transform (scale). This shape carries" in str(_x57), "|",
+print("58g offer after a full stop    ->", "yet. The tool expand_transformation" in str(_x57) or "transform (scale). The tool expand_transformation" in str(_x57), "|",
       str(_x57)[:110])
 _z58 = srv._with_expand_offer(ToolError("Glyph 'a': nothing was moved: it ends with a full stop."), {"edit_case": "shape_transform"})
 print("58h an existing full stop kept, not doubled:", ".." not in str(_z58), "|", str(_z58)[:80])
 s9_reset(); S9["version"] = "0.215"; S9["post"]["/glyph/move"] = {"open": True, "found": True, "moved": False, "changed": False, "edit_case": "shape_transform",
                                                                     "reason": "the glyph's shape carries an element transform (scale 150%), so its stored node positions are not the positions FontLab draws; move_nodes does not support such a glyph yet: nothing was moved"}
 r = s9_try(lambda: srv.write_glyph_moves("a", [{"contour": 0, "node": 0, "from": {"x": 0, "y": 0}, "to": {"x": 1, "y": 0}}]))
-print("58i move_nodes refusal (live 2020) ->", "such a glyph yet. This shape carries" in r)
+print("58i move_nodes refusal (live 2020) ->", "such a glyph yet. The tool expand_transformation" in r, "| 'element transform' times:", r.count("element transform"))
+
+# ---------------------------------------------------------------- part 59: server v0.100, the master in every reply (listener 0.224) ----
+print("\n==== 59. server v0.100: master, master_count and master_note ====")
+srv._MASTER_SEEN.clear(); srv._FONT_SEEN.update(name=None, key=None, seen=False)
+
+
+def h59(master=None, count=None, aligned=None, layers=None, font="Unnamed/Regular", key="none"):
+    h = {"X-Glyphbridge-Font": font, "X-Glyphbridge-Font-Key": key, "X-Glyphbridge-Fonts-Open": "1"}
+    if count is not None:
+        h["X-Glyphbridge-Masters"] = str(count)
+    if master is not None:
+        h["X-Glyphbridge-Master"] = master
+    if aligned:
+        h["X-Glyphbridge-Master-Aligned"] = aligned
+    if layers:
+        h["X-Glyphbridge-Master-Layers"] = layers
+    return h
+
+
+def w59(tag, headers_list, name="read_glyph_width", raise_text=None, keys=("master", "master_count", "master_aligned", "master_layers_created", "master_note")):
+    def work():
+        for h in headers_list:
+            srv._note_font_headers(h)
+        if raise_text:
+            raise ToolError(raise_text)
+        return {"ok": True}
+    work.__name__ = name
+    try:
+        r = srv._with_font(work)
+        print(tag, "->", {k: r[k] for k in keys if k in r})
+    except ToolError as e:
+        print(tag, "-> ToolError:", str(e))
+
+
+w59("59a no master headers (older listener)", [h59()])
+w59("59b one master", [h59("Regular", 1)])
+w59("59c two masters, first call: note", [h59("Bold", 2)])
+w59("59d two masters, same master again: no note", [h59("Bold", 2)])
+w59("59e the master changed: note", [h59("Regular", 2)])
+w59("59f a width write on two masters", [h59("Regular", 2)], name="write_glyph_width")
+w59("59g a glyph aligned", [h59("Regular", 2, aligned="mm_b:Bold")], name="write_glyph_moves")
+w59("59h layers created", [h59("Regular", 2, layers="mm_c:Regular,mm_c:Bold")], name="create_new_glyph")
+w59("59i masters unknown", [h59(count="unknown")])
+w59("59j a refusal names the master on its first call", [h59("Bold", 2, font="Other/Font", key="c3c3c3c3c3c3")],
+    raise_text="Glyph 'a' was NOT changed: this tool has not yet been run on a font with several masters.")
+w59("59k a bad count is ignored", [h59("Bold", "x2")])
+w59("59l quoted names", [h59("Bold%20Italic", 2, aligned="a%2Cb:Regular", font="Q/F", key="d4d4d4d4d4d4")])
+print("59m guard: sync_check forwarded ->", (lambda r: (srv._add_guard_fields(r, {"sync_check": "not_applicable", "durability_note": "x"}), r)[1])({}))
+print("59n descriptions -> create_glyph names master_layers_created:", "master_layers_created" in srv.create_glyph.__doc__,
+      "| draw_polygon:", "master_layers_created" in srv.draw_polygon.__doc__, "| draw_path refuses other glyphs:", "has not\n    been run on two masters" in srv.draw_path.__doc__ or "has not been run on two masters" in " ".join(srv.draw_path.__doc__.split()),
+      "| 'multi-master font' left in draw_polygon:", "multi-master font" in srv.draw_polygon.__doc__)
+srv._MASTER_SEEN.clear(); srv._FONT_SEEN.update(name=None, key=None, seen=False)
+
+# ---------------------------------------------------------------- part 60: server v0.101, the MM2 findings (listener 0.225) ----
+print("\n==== 60. server v0.101: X-Glyphbridge-Expect-Master and the MM2 wording ====")
+srv._EXPECT_SEEN.clear()
+_EH = "X-Glyphbridge-Expect-Master"
+print("60a outside a tool call: no header ->", _EH in srv._client_headers())
+def x60(tag, headers_list, raise_text=None, name="write_glyph_width"):
+    """One tool call: the header value as the call began, the replies' headers noted, then the header value again inside the call."""
+    seen = {}
+    def work():
+        seen["start"] = srv._client_headers().get(_EH)
+        for h in headers_list:
+            srv._note_font_headers(h)
+        seen["after replies"] = srv._client_headers().get(_EH)
+        if raise_text:
+            raise ToolError(raise_text)
+        return {"ok": True}
+    work.__name__ = name
+    try:
+        r = srv._with_font(work)
+        out = {k: r[k] for k in ("master", "master_note") if k in r}
+    except ToolError as e:
+        out = "ToolError: " + str(e)
+    print(tag, "->", seen, "|", out, "| after the call:", _EH in srv._client_headers())
+x60("60b nothing named yet            ", [h59("Bold", 2)])
+x60("60c the next call names Bold     ", [h59("Bold", 2)])
+x60("60d a refusal records Regular    ", [h59("Regular", 2)], raise_text="Glyph 'mm_b' was NOT changed: FontLab's current master changed to 'Regular' (was 'Bold') since Glyphbridge last named it; nothing was changed.")
+x60("60e the repeat names Regular     ", [h59("Regular", 2)])
+print("60f the stored entries         ->", list(srv._EXPECT_SEEN.items()))
+srv._EXPECT_SEEN.clear()
+for _tag, _h in (("bar in the master", h59("a|b", 2)), ("comma in the master", h59("a,b", 2)), ("space in the font", h59("Bold", 2, font="Un named/R")),
+                 ("count not a number", h59("Bold", "x2")), ("count unknown", h59(count="unknown")), ("no master header", h59(count=2)),
+                 ("bad key (ignored by the font fields too)", h59("Bold", 2, key="ZZ"))):
+    srv._note_font_headers(_h); print("60g not stored,", _tag, "->", dict(srv._EXPECT_SEEN))
+srv._note_font_headers(h59("Bold", 1)); print("60h one master is stored too (harmless) ->", dict(srv._EXPECT_SEEN))
+srv._EXPECT_SEEN.clear()
+for _i in range(25):
+    srv._note_font_headers(h59("Bold", 2, font=f"F{_i}/R", key=f"{_i:012x}"))
+print("60i at most 20 kept, the oldest dropped ->", len(srv._EXPECT_SEEN), next(iter(srv._EXPECT_SEEN)), "| value length", len(srv._expect_header_value()))
+srv._note_font_headers(h59("Regular", 2, font="F5/R", key=f"{5:012x}")); print("60j a font named again moves to the end ->", list(srv._EXPECT_SEEN)[-1], srv._EXPECT_SEEN[("F5/R", f"{5:012x}")])
+srv._EXPECT_SEEN.clear(); srv._MASTER_SEEN.clear(); srv._FONT_SEEN.update(name=None, key=None, seen=False)
+# the refusal through the tools (the listener's reason passed on, nothing counted)
+_UNC = ("Glyphbridge has not yet named FontLab's current master, 'Bold', for this font, so this write was refused before anything changed; nothing was "
+        "changed. Tell the person that the tools now work on master 'Bold', then repeat the same call, which will go through; if the person's request "
+        "named another master, ask them first")
+s9_reset(); S9["version"] = "0.225"
+S9["post"]["/glyph/width"] = {"open": True, "found": True, "name": "mm_b", "set": False, "modern_layer": False, "master": "Bold", "master_count": 2,
+                              "master_unconfirmed": True, "reason": _UNC}
+r = s9_try(lambda: srv.write_glyph_width("mm_b", 600)); print("60k set_glyph_width refused ->", r, "| changes", srv._CHANGES["package"])
+S9["post"]["/kerning/set"] = {"open": True, "master_unconfirmed": True, "master": "Bold", "master_count": 2, "error": _UNC}
+r = s9_try(lambda: srv.write_kerning(pairs=[["A", "V", -50]])); print("60l set_kerning refused ->", r, "| 'nothing was' times:", r.lower().count("nothing was"))
+# A: one "nothing was ..." only (MM2 2178)
+_MMT = srv_mm_text = ("this tool has not yet been run on a font with several masters (this one has 2; the current master is 'Regular'), so it refuses here "
+                      "instead of guessing what FontLab does; nothing was removed. It works on fonts with one master. What would lift this: a live run of "
+                      "the tool on a font with two masters (mental-model/topics/refusals.md)")
+print("60m said already:", [srv._says_nothing_changed(t) for t in (_MMT, "nothing was set", "Nothing was changed.", "no glyph named 'Q'", "")])
+for _path, _fn, _tag in (("/kerning/remove", lambda: srv.remove_kerning_write(pairs=[["A", "V"]]), "remove_kerning"),
+                         ("/kerning/set", lambda: srv.write_kerning(pairs=[["@A", "V", -5]]), "set_kerning, class side")):
+    s9_reset(); S9["version"] = "0.225"; S9["post"][_path] = {"open": True, "multi_master_refused": True, "master": "Regular", "master_count": 2, "error": _MMT}
+    r = s9_try(_fn); print("60n", _tag, "-> 'nothing was' times:", r.lower().count("nothing was"), "|", r[-80:])
+# B: the sync flag forwarded as unknown on several masters (MM2 2159)
+for _tag, _fs in (("0.224 sends false", {"attempted": True, "synced": False, "verdict": "multi_master"}),
+                  ("0.225 sends None ", {"attempted": True, "synced": None, "verdict": "multi_master"}),
+                  ("synced           ", {"attempted": True, "synced": True, "verdict": "synced"}),
+                  ("at risk          ", {"attempted": True, "synced": False, "verdict": "at_risk"})):
+    _r = {}; srv._add_guard_fields(_r, {"fontlab_sync": _fs}); print("60o fontlab_sync,", _tag, "->", _r.get("fontlab_sync"))
+# D: FontLab's ink box lagging only vertically (MM2 2170)
+def d60(**over):
+    v = {"status": "unverified", "bounding_box_vs_margins": {"box_left": 150, "lsb": 150, "box_width": 300, "ink_width": 300, "left_ok": True, "width_ok": True},
+         "y_extent_checked": True, "ink_box_vs_fontlab": {"box_bottom": 0, "box_top": 250, "fontlab_bottom": 0, "fontlab_top": 200, "y_ok": False}}
+    v.update(over.pop("v", {}))
+    r = {"source": "modern layer", "verification": v, "ink_bbox": {"left": 150, "right": 450, "bottom": 0, "top": 250}, "ink_bbox_exact": True,
+         "advance_width": 500, "left": 150, "right": 50, "ink_width": 300,
+         "elements": [{"index": 0, "matrix": {"m11": 1, "m12": 0, "m21": 0, "m22": 1, "dx": 0, "dy": 0}}]}
+    r.update(over)
+    srv._apply_outline_lag(r)
+    return {k: (r[k][:70] if isinstance(r[k], str) else r[k]) for k in ("computed_from_nodes", "outline_lag_note", "agent_instruction") if k in r}
+print("60p vertical only              ->", d60())
+print("60q vertical, not checked      ->", d60(v={"y_extent_checked": False}))
+print("60r vertical agrees (verified)  ->", d60(v={"status": "verified", "ink_box_vs_fontlab": {"fontlab_bottom": 0, "fontlab_top": 250, "y_ok": True}}))
+print("60s horizontal as before        ->", d60(v={"bounding_box_vs_margins": {"left_ok": True, "width_ok": False}}))
+print("60t vertical, a transform       ->", d60(elements=[{"index": 0, "matrix": {"m11": 1.5, "m12": 0, "m21": 0, "m22": 1, "dx": 0, "dy": 0}}]))
+print("60u description mentions it     ->", "vertically" in " ".join(srv.get_glyph_outline.__doc__.split()))
+# F: an offset alone (XT6 2030)
+for _m in ((1, 0, 0, 1, 500, 0), (1, 0, 0, 1, 0, 0), (1.5, 0, 0, 1, 500, 0), (-1, 0, 0, 1, 0, 0), (1, 0, 0, -1, 10, 0), (1, 0, 0.2, 1, 5, 0)):
+    print("60v describe", _m, "->", srv._describe_matrix(tuple(float(x) for x in _m)))
+# G: "carries an element transform" once (XT6 2027)
+for _t in ("Glyph 'a': nothing was moved: the glyph's shape carries an element transform (scale 150%); move_nodes does not support such a glyph yet",
+           "Glyph 'a': nothing was moved: the shape has its own transform."):
+    _z = str(srv._with_expand_offer(ToolError(_t), {"edit_case": "shape_transform"}))
+    print("60w offer ->", _z.count("element transform"), "|", _z[len(_t):len(_t) + 70])
+s9_reset(); srv._EXPECT_SEEN.clear(); srv._MASTER_SEEN.clear(); srv._FONT_SEEN.update(name=None, key=None, seen=False)

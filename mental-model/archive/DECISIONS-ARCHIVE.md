@@ -251,6 +251,14 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-11-28: CURRENT-STATUS.md budget 5,000 → 5,500
+
+The user's choice, at 4,993 words, over moving the finished MS2 item to the archive, at the end of the session that built listener 0.225 / server 0.101; nothing was moved. CURRENT-STATUS.md is a startup core file, so the reference totals become 23,650 and 22,750.
+
+### 2026-11-28: WHAT-WORKS.md budget 4,750 → 5,750
+
+The user's choice, at 4,745 words, after the MM2 record (2149–2184) was added; nothing was moved. WHAT-WORKS.md is not a startup core file, so the reference totals stay 23,150 and 22,250.
+
 ### 2026-11-27: MAC-SESSION-PLAN.md created with a budget of 3,000
 
 The user's choice, at 2,732 words, over 2,500 with cuts. Not a startup core file, so the reference totals stay 23,150 and 22,250.

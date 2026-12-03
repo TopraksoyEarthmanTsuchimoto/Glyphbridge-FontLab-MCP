@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.222)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.225)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -45,6 +45,13 @@ unknown, _change_verdict) and kept in a log of at most _CHANGE_LOG_MAX entries f
 X-Glyphbridge-Request-Id and X-Glyphbridge-Server-Run, the client, the font in front (package fgId) and one sequence number
 per listener run; each font's running total is never trimmed. Every reply carries X-Glyphbridge-Run (this run's ID).
 POST /changes answers the server's bookmark and unanswered IDs. Bookkeeping only: nothing here touches a glyph.
+
+SEVERAL MASTERS (v0.224, design d): every glyph tool uses FontLab's current master. Reads find its layer by name, writes first
+make it the glyph's active layer (flLayer.setActive), a glyph without it gets a layer for every master and an immediate sync, and
+the legacy sync check is skipped (sync_check not_applicable). Tools not yet run on two masters refuse on such a font. Every reply
+names the master in X-Glyphbridge-Master / -Masters. Details at _glyph_masters. v0.225: a write on such a font is refused, with
+nothing changed, while the server's X-Glyphbridge-Expect-Master does not name FontLab's current master for that font (the person
+is told first; repeating the call then goes through). Details at _master_unconfirmed.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -271,10 +278,11 @@ Routes (GET unless marked POST):
     /debug/tryhistory     name=xt...&shape=I: read only, FontLab's history values (hasHistoryStates, currentHistoryState(),
                           initialHistoryState(), historyStates(True / False)) of the glyph, its active layer and shape I; exactly
                           one font open, 10 per listener run (v0.219, Undo research)
-    /debug/trymaster      stage=state|width|kern|addlayer|setmaster&go=yes: masters addressed by name (design d research):
+    /debug/trymaster      stage=state|width|kern|addlayer|setmaster|setactive&go=yes: masters addressed by name (design d research):
                           a layer by w.findLayer(master), ONE layer.advanceWidth = N then fontlab.Update, ONE
                           pkg.kerning(master).set((a, b), N), ONE w.findLayerCreate(master), ONE pkg.setMaster(master,
-                          notify); glyph names mr... only; exactly one font open; 10 per stage and listener run (v0.222)
+                          notify), ONE w.findLayer(master).setActive() (v0.223); glyph names mr... only; exactly one font
+                          open; 10 per stage and listener run (v0.222)
     /debug/trycomponent   stage=glyphcomponents|shapedata&target=cpp...&source=cpp...&dx=DX&dy=DY: ONE placement of the source glyph
                           (one plain shape) in the target (an existing layer, at most one plain shape) at offset (dx, dy), elements
                           and outlines before and after; exactly one font open, 6 per listener run (v0.155, P2.7 research);
@@ -360,7 +368,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.222"
+VERSION = "0.225"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -455,17 +463,98 @@ def _note_request_font(font, count):
 
 def _forget_request_font():
     _REQUEST_FONT.update(used=False, family="", style="", key="none", saved=None, file="", count=None)
+    _REQUEST_MASTER.update(master=None, count=None, aligned=[], created=[])
+    _REQUEST_EXPECT.update(sent=False, told={}, checked=False)
+
+
+# v0.224 (design d, DECISIONS 2026-11-27): the master a request used goes back in two more headers, X-Glyphbridge-Master (the name,
+# quoted) and X-Glyphbridge-Masters (how many masters the font has, or "unknown" when they could not be read), so the server can name
+# the master in every reply. Recorded by _glyph_masters and the kerning table target; a request that read no master sends neither.
+# X-Glyphbridge-Master-Aligned lists "glyph:from" for each glyph whose active layer this request set to the master, and
+# X-Glyphbridge-Master-Layers "glyph:master" for each layer it created (all quoted, comma-separated), so no route has to copy them.
+_REQUEST_MASTER = {"master": None, "count": None, "aligned": [], "created": []}
+
+
+def _note_request_master(master, count):
+    """Remember the master this request used (count: a whole number, or "unknown"). A known master is never overwritten by "unknown"."""
+    if count == "unknown":
+        if _REQUEST_MASTER["count"] is None:
+            _REQUEST_MASTER.update(master=None, count="unknown")
+        return
+    _REQUEST_MASTER.update(master=_plain_text(master), count=count)
 
 
 def _font_headers():
-    """The three header lines for the font this request used, or "" when it used none."""
+    """The header lines for the font this request used (three), and its master (two, v0.224), or "" when it used none."""
     if not _REQUEST_FONT["used"]:
         return ""
     lines = (f"X-Glyphbridge-Font: {quote(_REQUEST_FONT['family'], safe='')}/{quote(_REQUEST_FONT['style'], safe='')}\r\n"
              f"X-Glyphbridge-Font-Key: {_REQUEST_FONT['key']}\r\n")
     if _REQUEST_FONT["count"] is not None:
         lines += f"X-Glyphbridge-Fonts-Open: {_REQUEST_FONT['count']}\r\n"
+    if _REQUEST_MASTER["count"] == "unknown":
+        lines += "X-Glyphbridge-Masters: unknown\r\n"
+    elif _REQUEST_MASTER["count"] is not None:
+        lines += (f"X-Glyphbridge-Master: {quote(_REQUEST_MASTER['master'] or '', safe='')}\r\n"
+                  f"X-Glyphbridge-Masters: {_REQUEST_MASTER['count']}\r\n")
+    for header, key in (("X-Glyphbridge-Master-Aligned", "aligned"), ("X-Glyphbridge-Master-Layers", "created")):
+        pairs = _REQUEST_MASTER[key][:_MASTER_NOTES_MAX]
+        if pairs:
+            lines += f"{header}: " + ",".join(f"{quote(_plain_text(g), safe='')}:{quote(_plain_text(v), safe='')}" for g, v in pairs) + "\r\n"
     return lines
+
+
+_MASTER_NOTES_MAX = 30
+
+# v0.225 (DECISIONS 2026-11-28, choices b and i): the masters the server has already named to the agent, one per font, in
+# X-Glyphbridge-Expect-Master: entries "font|key|master" joined by ",", each part exactly as this listener sends it in X-Glyphbridge-Font,
+# -Font-Key and -Master (so no cleaning is needed to compare), or "-" when the server has named none. A request without the header
+# (an older server, --check) is never checked. "checked" is set once a request has passed the check, so a route that looks the master
+# up twice (create_glyph, then its layers) checks only once.
+_REQUEST_EXPECT = {"sent": False, "told": {}, "checked": False}
+_EXPECT_ENTRIES_MAX = 50
+_EXPECT_HEADER_MAX = 20000
+
+
+def _note_request_expect(raw):
+    """Parse X-Glyphbridge-Expect-Master for this request. Never raises; a malformed entry is left out (then that font counts as untold)."""
+    try:
+        _REQUEST_EXPECT.update(sent=False, told={}, checked=False)
+        if not isinstance(raw, str) or len(raw) > _EXPECT_HEADER_MAX:
+            return
+        _REQUEST_EXPECT["sent"] = True
+        if raw == "-":
+            return
+        for entry in raw.split(",")[:_EXPECT_ENTRIES_MAX]:
+            parts = entry.split("|")
+            if len(parts) == 3 and all(parts):
+                _REQUEST_EXPECT["told"][(parts[0], parts[1])] = parts[2]
+    except Exception:
+        pass
+
+
+def _master_unconfirmed(master, count):
+    """v0.225: None when this write may go ahead, otherwise the refusal reason (nothing has been changed when it is called). Checked only
+    on a font with several masters, only when the server sent X-Glyphbridge-Expect-Master, and once per request. The font this request
+    uses is identified exactly as its reply headers name it (family/style and path hash); two unsaved fonts of the same name share one
+    entry, as they share one in the server. Never raises."""
+    try:
+        if not _REQUEST_EXPECT["sent"] or _REQUEST_EXPECT["checked"] or not (type(count) is int and count > 1):
+            return None
+        if not _REQUEST_FONT["used"]:
+            return None          # the reply would name no font, so the server could never record the master: do not refuse forever
+        font_raw = f"{quote(_REQUEST_FONT['family'], safe='')}/{quote(_REQUEST_FONT['style'], safe='')}"
+        told = _REQUEST_EXPECT["told"].get((font_raw, _REQUEST_FONT["key"]))
+        if told == quote(_plain_text(master), safe=""):
+            _REQUEST_EXPECT["checked"] = True
+            return None
+    except Exception:
+        return None
+    then = (f"FontLab's current master changed to {master!r} (was {unquote(told)!r}) since Glyphbridge last named it" if told
+            else f"Glyphbridge has not yet named FontLab's current master, {master!r}, for this font")
+    return (f"{then}, so this write was refused before anything changed; nothing was changed. Tell the person that the tools now work "
+            f"on master {master!r}, then repeat the same call, which will go through; if the person's request named another master, "
+            "ask them first")
 
 
 def get_current_font_info():
@@ -671,6 +760,10 @@ _MARK_DELETE_MAX_TRIES = 20    # v0.133: how many surviving glyphs a delete's ma
 _SYNCED_NOTE = ("Glyphbridge asked FontLab to sync this glyph right after the change and FontLab's legacy view now matches the modern layer, so the "
                 "change is durable against the display refresh of create_glyph, delete_glyph, set_glyph_unicode and the legacy width route. "
                 "FontLab's own screen (editor numbers, grid thumbnail) may still repaint only at its next event.")
+_MM_SYNC_NOTE = ("Glyphbridge asked FontLab to sync this glyph right after the change (fontlab.Update). On a font with several masters "
+                 "FontLab's older (legacy) view can show another master, so whether the sync took cannot be checked against it, and the "
+                 "check was skipped (sync_check is not_applicable); in testing one such sync kept layers and edits through a later "
+                 "font.update() (MR2 2078-2079, MR9 2146-2147).")   # v0.224
 _UNSYNCED_NOTE = ("This change exists only in FontLab's modern layer and FontLab has not synced it yet. create_glyph, delete_glyph, "
                   "set_glyph_unicode and the legacy width route would remove it (their font.update() call throws such layers away), so "
                   "Glyphbridge skips that display refresh while the change is unsynced; the operation itself still runs. Opening the glyph "
@@ -731,7 +824,8 @@ def _auto_sync(font, name):
     except Exception as exc:
         out["call_error"] = f"{type(exc).__name__}: {exc}"
     out["verdict"] = _guard_classify(font, name)
-    out["synced"] = out["verdict"] == "synced"
+    # v0.225 (MM2 2159): on several masters the comparison was skipped, so whether the sync took is not known: None, not False
+    out["synced"] = None if out["verdict"] == "multi_master" else out["verdict"] == "synced"
     return out
 
 
@@ -781,7 +875,7 @@ def _record_changed_mark(font, name, how, result, no_mark):
             return
         if no_mark is not None:
             result["fontlab_changed_mark"] = {"called": False, "reason": no_mark}
-        elif result.get("synced_with_fontlab") is not True:
+        elif result.get("synced_with_fontlab") is not True and result.get("sync_check") != "not_applicable":
             result["fontlab_changed_mark"] = {"called": False, "reason": "FontLab's sync of this glyph was not confirmed"}
         else:
             result["fontlab_changed_mark"] = _mark_font_changed(font, name, how)
@@ -894,6 +988,12 @@ def _guard_mark(font, name, how, result, no_mark=None):
                 _guard_state(font)["glyphs"].pop(name, None)
                 result["synced_with_fontlab"] = True
                 result["durability_note"] = _SYNCED_NOTE
+            elif sync.get("verdict") == "multi_master" and not sync.get("call_error"):
+                # v0.224 (choice ii, DECISIONS 2026-11-27): the legacy comparison does not apply; synced by the call, marked below
+                _guard_state(font)["glyphs"].pop(name, None)
+                result.pop("synced_with_fontlab", None)
+                result["sync_check"] = "not_applicable"
+                result["durability_note"] = _MM_SYNC_NOTE
         except Exception:
             pass
     _record_changed_mark(font, name, how, result, no_mark)
@@ -923,6 +1023,11 @@ def _guard_classify(font, name):
         glyph = _find_glyph(font, name)
         if glyph is None:
             return "gone"
+        try:      # v0.224: on several masters the legacy view can show another master (MR 2074): its comparison does not apply
+            if _several_masters(_glyph_masters(_modern_wrapper(glyph, font)[0])):
+                return "multi_master"
+        except Exception:
+            pass
         if _guard_is_light(font, name):
             w, _how = _modern_wrapper(glyph, font)
             modern, layer = _tryshape_modern_state(w)
@@ -965,7 +1070,7 @@ def _guard_decide(font):
         at_risk, unknown, lost = [], [], []
         for name in list(st["glyphs"]):
             verdict = _guard_classify(font, name)
-            if verdict in ("gone", "synced"):
+            if verdict in ("gone", "synced", "multi_master"):      # v0.224: multi_master was synced by its write (MR2, MR9)
                 st["glyphs"].pop(name, None)
             elif verdict == "lost":
                 st["glyphs"].pop(name, None)
@@ -1016,6 +1121,10 @@ def create_glyph(name, scan_unicode=None):
             "before_count": len(before),
             "after_count": len(before),
         }
+    why = _create_master_unconfirmed()          # v0.225: before the glyph is created
+    if why is not None:
+        return {"open": True, "created": False, "master_unconfirmed": True, "reason": why,
+                "before_count": len(before), "after_count": len(before)}
 
     call_error = None
     try:
@@ -1060,28 +1169,58 @@ def create_glyph(name, scan_unicode=None):
     return result
 
 
+def _create_master_unconfirmed():
+    """v0.225: create_glyph's master check (_master_unconfirmed), made BEFORE the glyph is created, on the masters of the package in
+    front (flWorkspace.currentPackage, as _masters_count_problem; it follows the font window in front, live 262-264). READ ONLY. None
+    when the call may go ahead, also when the masters cannot be read (the layer step then says so, as before). Never raises."""
+    try:
+        if not _REQUEST_EXPECT["sent"]:
+            return None
+        import sys as _sys
+        mod = _sys.modules.get("fontlab") or fl
+        pkg, err = _pkg_get(mod.flWorkspace.instance(), "currentPackage")
+        if err is not None or pkg is None:
+            return None
+        masters, err = _pkg_get(pkg, "masters")
+        if err is not None or not isinstance(masters, (list, tuple)) or not all(isinstance(m, str) for m in masters) or len(masters) <= 1:
+            return None
+        master, err = _pkg_get(pkg, "master")
+        if err is not None or not isinstance(master, str) or master not in masters:
+            return None
+        _note_request_master(master, len(masters))
+        return _master_unconfirmed(master, len(masters))
+    except Exception:
+        return None
+
+
 def _one_master_problem():
     """None when the font in front has exactly one master, otherwise the reason. READ ONLY. flWorkspace.currentPackage follows the
     font window in front (live 262-264)."""
+    return _masters_count_problem()[1]
+
+
+def _masters_count_problem():
+    """(mastersCount or None, None when it is exactly 1, otherwise the reason). READ ONLY. v0.224: split out of _one_master_problem so
+    that create_glyph's layer step can go on when the count is a whole number above 1."""
     import sys as _sys
     mod = _sys.modules.get("fontlab") or fl
     try:
         ws = mod.flWorkspace.instance()
     except Exception as exc:
-        return f"the workspace could not be read ({type(exc).__name__}: {exc})"
+        return None, f"the workspace could not be read ({type(exc).__name__}: {exc})"
     pkg, err = _pkg_get(ws, "currentPackage")
     if err is not None:
-        return err
+        return None, err
     if pkg is None:
-        return "the workspace has no current package"
+        return None, "the workspace has no current package"
     masters_count, err = _pkg_get(pkg, "mastersCount")
     if err is not None:
-        return err
+        return None, err
     if type(masters_count) is not int or isinstance(masters_count, bool):
-        return f"the number of masters is unknown (mastersCount is {masters_count!r})"
+        return None, f"the number of masters is unknown (mastersCount is {masters_count!r})"
     if masters_count != 1:
-        return f"this font has {masters_count} masters, and a layer at creation was tested only with one"
-    return None
+        return masters_count, f"this font has {masters_count} masters, and a layer at creation was tested only with one"
+    return 1, None
 
 
 def _create_glyph_layer(name):
@@ -1091,16 +1230,19 @@ def _create_glyph_layer(name):
     def no_layer(why):
         return {"layer_note": f"The glyph has no layer: {why}.", "fontlab_changed_mark": {"called": False, "reason": "the glyph has no layer"}}
     try:
-        why = _one_master_problem()
-        if why is not None:
+        count, why = _masters_count_problem()
+        if why is not None and not (type(count) is int and count > 1):     # v0.224: several masters go on below
             return no_layer(why)
-        ctx, refusal = _modern_edit_target(name, create_layer=True)
+        # v0.224: with several masters, a layer for every master (_modern_edit_target's mm="create"; DECISIONS 2026-11-27, choice a)
+        ctx, refusal = _modern_edit_target(name, create_layer=True, mm="create")
         if ctx is None:
             return no_layer(str(refusal.get("reason") or "the layer could not be created"))
         out = {}
         if ctx.get("layer_created"):
             out["layer_created"] = ctx["layer_created"]
             out["layer_name_source"] = ctx.get("layer_name_source")
+            if ctx.get("layers_created"):
+                out["layers_created"] = list(ctx["layers_created"])
             _guard_mark(ctx["font"], name, "layer_created", out)
         else:
             out["fontlab_changed_mark"] = {"called": False, "reason": "no layer was created for the glyph here"}
@@ -1377,31 +1519,40 @@ def get_glyph_width(name):
     if glyph is None:
         return {"open": True, "found": False, "reason": f"no glyph named {name!r}"}
     advance, modern_reason = None, None
+    several = False
     try:
         w, _how = _modern_wrapper(glyph, font)
     except Exception as exc:
         w, modern_reason = None, f"FontLab's modern glyph could not be reached ({exc})"
     if w is not None:
+        mi = _glyph_masters(w)              # v0.224
+        several = _several_masters(mi)
         try:
-            layer = w.activeLayer
+            layer = _glyph_layer(w)
         except Exception as exc:
             layer, modern_reason = None, f"the modern active layer could not be read: {type(exc).__name__}: {exc}"
         if layer is None and modern_reason is None:
-            modern_reason = "the glyph has no active modern layer"
+            modern_reason = (f"the glyph has no layer for the current master {mi['master']!r}" if several
+                             else "the glyph has no active modern layer")
         if layer is not None:
             try:
-                advance = _num(w.advanceWidth)
+                # v0.224: on several masters the master layer's own advanceWidth (live MR5 2101-2113), not the glyph's
+                advance = _num(layer.advanceWidth if several else w.advanceWidth)
                 if advance is None:
                     modern_reason = "advanceWidth did not return a number"
             except Exception as exc:
                 modern_reason = f"advanceWidth could not be read: {type(exc).__name__}: {exc}"
     legacy, legacy_error = None, None
-    try:
-        legacy = _num(glyph.width)
-        if legacy is None:
-            legacy_error = "glyph.width did not return a number"
-    except Exception as exc:
-        legacy_error = f"{type(exc).__name__}: {exc}"
+    if several:
+        # v0.224: FontLab's legacy view shows another master on such a font (MR 2074, 2076a), so it is no cross-check and no fallback
+        legacy_error = "not read: on a font with several masters FontLab's older view can show another master (MR 2074)"
+    else:
+        try:
+            legacy = _num(glyph.width)
+            if legacy is None:
+                legacy_error = "glyph.width did not return a number"
+        except Exception as exc:
+            legacy_error = f"{type(exc).__name__}: {exc}"
     out = {"open": True, "found": True, "name": name, "advance_width": advance, "legacy_width": legacy}
     if advance is not None:
         out.update(width=advance, source="modern")
@@ -1627,6 +1778,112 @@ _EXISTING_LAYER_FOUND = "the glyph already has a layer"
 _EXISTING_LAYER_PREFIXES = (_EXISTING_LAYER_MAYBE, _EXISTING_LAYER_FOUND)
 
 
+# --------------------------------------------------------------------------
+# v0.224: fonts with several masters (design d, DECISIONS 2026-11-27 and 2026-11-28; facts: mental-model/topics/masters.md).
+# Every glyph tool uses FontLab's CURRENT master (flPackage.master of the glyph's own package, w.package as in v0.150). Reads look the
+# master's layer up by name (w.findLayer, live MR5 2101-2113): the glyph's active layer can be another master's (MR5 2105-2106,
+# 2085-2088), and reading changes nothing. Writes align the glyph first: ONE flLayer.setActive() on the master's layer when the active
+# layer differs (MR6 2119-2122: aligned, and selecting the glyph then no longer splits FontLab's master), because calls such as
+# flGlyph.setSB act on the active layer. A glyph with no layer gets one for EVERY master, then ONE fontlab.Update at once: layers added
+# through the API are thrown away by the next legacy font.update() unless a sync came first (MR7-MR9 2126-2148). A tool that has not
+# been run on two masters refuses on such a font (_modern_edit_target's mm, decision B). With one master, or when the masters cannot
+# be read, everything stays as before v0.224 (w.activeLayer), and the reply headers say "unknown" in the second case.
+# --------------------------------------------------------------------------
+
+def _glyph_masters(w):
+    """{"master", "masters", "count"} of the glyph's own package, or {"error"}. READ ONLY; records the master for the reply headers.
+    Never raises."""
+    try:
+        pkg, err = _pkg_get(w, "package")
+        if err is not None or pkg is None:
+            raise ValueError(err or "the glyph names no package of its own")
+        masters, err = _pkg_get(pkg, "masters")
+        if err is not None:
+            raise ValueError(err)
+        if not isinstance(masters, (list, tuple)) or not masters or not all(isinstance(m, str) for m in masters):
+            raise ValueError(f"the masters are not a plain list of names ({type(masters).__name__})")
+        master, err = _pkg_get(pkg, "master")
+        if err is not None:
+            raise ValueError(err)
+        if not isinstance(master, str) or master not in masters:
+            raise ValueError("the current master is not one of the font's masters")
+    except Exception as exc:
+        _note_request_master(None, "unknown")
+        return {"error": f"the font's masters could not be read ({exc})"}
+    _note_request_master(master, len(masters))
+    return {"master": master, "masters": list(masters), "count": len(masters)}
+
+
+def _several_masters(mi):
+    """True only for a readable master list of more than one master."""
+    return isinstance(mi.get("count"), int) and mi["count"] > 1
+
+
+def _glyph_layer(w):
+    """The layer every tool uses: on a font with several masters the current master's layer found by name (None when the glyph has none),
+    otherwise w.activeLayer as before v0.224. May raise like w.activeLayer."""
+    mi = _glyph_masters(w)
+    if _several_masters(mi):
+        return w.findLayer(mi["master"])
+    return w.activeLayer
+
+
+def _layer_name(layer):
+    v, err = _tl_call(lambda: _call0(layer, "name"))
+    return str(v) if err is None and v is not None else None
+
+
+def _align_glyph(w, layer, master):
+    """ONE layer.setActive() when the glyph's active layer is not the master's (MR6 2119). (aligned_from, None) or (None, reason);
+    aligned_from is None when nothing had to be done."""
+    active, err = _tl_call(lambda: w.activeLayer)
+    if err is not None:
+        return None, f"the glyph's active layer could not be read ({err})"
+    before = _layer_name(active) if active is not None else None
+    if before == master:
+        return None, None
+    _v, err = _tl_call(lambda: layer.setActive())
+    if err is not None:
+        return None, f"the glyph's active layer could not be set to master {master!r} ({err})"
+    after, err = _tl_call(lambda: w.activeLayer)
+    if err is not None or after is None or _layer_name(after) != master:
+        return None, f"the glyph's active layer did not become master {master!r} after setActive()"
+    return before or "none", None
+
+
+def _ensure_master_layers(w, mi):
+    """A layer for EVERY master of a glyph that has none for the current master (FontLab's own New Glyph makes them all, MR3 2081),
+    by ONE findLayerCreate per missing master (live MR5 2105, 2106); then the current master's layer made active (MR6), and ONE
+    fontlab.Update at once (MR9 2142-2148). Returns ({"layer", "layers_created"}, None) or (None, reason)."""
+    import sys as _sys
+    made = []
+    for m in mi["masters"]:
+        found, err = _tl_call(lambda mm=m: w.findLayer(mm))
+        if err is not None:
+            return None, f"the layer of master {m!r} could not be looked up ({err})"
+        if found is None:
+            _v, err = _tl_call(lambda mm=m: w.findLayerCreate(mm))
+            if err is not None:
+                return None, f"findLayerCreate({m!r}) failed ({err})" + (f"; layers created before it: {made}" if made else "")
+            made.append(m)
+    missing = [m for m in mi["masters"] if _tl_call(lambda mm=m: w.findLayer(mm))[0] is None]
+    if missing:
+        return None, f"no layer could be found afterwards for master(s) {missing}; layers created: {made}"
+    layer = _tl_call(lambda: w.findLayer(mi["master"]))[0]
+    _from, why = _align_glyph(w, layer, mi["master"])
+    if why is not None:
+        return None, why + f"; layers created: {made}"
+    upd = getattr(_sys.modules.get("fontlab") or fl, "Update", None)
+    if callable(upd):
+        _tl_call(lambda: upd(w))
+    return {"layer": layer, "layers_created": made}, None
+
+
+_MM_NOT_RUN = ("this tool has not yet been run on a font with several masters (this one has {n}; the current master is {m!r}), so it "
+               "refuses here instead of guessing what FontLab does{extra}; nothing was {what}. It works on fonts with one master. What "
+               "would lift this: a live run of the tool on a font with two masters (mental-model/topics/refusals.md)")
+
+
 def _ensure_modern_layer(font, glyph, w, name):
     """Create the missing modern layer of a positively empty glyph. Returns ({"layer", "layer_name"}, None) or (None, reason)."""
     lname, why, lsource = _derive_layer_name(font, name, True, w)
@@ -1664,9 +1921,12 @@ def _ensure_modern_layer(font, glyph, w, name):
     return {"layer": layer, "layer_name": made, "layer_name_source": lsource}, None
 
 
-def _modern_edit_target(name, create_layer=False):
+def _modern_edit_target(name, create_layer=False, mm=None):
     """What a modern metric edit needs. Returns (ctx, None) or (None, reply dict): ctx has font, glyph, w, tr and layer_nodes
-    (None when unreadable). A glyph whose modern layer does not exist (not opened in an editor tab yet) is a refusal."""
+    (None when unreadable). A glyph whose modern layer does not exist (not opened in an editor tab yet) is a refusal.
+    v0.224, a font with several masters: mm=None refuses (the tool was not run on two masters); mm="ok" uses the current master's
+    layer, aligning the glyph to it first (aligned_from in ctx); mm="create" allows the call only to give a glyph without that layer
+    its layers (one per master, layers_created in ctx). ctx then also has master and master_count."""
     font = _open_font()
     if font is None:
         return None, {"open": False}
@@ -1678,6 +1938,9 @@ def _modern_edit_target(name, create_layer=False):
         w, _how = _modern_wrapper(glyph, font)
     except Exception as exc:
         return None, dict(base, reason=f"FontLab's modern glyph could not be reached ({exc})", glyph=glyph, font=font)
+    mi = _glyph_masters(w)
+    if _several_masters(mi):
+        return _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base)
     try:
         layer = w.activeLayer
     except Exception:
@@ -1707,6 +1970,58 @@ def _modern_edit_target(name, create_layer=False):
     tr, tr_source = _trymetrics_transform()
     return {"font": font, "glyph": glyph, "w": w, "tr": tr, "tr_source": tr_source, "layer_nodes": nodes,
             "layer_created": layer_created, "layer_name_source": layer_source}, None
+
+
+def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
+    """v0.224: _modern_edit_target on a font with several masters (see there). Never raises out of a plain read."""
+    master, count = mi["master"], mi["count"]
+    mbase = dict(base, master=master, master_count=count, glyph=glyph, font=font)
+    if mm not in ("ok", "create"):
+        return None, dict(mbase, multi_master_refused=True, reason=_MM_NOT_RUN.format(n=count, m=master, extra="", what="changed"))
+    why = _master_unconfirmed(master, count)        # v0.225: before any change, the alignment and new layers included
+    if why is not None:
+        return None, dict(mbase, master_unconfirmed=True, reason=why)
+    layer, err = _tl_call(lambda: w.findLayer(master))
+    if err is not None:
+        return None, dict(mbase, reason=f"the layer of the current master {master!r} could not be looked up ({err}); nothing was changed")
+    aligned_from, layers_created = None, None
+    if layer is None:
+        empty = _tryshape_known_empty(_tryshape_state(glyph))
+        if not (create_layer and empty):
+            return None, dict(mbase, reason=(f"the glyph has no layer for the current master {master!r}"
+                                             + ("" if empty else " although it may hold drawn work on another master")
+                                             + "; nothing was changed"))
+        made, why = _ensure_master_layers(w, mi)
+        if made is None:
+            return None, dict(mbase, create_layer_error=why,
+                              reason=f"the glyph has no layer yet and its layers could not be created: {why}")
+        layer, layers_created = made["layer"], made["layers_created"]
+        _guard_register(font, name, "layer_created")
+    elif mm == "create":
+        return None, dict(mbase, multi_master_refused=True,
+                          reason=_MM_NOT_RUN.format(n=count, m=master, what="changed",
+                                                    extra=" (on such a font it only gives a glyph without a layer its layers)"))
+    else:
+        aligned_from, why = _align_glyph(w, layer, master)
+        if why is not None:
+            return None, dict(mbase, reason=why + "; nothing was changed")
+    nodes = None
+    try:
+        n = layer.nodesCount
+        nodes = int(n() if callable(n) else n)
+    except Exception:
+        nodes = None
+    tr, tr_source = _trymetrics_transform()
+    ctx = {"font": font, "glyph": glyph, "w": w, "tr": tr, "tr_source": tr_source, "layer_nodes": nodes,
+           "layer_created": master if layers_created else None, "layer_name_source": "masters" if layers_created else None,
+           "master": master, "master_count": count}
+    if layers_created:
+        ctx["layers_created"] = layers_created
+        _REQUEST_MASTER["created"].extend((name, m) for m in layers_created)
+    if aligned_from is not None:
+        ctx["aligned_from"] = aligned_from
+        _REQUEST_MASTER["aligned"].append((name, aligned_from))
+    return ctx, None
 
 
 def _public_refusal(refusal):
@@ -1824,7 +2139,7 @@ def set_glyph_width(name, new_width):
     v0.197: the width is rounded to a whole unit first (rule B, a half rounds up): after advanceWidth = 437.5 FontLab's two
     views disagreed (legacy 437.5, advanceWidth 438.0, AW 1449), while its width field keeps whole units (AW2 1456)."""
     target = _round_half_up(new_width)
-    ctx, refusal = _modern_edit_target(name, create_layer=True)
+    ctx, refusal = _modern_edit_target(name, create_layer=True, mm="ok")
     if ctx is not None:
         out = _set_width_modern(ctx, name, target)
         if ctx.get("layer_created"):
@@ -1850,7 +2165,7 @@ def set_glyph_width(name, new_width):
 def set_glyph_sidebearings(name, left, right):
     """Move the outline so that LSB = left and RSB = right (modern flGlyph.setSB, identity transform); the advance width becomes
     LSB + ink + RSB. Refused when there is no modern layer or no outline. Verified by re-reading through the modern getters."""
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.update({"requested": {"left": left, "right": right}})
@@ -1907,7 +2222,7 @@ def draw_polygon(name, contours, rounded=None):
     (creating the missing layer first when the glyph is empty). Everything is built detached first; only layer.addShape touches the glyph.
     Verified by re-reading the modern layer: 1 shape, as many nodes as points, as many contours as polygons. Never saves."""
     base = {"open": True, "name": name, "drawn": False, "route": "modern"}
-    ctx, refusal = _modern_edit_target(name, create_layer=True)
+    ctx, refusal = _modern_edit_target(name, create_layer=True, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -2217,7 +2532,7 @@ def draw_path(name, contours, rounded=None, closed_flags=None):
     problems = _path_check_request(contours, flags)
     if problems:
         return dict(base, reason="the request cannot be drawn, nothing was changed: " + " | ".join(problems[:5]))
-    ctx, refusal = _modern_edit_target(name, create_layer=True)
+    ctx, refusal = _modern_edit_target(name, create_layer=True, mm="create")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -2973,7 +3288,7 @@ def move_nodes(name, moves, rounded=None):
     was applied by the route), no node twice. Every check runs before anything is touched; see the section comment. Never saves."""
     base = {"open": True, "name": name, "moved": False, "route": "modern", "moves_requested": len(moves),
             "coordinates_rounded": list(rounded) if rounded else []}
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -3134,7 +3449,7 @@ def add_contours(name, expected_contours, contours, rounded=None, closed_flags=N
     problems = _path_check_request(contours, flags)
     if problems:
         return dict(base, reason="the request cannot be built, nothing was added: " + " | ".join(problems[:5]))
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -5600,12 +5915,19 @@ def debug_try_history(name, shape, go):
 #       allowed); the state before and after, also through a rebuilt wrapper
 #   stage=setmaster&master=M&notify=0|1                  ONE pkg.setMaster(M, False|True); pkg.master and the active layer of the
 #       first 5 glyphs named mr... before and after
+#   stage=setactive&name=G&master=M (v0.223)             ONE w.findLayer(M).setActive() (its docstring: "setActive()", MR6 2115) on a
+#       glyph that has a layer named M; pkg.master, the glyph's state and the active layer of the first 5 mr... glyphs before and
+#       after, the state also through a rebuilt wrapper. MR5 2105-2113: findLayerCreate left the first layer made active, setMaster
+#       moved no glyph's active layer, and selecting a glyph moved FontLab's master to that glyph's active layer.
+# isMasterLayer and isActive (docstrings "bool isMasterLayer()", "bool isActive()") read as bool attributes live (MR5 2101: calling
+# them raised "'bool' object is not callable"): since v0.223 a bool is taken as it is and a callable is called once.
 # Never called: font.update(), save, removeLayer, removeMaster, addMaster, renameMaster, a changed mark or a panel refresh,
-# flLayer.boundingBox, setActive, updateActiveLayer. No native object is indexed or iterated (font.glyphs is the legacy list).
+# flLayer.boundingBox, updateActiveLayer, and setActive outside stage=setactive. No native object is indexed or iterated
+# (font.glyphs is the legacy list).
 # --------------------------------------------------------------------------
 
 _TRYMASTER_MAX = 10
-_TRYMASTER_STAGES = ("state", "width", "kern", "addlayer", "setmaster")
+_TRYMASTER_STAGES = ("state", "width", "kern", "addlayer", "setmaster", "setactive")
 _TRYMASTER = {s: 0 for s in _TRYMASTER_STAGES}
 _TRYMASTER_GLYPHS_MAX = 5
 
@@ -5626,7 +5948,9 @@ def _trymaster_layer(layer):
     v, err = _tl_call(lambda: _call0(layer, "name"))
     out["name"] = str(v) if err is None else {"error": err}
     for label, attr in (("is_master_layer", "isMasterLayer"), ("is_active", "isActive")):
-        v, err = _tl_call(lambda a=attr: getattr(layer, a)())
+        v, err = _tl_call(lambda a=attr: getattr(layer, a))       # a bool attribute live (MR5 2101); a method by its docstring
+        if err is None and type(v) is not bool and callable(v):
+            v, err = _tl_call(v)
         out[label] = v if (err is None and type(v) is bool) else ({"error": err} if err is not None else f"not a bool: {type(v).__name__}")
     for label, attr in (("shapes", "shapesCount"), ("nodes", "nodesCount")):
         v, err = _tl_call(lambda a=attr: _call0(layer, a))
@@ -5676,12 +6000,37 @@ def _trymaster_glyph(font, name):
     return glyph, w, None
 
 
+def _trymaster_mr_names(font):
+    """The names of the first _TRYMASTER_GLYPHS_MAX glyphs named mr..., from the legacy list."""
+    picked = []
+    for g in font.glyphs:
+        if len(picked) >= _TRYMASTER_GLYPHS_MAX:
+            break
+        nm = str(g.name)
+        if nm.startswith("mr"):
+            picked.append(nm)
+    return picked
+
+
+def _trymaster_actives(font, picked):
+    """{name: the name of its activeLayer, None, or {"error"}} for each picked glyph. Read only."""
+    res = {}
+    for nm in picked:
+        _g, wg, why2 = _trymaster_glyph(font, nm)
+        if wg is None:
+            res[nm] = {"error": why2}
+            continue
+        lay, lerr = _tl_call(lambda: wg.activeLayer)
+        res[nm] = {"error": lerr} if lerr is not None else (None if lay is None else str(_tl_call(lambda: _call0(lay, "name"))[0]))
+    return res
+
+
 def debug_try_master(stage, name, master, value, a, b, notify, go):
-    """v0.222: masters addressed by name. See the section comment. Never raises out of the route's try."""
+    """v0.222 (stage setactive v0.223): masters addressed by name. See the section comment. Never raises out of the route's try."""
     import sys as _sys
     if stage not in _TRYMASTER_STAGES:
         return {"error": "stage must be one of " + ", ".join(_TRYMASTER_STAGES)}
-    if stage in ("state", "width", "addlayer") and not _trymaster_name_ok(name):
+    if stage in ("state", "width", "addlayer", "setactive") and not _trymaster_name_ok(name):
         return {"error": "name must be a glyph name of 3 to 63 characters from A-Z a-z 0-9 . _ - starting with mr"}
     if stage == "kern" and not (_trymaster_name_ok(a) and _trymaster_name_ok(b)):
         return {"error": "a and b must be glyph names of 3 to 63 characters from A-Z a-z 0-9 . _ - starting with mr"}
@@ -5701,7 +6050,8 @@ def debug_try_master(stage, name, master, value, a, b, notify, go):
                 "width": "sets ONE layer.advanceWidth on the named master's layer, then ONE fontlab.Update(glyph)",
                 "kern": "sets ONE pair in the named master's kerning table (pkg.kerning(master).set)",
                 "addlayer": "adds ONE layer named after the master (findLayerCreate)",
-                "setmaster": "calls ONE pkg.setMaster(master, notify)"}[stage]
+                "setmaster": "calls ONE pkg.setMaster(master, notify)",
+                "setactive": "calls ONE setActive() on the glyph's layer named after the master"}[stage]
         return {"error": f"stage={stage} {what}. Add &go=yes to run it.", "calls_so_far": dict(_TRYMASTER), "max_calls": _TRYMASTER_MAX}
     mod = _sys.modules.get("fontlab") or fl
     ws, pkg, why = _trysync_target(mod)
@@ -5723,7 +6073,7 @@ def debug_try_master(stage, name, master, value, a, b, notify, go):
         return {"open": True, "error": f"master {master!r} is not one of the package's masters; nothing was called", "masters": masters,
                 "calls_so_far": dict(_TRYMASTER)}
     glyph = w = None
-    if stage in ("state", "width", "addlayer"):
+    if stage in ("state", "width", "addlayer", "setactive"):
         glyph, w, why = _trymaster_glyph(font, name)
         if w is None:
             return {"open": True, "error": why, "calls_so_far": dict(_TRYMASTER)}
@@ -5811,24 +6161,34 @@ def debug_try_master(stage, name, master, value, a, b, notify, go):
         except Exception as exc:
             out["rebuilt_wrapper_error"] = f"{type(exc).__name__}: {exc}"
         return out
+    if stage == "setactive":
+        before = _trymaster_state(w, masters)
+        layer, err = _tl_call(lambda: w.findLayer(master))
+        if err is not None or layer is None:
+            return dict(base, name=name, master_used=master, state_before=before,
+                        error=f"the glyph has no layer named {master!r}" + (f" ({err})" if err else "") + "; nothing was called")
+        picked = _trymaster_mr_names(font)
+        out = dict(base, name=name, master_used=master, state_before=before, active_layers_before=_trymaster_actives(font, picked),
+                   call=f"findLayer({master!r}).setActive()")
+        returned, set_err = _tl_call(lambda: layer.setActive())
+        out["set_error"] = set_err
+        out["set_returned"] = _tryfont_plain(returned)
+        after_master, err = _pkg_get(pkg, "master")
+        out["current_master_after"] = after_master if isinstance(after_master, str) else {"error": err or f"not a name: {type(after_master).__name__}"}
+        out["state_after"] = _trymaster_state(w, masters)
+        out["active_layers_after"] = _trymaster_actives(font, picked)
+        try:
+            _MODERN_CACHE.pop(int(_call0(glyph, "id")), None)
+            w2, how2 = _modern_wrapper(glyph, font)
+            out["state_after_rebuilt_wrapper"] = _trymaster_state(w2, masters)
+            out["rebuilt_wrapper"] = how2
+        except Exception as exc:
+            out["rebuilt_wrapper_error"] = f"{type(exc).__name__}: {exc}"
+        return out
     # stage == setmaster
-    picked = []
-    for g in font.glyphs:
-        if len(picked) >= _TRYMASTER_GLYPHS_MAX:
-            break
-        nm = str(g.name)
-        if nm.startswith("mr"):
-            picked.append(nm)
+    picked = _trymaster_mr_names(font)
     def _actives():
-        res = {}
-        for nm in picked:
-            _g, wg, why2 = _trymaster_glyph(font, nm)
-            if wg is None:
-                res[nm] = {"error": why2}
-                continue
-            lay, lerr = _tl_call(lambda: wg.activeLayer)
-            res[nm] = {"error": lerr} if lerr is not None else (None if lay is None else str(_tl_call(lambda: _call0(lay, "name"))[0]))
-        return res
+        return _trymaster_actives(font, picked)
     before = _actives()
     setter = getattr(pkg, "setMaster", None)
     out = dict(base, master_used=master, notify=(notify == "1"), active_layers_before=before,
@@ -6086,6 +6446,15 @@ def _kern_package_by_path(mod, font):
     return pkg, None
 
 
+def _kern_mm_refusal(target, verb):
+    """v0.224 (decision B): a kerning case not yet run on a font with several masters refuses there. None, or the refusal dict."""
+    masters = target["masters"]
+    if len(masters) <= 1:
+        return None
+    return {"open": True, "multi_master_refused": True, "master": target["master"], "master_count": len(masters),
+            "error": _MM_NOT_RUN.format(n=len(masters), m=target["master"], extra="", what=verb)}
+
+
 def _kern_table_target(font, count):
     """(target, None) or (None, error text). READ ONLY. The current master's kerning table of the current font, matched as
     /kerning/pairs always did: with one font open the workspace's current package (v0.104), with several only by path
@@ -6113,6 +6482,7 @@ def _kern_table_target(font, count):
     master, err = _pkg_get(pkg, "master")
     if not isinstance(master, str) or master not in masters:
         return None, "the current master could not be read as one of the font's masters" + (f" ({err})" if err else "")
+    _note_request_master(master, len(masters))        # v0.224: named in the reply headers, as the glyph tools do
     try:
         kerning_of = pkg.kerning
         if not callable(kerning_of):
@@ -6480,6 +6850,9 @@ def get_kerning_groups(groups=None, glyphs=None, all_groups=False, confirmed=Fal
     target, why = _kern_table_target(font, count)
     if target is None:
         return {"open": True, "error": why}
+    refused = _kern_mm_refusal(target, "read")       # v0.224
+    if refused is not None:
+        return refused
     pkg, masters, master, kerning, by_name = target["pkg"], target["masters"], target["master"], target["kerning"], target["by_name"]
     try:
         container = kerning.groups
@@ -6736,6 +7109,13 @@ def set_kerning_pairs(pairs):
     if too_big:
         return {"open": True, "error": f"larger than the font's {upm:g} units per em, either way: " + ", ".join(too_big[:5]) + "; nothing was set"}
     class_sides = [(side, nm) for a, b, _v in wanted for side, nm in (("left", a), ("right", b)) if nm[:1] == "@"]
+    if class_sides:                              # v0.224: class sides were not run on two masters
+        refused = _kern_mm_refusal(target, "set")
+        if refused is not None:
+            return refused
+    why = _master_unconfirmed(master, len(target["masters"]))       # v0.225: before the first entry is written
+    if why is not None:
+        return {"open": True, "master_unconfirmed": True, "master": master, "master_count": len(target["masters"]), "error": why}
     classes = {}
     if class_sides:                              # v0.194: only a request with a class side reads the groups here
         classes, why = _kern_class_targets(pkg, kerning, class_sides, by_name)
@@ -6876,6 +7256,9 @@ def remove_kerning_pairs(pairs):
     target, why = _kern_table_target(font, count)
     if target is None:
         return {"open": True, "error": f"{why}; nothing was removed"}
+    refused = _kern_mm_refusal(target, "removed")       # v0.224
+    if refused is not None:
+        return refused
     pkg, master, kerning, getter, by_name = target["pkg"], target["master"], target["kerning"], target["getter"], target["by_name"]
     missing = sorted(set(nm for a, b in wanted for nm in (a, b) if nm[:1] != "@" and nm not in by_name))
     if missing:
@@ -7043,6 +7426,9 @@ def _kge_open(group, verb):
     target, why = _kern_table_target(font, count)
     if target is None:
         return None, {"open": True, "error": f"{why}; nothing was {verb}"}
+    refused = _kern_mm_refusal(target, verb)       # v0.224
+    if refused is not None:
+        return None, refused
     kerning, master = target["kerning"], target["master"]
     try:
         container = kerning.groups
@@ -9762,11 +10148,13 @@ def _tryshape_read(obj, attrs):
     return out
 
 
-def _tryshape_modern_state(w):
-    """(state dict, layer or None) of the MODERN active layer - the layer FontLab's editor draws."""
+def _tryshape_modern_state(w, by_master=False):
+    """(state dict, layer or None) of the MODERN active layer - the layer FontLab's editor draws. v0.224: by_master=True (the outline
+    read) takes the current master's layer found by name on a font with several masters (_glyph_layer); writes align the glyph first,
+    so their active layer is that layer already."""
     st = {}
     try:
-        layer = w.activeLayer
+        layer = _glyph_layer(w) if by_master else w.activeLayer
     except Exception as exc:
         st["active_layer"] = f"error: {type(exc).__name__}: {exc}"
         return st, None
@@ -12112,7 +12500,7 @@ def _read_modern_outline(name):
         font = fl.CurrentFont()
         glyph = _find_glyph(font, name)
         w, _how = _modern_wrapper(glyph, font)
-        state, layer = _tryshape_modern_state(w)
+        state, layer = _tryshape_modern_state(w, by_master=True)       # v0.224: the outline read
     except Exception as exc:
         return {"available": False, "error": f"the modern glyph could not be reached: {type(exc).__name__}: {exc}"}
     if layer is None:
@@ -12182,7 +12570,7 @@ def _component_source_read(font, name):
     pair, err = _tl_call(lambda: _modern_wrapper(glyph, font))
     if err is not None:
         return {"error": f"the source glyph's modern side could not be reached ({err})"}
-    layer, err = _tl_call(lambda: pair[0].activeLayer)
+    layer, err = _tl_call(lambda: _glyph_layer(pair[0]))       # v0.224: the current master's layer
     if err is not None or layer is None:
         return {"error": f"the source glyph has no readable modern active layer ({err or 'None'})"}
     layer_name, err = _tl_call(lambda: str(_call0(layer, "name")))
@@ -12218,7 +12606,7 @@ def _add_component_boxes(w, font, entries):
     if not wanted:
         return None
     t0 = time.perf_counter()
-    shapes, err = _tl_call(lambda: w.activeLayer.shapes)
+    shapes, err = _tl_call(lambda: _glyph_layer(w).shapes)       # v0.224: the current master's layer
     why = None
     if err is not None:
         why = f"layer.shapes could not be read ({err})"
@@ -12251,9 +12639,19 @@ def _modern_only_outline(name, route):
         return {"open": True, "found": False, "reason": f"no glyph named {name!r}"}
     try:
         w, how = _modern_wrapper(glyph, font)
-        state, layer = _tryshape_modern_state(w)
+        state, layer = _tryshape_modern_state(w, by_master=True)
     except Exception:
         return None
+    mi = _glyph_masters(w)
+    if _several_masters(mi) and (layer is None or state.get("nodes") == 0):
+        # v0.224: on a font with several masters the legacy reader shows another master (MR 2074), so an empty or missing layer
+        # of the current master is answered here, from the modern side only, and never by the legacy route.
+        empty = {"open": True, "found": True, "name": name, "layer_route": route, "layer_name": state.get("layer_name") or mi["master"],
+                 "node_count": 0, "contour_count_reported": 0, "contour_count_grouped": 0, "contours": [],
+                 "component_count": state.get("components") if layer is not None else 0}
+        if layer is None:
+            empty["master_layer_missing"] = True
+        return empty
     if layer is None:
         return None
     nodes = state.get("nodes")
@@ -12270,7 +12668,7 @@ def _modern_only_outline(name, route):
                                  "layer was not read instead, because reading it can flatten a Power Brush glyph"))
     desc = {}
     try:
-        _describe_modern_glyph(w, desc)
+        _describe_modern_glyph(w, desc, by_master=True)
     except Exception as exc:
         desc["shapes_error"] = f"{type(exc).__name__}: {exc}"
     if desc.get("shapes_error") or not isinstance(desc.get("shapes"), list):
@@ -12867,12 +13265,12 @@ def _legacy_current_name():
         return f"<error: {exc}>"
 
 
-def _describe_modern_glyph(g, out):
+def _describe_modern_glyph(g, out, by_master=False):
     """Fill `out` with the modern glyph's name, active layer name and, for every
     shape in layer.shapes (a real Python list), type, contour count and QTransform
     entries. Read-only. May raise; callers catch."""
     out["modern_glyph_name"] = str(g.name)
-    layer = g.activeLayer
+    layer = _glyph_layer(g) if by_master else g.activeLayer       # v0.224: by_master, the outline read
     out["layer_name"] = str(layer.name)
     try:
         _n = layer.nodesCount
@@ -19016,10 +19414,17 @@ def _activity_note(method, raw_path, body, response, client=None, launcher=None)
                 error = f"HTTP {code}"
             _act_change("probe", f"probe {path} (go=yes): " + (f"error: {_act_text(error)}" if error else "answered"), False)
             return
-        if path in _ACT_SILENT or _ACTIVITY_LOG == "writes":
+        if path in _ACT_SILENT:
             return
         label = _ACT_READS.get(path) or ("probe, read-only" if path.startswith("/debug/") else "other")
         answer = reply() if code == 200 and len(response) <= _ACTIVITY_SHORT_REPLY else None
+        if isinstance(answer, dict) and answer.get("multi_master_refused") is True:
+            # v0.225 (MM2 2177, 2179): a refused read is a refusal, printed like a refused write, not counted as a read
+            why = answer.get("reason") or answer.get("error") or "refused"
+            _act_change("refused read", f"REFUSED {label} read: {_act_text(why)}", False)
+            return
+        if _ACTIVITY_LOG == "writes":
+            return
         if isinstance(answer, dict) and answer.get("open") is False:
             _ACT["no_font"][label] = _ACT["no_font"].get(label, 0) + 1
             return
@@ -19080,6 +19485,7 @@ def _handle(conn):
 
         _request_client = _act_client(headers.get("x-glyphbridge-client"))
         _request_launcher = _act_launcher(headers.get("x-glyphbridge-launcher"))
+        _note_request_expect(headers.get("x-glyphbridge-expect-master"))     # v0.225
         response = _route(method, path, body)
         # before sending: a change is logged even if the client is gone
         _change_log_note(method, path, body, response, headers)     # v0.204; never raises

@@ -2,6 +2,7 @@
 
 Watch points that were settled or dropped, one line each, in the order they were recorded. Moved from [WATCH-POINTS.md](../WATCH-POINTS.md) on 2026-11-10 and still added to. A settled fact lives in the file its line names.
 
+- 2026-11-28: "FontLab's current master splits" (MR3 2085–2088) settled: repeated with a control in MR5 (2106, 2111) and MM2 (2181, control 2184): selecting a glyph moves FontLab's master to that glyph's active layer, and a glyph aligned by a tool write no longer splits it ([topics/masters.md](../topics/masters.md) §1, §6, §7).
 - 2026-11-27: "The legacy view after a master switch" (MM 2054, 2060b) settled: on a font with two masters the legacy view kept showing `Bold`, after a master switch, with the glyph open in an editor and after `font.update()` (MR 2074, 2076a; MR2 2079a; [topics/masters.md](../topics/masters.md) §1); still open there: whether it shows the master added last or a layer by position.
 - 2026-11-26: "`fonts_changed` names a shared font name once" (1942, 1944) settled by design: server 0.97 lists each changed font as an object, same-named fonts apart with `same_name`, times and `in_front` (the user's choice of Option 2), run live FC 1945–1951 ([topics/server-and-endpoints.md](../topics/server-and-endpoints.md) §2, [LIVE-TESTS.md](../LIVE-TESTS.md)); in that run the agent named both fonts with their times.
 
