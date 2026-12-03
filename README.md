@@ -75,7 +75,6 @@ The same steps apply, with these differences:
 - Step 3: the Scripts folder is not in Documents but in `~/Library/Application Support/FontLab/FontLab 8/Scripts/` (FontLab's **Preferences > General > Open user data folder** opens it). Then choose **Scripts > Update/Install Scripts**: no restart needed.
 - Step 4: `command` is `.../venv/bin/python`, and paths use single forward slashes (no doubled backslashes). The config files: Claude Desktop `~/Library/Application Support/Claude/claude_desktop_config.json` (it usually has a `"preferences"` block already, so put a comma between it and `"mcpServers"`); ChatGPT Desktop `~/.codex/config.toml` (it appears after the app's first start); Antigravity `~/.gemini/config/mcp_config.json`.
 - Step 5: quit with **Cmd+Q**. Closing Antigravity's window leaves it running in the menu bar: quit it from its menu bar icon.
-- A Yes/No question from Glyphbridge can stay behind your AI app: watch for FontLab's bouncing Dock icon. After 45 seconds the question closes and nothing changes.
 
 Please report what works with other apps.
 

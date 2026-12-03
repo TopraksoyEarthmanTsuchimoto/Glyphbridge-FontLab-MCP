@@ -150,3 +150,8 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* before and after moving text, check that each line of the passage and of what remains has an even number of `**`, and close a cut span on both sides.
 - **Overlapping edits: name the words each side loses.** Resolving the merge, the agent shortened or dropped Mac text in four places and told the user only afterwards; the user accepted the result.
   *Lesson:* a merge plan lists, for each overlap, the words dropped or condensed from each side before anything is written.
+
+## Budgets (2026-12-03)
+
+- **The root README's budget read from the wrong row.** MARKDOWN-MAP's core table listed `mental-model/README.md` as `[README.md](README.md)` with 700 words. An agent took that row for the root README (budget 1,100, given in the prose below the table) and told the user twice that the root README was over budget; the user then nearly lowered its budget.
+  *Lesson:* read a budget by the file's path, not its name. Link text now gives the path wherever a file name is used more than once (MARKDOWN-MAP's header).

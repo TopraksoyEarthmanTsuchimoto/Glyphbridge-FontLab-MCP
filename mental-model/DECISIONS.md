@@ -35,7 +35,7 @@ A restart or GUI request says whether to act now or after which step or check, a
 
 ### 2026-11-18: every AI app is treated equally
 
-The docs name AI apps side by side, never one "instead of" another. Shared steps are written for "your AI app", and each app gets a section of the same rank ([README.md](../README.md)). Apps may be listed in an order, but none is presented as the default. Reason: the user's choice, after ChatGPT Desktop joined Claude Desktop as a tested client.
+The docs name AI apps side by side, never one "instead of" another. Shared steps are written for "your AI app", and each app gets a section of the same rank ([/README.md](../README.md)). Apps may be listed in an order, but none is presented as the default. Reason: the user's choice, after ChatGPT Desktop joined Claude Desktop as a tested client.
 
 ### 2026-11-14: editing existing glyphs
 
@@ -94,9 +94,9 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ## Talking to the person
 
-### 2026-11-30: on macOS, warn that FontLab's question can stay behind the AI app (Mac fork server 0.100, in 0.102)
+### 2026-11-30 and 2026-12-03: on macOS, warn that FontLab's question can stay behind the AI app (Mac fork server 0.100, in 0.102)
 
-- **On macOS, the tools that ask a Yes/No question in FontLab tell the agent to warn the person beforehand, and the unanswered reply repeats it (option A).** *Reason:* the user's choice ("option A will be enough") after 3029 and 3057. Not chosen: bringing the question or FontLab to the front (unresearched, may not be possible, would interrupt typing) and a README note alone.
+- **On macOS, the tools that ask a Yes/No question in FontLab tell the agent to warn the person beforehand, and the unanswered reply repeats it (option A).** *Reason:* the user's choice ("option A will be enough") after 3029 and 3057. Not chosen: bringing the question or FontLab to the front (unresearched, may not be possible, would interrupt typing) and a README note alone. The root README's macOS steps held such a note too; it was removed on 2026-12-03 (the user's choice: the README is for installation, and the agent warns).
 
 ### 2026-11-21 and 2026-11-24: speak only about real issues; the `.notdef` notice (built, listener 0.203 / server 0.83–0.84)
 
@@ -145,7 +145,7 @@ Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive
 
 ## Fonts
 
-### 2026-11-27 and 2026-11-28: fonts with several masters (research MM 2046–2062, MR–MR9 2070–2148; first build listener 0.224 / server 0.100, not yet run live)
+### 2026-11-27 and 2026-11-28: fonts with several masters (research MM 2046–2062, MR–MR9 2070–2148; first build listener 0.224 / server 0.100, run live MM2 2149–2184)
 
 Facts: [topics/masters.md](topics/masters.md).
 - **B as the base: a write goes to the current master, and the reply names it. A tool not yet seen on a font with two masters refuses on such a font until a run like MM has shown what it does.** *Reason:* MM saw five write tools change only the current master; FontLab stays the oracle for the rest.
@@ -291,6 +291,10 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **AI agents must be able to see which groups have which members** ([ROADMAP.md](ROADMAP.md) P1.6; proposed first and built only after approval). *Supersedes* "group membership is deliberately not read". *Reason:* K9 and the KERNING panel method depended on membership, which only FontLab's Classes panel could show; the members of one group are a small read.
 
 ## Repository and documents
+
+### 2026-12-03: a shared file name is written with its path in link text
+
+- **Where several files share a name (four README.md files), link text names the file by its path from the repository root, `/README.md` for the root one; the rule is in MARKDOWN-MAP.md's header.** *Reason:* an agent read the budget of `mental-model/README.md` (700) as the root README's (1,100) and told the user twice that the root README was over budget ([LESSONS.md](LESSONS.md), "Budgets"). The archive keeps its old link texts.
 
 ### 2026-12-03: the Windows and Mac forks merged; the Mac visit's builds are named "Mac fork"
 

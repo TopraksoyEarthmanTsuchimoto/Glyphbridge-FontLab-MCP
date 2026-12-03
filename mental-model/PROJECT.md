@@ -36,13 +36,13 @@ As of October 2026 there was only one MCP project for FontLab on GitHub which at
 - **Prefer small piece-by-piece of reads instead of whole-table or whole-font reads** where a few items is enough to answer the bigger question. Large reads need the person's approval.
 - No direct FontLab access from the MCP server, and no network exposure of the listener.
 - No TypeRig or other FontLab wrapper libraries. The project uses the FontLab API only, through probes ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md)).
-- No feature-based (GPOS), contextual or multi-master kerning in the current kerning tool.
+- No feature-based (GPOS), contextual or multi-master kerning in the kerning tools.
 
 ## Success criteria
 
 - A reply is either confirmed by FontLab's numbers or clearly marked as unconfirmed.
 - Every write is verified by a re-read, and no work in the font is lost by a tool.
-- All test harnesses pass, and each live-proven scenario is recorded in [CHECKLIST.md](CHECKLIST.md).
+- All test harnesses pass, and each live-proven scenario is recorded in its topic file and closed in [CHECKLIST.md](CHECKLIST.md).
 - Workflow success test: a fresh agent session can resume from the repository's documents alone ([HOW-TO-GET-ORGANIZED.md](HOW-TO-GET-ORGANIZED.md)).
 
 ## People and roles
