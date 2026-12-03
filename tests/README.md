@@ -10,7 +10,8 @@ Standard library only. FontLab and the MCP SDK are **stubbed**, so these run any
 read both scripts from the PARENT of `tests\` first (then `tests\` itself, then the current folder), so a stray copy inside
 `tests\` is ignored while the project-folder copy exists.
 
-**Two homes of the listener:** FontLab runs it from `...\Documents\FontLab\FontLab 8\Scripts\`; the tests read the copy in the
+**Two homes of the listener:** FontLab runs it from `...\Documents\FontLab\FontLab 8\Scripts\` on Windows and from
+`~/Library/Application Support/FontLab/FontLab 8/Scripts/` on macOS (MC 3000); the tests read the copy in the
 project folder. `run_all.py` prints which files it tested and compares the project copy with the one in that Scripts folder (set
 `GLYPHBRIDGE_FONTLAB_SCRIPTS` if yours is elsewhere): identical -> a note, different -> a WARNING (it never fails the run), missing ->
 a note. After any listener change, copy the tested file into the Scripts folder and restart the listener. It also warns if a file

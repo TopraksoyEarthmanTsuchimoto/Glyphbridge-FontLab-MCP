@@ -8,6 +8,14 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ## Principles and working rules
 
+### 2026-11-30: restarting the listener on macOS (Mac fork listener 0.224, in 0.226; run live 3050–3052)
+
+- **On macOS only, the listener allows its port to be reused (`SO_REUSEADDR`) before binding. A failed bind makes one connection to the port, sending nothing, and says which case it is; if that check itself fails, it says so.** *Reason:* the user's approval, after 3016 and 3038 showed advice to reopen FontLab, which would lose unsaved work. Not on Windows, where the same option could let two listeners share the port (general behaviour, not tested here). Not chosen: changing the messages only and keeping the wait.
+
+### 2026-11-30: the Mac visit stays on FontLab 8.4.2
+
+- **The visit continues with the FontLab 8.4.2 installed on that Mac; results there are recorded with that version.** *Reason:* the user's choice, after the agent recommended 8.9.5 so that macOS would be the one difference from Windows. A failure there may come from the version.
+
 ### 2026-11-26: every request for a user action says when
 
 A restart or GUI request says whether to act now or after which step or check, and what not to touch until the next step ([AGENTS.md](../AGENTS.md), the restart rule). *Reason:* the AG3 request named what to restart and what to leave running, but not when, while its first reading depended on Antigravity making no call before the cache was read; the user chose one rule for every user action over one for restarts only.
@@ -54,7 +62,7 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ### 2026-11-04: macOS compatibility
 
-- **Glyphbridge is kept macOS-compatible, although for now it can be tested only on Windows.** Where the code depends on the operating system (file locations, shortcuts, process calls), it handles macOS with the standard library as well. Such a macOS path is stub-tested where possible and recorded in [CHANGELOG.md](CHANGELOG.md) as never run on a Mac; nothing is called working on macOS before a live run there. Earlier cases: the launcher name (server 0.35 / 0.36) and the save shortcut (server 0.40). *Reason:* the user's choice: running tests on macOS may become possible only in the future.
+- **Glyphbridge is kept macOS-compatible, although for now it can be tested only on Windows.** Where the code depends on the operating system (file locations, shortcuts, process calls), it handles macOS with the standard library as well. Such a macOS path is stub-tested where possible and recorded in [CHANGELOG.md](CHANGELOG.md) as never run on a Mac; nothing is called working on macOS before a live run there. Earlier cases: the launcher name (server 0.35 / 0.36) and the save shortcut (server 0.40). *Reason:* the user's choice: running tests on macOS may become possible only in the future. Live runs on a Mac began on 2026-11-30 (MC, [LIVE-TESTS.md](LIVE-TESTS.md)); the rule stands.
 
 ### 2026-11-03: names read at the moment, not fixed strings
 
@@ -85,6 +93,10 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 - **Width and Unicode writes are not confirmation-gated; delete is** (a Yes/No dialog in FontLab), as are removing a kerning group and removing contours (2026-11-20, 2026-11-25). *Reason:* the first two are reversible.
 
 ## Talking to the person
+
+### 2026-11-30: on macOS, warn that FontLab's question can stay behind the AI app (Mac fork server 0.100, in 0.102)
+
+- **On macOS, the tools that ask a Yes/No question in FontLab tell the agent to warn the person beforehand, and the unanswered reply repeats it (option A).** *Reason:* the user's choice ("option A will be enough") after 3029 and 3057. Not chosen: bringing the question or FontLab to the front (unresearched, may not be possible, would interrupt typing) and a README note alone.
 
 ### 2026-11-21 and 2026-11-24: speak only about real issues; the `.notdef` notice (built, listener 0.203 / server 0.83–0.84)
 
@@ -166,6 +178,10 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **Names: with no name given, FontLab's own (`Unnamed`, `Unnamed1`, …); a name asked for is set as Font Info would set it. Whenever font names come up, the agent offers to explain the fields of Font Info's Names page.** *Reason:* the user's requirements; that page confuses new users.
 
 ## Glyphs
+
+### 2026-11-30: a legacy glyph id of 0 (built, Mac fork listener 0.223, in 0.226; run live 3016–3025)
+
+- **When the legacy glyph id reads 0, the modern glyph is accepted by its name alone, built on every use and never stored (design A); with any other id nothing changes.** *Reason:* the user's approval of design A: it needs no FontLab call unseen on macOS, and two fonts cannot share a stored object. Not chosen: design B (stored under font and name), which avoids the extra native references but needs a package-id read never run on a Mac. Evidence: [LIVE-TESTS.md](LIVE-TESTS.md), 3012–3015.
 
 ### 2026-11-26 and 2026-11-27: a tool that expands element transforms (research listener 0.218–0.220, XT–XT4 1952–1981; built listener 0.221 / server 0.98, run live XT5 1982–2024)
 
@@ -275,6 +291,14 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **AI agents must be able to see which groups have which members** ([ROADMAP.md](ROADMAP.md) P1.6; proposed first and built only after approval). *Supersedes* "group membership is deliberately not read". *Reason:* K9 and the KERNING panel method depended on membership, which only FontLab's Classes panel could show; the members of one group are a small read.
 
 ## Repository and documents
+
+### 2026-12-03: the Windows and Mac forks merged; the Mac visit's builds are named "Mac fork"
+
+- **The Mac visit's results, made on a clone of `ac42a24` before the Windows work of 2026-11-28 was committed, are kept as their own commit, unchanged, and merged into `main` by a merge commit; the merged code is listener 0.226 / server 0.102. A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100", and its records keep the numbers FontLab showed. The Mac fork's stub cases moved to free numbers (3130–3136, 3140–3146, part 61).** *Reason:* the user's approval of the merge plan ("Yes. Build v0.226 / v0.102 as described."): both forks had built different code under the same numbers and used the same stub case numbers, which git merged without a conflict. *To avoid it:* commit and push before working on another computer ([MAC-SESSION-PLAN.md](MAC-SESSION-PLAN.md), W1).
+
+### 2026-11-30: `.mcp.json` keeps the Windows path; a macOS venv gets a link
+
+- **The repository's `.mcp.json` keeps `venv/Scripts/python.exe`. On macOS the venv gets a link at that path, `venv/Scripts/python.exe` → `../bin/python`, made in the README's macOS step 2 and RUNBOOK step 5 (MC 3003).** *Reason:* the user asked for a fix that covers every Mac, not one machine. `.mcp.json` takes one command, and `venv/` is not in git. Rejected: a local-scope entry (one Mac only), an environment variable in the command (apps opened from the Dock may not see it), a system Python (no name is the same on both systems, and it would bypass the venv). Windows is unchanged.
 
 ### 2026-11-26: GEMINI.md, notes for Gemini in Antigravity only
 

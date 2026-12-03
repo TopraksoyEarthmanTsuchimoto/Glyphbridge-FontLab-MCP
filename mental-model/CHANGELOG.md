@@ -1,8 +1,39 @@
 # Changelog
 
-One entry per release of the two scripts, newest first. The listener's `VERSION` and the server's `SERVER_VERSION` are bumped together with the header line of each file.
+One entry per release of the two scripts, newest first. The listener's `VERSION` and the server's `SERVER_VERSION` are bumped together with the header line of each file. From 2026-11-28 to 2026-12-01 two forks used the same numbers: a bare version means the Windows line, and the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100" ([DECISIONS.md](DECISIONS.md), 2026-12-03).
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
+
+## Listener v0.226 / server v0.102 (2026-12-03): the Windows and Mac forks merged
+
+**Built as proposed and approved** (the merge plan of 2026-12-03, [DECISIONS.md](DECISIONS.md)). Both forks started from listener 0.222 / server 0.99 (commit `ac42a24`): the Windows line built 0.223 to 0.225 / 0.100 and 0.101; the Mac visit (MC 3000–3084, [LIVE-TESTS.md](LIVE-TESTS.md)) built its own 0.223, 0.224 and server 0.100, from a clone of `ac42a24`. Stub-tested only: not yet running in FontLab nor run live; the Mac fork's code has never run together with the Windows line's masters code.
+
+- Listener and server: the Windows line's 0.225 / 0.101 with the Mac fork's three changes, unchanged apart from their comments, which now name them "Mac fork": a legacy glyph id of 0 (Mac fork 0.223), `SO_REUSEADDR` on macOS and what a failed bind says (Mac fork 0.224), on macOS the note that FontLab's question can stay behind the AI app (Mac fork server 0.100). Git merged the code without a conflict apart from the version lines.
+- Tests: four stub harnesses PASS at 6308 + 58 + 121 + 2131 lines; the deployed listener copy is identical. Both forks had used `stub_listener_tests.py` 3100–3106 and 3110–3116: the Mac fork's cases are now 3130–3136 and 3140–3146; its `create_unicode_tests.py` part 59 is now part 61, after the Windows parts 59 and 60. Changed as intended: the version lines; 8c and 8d (the Mac fork's save-shortcut placeholder). Every changed or new output line was checked against the two forks' expected outputs. Mutation-tested: 6 mutations of the Mac fork's code (the id-0 branch off, its name check skipped, the option on every system, a failed check read as nothing answered, the macOS note on every system, the unanswered warning dropped), all caught.
+- Open: the Mac fork's id-0 route under the masters code, which calls `_modern_wrapper` several times per request; each call then builds a wrapper and leaves one native reference. Only a Mac whose FontLab reads the legacy id as 0 (8.4.2 there) can show it.
+
+## Mac fork: server v0.100 (2026-11-30, built on the Mac from 0.222 / 0.99): on macOS, say where FontLab's question can be (listener unchanged, Mac fork v0.224)
+
+**Built as proposed and approved** (option A, [DECISIONS.md](DECISIONS.md)), after the Mac visit's 3029 and 3057: FontLab's Yes/No question stayed behind the AI app while its Dock icon bounced. Run live on 2026-11-30 for `delete_glyph` only (3078, [LIVE-TESTS.md](LIVE-TESTS.md)); the other two tools not run live.
+
+- On macOS only: the descriptions of `delete_glyph`, `remove_contours` and `remove_kerning_group` say, near the top, to tell the person beforehand to watch for the bouncing Dock icon, switch to FontLab and answer within 45 seconds; the reply for an unanswered question adds the same warning. On any other system the descriptions and replies are as before.
+- Tests: four stub harnesses PASS at 6205 + 58 + 121 + 2073 lines on macOS; not run on Windows. New: `create_unicode_tests.py` part 59 (loaded as Windows, macOS and another system); the earlier cases now print the same on every system. Changed as intended: the version lines. Mutation-tested: 7 mutations (the note or the reply on every system, the reply dropped, a tool not told, the placeholder or its blank line left), all caught.
+
+## Mac fork: listener v0.224 (2026-11-30, built on the Mac): restarting on macOS, and what a failed bind says (server unchanged, v0.99)
+
+**Built as proposed and approved**, after the Mac visit's 3016 (right after a stop the port could not be taken) and 3038 (a second run advised reopening FontLab while the first listener kept working). Before the build, a standalone script on this Mac, outside FontLab and on another port, showed: with `SO_REUSEADDR` a port is taken again right after a stop, and a port another socket listens on stays refused; a connection attempt told the two apart. Run live on macOS, 3050–3052 ([LIVE-TESTS.md](LIVE-TESTS.md)): all predictions held; the "nothing answered" and "could not check" messages are stub-tested only.
+
+- `start()`: on macOS only, `SO_REUSEADDR` before the bind. Windows is left as it was: the same option there could let two listeners share the port.
+- A failed bind now makes one connection to the port, sending nothing, and prints what applies: something is listening (FontLab need not be reopened); nothing answered (wait, and reopen FontLab only if it still fails); or, if that check itself failed, how to find out with `/version` (this third message was added during the build, so a failed check is never reported as "nothing answered").
+- Tests: four stub harnesses PASS at 6205 + 58 + 121 + 2057 lines on macOS; the deployed listener copy is identical; not run on Windows. New: `stub_listener_tests.py` 3110–3116; case 1334 now names its system. Changed as intended: the version lines. Mutation-tested: 8 mutations (the option everywhere, never, after the bind; the answer inverted; a failed check read as nothing; no close; no time limit; no return), all caught.
+
+## Mac fork: listener v0.223 (2026-11-30, built on the Mac from 0.222): the modern glyph where the legacy id reads 0, macOS (server unchanged, v0.99)
+
+**Built as proposed and approved** (design A), after the Mac visit's MC 3012–3015: on macOS with FontLab 8.4.2 the legacy `fgGlyph.id` read 0 on `.notdef` and on a glyph made in FontLab, while `flGlyph.fgGlyphId` read 3 and 8, so the bridge rejected the right object and `create_glyph` gave no layer. Two glyphs, one font. Run live on macOS, MC 3016–3025 ([LIVE-TESTS.md](LIVE-TESTS.md)): the predictions about this change held (3017–3023); straight lines, one master.
+
+- `_modern_wrapper`: when the legacy id reads 0, a wrapper is built on every call, accepted by its name alone and never cached, so two fonts cannot share one. A refusal on this route says that the legacy id reads 0. With any other id nothing changes.
+- Cost: every use builds a wrapper, and each construction leaves one native reference behind ([topics/reading.md](topics/reading.md) §6); the stub shows two uses in one outline read. The effect on memory is not measured.
+- Tests: four stub harnesses PASS at 6174 + 58 + 121 + 2057 lines on macOS; the deployed listener copy is identical; not run on Windows. New: `stub_listener_tests.py` 3100–3106. Changed as intended: the version lines. Mutation-tested: 5 mutations (no name check, the wrapper stored, a stored wrapper reused, the branch off, the branch for every id), all caught.
 
 ## Listener v0.225 / server v0.101 (2026-11-28): the MM2 findings, and the master named before a write
 

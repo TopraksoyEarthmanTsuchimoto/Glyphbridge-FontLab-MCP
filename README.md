@@ -2,7 +2,7 @@
 
 Lets AI agents read and edit fonts open in **FontLab 8** through the Model Context Protocol (MCP). Two parts work together: a **listener** that runs inside FontLab, and an **MCP server** that your AI app starts.
 
-What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values and kerning pairs; create and delete glyphs; set widths, sidebearings, codepoints and kerning between two glyphs; draw straight and cubic outlines, closed or open; move nodes of an existing outline; place components; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu or Ctrl+S).
+What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values and kerning pairs; create and delete glyphs; set widths, sidebearings, codepoints and kerning between two glyphs; draw straight and cubic outlines, closed or open; move nodes of an existing outline; place components; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
 
 License: [LICENSE](LICENSE).
 
@@ -68,14 +68,16 @@ Quit Antigravity (if it is still open), then go to `%USERPROFILE%\.gemini\config
 
 Any app that starts a local (stdio) MCP server should work with the same three values. Not tested yet: please report what works.
 
-## Install Glyphbridge on macOS (not tested yet)
+## Install Glyphbridge on macOS (tested with Claude Desktop, ChatGPT Desktop and Antigravity)
 
-The same steps should apply, with these differences:
-- Step 2: `python3 -m venv venv` and `venv/bin/python -m pip install mcp==2.2.0`.
-- Step 3: FontLab's user Scripts folder in your Documents folder.
-- Step 4: `command` is `.../venv/bin/python`. Claude Desktop's config is `~/Library/Application Support/Claude/claude_desktop_config.json`; ChatGPT Desktop's is not confirmed on macOS yet. Antigravity's is `~/.gemini/config/mcp_config.json` according to Google's documentation.
+The same steps apply, with these differences:
+- Step 2: `python3 -m venv venv` and `venv/bin/python -m pip install mcp==2.2.0`. For Claude Code, also run `mkdir -p venv/Scripts && ln -s ../bin/python venv/Scripts/python.exe`: the repository's `.mcp.json` names the Windows path.
+- Step 3: the Scripts folder is not in Documents but in `~/Library/Application Support/FontLab/FontLab 8/Scripts/` (FontLab's **Preferences > General > Open user data folder** opens it). Then choose **Scripts > Update/Install Scripts**: no restart needed.
+- Step 4: `command` is `.../venv/bin/python`, and paths use single forward slashes (no doubled backslashes). The config files: Claude Desktop `~/Library/Application Support/Claude/claude_desktop_config.json` (it usually has a `"preferences"` block already, so put a comma between it and `"mcpServers"`); ChatGPT Desktop `~/.codex/config.toml` (it appears after the app's first start); Antigravity `~/.gemini/config/mcp_config.json`.
+- Step 5: quit with **Cmd+Q**. Closing Antigravity's window leaves it running in the menu bar: quit it from its menu bar icon.
+- A Yes/No question from Glyphbridge can stay behind your AI app: watch for FontLab's bouncing Dock icon. After 45 seconds the question closes and nothing changes.
 
-Please report what works.
+Please report what works with other apps.
 
 ## Linux
 

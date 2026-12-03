@@ -141,6 +141,7 @@ sys.modules["mcp.server.mcpserver"].Context = type("Context", (), {})  # server 
 sys.modules["mcp.server.mcpserver.exceptions"].ToolError = ToolError
 spec = importlib.util.spec_from_file_location("srv", find("glyphbridge_mcp_server.py"))
 srv = importlib.util.module_from_spec(spec); spec.loader.exec_module(srv)
+srv.DIALOG_PLACE_UNANSWERED = ""   # v0.100: the host system's note, so both systems print the same cases; each system's text: part 59
 # server 0.85: finish_changes and fontlab_status also ask the listener's change log. The parts before 51 test the counts of this server
 # alone, so the log is "not asked" there (change_record "unavailable"); part 51 restores the real functions.
 _real_read_change_log, _real_changes_by_font = srv._read_change_log, srv._changes_by_font
@@ -466,8 +467,8 @@ print("8a  create: font_modified:", r["font_modified"], "| instruction names fin
 f = srv.finish_change_package()
 print("8b  finish_changes ->", fview(f))
 t = f["save_reminder"]
-print("8c  the reminder text:", t)
-print("8d  bold:", t.startswith("**") and t.endswith("**"), "| names File menu and Ctrl+S:", "File menu" in t and "Ctrl+S" in t,
+print("8c  the reminder text:", t.replace(srv.SAVE_SHORTCUT, "<SAVE_SHORTCUT>"))   # the host's shortcut; each system's text: part 23
+print("8d  bold:", t.startswith("**") and t.endswith("**"), "| names File menu and SAVE_SHORTCUT:", "File menu" in t and srv.SAVE_SHORTCUT in t,
       "| equals SAVE_REMINDER:", t == srv.SAVE_REMINDER, "| mentions a dialog:", "dialog" in t.lower())
 f2 = srv.finish_change_package()
 print("8e  second finish_changes (same package) ->", fview(f2), "| note:", f2["note"])
@@ -1609,12 +1610,16 @@ print("\n==== 23. server 0.40: the save shortcut is read from the system the ser
 _plat23 = sys.platform
 _src23 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 _tools23 = _re19.findall(r"@_tool\(\)\ndef (\w+)\(", _src23)
+import ssl as _ssl23
+_certs23 = _ssl23.SSLContext.load_default_certs
 for _p23 in ("win32", "darwin", "linux"):
     sys.platform = _p23
+    _ssl23.SSLContext.load_default_certs = lambda self, *a, **k: None
     try:
         _spec23 = importlib.util.spec_from_file_location("srv23" + _p23, find("glyphbridge_mcp_server.py")); m23 = importlib.util.module_from_spec(_spec23); _spec23.loader.exec_module(m23)
     finally:
         sys.platform = _plat23
+        _ssl23.SSLContext.load_default_certs = _certs23
     _docs23 = [getattr(m23, n).__doc__ or "" for n in _tools23]
     m23._call_listener = lambda path: {"/health": {"status": "ok"}, "/font/current": {"open": False}, "/version": {"version": "0.114"}}[path]
     m23._CHANGES["session"] = 1
@@ -4423,3 +4428,31 @@ for _t in ("Glyph 'a': nothing was moved: the glyph's shape carries an element t
     _z = str(srv._with_expand_offer(ToolError(_t), {"edit_case": "shape_transform"}))
     print("60w offer ->", _z.count("element transform"), "|", _z[len(_t):len(_t) + 70])
 s9_reset(); srv._EXPECT_SEEN.clear(); srv._MASTER_SEEN.clear(); srv._FONT_SEEN.update(name=None, key=None, seen=False)
+
+# ---------------------------------------------------------------- 61. server 0.102 (Mac fork 0.100, its part 59): where FontLab's question can be, per system ----
+print("\n==== 61. server 0.102 (Mac fork 0.100): on macOS the three tools that ask say where FontLab's question can be ====")
+_got61 = {}
+_plat61 = sys.platform
+for _p61 in ("win32", "darwin", "linux"):
+    sys.platform = _p61
+    _ssl23.SSLContext.load_default_certs = lambda self, *a, **k: None
+    try:
+        _spec61 = importlib.util.spec_from_file_location("srv61" + _p61, find("glyphbridge_mcp_server.py")); m61 = importlib.util.module_from_spec(_spec61); _spec61.loader.exec_module(m61)
+    finally:
+        sys.platform = _plat61
+        _ssl23.SSLContext.load_default_certs = _certs23
+    _d61 = {n: getattr(m61, n).__doc__ or "" for n in _tools23}
+    _asks = [n for n in ("delete_glyph", "remove_contours", "remove_kerning_group")]
+    _got61[_p61] = (m61, _d61)
+    _named = sorted(n for n, d in _d61.items() if "Dock icon" in d)
+    _err61 = str(m61._not_answered_error("X was NOT removed", {"seconds": 45}))
+    print(f"61a {_p61:<7}: descriptions naming the Dock icon {_named}")
+    print(f"61b {_p61:<7}: placeholder left {sum('DIALOG_PLACE' in d for d in _d61.values())} | the note starts within 600 characters "
+          f"{[0 <= _d61[n].find('On macOS the question') < 600 for n in _asks]} | three blank lines anywhere {any(chr(10) * 3 in _d61[n] for n in _asks)}")
+    print(f"61c {_p61:<7}: note: {m61.DIALOG_PLACE_NOTE!r}")
+    print(f"61d {_p61:<7}: unanswered reply: {_err61}")
+_w61, _m61 = _got61["win32"], _got61["darwin"]
+_strip61 = lambda d, mod: d.replace(chr(10) * 2 + mod.DIALOG_PLACE_NOTE, "") if mod.DIALOG_PLACE_NOTE else d
+print("61e apart from the note and the save shortcut, macOS and Windows descriptions are the same:",
+      all(_strip61(_m61[1][n], _m61[0]).replace("Cmd+S", "<S>") == _w61[1][n].replace("Ctrl+S", "<S>") for n in _tools23))
+print("61z version / MIN_LISTENER_VERSION:", srv.SERVER_VERSION, srv.MIN_LISTENER_VERSION)

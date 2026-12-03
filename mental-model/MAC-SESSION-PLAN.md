@@ -2,6 +2,8 @@
 
 > A plan for one visit to a Mac with a fully licensed FontLab 8 (written 2026-11-27, before the visit; listener 0.221 / server 0.99). **Scope: what is specific to macOS.** Every File > Save and save-question test is left out by the user's choice of 2026-11-27: they wait for a later computer ([DECISIONS.md](DECISIONS.md)). Reading the save reminder's Cmd+S (M21) stays: it is necessary, and it saves nothing. Results are recorded in [LIVE-TESTS.md](LIVE-TESTS.md) as they happen; this file stays unchanged during the visit and moves to `archive/` after it (section 9).
 
+**Progress (2026-11-30):** M1, M4–M14, M16 and M18–M28 done (M8 and M12 each lack one observation); M0, M3 and M15 partly; M2 not followed; M17 deferred by the user (MC 3000–3078, [LIVE-TESTS.md](LIVE-TESTS.md)). M24's Cmd+M is wrong: it does not minimize FontLab (3032). From "Back on Windows", the `.mcp.json` fix is done ([RUNBOOK.md](RUNBOOK.md) step 5). The predictions below are kept as written.
+
 ## 1. How to use this plan
 
 **For the person.** Work through sections 3 to 7 in order. Each step says what to do, what to look at and what to report. One action at a time; when a step says *stop*, wait for the agent. If time runs short, follow the priority column in section 8. Nothing in this plan saves a font: when FontLab asks about saving, click **Don't Save**.

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.225)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.226)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -368,7 +368,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.225"
+VERSION = "0.226"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -13407,6 +13407,7 @@ def debug_set_current(name, go, phase="all"):
 
 
 # One modern flGlyph wrapper per legacy glyph id, kept alive on purpose: each construction leaks one native reference (mental-model/topics/reading.md, section 6).
+# A legacy id that reads 0 is no id: such a wrapper is never cached (v0.226; Mac fork 0.223).
 _MODERN_CACHE = {}
 _MODERN_CACHE_FONT = [None]
 
@@ -13419,7 +13420,10 @@ def _call0(obj, attr):
 def _modern_wrapper(glyph, font):
     """Return (flGlyph wrapper, "cached"|"built") for a legacy glyph, or raise
     RuntimeError(reason). A cached wrapper is validated (name, fgGlyphId, isValid)
-    before every reuse and rebuilt if anything disagrees."""
+    before every reuse and rebuilt if anything disagrees. v0.226 (Mac fork 0.223): when the legacy
+    id reads 0 (macOS, FontLab 8.4.2: 0 on two glyphs whose fgGlyphId read 3 and 8)
+    there is no id to compare or to cache under, so a wrapper is built on every
+    call and accepted by its name alone; two fonts can never share it."""
     import sys as _sys
     mod = _sys.modules.get("fontlab") or fl
     cls = getattr(mod, "flGlyph", None)
@@ -13430,6 +13434,15 @@ def _modern_wrapper(glyph, font):
     except Exception as exc:
         raise RuntimeError(f"legacy glyph id unreadable: {exc}")
     gname = str(glyph.name)
+    if lid == 0:                                # v0.226 (Mac fork 0.223): no id: the name is the only check, and nothing is cached
+        w = cls(glyph, font)
+        try:
+            built_name = str(w.name)
+        except Exception as exc:
+            raise RuntimeError(f"the built glyph could not be read: {exc}")
+        if built_name != gname:
+            raise RuntimeError("the built glyph does not match the legacy glyph (name; the legacy glyph id reads 0)")
+        return w, "built"
     try:
         fkey = str(getattr(font, "path", ""))
     except Exception:
@@ -19543,14 +19556,36 @@ def start():
         print(f"[glyphbridge] Listener already running on http://{HOST}:{PORT}")
         return
 
+    import sys as _sys
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if _sys.platform == "darwin":
+            # v0.226 (Mac fork 0.224), macOS only: lets the port be taken again right after a stop (3016). A port that another socket listens
+            # on stays refused. Not on Windows, where the same option could let two listeners share the port.
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind((HOST, PORT))
         s.listen(8)
         s.setblocking(False)
     except OSError as exc:
         print(f"[glyphbridge] Could not bind {HOST}:{PORT} -> {exc}")
-        print("[glyphbridge] If an old listener is still running, close and reopen FontLab.")
+        try:                        # v0.226 (Mac fork 0.224): ONE connection that sends nothing, to tell the two cases apart
+            c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                c.settimeout(0.5)
+                answered = c.connect_ex((HOST, PORT)) == 0
+            finally:
+                c.close()
+        except Exception:
+            answered = None         # not checked: never reported as "nothing answered"
+        if answered:
+            print("[glyphbridge] Something is already listening on this port, usually an earlier listener, which keeps running. "
+                  "FontLab need not be reopened. To load a new version, stop that listener first (/shutdown), then run the script again.")
+        elif answered is None:
+            print(f"[glyphbridge] Could not check whether anything is listening on this port. Open http://{HOST}:{PORT}/version: if it "
+                  "answers, an earlier listener is still running; if not, wait about a minute and run the script again.")
+        else:
+            print("[glyphbridge] Nothing answered on this port, but it is not free yet. Wait about a minute and run the script again. "
+                  "If it still fails, close and reopen FontLab.")
         return
 
     _connection_announced = False  # a fresh listener session gets its own first-connect announcement

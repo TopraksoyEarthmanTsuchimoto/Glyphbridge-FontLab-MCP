@@ -129,3 +129,9 @@ Five finished items of "Resume here", then the long "Kerning feature order" and 
 
 - *Moved on 2026-11-28, after MM2 2149–2184 ([LIVE-TESTS.md](../LIVE-TESTS.md)), unchanged; it stood in the item "Finished (2026-11-27): MM, the tools on a font with two masters", after "Built (2026-11-28): design d's first build, listener 0.224 / server 0.100 (…), ":* stub-tested only. Next (state at the end of 2026-11-28: FontLab fully restarted, no test font open, listener 0.224 deployed but not started): start the listener from FontLab's Scripting panel, fully quit and reopen the AI app (server 0.100), start a new Claude Code session, read `fontlab_status` (0.224 / 0.100), then MM2 from 2149 with the prefix `mm2_`, including the control of 2026-11-27 (a node move and a `font.update()`);** later, the second build (a `master` parameter).
 - *Moved on 2026-11-28, after MM2, unchanged; from the same item:* The MR5–MR9 test font ("Unnamed Regular", masters `Regular` and `Bold`, `mr5_` to `mr10_` glyphs) is gone: FontLab was fully restarted at the end of the session of 2026-11-28, without saving (nothing to keep).
+
+## Moved on 2026-11-30, after 3078
+
+From "Resume here", the Mac item's next step as it stood:
+
+**Next (a new session):** the user quits Claude Desktop with Cmd+Q and runs `pgrep -fl glyphbridge_mcp_server; echo "exit $?"` in Terminal (M16; predicted: no process, exit 1); after reopening it, `fontlab_status` should read 0.224 / 0.100; then 0.100's live check: before deleting a test glyph the agent warns about the Dock icon, the question is left unanswered, the reply carries the macOS sentence and nothing changes. Record from 3077. M17 is deferred by the user; the tests on Windows.

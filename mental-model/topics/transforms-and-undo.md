@@ -37,3 +37,5 @@ One run each, one master, Demo mode; the design: [DECISIONS.md](../DECISIONS.md)
 - **Control points are rounded too** (1999): (618.69, 101.79) became (619, 102). Research had seen only on-curve nodes rounded.
 - **Edit > Undo takes the tool's expansion back, and Redo brings it again** (1990, 1991): the Edit menu names it "Glyphbridge Expand Transformation", the mark's title. After a list of three glyphs, what one Undo reverses was not tried.
 - **What it leaves alone:** a component beside the expanded shape and its source glyph stay unchanged (2004, 2005).
+- **macOS, FontLab 8.4.2** (listener Mac fork 0.223 / server 0.99, 2026-11-30, 3045–3048, one run, one straight shape scaled 133 %, one master): the preview predicted the stored nodes, the expansion was `verified`, and Edit > Undo and Redo behaved as above; Undo again restored single-precision values.
+- **In FontLab's window** (3043 and the user's observation): the TRANSFORM panel at the right rewrites the nodes; the element bar under the glyph sets the element's transform, which can be expanded.
