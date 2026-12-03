@@ -251,6 +251,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-03: MAC-SESSION-PLAN.md archived, its budget of 3,000 retired
+
+The plan moved to [MAC-SESSION-PLAN-visit-2026-11-30.md](MAC-SESSION-PLAN-visit-2026-11-30.md) after the visit and the merge, as its section 9 said (the user's approval of 2026-12-03). Not a startup core file, so the reference totals stay 24,600 and 23,500.
+
 ### 2026-12-03: the budgets of the two forks merged
 
 Both forks raised budgets from the same base without knowing of each other: Windows on 2026-11-28, the Mac on 2026-11-30 (the entries above). At the merge (listener 0.226 / server 0.102) each file keeps the higher of the two: WHAT-WORKS.md 5,750 (Windows; the Mac had 5,500); CURRENT-STATUS.md 5,500 (both); the others as raised on the Mac. The reference totals are the Mac's, 24,600 including the root README and 23,500 for the startup core files (Windows' 23,650 and 22,750 counted only its own raise). No budget was raised at the merge itself.

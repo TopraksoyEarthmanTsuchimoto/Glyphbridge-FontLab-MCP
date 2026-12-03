@@ -27,7 +27,7 @@ A restart or GUI request says whether to act now or after which step or check, a
 
 ### 2026-11-27: save tests wait for a later computer, also on the Mac
 
-- **The Mac visit ([MAC-SESSION-PLAN.md](MAC-SESSION-PLAN.md)) runs macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. *Reason:* the user's choice, to spend the Mac time on macOS questions.
+- **The Mac visit ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md)) runs macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. *Reason:* the user's choice, to spend the Mac time on macOS questions.
 
 ### 2026-11-20: FontLab's Python documentation may be read, never as proof
 
@@ -294,7 +294,7 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-12-03: the Windows and Mac forks merged; the Mac visit's builds are named "Mac fork"
 
-- **The Mac visit's results, made on a clone of `ac42a24` before the Windows work of 2026-11-28 was committed, are kept as their own commit, unchanged, and merged into `main` by a merge commit; the merged code is listener 0.226 / server 0.102. A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100", and its records keep the numbers FontLab showed. The Mac fork's stub cases moved to free numbers (3130–3136, 3140–3146, part 61).** *Reason:* the user's approval of the merge plan ("Yes. Build v0.226 / v0.102 as described."): both forks had built different code under the same numbers and used the same stub case numbers, which git merged without a conflict. *To avoid it:* commit and push before working on another computer ([MAC-SESSION-PLAN.md](MAC-SESSION-PLAN.md), W1).
+- **The Mac visit's results, made on a clone of `ac42a24` before the Windows work of 2026-11-28 was committed, are kept as their own commit, unchanged, and merged into `main` by a merge commit; the merged code is listener 0.226 / server 0.102. A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100", and its records keep the numbers FontLab showed. The Mac fork's stub cases moved to free numbers (3130–3136, 3140–3146, part 61).** *Reason:* the user's approval of the merge plan ("Yes. Build v0.226 / v0.102 as described."): both forks had built different code under the same numbers and used the same stub case numbers, which git merged without a conflict. *To avoid it:* commit and push before working on another computer ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md), W1).
 
 ### 2026-11-30: `.mcp.json` keeps the Windows path; a macOS venv gets a link
 

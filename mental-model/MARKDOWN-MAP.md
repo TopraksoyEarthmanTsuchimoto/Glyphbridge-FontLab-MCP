@@ -18,7 +18,7 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,250 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 2,250 |
 
-Not core, but budgeted: the root [README.md](../README.md), the end-user install guide, 1,100; [WATCH-POINTS.md](WATCH-POINTS.md) 4,000; [WHAT-WORKS.md](WHAT-WORKS.md) 5,750; [GLOSSARY.md](GLOSSARY.md) 600; [MAC-SESSION-PLAN.md](MAC-SESSION-PLAN.md) 3,000; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 8,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 8,000, `topics/reading.md` 7,250, `topics/kerning.md` 6,750, `topics/geometry.md` 6,750, `topics/server-and-endpoints.md` 8,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
+Not core, but budgeted: the root [README.md](../README.md), the end-user install guide, 1,100; [WATCH-POINTS.md](WATCH-POINTS.md) 4,000; [WHAT-WORKS.md](WHAT-WORKS.md) 5,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 8,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 8,000, `topics/reading.md` 7,250, `topics/kerning.md` 6,750, `topics/geometry.md` 6,750, `topics/server-and-endpoints.md` 8,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
 **Reference totals:** 24,600 words including the root README, and 23,500 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
@@ -34,7 +34,6 @@ Not core, but budgeted: the root [README.md](../README.md), the end-user install
 | [RUNBOOK.md](RUNBOOK.md) | machine setup, restart rules, PowerShell conventions, re-verify steps, ready commands |
 | [LIVE-TESTS.md](LIVE-TESTS.md) | the K-series and T-series live tests in full |
 | [ROADMAP.md](ROADMAP.md) | work items P0–P5 and LAST; known limits |
-| [MAC-SESSION-PLAN.md](MAC-SESSION-PLAN.md) | the step-by-step plan for the macOS visit (series MC, 3000–3099); archived after the visit |
 | [CHANGELOG.md](CHANGELOG.md) | one entry per release of the two scripts |
 | [LESSONS.md](LESSONS.md) | incidents and method lessons |
 | [topics/server-and-endpoints.md](topics/server-and-endpoints.md) | every server tool and listener route, switches, save policy mechanics; finished research probes: [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md) |
@@ -59,6 +58,7 @@ Not core, but budgeted: the root [README.md](../README.md), the end-user install
 - [archive/WATCH-POINTS-settled.md](archive/WATCH-POINTS-settled.md): watch points settled or dropped, one line each.
 - [archive/refusals-retired-rows.md](archive/refusals-retired-rows.md): rows of the refusal register that no tool refuses any more, with dates and the run that closed them.
 - [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md): text moved out of CURRENT-STATUS.md: finished "Resume here" items and earlier "Last verified" lines.
+- [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md): the plan of the Mac visit (MC 3000–3084, 2026-11-30 to 2026-12-01), archived on 2026-12-03 with its progress line.
 - [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word out of the topic file of the same name on 2026-11-26, under its section numbers.
 - [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md): the old module docstrings with the full version history.
 

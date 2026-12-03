@@ -1,14 +1,16 @@
 # Mac session plan
 
-> A plan for one visit to a Mac with a fully licensed FontLab 8 (written 2026-11-27, before the visit; listener 0.221 / server 0.99). **Scope: what is specific to macOS.** Every File > Save and save-question test is left out by the user's choice of 2026-11-27: they wait for a later computer ([DECISIONS.md](DECISIONS.md)). Reading the save reminder's Cmd+S (M21) stays: it is necessary, and it saves nothing. Results are recorded in [LIVE-TESTS.md](LIVE-TESTS.md) as they happen; this file stays unchanged during the visit and moves to `archive/` after it (section 9).
+> Moved to the archive on 2026-12-03, after the visit (MC 3000–3084) and the merge; unchanged except for the link paths.
 
-**Progress (2026-11-30):** M1, M4–M14, M16 and M18–M28 done (M8 and M12 each lack one observation); M0, M3 and M15 partly; M2 not followed; M17 deferred by the user (MC 3000–3078, [LIVE-TESTS.md](LIVE-TESTS.md)). M24's Cmd+M is wrong: it does not minimize FontLab (3032). From "Back on Windows", the `.mcp.json` fix is done ([RUNBOOK.md](RUNBOOK.md) step 5). The predictions below are kept as written.
+> A plan for one visit to a Mac with a fully licensed FontLab 8 (written 2026-11-27, before the visit; listener 0.221 / server 0.99). **Scope: what is specific to macOS.** Every File > Save and save-question test is left out by the user's choice of 2026-11-27: they wait for a later computer ([DECISIONS.md](../DECISIONS.md)). Reading the save reminder's Cmd+S (M21) stays: it is necessary, and it saves nothing. Results are recorded in [LIVE-TESTS.md](../LIVE-TESTS.md) as they happen; this file stays unchanged during the visit and moves to `archive/` after it (section 9).
+
+**Progress (2026-11-30):** M1, M4–M14, M16 and M18–M28 done (M8 and M12 each lack one observation); M0, M3 and M15 partly; M2 not followed; M17 deferred by the user (MC 3000–3078, [LIVE-TESTS.md](../LIVE-TESTS.md)). M24's Cmd+M is wrong: it does not minimize FontLab (3032). From "Back on Windows", the `.mcp.json` fix is done ([RUNBOOK.md](../RUNBOOK.md) step 5). The predictions below are kept as written.
 
 ## 1. How to use this plan
 
 **For the person.** Work through sections 3 to 7 in order. Each step says what to do, what to look at and what to report. One action at a time; when a step says *stop*, wait for the agent. If time runs short, follow the priority column in section 8. Nothing in this plan saves a font: when FontLab asks about saving, click **Don't Save**.
 
-**For the agent on the Mac.** The `/s` skill does not exist on the Mac. Start Claude Code (or another agent) in the repository folder with: *"Follow the session start in AGENTS.md, then guide me through mental-model/MAC-SESSION-PLAN.md."* All of [AGENTS.md](../AGENTS.md) applies, in particular:
+**For the agent on the Mac.** The `/s` skill does not exist on the Mac. Start Claude Code (or another agent) in the repository folder with: *"Follow the session start in AGENTS.md, then guide me through mental-model/MAC-SESSION-PLAN.md."* All of [AGENTS.md](../../AGENTS.md) applies, in particular:
 - The predictions below were written before the visit. **Repeat each one in chat before its call**, and record any that you change as changed.
 - One variable per test; say what was and was NOT tested; FontLab is the oracle.
 - Restart requests name each part, and say when and what not to touch.
@@ -21,7 +23,7 @@
 ## 2. Before the trip (on Windows)
 
 - **W1. Commit and push** the current state (the user, with GitHub Desktop). The Mac clones it.
-- **W2. Windows controls: done** (2026-11-27, tests 2040–2045, [LIVE-TESTS.md](LIVE-TESTS.md); listener 0.221, FontLab 8.9.5, `curl.exe`, the instrument of section 7). The values the Mac is compared with:
+- **W2. Windows controls: done** (2026-11-27, tests 2040–2045, [LIVE-TESTS.md](../LIVE-TESTS.md); listener 0.221, FontLab 8.9.5, `curl.exe`, the instrument of section 7). The values the Mac is compared with:
   - **W2a, FontLab in front (2041):** 12 replies, 0.0089–0.0324 s, at two levels, about 0.010 s and about 0.025 s.
   - **W2b, FontLab minimized (2042):** 0.0092–0.0273 s, the same two levels. Windows does not slow the listener down.
   - **W2c, restart at once (2044):** 12 quick calls, `/shutdown`, the listener run again at once: it started, no "Could not bind".
@@ -32,7 +34,7 @@
 
 ## 3. The Mac and the install (MC, setup)
 
-Each step tests the root [README](../README.md)'s macOS section. Note every place where that section was wrong, missing or unclear: the README is rewritten from these notes after the trip.
+Each step tests the root [README](../../README.md)'s macOS section. Note every place where that section was wrong, missing or unclear: the README is rewritten from these notes after the trip.
 
 **M0. Facts about the Mac** (Terminal): `sw_vers; uname -m; sysctl -n machdep.cpu.brand_string`. Then FontLab > About FontLab 8: the version. In Activity Monitor, the **Kind** column of FontLab (Apple or Intel; Intel on an Apple chip means Rosetta). Report the AI apps installed and their versions. Record all in the first MC record.
 
@@ -135,12 +137,12 @@ Same steps as on Windows, so that a difference is a macOS difference. All writes
 
 **On the Mac:**
 - Close every test font: **Don't Save**.
-- Records: each MC result goes into [LIVE-TESTS.md](LIVE-TESTS.md) during the visit, under "MC, the Mac visit", with the step (M-number), the predicted and the seen values. Take them home by a push (if the user's GitHub login is wanted on that Mac), or with `git diff > ~/Desktop/mc-results.patch`, carried home and applied with `git apply`.
+- Records: each MC result goes into [LIVE-TESTS.md](../LIVE-TESTS.md) during the visit, under "MC, the Mac visit", with the step (M-number), the predicted and the seen values. Take them home by a push (if the user's GitHub login is wanted on that Mac), or with `git diff > ~/Desktop/mc-results.patch`, carried home and applied with `git apply`.
 - If the Mac is not the user's: remove the Glyphbridge entries from each AI app's config, the listener from FontLab's Scripts folder, `~/Developer/Glyphbridge-FontLab-MCP` and `~/Developer/gb test é`, the `~/30NN_*.txt` files, and any Claude Code local entry (`claude mcp remove --scope local glyphbridge-fontlab`); sign out of GitHub and the AI apps. Python and Claude Code stay or go as the owner says.
 
 **Back on Windows** (each as a proposal first, per AGENTS.md):
-- [WHAT-WORKS.md](WHAT-WORKS.md), [CURRENT-STATUS.md](CURRENT-STATUS.md) (Environment), [PROJECT.md](PROJECT.md) (Scope) and [DECISIONS.md](DECISIONS.md) (2026-11-04, macOS compatibility): what is now proven on macOS.
-- The root README's macOS section and a macOS part of [RUNBOOK.md](RUNBOOK.md), from M1–M17.
+- [WHAT-WORKS.md](../WHAT-WORKS.md), [CURRENT-STATUS.md](../CURRENT-STATUS.md) (Environment), [PROJECT.md](../PROJECT.md) (Scope) and [DECISIONS.md](../DECISIONS.md) (2026-11-04, macOS compatibility): what is now proven on macOS.
+- The root README's macOS section and a macOS part of [RUNBOOK.md](../RUNBOOK.md), from M1–M17.
 - Fixes found, one proposal each (candidates, if the predictions hold: `.mcp.json` that works on both systems; the listener's port on restart; App Nap).
-- [refusals.md](topics/refusals.md) and [WATCH-POINTS.md](WATCH-POINTS.md) for anything open.
-- Move this file to `archive/` with a dated suffix, and update [MARKDOWN-MAP.md](MARKDOWN-MAP.md).
+- [refusals.md](../topics/refusals.md) and [WATCH-POINTS.md](../WATCH-POINTS.md) for anything open.
+- Move this file to `archive/` with a dated suffix, and update [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).

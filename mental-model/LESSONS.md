@@ -141,3 +141,12 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 
 - **Check a plan's calls against each tool's preconditions.** The MM plan drew into glyphs it never created and gave a width that drawing does not set; 2046 was refused, and four steps (2046a, 2046b, 2047a, 2047b) were added during the run.
   *Lesson:* before a run, read the description of each tool in the plan and list the state it needs.
+
+## Mac merge session (2026-12-03)
+
+- **A visit started from an unpushed state.** The Mac cloned `ac42a24` while the Windows work of 2026-11-28 was still uncommitted (MAC-SESSION-PLAN W1 was skipped). Both forks built listener 0.223 and 0.224 and server 0.100 with different code and used the same stub case numbers; git merged the duplicate case numbers without a conflict.
+  *Lesson:* commit and push before working on another computer, and check there that the last commit is the one expected. After merging two forks, look for duplicate version and test numbers: git cannot see them.
+- **A moved passage can split a bold span.** The move of 2026-11-28 took a span's closing `**` to the archive and left its opener behind, so the page showed literal asterisks; on 2026-12-03 the agent claimed text was bold that was not.
+  *Lesson:* before and after moving text, check that each line of the passage and of what remains has an even number of `**`, and close a cut span on both sides.
+- **Overlapping edits: name the words each side loses.** Resolving the merge, the agent shortened or dropped Mac text in four places and told the user only afterwards; the user accepted the result.
+  *Lesson:* a merge plan lists, for each overlap, the words dropped or condensed from each side before anything is written.
