@@ -12,10 +12,6 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 - **On macOS only, the listener allows its port to be reused (`SO_REUSEADDR`) before binding. A failed bind makes one connection to the port, sending nothing, and says which case it is; if that check itself fails, it says so.** *Reason:* the user's approval, after 3016 and 3038 showed advice to reopen FontLab, which would lose unsaved work. Not on Windows, where the same option could let two listeners share the port (general behaviour, not tested here). Not chosen: changing the messages only and keeping the wait.
 
-### 2026-11-30: the Mac visit stays on FontLab 8.4.2
-
-- **The visit continues with the FontLab 8.4.2 installed on that Mac; results there are recorded with that version.** *Reason:* the user's choice, after the agent recommended 8.9.5 so that macOS would be the one difference from Windows. A failure there may come from the version.
-
 ### 2026-11-26: every request for a user action says when
 
 A restart or GUI request says whether to act now or after which step or check, and what not to touch until the next step ([AGENTS.md](../AGENTS.md), the restart rule). *Reason:* the AG3 request named what to restart and what to leave running, but not when, while its first reading depended on Antigravity making no call before the cache was read; the user chose one rule for every user action over one for restarts only.
@@ -27,7 +23,7 @@ A restart or GUI request says whether to act now or after which step or check, a
 
 ### 2026-11-27: save tests wait for a later computer, also on the Mac
 
-- **The Mac visit ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md)) runs macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. *Reason:* the user's choice, to spend the Mac time on macOS questions.
+- **The Mac visit ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md)) ran macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. *Reason:* the user's choice, to spend the Mac time on macOS questions.
 
 ### 2026-11-20: FontLab's Python documentation may be read, never as proof
 

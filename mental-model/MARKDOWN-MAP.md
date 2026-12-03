@@ -13,14 +13,14 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [mental-model/README.md](README.md) | introduction for outside developers | 700 |
 | [PROJECT.md](PROJECT.md) | goals, scope, non-goals, design rule | 1,000 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | processes, APIs, verification model, tools, layout | 1,600 |
-| [CURRENT-STATUS.md](CURRENT-STATUS.md) | where the project stands and what comes next | 5,500 |
+| [CURRENT-STATUS.md](CURRENT-STATUS.md) | where the project stands and what comes next | 6,000 |
 | [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 8,500 (active part) |
 | [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,250 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 2,250 |
 
 Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,100; [WATCH-POINTS.md](WATCH-POINTS.md) 4,000; [WHAT-WORKS.md](WHAT-WORKS.md) 5,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 8,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 8,000, `topics/reading.md` 7,250, `topics/kerning.md` 6,750, `topics/geometry.md` 6,750, `topics/server-and-endpoints.md` 8,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
-**Reference totals:** 24,600 words including the root README, and 23,500 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
+**Reference totals:** 25,100 words including the root README, and 24,000 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
 ## Linked files (read when the task needs them; no budget unless noted)
 
@@ -59,6 +59,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 - [archive/refusals-retired-rows.md](archive/refusals-retired-rows.md): rows of the refusal register that no tool refuses any more, with dates and the run that closed them.
 - [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md): text moved out of CURRENT-STATUS.md: finished "Resume here" items and earlier "Last verified" lines.
 - [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md): the plan of the Mac visit (MC 3000–3084, 2026-11-30 to 2026-12-01), archived on 2026-12-03 with its progress line.
+- [archive/ROADMAP-finished-items.md](archive/ROADMAP-finished-items.md): finished ROADMAP items moved word for word: P0.3's design record and P0.4 (2026-12-03).
 - [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word out of the topic file of the same name on 2026-11-26, under its section numbers.
 - [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md): the old module docstrings with the full version history.
 

@@ -4,6 +4,7 @@ Superseded decisions, and decisions no longer relevant to current work. Active d
 
 | Date | Decision | Reason | Superseded by |
 |---|---|---|---|
+| 2026-11-30 | The Mac visit stays on FontLab 8.4.2: **The visit continues with the FontLab 8.4.2 installed on that Mac; results there are recorded with that version.** | The user's choice, after the agent recommended 8.9.5 so that macOS would be the one difference from Windows. A failure there may come from the version. | No longer relevant: the visit ended on 2026-12-03. Moved here on 2026-12-03, at the end of the documents check. |
 | 2026-11-21 | From "the `.notdef` notice", first bullet, full text of its second sentence: **A missing or empty `.notdef` reaches the person through the chat (the agent's instruction) and one line in FontLab's OUTPUT panel, once per font.** | The user's choice: the dialog blocked FontLab and the call, repeated the chat, and made agents avoid `get_current_font`; OUTPUT is the place for Glyphbridge warnings (2026-11-13). | 2026-11-24, "speak only about real issues": an empty `.notdef` only in a mature font |
 | 2026-11-21 | From "the `.notdef` notice", the urgency bullet, its first sentence in full: **Urgency by the font's state, not the person's skill: missing is always flagged clearly; empty is called a likely oversight only in a mature font, otherwise one light sentence.** | The user's choice over kerning and a glyph count. | 2026-11-24: otherwise not raised |
 | 2026-11-21 | From "the `.notdef` notice", the explanation bullet: **`create_font`'s reply mentions the new font's empty `.notdef` once.** | The user's choice. | 2026-11-24: no mention |
@@ -250,6 +251,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 ## Budget changes since 2026-11-13
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
+
+### 2026-12-03: CURRENT-STATUS.md budget 5,500 → 6,000
+
+The user's request, at 5,454 words, at the end of the session that removed the root README's macOS note and corrected 18 stale claims in the documents; nothing was moved. CURRENT-STATUS.md is a startup core file, so the reference totals become 25,100 and 24,000.
 
 ### 2026-12-03: MAC-SESSION-PLAN.md archived, its budget of 3,000 retired
 
