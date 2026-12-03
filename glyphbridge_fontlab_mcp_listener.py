@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.226)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.228)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -51,7 +51,9 @@ make it the glyph's active layer (flLayer.setActive), a glyph without it gets a 
 the legacy sync check is skipped (sync_check not_applicable). Tools not yet run on two masters refuse on such a font. Every reply
 names the master in X-Glyphbridge-Master / -Masters. Details at _glyph_masters. v0.225: a write on such a font is refused, with
 nothing changed, while the server's X-Glyphbridge-Expect-Master does not name FontLab's current master for that font (the person
-is told first; repeating the call then goes through). Details at _master_unconfirmed.
+is told first; repeating the call then goes through). Details at _master_unconfirmed. v0.227: the header is kept until the route
+has run; in 0.225 and 0.226 _route cleared it before any route read it, so no write was ever refused live (MM3 2185). v0.228:
+set_glyph_width no longer turns such a refusal of an empty glyph into a legacy width write (MM3 2190).
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -368,7 +370,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.226"
+VERSION = "0.228"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -464,6 +466,11 @@ def _note_request_font(font, count):
 def _forget_request_font():
     _REQUEST_FONT.update(used=False, family="", style="", key="none", saved=None, file="", count=None)
     _REQUEST_MASTER.update(master=None, count=None, aligned=[], created=[])
+
+
+def _forget_request_expect():
+    """v0.227: forget the request's X-Glyphbridge-Expect-Master, once the request is answered. Kept apart from
+    _forget_request_font, which _route calls first: when it also cleared the header (0.225, 0.226), no route ever saw it (MM3 2185)."""
     _REQUEST_EXPECT.update(sent=False, told={}, checked=False)
 
 
@@ -2152,7 +2159,9 @@ def set_glyph_width(name, new_width):
             out.update({"before": None, "after": None})
         return out
     font, glyph = refusal["font"], refusal["glyph"]
-    if _tryshape_known_empty(_tryshape_state(glyph)) and not refusal.get("existing_layer"):
+    # v0.228 (MM3 2190): a refusal from the several-masters path (it carries master_count) is returned as it is. Before, an empty
+    # glyph's refusal there, the master check's included, fell through to the legacy width write below, unmarked.
+    if "master_count" not in refusal and _tryshape_known_empty(_tryshape_state(glyph)) and not refusal.get("existing_layer"):
         out = _set_width_legacy(font, glyph, name, target)
         if refusal.get("create_layer_error"):
             out["layer_create_note"] = refusal["create_layer_error"]
@@ -19511,6 +19520,7 @@ def _handle(conn):
     finally:
         _request_client = _request_launcher = None
         _forget_request_font()
+        _forget_request_expect()         # v0.227
         try:
             conn.close()
         except Exception:

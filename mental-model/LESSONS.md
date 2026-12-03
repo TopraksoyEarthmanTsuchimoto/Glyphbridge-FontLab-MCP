@@ -151,6 +151,13 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 - **Overlapping edits: name the words each side loses.** Resolving the merge, the agent shortened or dropped Mac text in four places and told the user only afterwards; the user accepted the result.
   *Lesson:* a merge plan lists, for each overlap, the words dropped or condensed from each side before anything is written.
 
+## MM3 session (2026-12-03, 2185–2219)
+
+- **A check passed its stub tests and never ran live.** Listener 0.225's master check read a header that the request handler stored and `_route` then cleared at its first line, so no write was refused in FontLab (2185). The stub tests called the check directly, after setting the header by hand.
+  *Lesson:* test new per-request state through `_handle`, the way a real request reaches it, not only the function that uses it.
+- **A fallback turned a new refusal into a write.** `set_glyph_width` took any refusal that carried the glyph, for an empty glyph, as leave for the legacy width route, so 0.227's master refusal became an unmarked write (2190).
+  *Lesson:* when adding a refusal, read every caller's fallback for what it does with that refusal.
+
 ## Budgets (2026-12-03)
 
 - **The root README's budget read from the wrong row.** MARKDOWN-MAP's core table listed `mental-model/README.md` as `[README.md](README.md)` with 700 words. An agent took that row for the root README (budget 1,100, given in the prose below the table) and told the user twice that the root README was over budget; the user then nearly lowered its budget.

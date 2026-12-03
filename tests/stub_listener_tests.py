@@ -12865,6 +12865,93 @@ print("3123i calls of the check:", len(_re83.findall(r"_master_unconfirmed\(", "
 _code225 = "\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
 print("3123j every call site refuses on a reason:", _re83.findall(r"why = _(?:create_)?master_unconfirmed\([^\n]*\)\n\s+if why is not None:\n\s+return[^\n]*master_unconfirmed", _code225).__len__(),
       "| refusals marked master_unconfirmed:", len(_re83.findall(r"master_unconfirmed(?:=True|\"\: True)", _code225)))
+# v0.227 (MM3 2185): the same check through _handle, as a real request reaches it. In 0.225 and 0.226 _route cleared the header before
+# any route read it, so the cases above (which call the check directly) passed while no write was ever refused live.
+class _MXGlyph:
+    def __init__(self, n): self.name = n
+class _MXInfo:
+    familyName, styleName = "F", "R"
+class _MXFont:
+    info, path = _MXInfo(), ""
+    def __init__(self): self.names, self.created = [".notdef"], []
+    @property
+    def glyphs(self): return [_MXGlyph(n) for n in self.names]
+    def createGlyph(self, n):
+        self.created.append(n); raise RuntimeError("stub: createGlyph stops here")
+    def update(self): pass
+_mx_saved = {k: ns[k] for k in ("_change_log_note", "_activity_note", "set_kerning_pairs")}
+ns["_change_log_note"] = lambda *a, **k: None
+ns["_activity_note"] = lambda *a, **k: None
+def mx_send(path, payload, expect):
+    body = json.dumps(payload).encode()
+    head = f"POST {path} HTTP/1.1\r\nX-Glyphbridge-Client: test\r\n"
+    if expect is not None:
+        head += f"X-Glyphbridge-Expect-Master: {expect}\r\n"
+    conn = PLConn(head.encode() + f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
+    ns["_handle"](conn)
+    status, _, rest = pl_status(conn).partition(" ")
+    try:
+        reply = json.loads(rest)
+    except Exception:
+        reply = rest[:120]
+    return status, reply
+def mx_setup(masters=("Regular", "Bold"), master="Bold", **cfg):
+    mm_setup(masters, master, **cfg); font = _MXFont()
+    ns["_open_font"] = lambda: (ns["_note_request_font"](font, 1), font)[1]
+    cws(MMPkg(list(masters), master))
+    return font
+def mx_keys(r):
+    return {k: (r[k][:70] if isinstance(r[k], str) else r[k]) for k in ("created", "master_unconfirmed", "reason", "call_error", "error") if k in r} if isinstance(r, dict) else r
+_f = mx_setup(); s, r = mx_send("/glyph/create", {"name": "mx_a"}, "-")
+print("3126 create through _handle, none named:", s, mx_keys(r), "| createGlyph called", _f.created, "| header forgotten after", not ns["_REQUEST_EXPECT"]["sent"])
+_f = mx_setup(); s, r = mx_send("/glyph/create", {"name": "mx_a"}, f"{_F}|{_K}|Bold")
+print("3126b create through _handle, Bold named:", s, mx_keys(r), "| createGlyph called", _f.created)
+_f = mx_setup(); s, r = mx_send("/glyph/create", {"name": "mx_a"}, f"{_F}|{_K}|Regular")
+print("3126c create through _handle, Regular named, Bold current:", s, mx_keys(r), "| createGlyph called", _f.created)
+_f = mx_setup(); s, r = mx_send("/glyph/create", {"name": "mx_a"}, None)
+print("3126d create through _handle, no header (older server):", s, mx_keys(r), "| createGlyph called", _f.created)
+_f = mx_setup(); s, r = mx_send("/glyph/width", {"name": "mm_b", "width": 650}, "-")
+print("3126e width through _handle, none named:", s, mx_keys(r), "| calls", MM["calls"], "| active", MM["G"]["mm_b"]._active)
+ns["set_kerning_pairs"] = lambda pairs: {"seen_sent": ns["_REQUEST_EXPECT"]["sent"], "seen_told": sorted(ns["_REQUEST_EXPECT"]["told"].items())}
+_f = mx_setup(); s, r = mx_send("/kerning/set", {"pairs": [["mm_a", "mm_b", -50]]}, f"{_F}|{_K}|Bold")
+print("3126f the header reaches the kerning write route:", s, r, "| forgotten after", not ns["_REQUEST_EXPECT"]["sent"])
+# v0.228 (MM3 2190): an empty glyph's refusal on several masters must not fall through to the legacy width write
+class _MXLegacy(MMLegacy):
+    @property
+    def width(self):
+        return 0.0
+    @width.setter
+    def width(self, v):
+        MM["calls"].append(("LEGACY WIDTH SET", self.name, v))
+    def update(self): pass
+def mx_legacy():
+    ns["_find_glyph"] = lambda f, n: _MXLegacy(n) if n in MM["G"] else None
+def mx_width(r):
+    return {k: (r[k][:70] if isinstance(r[k], str) else r[k]) for k in ("set", "route", "master_unconfirmed", "create_layer_error", "reason") if k in r} if isinstance(r, dict) else r
+def mx_calls():
+    return [c for c in MM["calls"] if c[0] in ("LEGACY WIDTH SET", "findLayerCreate")]
+_f = mx_setup(); mx_legacy(); s, r = mx_send("/glyph/width", {"name": "mm_c", "width": 600}, "-")
+print("3127 width, empty glyph, two masters, none named:", s, mx_width(r), "| calls", mx_calls())
+_f = mx_setup(); mx_legacy(); s, r = mx_send("/glyph/width", {"name": "mm_c", "width": 600}, f"{_F}|{_K}|Regular")
+print("3127b width, empty glyph, master changed:", s, mx_width(r), "| calls", mx_calls())
+_f = mx_setup(create_raises=True); mx_legacy(); s, r = mx_send("/glyph/width", {"name": "mm_c", "width": 600}, f"{_F}|{_K}|Bold")
+print("3127c width, empty glyph, Bold named, layers cannot be made:", s, mx_width(r), "| calls", mx_calls())
+_f = mx_setup(); mx_legacy(); s, r = mx_send("/glyph/width", {"name": "mm_c", "width": 600}, f"{_F}|{_K}|Bold")
+print("3127d width, empty glyph, Bold named:", s, (mx_width(r) if isinstance(r, dict) else r), "| calls", mx_calls())
+_f = mx_setup(masters=("Regular",), master="Regular"); mx_legacy(); ns["_ensure_modern_layer"], _eml = (lambda f, g, w, n: (None, "stub: no layer")), ns["_ensure_modern_layer"]
+s, r = mx_send("/glyph/width", {"name": "mm_c", "width": 600}, "-")
+ns["_ensure_modern_layer"] = _eml
+print("3127e control, one master, empty glyph, no layer could be made: the legacy route as before:", s, mx_width(r), "| calls", mx_calls())
+_sw = src[src.index("def set_glyph_width("):src.index("def set_glyph_sidebearings(")]
+print("3127f the legacy route needs a refusal without master_count:", '"master_count" not in refusal and _tryshape_known_empty' in _sw,
+      "| legacy width writes in the listener:", src.count("glyph.width = new_width"))
+for m, w in _cws_saved:
+    m.flWorkspace = w
+ns.update(_mx_saved)
+_ffr = src[src.index("def _forget_request_font("):src.index("def _forget_request_expect(")]
+_hdl = src[src.index("def _handle("):src.index("def _poll(")]
+print("3126g _forget_request_font leaves the header:", "_REQUEST_EXPECT" not in _ffr, "| _handle forgets it after the route:",
+      _hdl.index("_route(method, path, body)") < _hdl.index("_forget_request_expect()"), "| calls of _forget_request_expect:", src.count("_forget_request_expect()") - src.count("def _forget_request_expect()"))
 # the sync flag: unknown, not false, on several masters (MM2 2159)
 _as_saved = {k: ns[k] for k in ("_guard_classify",)}
 for _v in ("multi_master", "synced", "at_risk"):
