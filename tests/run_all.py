@@ -7,13 +7,17 @@ Only the standard library is needed; FontLab and the MCP SDK are stubbed.
 
 Location: <repository folder>\tests, i.e. inside the project folder, next to venv\,
 glyphbridge_mcp_server.py and a copy of glyphbridge_fontlab_mcp_listener.py (the harnesses read both from the PARENT of tests/ first).
-The listener FontLab actually runs lives in ...\Documents\FontLab\FontLab 8\Scripts\ (override with the
+The listener FontLab actually runs lives in ...\Documents\FontLab\FontLab 8\Scripts\ on Windows and in
+~/Library/Application Support/FontLab/FontLab 8/Scripts/ on macOS (override with the
 GLYPHBRIDGE_FONTLAB_SCRIPTS environment variable); run_all.py prints which files it tested, warns if that copy differs, and warns if a file with a
 pre-rename name (glyphbridge_listener.py / glyphbridge_server.py) still exists in the project or Scripts folder."""
 import difflib, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_ENV = "GLYPHBRIDGE_FONTLAB_SCRIPTS"   # optional: folder FontLab runs the listener from (default: see report_files)
+# FontLab 8's user Scripts folder: in Documents on Windows, in the user data folder under Library on macOS (MC 3000)
+DEFAULT_SCRIPTS = ((os.path.expanduser("~"), "Library", "Application Support", "FontLab", "FontLab 8", "Scripts")
+                   if sys.platform == "darwin" else (os.path.expanduser("~"), "Documents", "FontLab", "FontLab 8", "Scripts"))
 LISTENER_FILE = "glyphbridge_fontlab_mcp_listener.py"
 SERVER_FILE = "glyphbridge_mcp_server.py"
 OLD_FILES = ("glyphbridge_listener.py", "glyphbridge_server.py")   # names before v0.47 / v0.11: must not linger anywhere
@@ -52,7 +56,7 @@ def report_files():
     for label, path, pattern in (("listener", listener, LISTENER_VERSION), ("server  ", server, SERVER_VERSION)):
         print(f"testing {label}:", f"{path} (v{version_of(path, pattern)})" if path else "NOT FOUND (expected in the project folder)")
     project = os.path.abspath(os.path.join(HERE, ".."))
-    scripts = os.environ.get(SCRIPTS_ENV) or os.path.join(os.path.expanduser("~"), "Documents", "FontLab", "FontLab 8", "Scripts")
+    scripts = os.environ.get(SCRIPTS_ENV) or os.path.join(*DEFAULT_SCRIPTS)
     for folder in dict.fromkeys((project, HERE, scripts)):
         for old in OLD_FILES:
             if os.path.exists(os.path.join(folder, old)):

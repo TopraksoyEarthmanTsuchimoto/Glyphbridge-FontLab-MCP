@@ -4,9 +4,9 @@ Notes for Codex only (including Codex and Work mode in ChatGPT Desktop). Everyth
 
 ## Connection and restarts
 
-- The Glyphbridge tools come from the `[mcp_servers.glyphbridge-fontlab]` table in `%USERPROFILE%\.codex\config.toml`, which ChatGPT Desktop shares with Codex ([mental-model/RUNBOOK.md](mental-model/RUNBOOK.md), step 4b). A plain ChatGPT chat has no Glyphbridge tools; use Work or Codex mode.
+- The Glyphbridge tools come from the `[mcp_servers.glyphbridge-fontlab]` table in `%USERPROFILE%\.codex\config.toml` (`~/.codex/config.toml` on macOS, 3082), which ChatGPT Desktop shares with Codex ([mental-model/RUNBOOK.md](mental-model/RUNBOOK.md), step 4b). A plain ChatGPT chat has no Glyphbridge tools; use Work or Codex mode.
 - Each tool asks for approval on first use. A call that seems to hang is usually waiting for that approval.
-- After a server change, fully quit ChatGPT Desktop (tray icon too), start it again, and start a new session: config and instructions are read when a session starts. Then read `fontlab_status` and check `server_version`.
+- After a server change, fully quit ChatGPT Desktop (tray icon too; Cmd+Q on macOS), start it again, and start a new session: config and instructions are read when a session starts. Then read `fontlab_status` and check `server_version`.
 
 ## Shell
 

@@ -251,6 +251,25 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-11-30: WATCH-POINTS.md budget 3,250 → 4,000
+
+The user's request, at 3,225 words, after the Mac visit added entries. Nothing was removed or moved. Not a startup core file, so the reference totals stay 24,600 and 23,500.
+
+### 2026-11-30: nine budgets raised
+
+The user's choice, over removing three words from WHAT-WORKS.md or raising that budget alone: "we should raise the budget of the docs that are too close to their limit". Raised: every budgeted file with under 5% or under 30 words free, except MAC-SESSION-PLAN.md (2,906 of 3,000; only its progress line changes before it is archived). Nothing was removed or moved. Word counts at the time:
+- WHAT-WORKS.md 4,750 → 5,500, at 4,753 words (over)
+- topics/kerning.md 6,000 → 6,750, at 5,976
+- root README.md 900 → 1,100, at 873 (its macOS section is due to be rewritten after the Mac visit)
+- GLOSSARY.md 500 → 600, at 473
+- topics/reading.md 6,500 → 7,250, at 6,452
+- topics/geometry.md 6,000 → 6,750, at 5,923
+- DECISIONS.md 7,750 → 8,500, at 7,613
+- topics/fonts-and-sync.md 7,250 → 8,000, at 7,100
+- CURRENT-STATUS.md 5,000 → 5,500, at 4,769
+
+Reference totals 23,150 → 24,600 including the root README, and 22,250 → 23,500 for the startup core files.
+
 ### 2026-11-27: MAC-SESSION-PLAN.md created with a budget of 3,000
 
 The user's choice, at 2,732 words, over 2,500 with cuts. Not a startup core file, so the reference totals stay 23,150 and 22,250.

@@ -76,6 +76,8 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 
 **Why it works.** T5 (262–264) showed that `CurrentFont()` and `flWorkspace.currentPackage` follow the font window in front together, and that the package `path` (not its empty `name`) tells the fonts apart. `_kern_package_by_path` takes the current package only when the current font's `path` is a non-empty string, the package is not null, and its `path` is the same string; `packages()` is not used. One open font keeps the 0.104 route. The reply adds `fonts_open`, `matched_by` (`only font` or `path`) and `family_name`; with several fonts open the server's instruction names the font and asks the agent to say which font it read.
 
+**macOS (FontLab 8.4.2, listener 0.223, 2026-11-30, one run each, [LIVE-TESTS.md](../LIVE-TESTS.md) 3039, 3041):** with two fonts open, a font under a path with a space and an accented letter was matched by path; the unsaved font in front was refused.
+
 *Moved to [archive/kerning-research.md](../archive/kerning-research.md) §12 (2026-11-26):* the live checks 265–268.
 
 ## 13. Writing kerning (research, listener 0.122 / 0.123, 2026-11-04, FontLab 8.9.5)
@@ -113,7 +115,7 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 
 **The product (listener 0.136 / server 0.56).** After a write that changed an entry, and after its mark, `/kerning/set` makes one `notifyPackageContentUpdated(<package fgId>)` on the package the write used. `fontlab_panel_refresh` reports `called`, and `reason` or `call_error`. An `fgId` that is not a plain number fitting a `uint` means no call and a reason. Point (1) of the instruction says that FontLab was asked to refresh the panel when the call was made without error, and otherwise keeps the old wording; since server 0.57 a request that changed nothing says the panel was not asked to refresh. Live: a new pair (744), a changed value (745), the same value makes no call (746, 754), two saved fonts open (747, one run), a freshly started FontLab (748).
 
-**Not covered:** other masters, fonts with thousands of pairs (a panel rebuild per write is untimed), three or more fonts. Stub-tested only: the failure paths of the refresh. Class entries: the panel lists them at once after the same refresh (§17, 1432).
+**Not covered:** other masters, fonts with thousands of pairs (a panel rebuild per write is untimed), three or more fonts. Stub-tested only: the failure paths of the refresh. Class entries: the panel lists them at once after the same refresh (§17, 1432). On macOS with FontLab 8.4.2 (listener 0.223, one run, an unsaved font) the panel followed one glyph pair's write and removal ([LIVE-TESTS.md](../LIVE-TESTS.md), 3035, 3036).
 
 *Moved to [archive/kerning-research.md](../archive/kerning-research.md) §14 (2026-11-26):* the live checks 565–574 that server 0.45 builds on (FontLab keeps kerning in whole units, halves away from zero); the research of the mark (713–717), the ids (736), the icon.
 
@@ -190,3 +192,5 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 - **The client's time limit:** Claude Code ended the removal call of 1566 after 60 s while FontLab's dialog still waited (the server waits up to 120 s); the dialog's answer came later and changed nothing, since it was No ([WATCH-POINTS.md](../WATCH-POINTS.md), [ROADMAP.md](../ROADMAP.md)).
 
 **Not checked live:** the save question for a group edit alone (Demo mode; the classes were made in the GUI, which already marks the font), Edit > Undo, other masters, a Kerning both group, a saved font beside others, more than eight members in the dialog.
+
+**macOS, FontLab 8.4.2** (listener 0.224, 2026-11-30, one run each, a copy of Arial, [LIVE-TESTS.md](../LIVE-TESTS.md) 3070–3076): a class entry on a left group followed its rename, and a removal with `keep` left one glyph pair per member (table 909 → 910). FontLab's KERNING panel search found the group's row by its glyph name (`numbersign`), not by the group's name.

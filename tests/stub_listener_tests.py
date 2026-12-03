@@ -483,6 +483,18 @@ reset3(layer="test_font"); d=outl(); print("78 modern layer differs ->",d["eleme
 reset3(nodes=5); d=outl(); print("79 modern node count differs ->",d["elements"]["available"])
 reset3(); del _fm.flGlyph; d=outl(); print("80 no flGlyph class ->",d["elements"]["error"]); _fm.flGlyph=flGlyph3
 
+# ---- v0.223: a legacy glyph id that reads 0 (macOS, FontLab 8.4.2): accepted by the name alone, built every time, never cached ----
+Gx.id=0
+reset3(fgid=8); d=outl(); print("3100 legacy id 0, name matches  ->",d["elements"]["available"],d["elements"].get("wrapper"),"| constructor calls",CTR["built"],"| cache size",len(ns["_MODERN_CACHE"]),"| cache font",ns["_MODERN_CACHE_FONT"][0])
+d=outl(); print("3101 second call               ->",d["elements"].get("wrapper"),"| constructor calls",CTR["built"],"(must be 4: two uses per outline read) | cache size",len(ns["_MODERN_CACHE"]))
+FONT_STATE["path"]="fontB"; d=outl(); print("3102 another font              ->",d["elements"].get("wrapper"),"| constructor calls",CTR["built"],"(must be 6) | cache size",len(ns["_MODERN_CACHE"]))
+reset3(name="WRONG",fgid=8); d=outl(); print("3103 legacy id 0, name differs ->",d["elements"]["available"],"|",d["elements"].get("error"),"| cache size",len(ns["_MODERN_CACHE"]))
+reset3(**{"raise":True}); d=outl(); print("3104 legacy id 0, constructor raises ->",d["elements"]["available"],"|",d["elements"].get("error","")[:40],"| outline unaffected, nodes:",d["node_count"])
+reset3(fgid=8); ns["_MODERN_CACHE_FONT"][0]="fontA"; ns["_MODERN_CACHE"][0]="stale entry"; d=outl(); print("3105 an entry under key 0 is neither used nor touched ->",d["elements"].get("wrapper"),"| constructor calls",CTR["built"],"| entry",ns["_MODERN_CACHE"][0])
+Gx.id=10
+reset3(fgid=0); d=outl(); print("3106 legacy id 10, fgGlyphId 0 (ids differ) ->",d["elements"]["available"],"|",d["elements"].get("error"),"| cache size",len(ns["_MODERN_CACHE"]))
+reset3()
+
 # ================= v0.52: /debug/tryshape (pen route; gated, refuses non-empty glyphs) =================
 TS_LOG=[]
 class TsLayer(Layer):                      # reuses the fake layer of the first cases (findNode, boundingBox, matrix ...)
@@ -3749,12 +3761,48 @@ ns["_sock"], ns["_timer"] = None, None
 _pl_socket_mod = ns["socket"]
 ns["socket"] = types.SimpleNamespace(AF_INET=2, SOCK_STREAM=1, socket=lambda *a: types.SimpleNamespace(bind=lambda addr: None, listen=lambda n: None, setblocking=lambda b: None))
 qc.QTimer = PLTimer
+import sys as _pl_sys
+_pl_platform = _pl_sys.platform
+_pl_sys.platform = "win32"   # v0.224: start() reads the system; the cases name it, so both systems print the same
 print("1334 start() prints:")
 ns["start"]()
 print("1334 start() result                :", "socket set", ns["_sock"] is not None, "| timer started", ns["_timer"].started, "| interval", ns["_timer"].ms, "| signal", ns["_timer"].sig)
 print("1335 first /health after start():")
 call("/health"); call("/health")
 print("1335 (one line above, none for the second /health)")
+
+# ---- v0.224: macOS port reuse, and the two messages of a failed bind (cases 3110-3116) ----
+PL4 = []
+def pl4_mod(bind_fails=False, answer=0, probe_raises=False):
+    class S:
+        def __init__(s, *a):
+            s.probe = any(x[0] == "bind" for x in PL4)   # a socket made after a bind is the check's own
+            if s.probe and probe_raises: raise OSError("no socket")
+        def setsockopt(s, *a): PL4.append(("setsockopt",) + a)
+        def bind(s, addr):
+            PL4.append(("bind", addr))
+            if bind_fails: raise OSError(48, "Address already in use")
+        def listen(s, n): PL4.append(("listen", n))
+        def setblocking(s, b): PL4.append(("setblocking", b))
+        def settimeout(s, t): PL4.append(("settimeout", t))
+        def connect_ex(s, addr): PL4.append(("connect_ex", addr)); return answer
+        def sendall(s, data): PL4.append(("sendall",))
+        def close(s): PL4.append(("close",))
+    return types.SimpleNamespace(AF_INET=2, SOCK_STREAM=1, SOL_SOCKET=11, SO_REUSEADDR=22, socket=S)
+def pl4(tag, platform, **k):
+    PL4.clear(); ns["_sock"], ns["_timer"] = None, None
+    ns["socket"] = pl4_mod(**k); _pl_sys.platform = platform
+    print(tag); ns["start"]()
+    print("      calls:", PL4, "| socket set", ns["_sock"] is not None, "| timer made", ns["_timer"] is not None)
+pl4("3110 macOS: the option before the bind", "darwin")
+pl4("3111 Windows: no option", "win32")
+pl4("3112 another system: no option", "linux")
+pl4("3113 bind fails, something answers", "win32", bind_fails=True, answer=0)
+pl4("3114 bind fails, nothing answers", "win32", bind_fails=True, answer=61)
+pl4("3115 bind fails, the check itself fails", "win32", bind_fails=True, probe_raises=True)
+pl4("3116 macOS: bind fails beside a listener", "darwin", bind_fails=True, answer=0)
+
+_pl_sys.platform = _pl_platform
 ns["socket"] = _pl_socket_mod; del qc.QTimer
 ns["_sock"], ns["_timer"] = None, None
 

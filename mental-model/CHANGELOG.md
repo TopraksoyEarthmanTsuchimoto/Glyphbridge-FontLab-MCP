@@ -4,6 +4,29 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.100 (2026-11-30): on macOS, say where FontLab's question can be (listener unchanged, v0.224)
+
+**Built as proposed and approved** (option A, [DECISIONS.md](DECISIONS.md)), after the Mac visit's 3029 and 3057: FontLab's Yes/No question stayed behind the AI app while its Dock icon bounced. Run live on 2026-11-30 for `delete_glyph` only (3078, [LIVE-TESTS.md](LIVE-TESTS.md)); the other two tools not run live.
+
+- On macOS only: the descriptions of `delete_glyph`, `remove_contours` and `remove_kerning_group` say, near the top, to tell the person beforehand to watch for the bouncing Dock icon, switch to FontLab and answer within 45 seconds; the reply for an unanswered question adds the same warning. On any other system the descriptions and replies are as before.
+- Tests: four stub harnesses PASS at 6205 + 58 + 121 + 2073 lines on macOS; not run on Windows. New: `create_unicode_tests.py` part 59 (loaded as Windows, macOS and another system); the earlier cases now print the same on every system. Changed as intended: the version lines. Mutation-tested: 7 mutations (the note or the reply on every system, the reply dropped, a tool not told, the placeholder or its blank line left), all caught.
+
+## Listener v0.224 (2026-11-30): restarting on macOS, and what a failed bind says (server unchanged, v0.99)
+
+**Built as proposed and approved**, after the Mac visit's 3016 (right after a stop the port could not be taken) and 3038 (a second run advised reopening FontLab while the first listener kept working). Before the build, a standalone script on this Mac, outside FontLab and on another port, showed: with `SO_REUSEADDR` a port is taken again right after a stop, and a port another socket listens on stays refused; a connection attempt told the two apart. Run live on macOS, 3050–3052 ([LIVE-TESTS.md](LIVE-TESTS.md)): all predictions held; the "nothing answered" and "could not check" messages are stub-tested only.
+
+- `start()`: on macOS only, `SO_REUSEADDR` before the bind. Windows is left as it was: the same option there could let two listeners share the port.
+- A failed bind now makes one connection to the port, sending nothing, and prints what applies: something is listening (FontLab need not be reopened); nothing answered (wait, and reopen FontLab only if it still fails); or, if that check itself failed, how to find out with `/version` (this third message was added during the build, so a failed check is never reported as "nothing answered").
+- Tests: four stub harnesses PASS at 6205 + 58 + 121 + 2057 lines on macOS; the deployed listener copy is identical; not run on Windows. New: `stub_listener_tests.py` 3110–3116; case 1334 now names its system. Changed as intended: the version lines. Mutation-tested: 8 mutations (the option everywhere, never, after the bind; the answer inverted; a failed check read as nothing; no close; no time limit; no return), all caught.
+
+## Listener v0.223 (2026-11-30): the modern glyph where the legacy id reads 0, macOS (server unchanged, v0.99)
+
+**Built as proposed and approved** (design A), after the Mac visit's MC 3012–3015: on macOS with FontLab 8.4.2 the legacy `fgGlyph.id` read 0 on `.notdef` and on a glyph made in FontLab, while `flGlyph.fgGlyphId` read 3 and 8, so the bridge rejected the right object and `create_glyph` gave no layer. Two glyphs, one font. Run live on macOS, MC 3016–3025 ([LIVE-TESTS.md](LIVE-TESTS.md)): the predictions about this change held (3017–3023); straight lines, one master.
+
+- `_modern_wrapper`: when the legacy id reads 0, a wrapper is built on every call, accepted by its name alone and never cached, so two fonts cannot share one. A refusal on this route says that the legacy id reads 0. With any other id nothing changes.
+- Cost: every use builds a wrapper, and each construction leaves one native reference behind ([topics/reading.md](topics/reading.md) §6); the stub shows two uses in one outline read. The effect on memory is not measured.
+- Tests: four stub harnesses PASS at 6174 + 58 + 121 + 2057 lines on macOS; the deployed listener copy is identical; not run on Windows. New: `stub_listener_tests.py` 3100–3106. Changed as intended: the version lines. Mutation-tested: 5 mutations (no name check, the wrapper stored, a stored wrapper reused, the branch off, the branch for every id), all caught.
+
 ## Listener v0.222 (2026-11-27): research probe, masters addressed by name (server unchanged, v0.99)
 
 **Built as proposed and approved** (design d, [DECISIONS.md](DECISIONS.md), 2026-11-27; names only MR4 2089–2092, [LIVE-TESTS.md](LIVE-TESTS.md)), with two changes the user approved or was told of during the build: `flLayer.inkBox()` in place of `boundingBox()` (a property; calling it raised, test 519), and `stage=state` behind `go=yes` as well, since it reads `flLayer.advanceWidth`, `isMasterLayer()` and `isActive()`, never called live before. Not yet running in FontLab nor run live.

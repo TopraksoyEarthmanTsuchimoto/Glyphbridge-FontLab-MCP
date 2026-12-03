@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.99)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.100)
 ===============================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -43,7 +43,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.99"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.100"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -52,6 +52,12 @@ SAVE_REMINDER = f"**You must save if you want to keep these changes: use the Fil
 # waits DIALOG_WAIT_SECONDS for the answer, so a call with its dialog stays under the shortest AI-app time limit seen (60 s).
 DIALOG_SECONDS = 45
 DIALOG_WAIT_SECONDS = DIALOG_SECONDS + 10.0
+# v0.100 (DECISIONS 2026-11-30): on macOS FontLab's question can stay behind the AI app (seen live, tests 3029 and 3057), so the
+# tools that ask say so in their descriptions (DIALOG_PLACE) and in the unanswered reply. Empty on every other system.
+DIALOG_PLACE_NOTE = ("On macOS the question can stay behind your AI app: before the call, tell the person to watch for FontLab's bouncing "
+                     f"Dock icon, switch to FontLab and answer within {DIALOG_SECONDS} seconds." if sys.platform == "darwin" else "")
+DIALOG_PLACE_UNANSWERED = (" On macOS the question can stay behind the AI app while FontLab's Dock icon bounces: tell the person that too."
+                           if sys.platform == "darwin" else "")
 BASE_URL = f"http://{LISTENER_HOST}:{LISTENER_PORT}"
 
 logging.basicConfig(level=logging.INFO)  # default handler writes to stderr
@@ -2260,7 +2266,7 @@ def _not_answered_error(what: str, dialog: Any) -> ToolError:
     secs = secs if isinstance(secs, int) and not isinstance(secs, bool) else DIALOG_SECONDS
     return ToolError(f"{what} (not_answered_in_time): nobody answered in FontLab within {secs} seconds, so the question closed by itself. "
                      "Nothing was changed. Tell the person that the question closed unanswered and ask in the chat whether they want to try "
-                     f"again; if they do, tell them FontLab will give them {secs} seconds to click Yes. Do not try again on your own.")
+                     f"again; if they do, tell them FontLab will give them {secs} seconds to click Yes. Do not try again on your own." + DIALOG_PLACE_UNANSWERED)
 
 
 def remove_group_write(group: Any, pairs: Any) -> dict:
@@ -5443,6 +5449,8 @@ def _tool():
     def decorate(fn: Any) -> Any:
         if fn.__doc__:
             fn.__doc__ = fn.__doc__.replace("SAVE_KEYS", SAVE_SHORTCUT)
+            # v0.100: the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
+            fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
         return register(fn)
     return decorate
 
@@ -5935,6 +5943,8 @@ def rename_kerning_group(group: str, new_name: str, ctx: Context | None = None) 
 def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> dict[str, Any]:
     """Remove ONE kerning group (FontLab's kerning class) from the font currently open in FontLab 8, in its current master.
 
+    DIALOG_PLACE
+
     group is the group's name (a leading '@' is allowed). pairs is REQUIRED and says what happens to the group's kerning: "keep" - the
     kerning stays, FontLab turns each class entry into entries of the members with the same values (a class : glyph or glyph : class
     entry becomes one glyph pair per member; a class : class entry becomes one class : glyph or glyph : class entry per member of the
@@ -6174,6 +6184,8 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
 @_tool()
 def remove_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
     """Remove contours from the existing outline of one glyph in the font currently open in FontLab 8, after a person says Yes in FontLab.
+
+    DIALOG_PLACE
 
     Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
     per contour to remove: {"index": its index, "node_count": its node_count (control points included), "start": {"x", "y"} of its
@@ -6439,6 +6451,8 @@ def set_glyph_unicode(name: str, codepoint: int, ctx: Context | None = None) -> 
 @_tool()
 def delete_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     """Delete one glyph from the font currently open in FontLab 8.
+
+    DIALOG_PLACE
 
     This shows a Yes/No confirmation dialog inside FontLab itself, and only
     proceeds if a person clicks Yes there - this tool cannot delete anything

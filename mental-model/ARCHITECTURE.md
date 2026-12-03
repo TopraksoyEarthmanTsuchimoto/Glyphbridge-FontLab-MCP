@@ -30,7 +30,7 @@ Effect of the split: the AI app starts the server in its own Python with its own
 
 - **Legacy** objects (`fgFont`, `fgGlyph`, `fgLayer`) list glyphs, names, Unicode values and margins. They also provide `font.update()`.
 - **Modern** objects (`flGlyph`, `flLayer`, `flShape`, `flPackage`) give the real element transforms, the drawing calls (`addContour`/`addShape`), `setSB` and `advanceWidth`, and the sync call `fontlab.Update(flGlyph)`.
-- The bridge `fontlab.flGlyph(fgGlyph, fgFont)` leaks one native reference per construction. The listener therefore caches one wrapper per glyph and validates it before reuse: [topics/reading.md](topics/reading.md) §6.
+- The bridge `fontlab.flGlyph(fgGlyph, fgFont)` leaks one native reference per construction. The listener therefore caches one wrapper per glyph and validates it before reuse, except where the legacy glyph id reads 0 (macOS, listener 0.223): there it builds one on each use: [topics/reading.md](topics/reading.md) §6.
 - **Writes** go through the modern API. Right after each one the listener calls `Update(<flGlyph>)` (auto sync), so the legacy view catches up. A verified, synced glyph write also tells FontLab it changed (`notifyChangesApplied`), so FontLab asks to save on close; a verified delete does the same through one surviving glyph, and a kerning write that changed an entry through a glyph of a changed pair; such a kerning write also asks FontLab to refresh its KERNING panel (`notifyPackageContentUpdated`). A guard skips the legacy `font.update()` while any changed glyph might still be unsynced, because that call can throw unsynced work away: [topics/fonts-and-sync.md](topics/fonts-and-sync.md).
 - **Reads** of a glyph with modern nodes use the modern layer only (listener 0.120): touching the legacy layer of a Power Brush glyph lets the next `font.update()` flatten it (F1, [topics/fonts-and-sync.md](topics/fonts-and-sync.md) §8l). Glyphs without modern nodes are read from the legacy layer, cross-checked with the modern margins: [topics/reading.md](topics/reading.md). The PostScript names come from the font package, where FontLab keeps what Font Info shows; the legacy `font.info` can disagree (listener 0.118, [topics/fonts-and-sync.md](topics/fonts-and-sync.md)).
 - **Modern first** (2026-11-04, [DECISIONS.md](DECISIONS.md)): a legacy call is used only where the modern one is missing or proven worse. The legacy calls still in use, and why, are listed in [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10; replacing them is goal 6 in [PROJECT.md](PROJECT.md).
@@ -81,7 +81,7 @@ mental-model/   all other documentation (map: MARKDOWN-MAP.md)
 venv/           local only, ignored by git
 ```
 
-The FontLab-side copy of the listener lives in `~/Documents/FontLab/FontLab 8/Scripts/`. `run_all.py` warns when it differs from the repository copy.
+The FontLab-side copy of the listener lives in FontLab's user Scripts folder: `~/Documents/FontLab/FontLab 8/Scripts/` on Windows, `~/Library/Application Support/FontLab/FontLab 8/Scripts/` on macOS (MC 3000). `run_all.py` warns when it differs from the repository copy.
 
 ## Tests
 

@@ -35,7 +35,7 @@ Scope and non-goals: [PROJECT.md](PROJECT.md).
 
 ## Status at a glance
 
-Current releases: **listener 0.221 and server 0.99**, on Windows 11 with FontLab 8.9.5, tested on fonts with one master.
+Current releases: **listener 0.224 and server 0.100**, tested mainly on Windows 11 with FontLab 8.9.5, on fonts with one master (listeners 0.222 to 0.224 and server 0.100 have not run on Windows). On macOS, with FontLab 8.4.2, setup, the connection and all 29 tools (each at least once, most on simple cases with one master) ran on 2026-11-30.
 
 - **Proven in FontLab:** reading outlines and element transforms; writing widths, sidebearings and new contours (open ones included) into an empty glyph; moving nodes in an existing outline, and adding and removing contours; expanding element transforms; making a new font; reading kerning and kerning groups, and writing and removing kerning between two glyphs and for kerning classes; renaming and removing kerning groups; placing components, also beside what a glyph already holds, and removing them; a change count that survives a restart of the AI app.
 - **Partly proven:** components (other transforms are open) and work with several fonts open.

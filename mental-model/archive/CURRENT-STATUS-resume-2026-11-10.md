@@ -124,3 +124,9 @@ Five finished items of "Resume here", then the long "Kerning feature order" and 
 ## Moved on 2026-11-27, after XT6
 
 - *Moved on 2026-11-27, after XT6 2025–2039 ([LIVE-TESTS.md](../LIVE-TESTS.md)), unchanged except for the link paths; it stood in the item "Finished (2026-11-27): `expand_transformation`":* **Built (2026-11-27): server 0.99, the five findings below fixed** ([CHANGELOG.md](../CHANGELOG.md)), stub-tested only. **Next: its live checks, from 2025** (predictions before each call; no stage needs a save; the XT5 font): (1) a two-glyph expansion, then `finish_changes`: both counts 1; (2) the new `undo_note` in a preview; (3) a read of a rotated and slanted shape, described by scale, rotation and slant; (4) a component refusal with "nothing was changed" once; (5) the `move_nodes` offer after a full stop. Deploy: Claude Desktop fully restarted for server 0.99; the listener and FontLab left running; a new Claude Code session, starting with `fontlab_status`. The findings: the change counts differ after a list (the listener logs one entry per call, the server counts one per glyph; 2024); `undo_note` still says the live check is to come; a general transform's description leaves out its scale and slant (1992); refusals say "nothing was changed" twice; a full stop is missing before the edit tools' expansion offer (2020).
+
+## Moved on 2026-11-30, after 3078
+
+From "Resume here", the Mac item's next step as it stood:
+
+**Next (a new session):** the user quits Claude Desktop with Cmd+Q and runs `pgrep -fl glyphbridge_mcp_server; echo "exit $?"` in Terminal (M16; predicted: no process, exit 1); after reopening it, `fontlab_status` should read 0.224 / 0.100; then 0.100's live check: before deleting a test glyph the agent warns about the Dock icon, the question is left unanswered, the reply carries the macOS sentence and nothing changes. Record from 3077. M17 is deferred by the user; the tests on Windows.
