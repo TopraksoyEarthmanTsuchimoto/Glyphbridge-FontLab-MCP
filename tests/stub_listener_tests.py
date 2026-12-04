@@ -12645,18 +12645,231 @@ for _tag, _over in (("3102 flags as bool attributes", dict(bool_props=True)), ("
 mr_setup(calls=9); mrc("3103 setactive request 10 allowed", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes", keys=("calls_so_far", "set_error"))
 MR["calls"].clear(); mrc("3103b setactive request 11 refused", _MRQ + "stage=setactive&name=mr_a&master=Bold&go=yes", keys=("error",))
 mr_setup(); _c, _d = call(_MRQ + "stage=zap&go=yes"); print("3103c the stage list names setactive:", "setactive" in _d.get("error", ""))
+# v0.231: stages movenode, addcontour and sb: ONE write on the layer of a master that is NOT current (design d, second build research)
+print("\n==== v0.231 /debug/trymaster: writing to a master that is not current ====")
+class MRQT:
+    def __init__(self, *m): self._m = [float(v) for v in m] if m else [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    def m11(self): return self._m[0]
+    def m12(self): return self._m[1]
+    def m21(self): return self._m[2]
+    def m22(self): return self._m[3]
+    def dx(self): return self._m[4]
+    def dy(self): return self._m[5]
+    def translate(self, x, y):
+        MR["calls"].append(("translate", x, y))
+        if MR["cfg"].get("translate_copy"): return MRQT(*self._m[:4], self._m[4] + x, self._m[5] + y)
+        if MR["cfg"].get("translate_wrong"): self._m[4] += 2 * x; return self
+        self._m[4] += x; self._m[5] += y
+        return self
+class MRNode(MRSpy):
+    def __init__(self, c, i): self._c, self._i = c, i
+    @property
+    def x(self): return self._c._pts[self._i][0]
+    @x.setter
+    def x(self, v): MR["calls"].append(("node.x=", self._c._where(), self._i, v)); self._c._pts[self._i][0] = v
+    @property
+    def y(self): return self._c._pts[self._i][1]
+    @y.setter
+    def y(self, v): MR["calls"].append(("node.y=", self._c._where(), self._i, v)); self._c._pts[self._i][1] = v
+    isOn = property(lambda self: True)
+    isCurve = property(lambda self: False)
+    smooth = property(lambda self: False)
+class MRContour(MRSpy):
+    def __init__(self, lay, pts): self._lay, self._pts = lay, [[float(x), float(y)] for x, y in pts]
+    def _where(self): return (self._lay._g, self._lay._name) if self._lay is not None else "detached"
+    closed = property(lambda self: True)
+    def nodesCount(self): return len(self._pts)
+    def getNodeAt(self, i): return MRNode(self, i)
+class MRShapeData(MRSpy):
+    def __init__(self, lay): self._lay = lay
+    def addContour(self, c):
+        MR["calls"].append(("addContour", self._lay._g, self._lay._name, len(c._pts)))
+        if MR["cfg"].get("add_raises"): raise RuntimeError("addContour boom")
+        c._lay = self._lay; self._lay._contours.append(c)
+class MRShape(MRSpy):
+    def __init__(self, lay): self._lay = lay
+    isComponent = property(lambda self: self._lay._kind == "component")
+    isComposite = property(lambda self: self._lay._kind == "brush")
+    shapeData = property(lambda self: MRShapeData(self._lay))
+    transform = property(lambda self: MRQT(*self._lay._shape_m))
+class MRLayer2(MRLayer):
+    def __init__(self, gname, name, width, contours, nshapes=1, shape_m=None, kind="plain"):
+        MRLayer.__init__(self, gname, name, 0, width, (0, 0, 0, 0))
+        self._contours = [MRContour(self, c) for c in contours]
+        self._nshapes, self._shape_m, self._kind, self._lm = nshapes, shape_m or [1, 0, 0, 1, 0, 0], kind, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    def nodesCount(self): return sum(len(c._pts) for c in self._contours)
+    def shapesCount(self): return self._nshapes
+    @property
+    def shapes(self): return [MRShape(self) for _ in range(self._nshapes)]
+    def getContours(self): return list(self._contours)
+    def inkBox(self):
+        MR["calls"].append(("inkBox", self._g, self._name))
+        xs = [p[0] for c in self._contours for p in c._pts]; ys = [p[1] for c in self._contours for p in c._pts]
+        return MRRect(min(xs), max(xs), min(ys), max(ys))
+    @property
+    def transform(self): return MRQT(*self._lm)
+    def applyTransform(self, t):
+        MR["calls"].append(("applyTransform", self._g, self._name, t.dx(), t.dy()))
+        if MR["cfg"].get("apply_raises"): raise RuntimeError("applyTransform boom")
+        if MR["cfg"].get("apply_sets_layer"): self._lm[4] += t.dx(); return
+        for c in self._contours:
+            for p in c._pts: p[0] += t.dx(); p[1] += t.dy()
+def _mr_setsb(self, l, r, move_guidelines, all_layers, tr):
+    MR["calls"].append(("setSB", self._n, l, r, move_guidelines, all_layers))
+    if MR["cfg"].get("setsb_raises"): raise RuntimeError("setSB boom")
+    lay = self.activeLayer
+    xs = [p[0] for c in lay._contours for p in c._pts]
+    shift, ink = l - min(xs), max(xs) - min(xs)
+    for c in lay._contours:
+        for p in c._pts: p[0] += shift
+    lay._w = l + ink + r
+    return True
+MRGlyph.setSB = _mr_setsb
+class MRItems:
+    @staticmethod
+    def notifyChangesApplied(title, obj, recursive): MR["calls"].append(("notifyChangesApplied", title, str(obj.name), recursive))
+_MR_SQ = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+_mr2_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("flItems", "flContour")]
+_mr2_build = ns["_tryedit_build"]; _mr2_qt = getattr(qg, "QTransform", None)
+def mr2_setup(calls=0, **cfg):
+    mr_setup(calls, **cfg)
+    def two(g, bold, nshapes=1, shape_m=None, kind="plain", active="Regular"):
+        MR["glyphs"][g] = {"active": active, "layers": {"Regular": MRLayer2(g, "Regular", 500.0, [_MR_SQ(100, 0, 400, 300)]),
+                                                        "Bold": MRLayer2(g, "Bold", 500.0, bold, nshapes, shape_m, kind)}}
+    two("mr_e", [_MR_SQ(50, 0, 450, 400)])
+    two("mr_f", [_MR_SQ(50, 0, 450, 400)], nshapes=2)
+    two("mr_g", [_MR_SQ(50, 0, 450, 400)], shape_m=[1.5, 0, 0, 1, 0, 0])
+    two("mr_h", [_MR_SQ(50, 0, 450, 400)], kind="component")
+    two("mr_i", [], nshapes=1)
+    two("mr_j", [_MR_SQ(50, 0, 450, 400)], active="Bold")
+    two("mr_k", [_MR_SQ(50, 0, 450, 400)], kind="brush")
+    MR["glyphs"]["mr_l"] = {"active": "Regular", "layers": {"Regular": MRLayer2("mr_l", "Regular", 500.0, [_MR_SQ(0, 0, 10, 10)] * 11),
+                                                           "Bold": MRLayer2("mr_l", "Bold", 500.0, [_MR_SQ(0, 0, 10, 10)] * 11)}}
+    for _m in _tf_mods:
+        _m.flItems = MRItems; _m.flContour = object
+        if cfg.get("sync_spills"):     # FontLab carries a width over to another master (2056c, MM3 2198)
+            def _spill(w):
+                MR["calls"].append(("Update", str(w.name))); MR["glyphs"][str(w.name)]["layers"]["Regular"]._w += 100.0
+            _m.Update = _spill
+    qg.QTransform = MRQT
+    ns["_tryedit_build"] = lambda mod, qp, pts, label, closed=True: (
+        (None, "the detached rectangle does not match (stub)") if MR["cfg"].get("build_fails") else (MRContour(None, [(p["x"], p["y"]) for p in pts]), None))
+def mr2_bold(d, key="state_after"):
+    m = ((d.get(key) or {}).get("masters") or {}).get("Bold") or {}
+    return {"outline": [[(n["x"], n["y"]) for n in c["nodes"]] for c in (m.get("outline") or {}).get("contours", [])], "width": m.get("advance_width"),
+            "sb": m.get("sidebearings_computed")}
+def mr2_reg_unchanged(d):
+    return (((d.get("state_before") or {}).get("masters") or {}).get("Regular") == ((d.get("state_after") or {}).get("masters") or {}).get("Regular"))
+_MR2V = ("mismatches", "other_masters_unchanged", "active_layer_unchanged", "current_master_unchanged", "changed_as_expected")
+def mr2c(tag, q, keys=(), writes=True):
+    c, d = call(_MRQ + q)
+    shown = {k: d.get(k) for k in keys}
+    w = [x for x in MR["calls"] if x[0] in ("node.x=", "node.y=", "addContour", "setActive", "setSB", "applyTransform", "advanceWidth=", "Update",
+                                            "notifyChangesApplied", "translate")]
+    print(tag, ":", c, shown, ("| writes " + str(w)) if writes else "")
+    return c, d
+_QBASE = "stage=movenode&name=mr_e&master=Bold&contour=0&node=2&dx=10&dy=-20"
+mr2_setup(); mr2c("3170 movenode no go: nothing runs   ", _QBASE, keys=("error",))
+mr2_setup(); mr2c("3170b addcontour no go             ", "stage=addcontour&name=mr_e&master=Bold&x0=600&y0=600&x1=650&y1=650", keys=("error",))
+mr2_setup(); mr2c("3170c sb no go, with mark          ", "stage=sb&name=mr_e&master=Bold&how=layer&left=60&right=70&mark=yes", keys=("error",))
+for _tag, _q in (("3171 dx and dy both 0             ", "stage=movenode&name=mr_e&master=Bold&contour=0&node=2&dx=0&dy=0&go=yes"),
+                 ("3171b dx 201                      ", "stage=movenode&name=mr_e&master=Bold&contour=0&node=2&dx=201&dy=0&go=yes"),
+                 ("3171c node missing                ", "stage=movenode&name=mr_e&master=Bold&contour=0&dx=5&dy=0&go=yes"),
+                 ("3171d x0 not less than x1         ", "stage=addcontour&name=mr_e&master=Bold&x0=650&y0=600&x1=650&y1=650&go=yes"),
+                 ("3171e corner out of range         ", "stage=addcontour&name=mr_e&master=Bold&x0=600&y0=600&x1=4001&y1=650&go=yes"),
+                 ("3171f how unknown                 ", "stage=sb&name=mr_e&master=Bold&how=both&left=60&right=70&go=yes"),
+                 ("3171g left not a whole number     ", "stage=sb&name=mr_e&master=Bold&how=layer&left=60.5&right=70&go=yes"),
+                 ("3171h mark=no                     ", "stage=sb&name=mr_e&master=Bold&how=layer&left=60&right=70&mark=no&go=yes"),
+                 ("3171i name without mr             ", "stage=movenode&name=zz_x&master=Bold&contour=0&node=2&dx=5&dy=0&go=yes"),
+                 ("3171j master not one of masters   ", "stage=movenode&name=mr_e&master=Black&contour=0&node=2&dx=5&dy=0&go=yes")):
+    mr2_setup(); mr2c(_tag, _q, keys=("error", "calls_so_far"), writes=False)
+    print("      nothing called:", MR["calls"] == [], "| counted:", any(ns["_TRYMASTER"].values()))
+for _tag, _q, _over in (("3172 master is the current master", _QBASE.replace("master=Bold", "master=Regular"), {}),
+                        ("3172b master is the active layer  ", _QBASE.replace("mr_e", "mr_j"), {}),
+                        ("3172c current master is Bold      ", _QBASE, dict(master="Bold")),
+                        ("3172d no Bold layer               ", _QBASE.replace("mr_e", "mr_c"), {}),
+                        ("3172e two shapes                  ", _QBASE.replace("mr_e", "mr_f"), {}),
+                        ("3172f a scaled shape              ", _QBASE.replace("mr_e", "mr_g"), {}),
+                        ("3172g a component                 ", _QBASE.replace("mr_e", "mr_h"), {}),
+                        ("3172h a Power Brush shape         ", _QBASE.replace("mr_e", "mr_k"), {}),
+                        ("3172i 44 nodes                    ", _QBASE.replace("mr_e", "mr_l"), {}),
+                        ("3172j empty layer, movenode       ", _QBASE.replace("mr_e", "mr_i"), {}),
+                        ("3172k empty layer, sb how=layer   ", "stage=sb&name=mr_i&master=Bold&how=layer&left=60&right=70&go=yes", {}),
+                        ("3172l contour 1 does not exist    ", _QBASE.replace("contour=0", "contour=1"), {}),
+                        ("3172m node 4 does not exist       ", _QBASE.replace("node=2", "node=4"), {}),
+                        ("3172n the detached build fails    ", "stage=addcontour&name=mr_e&master=Bold&x0=600&y0=600&x1=650&y1=650&go=yes", dict(build_fails=True)),
+                        ("3172o a refusal with mark=yes     ", _QBASE.replace("mr_e", "mr_f") + "&mark=yes", {})):
+    mr2_setup(**_over); _c, _d = mr2c(_tag, _q + ("" if "go=yes" in _q else "&go=yes"), keys=("error", "update", "fontlab_changed_mark"))
+mr2_setup(); _c, _d = mr2c("3173 movenode mr_e Bold c0 n2 +10 -20", _QBASE + "&go=yes", keys=("call", "update") + _MR2V)
+print("3173a Bold before / after:", mr2_bold(_d, "state_before")["outline"], mr2_bold(_d)["outline"], "| Regular unchanged:", mr2_reg_unchanged(d=_d),
+      "| active layers after:", _d.get("active_layers_after"), "| current after:", _d.get("current_master_after"), "| rebuilt:", _d.get("rebuilt_wrapper"),
+      "| rebuilt Bold:", mr2_bold(_d, "state_after_rebuilt_wrapper")["outline"], "| layer matrix after:", _d["target_transforms"]["layer_after"])
+mr2_setup(); _c, _d = mr2c("3174 addcontour mr_e Bold 600..650  ", "stage=addcontour&name=mr_e&master=Bold&x0=600&y0=600&x1=650&y1=650&go=yes",
+                           keys=("call", "update") + _MR2V)
+print("3174a Bold after:", mr2_bold(_d)["outline"], "| Regular unchanged:", mr2_reg_unchanged(_d))
+mr2_setup(add_raises=True); mr2c("3174b addContour raises           ", "stage=addcontour&name=mr_e&master=Bold&x0=600&y0=600&x1=650&y1=650&go=yes",
+                                 keys=("error", "update", "changed_as_expected"))
+_SBA = "stage=sb&name=mr_e&master=Bold&how=active&left=60&right=70&go=yes"
+mr2_setup(); _c, _d = mr2c("3175 sb how=active mr_e Bold 60 / 70", _SBA, keys=("active_before", "active_during", "setsb_returned", "setsb_error",
+                                                                                "switch_back_error", "active_after", "switched_back", "sidebearings_after") + _MR2V)
+print("3175a Bold after:", mr2_bold(_d), "| Regular unchanged:", mr2_reg_unchanged(_d))
+mr2_setup(setactive_noop=True); mr2c("3175b setActive changes nothing   ", _SBA, keys=("active_during", "setsb_error", "switched_back", "mismatches", "changed_as_expected"))
+mr2_setup(setactive_raises=True); mr2c("3175c setActive raises            ", _SBA, keys=("switch_error", "setsb_error", "switch_back_error", "update", "changed_as_expected"))
+mr2_setup(setsb_raises=True); mr2c("3175d setSB raises                ", _SBA, keys=("setsb_error", "switched_back", "mismatches", "changed_as_expected"))
+_SBL = "stage=sb&name=mr_e&master=Bold&how=layer&left=60&right=70&go=yes"
+mr2_setup(); _c, _d = mr2c("3176 sb how=layer mr_e Bold 60 / 70 ", _SBL, keys=("shift_dx", "width_asked", "transform_built", "apply_error", "width_error",
+                                                                                "sidebearings_after") + _MR2V)
+print("3176a Bold after:", mr2_bold(_d), "| Regular unchanged:", mr2_reg_unchanged(_d), "| transforms:", _d.get("target_transforms"))
+mr2_setup(translate_copy=True); mr2c("3176b translate returns a copy    ", _SBL, keys=("transform_built", "changed_as_expected"))
+mr2_setup(translate_wrong=True); mr2c("3176c translate gives another matrix", _SBL, keys=("error", "update", "changed_as_expected"))
+mr2_setup(apply_sets_layer=True); _c, _d = mr2c("3176d applyTransform moves the layer's transform", _SBL, keys=("apply_error", "sidebearings_after", "mismatches", "changed_as_expected"))
+print("3176e layer matrix before / after:", _d["target_transforms"]["layer_before"], _d["target_transforms"]["layer_after"])
+mr2_setup(apply_raises=True); mr2c("3176f applyTransform raises       ", _SBL, keys=("apply_error", "width_error", "update", "changed_as_expected"))
+mr2_setup(); mr2c("3176g a negative width            ", "stage=sb&name=mr_e&master=Bold&how=layer&left=-300&right=-300&go=yes", keys=("error", "width_asked", "update"))
+mr2_setup(); mr2c("3177 movenode with mark=yes        ", _QBASE + "&mark=yes&go=yes", keys=("fontlab_changed_mark", "changed_as_expected", "note"))
+mr2_setup(adv_set_raises=True); mr2c("3177b sb how=layer, width set raises", _SBL, keys=("width_error", "changed_as_expected"))
+mr2_setup(sync_spills=True); _c, _d = mr2c("3177c the sync also widens Regular   ", _QBASE + "&go=yes", keys=("mismatches", "other_masters_unchanged", "changed_as_expected"))
+print("3177d Regular width before / after:", _d["state_before"]["masters"]["Regular"]["advance_width"], _d["state_after"]["masters"]["Regular"]["advance_width"])
+mr2_setup(calls=9); mr2c("3178 movenode request 10 allowed  ", _QBASE + "&go=yes", keys=("calls_so_far", "changed_as_expected"), writes=False)
+MR["calls"].clear(); mr2c("3178b movenode request 11 refused ", _QBASE + "&go=yes", keys=("error",), writes=False)
+print("      nothing called:", MR["calls"] == [])
+mr2_setup(); _qp = ns["QtCore"].QPointF; del ns["QtCore"].QPointF
+mr2c("3179 QPointF missing: not counted ", "stage=addcontour&name=mr_e&master=Bold&x0=600&y0=600&x1=650&y1=650&go=yes", keys=("error", "calls_so_far"))
+ns["QtCore"].QPointF = _qp
+mr2_setup(); del qg.QTransform; _fmq = [(m, getattr(m, "QTransform", None)) for m in _tf_mods]
+for _m in _tf_mods:
+    if hasattr(_m, "QTransform"): delattr(_m, "QTransform")
+mr2c("3179b no QTransform: not counted  ", _SBA, keys=("error", "calls_so_far"), writes=False)
+for _m, _v in _fmq:
+    if _v is not None: _m.QTransform = _v
+for _m, _a, _v in _mr2_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+ns["_tryedit_build"] = _mr2_build
+if _mr2_qt is None:
+    if hasattr(qg, "QTransform"): delattr(qg, "QTransform")
+else: qg.QTransform = _mr2_qt
+del MRGlyph.setSB
 print("3099 spies over all cases: forbidden members touched:", MR["forbidden"])
 _mr_src = src[src.index("_TRYMASTER_MAX = 10"):src.index("# /debug/tryopen (v0.125)")]
-_mr_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _mr_src).splitlines())
-print("3099a static scan: forbidden call syntax:", _re83.findall(r"\.(?:update|save\w*|export\w*|close|release|removeLayer|removeMaster|addMaster|renameMaster|boundingBox|updateActiveLayer|notify\w*|addLayers?|setLayers)\b", _mr_code),
-      "| setActive calls:", len(_re83.findall(r"\.setActive\b", _mr_code)), "only in stage setactive:",
-      (_mr_src.index('if stage == "setactive":') < _mr_src.index("layer.setActive()") < _mr_src.index("# stage == setmaster")) if "layer.setActive()" in _mr_src else None,
-      "| setActive after the counter:", _mr_src.index('_TRYMASTER[stage] += 1') < _mr_src.index(".setActive("),
+_mr_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _re83.sub(r'"""[\s\S]*?"""', '""', _mr_src)).splitlines())
+_mr_dm = _mr_src[_mr_src.index("def debug_try_master("):]
+_mr_sba = _mr_src[_mr_src.index("def _trymaster_sb_active("):_mr_src.index("def _trymaster_sb_layer(")]
+print("3099a static scan: forbidden call syntax:", _re83.findall(r"\.(?:update|save\w*|export\w*|close|release|removeLayer|removeMaster|addMaster|renameMaster|boundingBox|updateActiveLayer|notify\w*|addLayers?|setLayers|setMaster)\b", _mr_code),
+      "| setActive calls:", _re83.findall(r"\w+\.setActive\(\)", _mr_code),
+      "| in stage setactive:", len(_re83.findall(r"\w+\.setActive\(\)", _mr_dm[_mr_dm.index('if stage == "setactive":'):_mr_dm.index("# stage == setmaster")])),
+      "in route A:", len(_re83.findall(r"_tl_call\(lambda: \w+\.setActive\(\)\)", _mr_sba)),
+      "| setMaster only in stage setmaster:", _mr_code.count("setMaster") == 0 and "setter(master" in _mr_dm[_mr_dm.index("# stage == setmaster"):],
+      "| in debug_try_master, the counter before setActive and the width:", _mr_dm.index('_TRYMASTER[stage] += 1') < _mr_dm.index(".setActive(") and
+      _mr_dm.index('_TRYMASTER[stage] += 1') < _mr_dm.index('setattr(layer, "advanceWidth"'),
+      "| the new stages after the counter:", _mr_dm.index('_TRYMASTER[stage] += 1') < _mr_dm.index("return _trymaster_layer_write("),
       "| one write per stage:", len(_re83.findall(r'setattr\(layer, "advanceWidth"', _mr_src)), len(_re83.findall(r"kt\.set\(", _mr_code)),
       len(_re83.findall(r"w\.findLayerCreate\(", _mr_code)), len(_re83.findall(r"setter\(master", _mr_code)),
-      "| counter before the stage's calls:", _mr_src.index('_TRYMASTER[stage] += 1') < _mr_src.index('setattr(layer, "advanceWidth"'),
+      len(_re83.findall(r"\bnd\.x = ", _mr_code)), len(_re83.findall(r"\bsd\.addContour\(", _mr_code)), len(_re83.findall(r"\bw\.setSB\(", _mr_code)),
+      len(_re83.findall(r"\blayer\.applyTransform\(", _mr_code)), "| marks:", _mr_code.count("_mark_font_changed("),
       "| route registered once:", src.count('path == "/debug/trymaster"') == 1, "| in the module docstring:", "/debug/trymaster" in src[:src.index('"""', 3)],
-      "| max", ns["_TRYMASTER_MAX"], "| version", ns["VERSION"])
+      "stage=movenode|addcontour|sb" in src[:src.index('"""', 3)], "| max", ns["_TRYMASTER_MAX"], "| version", ns["VERSION"])
 for _m, _a, _v in _mr_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)

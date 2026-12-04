@@ -28,6 +28,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 |---|---|
 | [WHAT-WORKS.md](WHAT-WORKS.md) | what is live-proven and which version each feature needs; read on the trigger in AGENTS.md (budget 5,750) |
 | [HOW-TO-GET-ORGANIZED.md](HOW-TO-GET-ORGANIZED.md) | the workflow guide this repository follows |
+| [MR10-PLAN.md](MR10-PLAN.md) | the plan of the next live run, MR10 (2431–2455): writing to a master that is not current, listener 0.231; archived once run |
 | [WATCH-POINTS.md](WATCH-POINTS.md) | what was seen but is not yet explained or settled, and how an entry is settled or dropped (budget 4,000) |
 | [GLOSSARY.md](GLOSSARY.md) | the project's short codes and terms, one line each, with a link to each one's home (budget 600) |
 | [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) | hard rules for FontLab API calls, the proven calls and the legacy calls in use, and dead ends not to retry |
