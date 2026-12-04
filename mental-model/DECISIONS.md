@@ -21,10 +21,6 @@ A restart or GUI request says whether to act now or after which step or check, a
 - **Each test glyph is named after the button the person clicks:** `_yes` or `_yesall` for Yes, `_no` for No, `_nodlg` where no question may appear (if one does: No, and say so), `_noanswer` where the person clicks nothing and lets the question close by itself (added 2026-11-25, the user's choice, for RX4); any other name: No. The person reports the glyph names seen and the buttons clicked, never test numbers. The agent states the plan, stops, and starts the questions only after the person's "go"; one "go" covers the run. First used in RX2 1738–1752 ([LIVE-TESTS.md](LIVE-TESTS.md)).
 - *Reason:* the user's words: it is extremely difficult for people to match test numbers with the dialogs that appear (RX 1728–1737, where a Yes could not be tied to a step).
 
-### 2026-11-27: save tests wait for a later computer, also on the Mac
-
-- **The Mac visit ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md)) ran macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. *Reason:* the user's choice, to spend the Mac time on macOS questions.
-
 ### 2026-11-20: FontLab's Python documentation may be read, never as proof
 
 - **An agent may read FontLab's Python documentation as a source of names and descriptions (step 1 of the proving steps), never as proof** ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10). Facts recorded before this date all come from probes. *Reason:* the earlier ban was a limit of the chat-era sandbox; the site loads in the built-in browser (checked 2026-11-20) and documents `flGlyph.advanceWidth`; but its examples use container access that crashed FontLab, and its FontLab version is not stated, so FontLab stays the oracle.
@@ -175,6 +171,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-04: a temporary F1 fix: no legacy display refresh (listener 0.230 / server 0.103)
+
+- **`create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route never call `font.update()` (option 1 of three), until a final design after the deferred research.** *Reason:* the user's choice, with no time for the research first; DL4 (2388–2405) and DL3a (2307) kept an armed Power Brush glyph intact without the call; the update guard's skip was already in use. Not chosen: `delete_glyph` alone (option 2), an agent warning with no code change (option 3).
+- **The agent warns the person once per conversation, before the first `create_glyph`, `delete_glyph` or `set_glyph_unicode`, what will definitely happen and what could happen; each reply that changed the font repeats it, also from `set_glyph_width`'s rare legacy route. In every font, not only fonts with Power Brush glyphs; temporary: it goes, or keeps only its grid part, once R-E proves the save question and the final design is built.** *Reason:* the user's requirement with option 1, and choice (a) after a coherence check: the grid may lag and the save question is untested in every font, a brush glyph may be drawn later in the conversation, and detecting one needs a whole-font read. Consistent with "speak only about real issues" (2026-11-21): a possible loss of work, said once, where it matters. `finish_changes` stays the one bold save reminder per package.
+
 ### 2026-11-30: a legacy glyph id of 0 (built, Mac fork listener 0.223, in 0.226; run live 3016–3025)
 
 - **When the legacy glyph id reads 0, the modern glyph is accepted by its name alone, built on every use and never stored (design A); with any other id nothing changes.** *Reason:* the user's approval of design A: it needs no FontLab call unseen on macOS, and two fonts cannot share a stored object. Not chosen: design B (stored under font and name), which avoids the extra native references but needs a package-id read never run on a Mac. Evidence: [LIVE-TESTS.md](LIVE-TESTS.md), 3012–3015.
@@ -203,21 +204,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-11-25: `remove_contours`, the third edit tool (research listener 0.207–0.209, ED5–ED7 1694–1719; built listener 0.210 / server 0.91)
 
-- **A call that removes every contour is allowed and leaves the glyph empty, with no shape (choice C).** *Reason:* every tool then treats the glyph as a new empty one; ED7 (1715, 1717) showed that FontLab's sync removes the shape left with no contour, so no `removeShape` call is needed.
-- **Each contour to remove is named by `index`, `node_count` and its first node `start`, with `expected_contours` for the glyph; any mismatch refuses the whole call (choice B).** *Reason:* removing cannot be undone (Edit > Undo offered nothing, 1703), and a count alone does not catch a contour reordered or redrawn since the read.
-- **FontLab asks Yes/No on every call, as `delete_glyph` does (choice B).** *Reason:* one general rule: a tool that destroys drawn work asks in FontLab.
-- **The same cases as `add_contours` (`_EDIT_ACCEPTS`); the glyph is checked again after the Yes; contours go highest index first; verified as `add_contours` is, plus 0 shapes after the sync when all go; the removed contours are returned.** *Reason:* one reply shape for the edit tools; the person may edit the glyph while the question is open.
-- *Reason for all:* the user's answers, one question at a time.
+- **Removing every contour is allowed and leaves the glyph empty, with no shape (C); each contour named by `index`, `node_count` and `start`, with `expected_contours`, any mismatch refusing the whole call (B); FontLab asks Yes/No on every call (B); the same cases as `add_contours` (`_EDIT_ACCEPTS`), the glyph checked again after the Yes, contours highest index first, verified as `add_contours` is plus 0 shapes after the sync when all go, the removed contours returned.** Each choice with its reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason for all:* the user's answers, one question at a time.
 
 ### 2026-11-24: `add_contours`, the second edit tool (research listener 0.206, ED4 1657–1664; built listener 0.207 / server 0.89)
 
-- **A tool of its own, not a mode of `draw_path`.** *Reason:* `draw_path`'s refusal of a glyph that is not empty stays a safety net; adding is a different FontLab call (`shape.shapeData.addContour` on the existing shape) with a different check.
-- **Curved and open contours were researched by probe before the build** (choice B). *Reason:* each half was proven apart, their combination was not.
-- **A shape with its own transform, several shapes, a component and a Power Brush shape are refused**, as by `move_nodes` ([topics/refusals.md](topics/refusals.md)). *Reason:* only one plain shape without a transform was seen; Power Brush risks the person's work (F1). Several shapes and components: lifted by the entry of 2026-11-25 and 2026-11-26 above.
-- **Verified as `move_nodes` is:** the re-read nodes; sidebearings computed from them, FontLab's lagging values shown apart; `undo_note`; marked whenever the outline changed. *Reason:* the same lag (ED2–ED4); one reply shape for both edit tools.
-- **`expected_contours` is required.** *Reason:* a contour placed against a stale read lands wrongly yet reads `verified`; a count needs nothing from FontLab that lags.
-- **`draw_path`'s input; new contours last, in order; 2,000 nodes counted over the whole glyph.** *Reason:* the cap protects the request time.
-- *Reason for all:* the user's answers, one question at a time.
+- **A tool of its own, not a mode of `draw_path`; curved and open contours probed first; `expected_contours` required; `draw_path`'s input, new contours last, 2,000 nodes over the whole glyph; verified as `move_nodes` is; a shape with its own transform, a component and a Power Brush shape refused (several shapes: lifted 2026-11-25 and 2026-11-26).** Each choice with its reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason for all:* the user's answers, one question at a time.
 
 ### 2026-11-20: `get_glyph_width` reads `advanceWidth`, cross-checked with the legacy width (design B; listener 0.198 / server 0.81)
 
@@ -294,7 +285,7 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-12-03: the Windows and Mac forks merged; the Mac visit's builds are named "Mac fork"
 
-- **The Mac visit's results, made on a clone of `ac42a24` before the Windows work of 2026-11-28 was committed, are kept as their own commit, unchanged, and merged into `main` by a merge commit; the merged code is listener 0.226 / server 0.102. A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100", and its records keep the numbers FontLab showed. The Mac fork's stub cases moved to free numbers (3130–3136, 3140–3146, part 61).** *Reason:* the user's approval of the merge plan ("Yes. Build v0.226 / v0.102 as described."): both forks had built different code under the same numbers and used the same stub case numbers, which git merged without a conflict. *To avoid it:* commit and push before working on another computer ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md), W1).
+- **A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100". Commit and push before working on another computer.** The merge itself: [CHANGELOG.md](CHANGELOG.md) 0.226; the entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason:* both forks had built different code under the same numbers.
 
 ### 2026-11-30: `.mcp.json` keeps the Windows path; a macOS venv gets a link
 
@@ -323,9 +314,7 @@ The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has two
 
 ### 2026-11-19: Glyphbridge Community Source-Available License
 
-- **Glyphbridge uses custom source-available terms, not an OSI open-source license.** Eligible users are individuals acting on their own behalf, schools and non-profits of any size, and organizations with fewer than 10 people (owners, employees, and regular freelancers; not customers or one-time suppliers). Larger organizations other than schools and non-profits need a separate license. Eligible commercial use is free; Glyphbridge itself cannot be sold, while users may sell work made using it.
-- **Free copies and modified forks may be shared under the unchanged license,** with the copyright notice retained, changes identified, and no claim that a fork is official. Modified forks may be public, but use rights remain limited to eligible users. Unmodified copies may not be re-hosted as separate downloads; direct people to the official installation page.
-- **The effect of an eligible organization's later growth is intentionally unspecified.** The four URL placeholders remain for now, and the values section is non-binding. License text: [LICENSE](../LICENSE). *Reason:* the user's stated access and sharing goals.
+- **Custom source-available terms, not an OSI license: free for individuals, schools, non-profits and organizations of fewer than 10 people; larger organizations need a separate license; Glyphbridge itself cannot be sold; forks may be shared under the unchanged license.** Text: [LICENSE](../LICENSE); the entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason:* the user's access and sharing goals.
 
 ### 2026-11-12: watch points hold the open question only
 

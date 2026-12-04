@@ -4456,3 +4456,24 @@ _strip61 = lambda d, mod: d.replace(chr(10) * 2 + mod.DIALOG_PLACE_NOTE, "") if 
 print("61e apart from the note and the save shortcut, macOS and Windows descriptions are the same:",
       all(_strip61(_m61[1][n], _m61[0]).replace("Cmd+S", "<S>") == _w61[1][n].replace("Ctrl+S", "<S>") for n in _tools23))
 print("61z version / MIN_LISTENER_VERSION:", srv.SERVER_VERSION, srv.MIN_LISTENER_VERSION)
+
+print()
+print("==== 62. v0.103 (listener 0.230): the warning about the skipped display refresh (Power Brush protection) ====")
+_d62 = {n: getattr(srv, n).__doc__ or "" for n in _tools23}
+print("62a descriptions with the warning:", sorted(n for n, d in _d62.items() if "FONTLAB'S DISPLAY REFRESH" in d),
+      "| placeholder left:", sum("REFRESH_WARNING" in d for d in _d62.values()),
+      "| names what will and what could happen:", all("What will happen" in _d62[n] and "What could happen" in _d62[n] for n in ("create_glyph", "delete_glyph", "set_glyph_unicode")))
+_PB62 = {"display_refresh": "skipped", "display_refresh_reason": "power_brush_protection", "display_refresh_note": "n", "guard_checks_ok": True}
+def g62(data, modified):
+    r = {"agent_instruction": "X."}
+    srv._add_guard_fields(r, data); srv._mark_modified(r, modified)
+    ai = r.get("agent_instruction", "")
+    return (ai.count(srv._GUARD_POWER_BRUSH_INSTRUCTION), ai.count(srv._GUARD_SKIPPED_INSTRUCTION), ai.count(srv._SAVE_INSTRUCTION),
+            ai.startswith("X. FontLab's whole-font") if modified else None, "guard_checks_ok" in r, r.get("display_refresh_reason"))
+print("62b reason, a change    -> (warning, skipped text, save text, order, checks_ok forwarded, reason):", g62(dict(_PB62), True))
+print("62c reason, no change   ->", g62(dict(_PB62), False))
+print("62d reason and an unsynced glyph protected ->", g62(dict(_PB62, display_refresh_skipped_to_protect=["a"], guard_checks_ok=False), True))
+print("62e an older listener (no reason)          ->", g62({"display_refresh": "skipped", "display_refresh_skipped_to_protect": ["a"]}, True))
+print("62f another reason      ->", g62({"display_refresh": "skipped", "display_refresh_reason": "other"}, True))
+print("62g not skipped         ->", g62({"display_refresh_reason": "power_brush_protection"}, True))
+print("62z version:", srv.SERVER_VERSION)

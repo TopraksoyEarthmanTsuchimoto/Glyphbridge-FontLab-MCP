@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.229)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.230)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -55,6 +55,8 @@ is told first; repeating the call then goes through). Details at _master_unconfi
 has run; in 0.225 and 0.226 _route cleared it before any route read it, so no write was ever refused live (MM3 2185). v0.228:
 set_glyph_width no longer turns such a refusal of an empty glyph into a legacy width write (MM3 2190).
 v0.229: research probes only: /debug/trydelete and /debug/trycreate how=notify (F1 after GUI work, DL4).
+v0.230: create_glyph, delete_glyph, set_glyph_unicode and the legacy width route never call font.update() (F1 after GUI work, a
+temporary fix); their replies say display_refresh "skipped" with display_refresh_reason "power_brush_protection".
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -65,7 +67,10 @@ name are safe). So /glyph/outline and /font/notdef read a glyph that has modern 
 and the sync check after a width or sidebearing write compares only the legacy width (see _guard_classify).
 FontLab's own GUI work in another glyph (a new glyph with a brush stroke) arms a Power Brush glyph too, with no tool read, and the
 next font.update() of create_glyph or delete_glyph flattens it, while FontLab's own delete leaves it intact (DL2 2223-2296, DL3
-2297-2327). Not fixed yet; /debug/trydelete and /debug/trycreate how=notify (v0.229) research a refresh without font.update().
+2297-2327). A delete or create without font.update() kept it intact (DL3a 2307, DL4 2388-2405), so since v0.230, a temporary
+fix before the final design, create_glyph, delete_glyph, set_glyph_unicode and the legacy width route never call font.update() (nor
+the glyph.update() paired with it): _SKIP_LEGACY_REFRESH, checked in _guard_decide. /debug/trydelete and /debug/trycreate (v0.229)
+still call it under how=legacy_update, as a research control.
 
 Routes (GET unless marked POST):
 
@@ -379,7 +384,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.229"
+VERSION = "0.230"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -774,16 +779,22 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
 _MARK_RECURSIVE = ("expand",)
 _MARK_DELETE_MAX_TRIES = 20    # v0.133: how many surviving glyphs a delete's mark may try before it says none could be notified; v0.134: also a kerning write's mark
 _SYNCED_NOTE = ("Glyphbridge asked FontLab to sync this glyph right after the change and FontLab's legacy view now matches the modern layer, so the "
-                "change is durable against the display refresh of create_glyph, delete_glyph, set_glyph_unicode and the legacy width route. "
+                "change is durable against a later legacy display refresh (font.update()). "
                 "FontLab's own screen (editor numbers, grid thumbnail) may still repaint only at its next event.")
 _MM_SYNC_NOTE = ("Glyphbridge asked FontLab to sync this glyph right after the change (fontlab.Update). On a font with several masters "
                  "FontLab's older (legacy) view can show another master, so whether the sync took cannot be checked against it, and the "
                  "check was skipped (sync_check is not_applicable); in testing one such sync kept layers and edits through a later "
                  "font.update() (MR2 2078-2079, MR9 2146-2147).")   # v0.224
-_UNSYNCED_NOTE = ("This change exists only in FontLab's modern layer and FontLab has not synced it yet. create_glyph, delete_glyph, "
-                  "set_glyph_unicode and the legacy width route would remove it (their font.update() call throws such layers away), so "
-                  "Glyphbridge skips that display refresh while the change is unsynced; the operation itself still runs. Opening the glyph "
-                  "in an editor in FontLab and then sending any request makes FontLab sync it.")
+_UNSYNCED_NOTE = ("This change exists only in FontLab's modern layer and FontLab has not synced it yet. A legacy display refresh "
+                  "(font.update()) would throw such layers away; create_glyph, delete_glyph, set_glyph_unicode and the legacy width route "
+                  "skip that refresh (since listener 0.230 always, to protect Power Brush glyphs); the operation itself still runs. Opening "
+                  "the glyph in an editor in FontLab and then sending any request makes FontLab sync it.")
+# v0.230: the legacy display refresh (the font's legacy update call, and the glyph's paired with it) is never called by create_glyph,
+# delete_glyph, set_glyph_unicode and the legacy width route (see _guard_decide). A temporary fix for F1 after GUI work, chosen by the
+# user on 2026-12-04 before the research of a final design; set it to False only through a reviewed build.
+_SKIP_LEGACY_REFRESH = True
+_POWER_BRUSH_SKIP_NOTE = ("FontLab's whole-font display refresh (font.update()) was left out on purpose: after brush work in FontLab it "
+                          "could turn Power Brush glyphs into plain outlines. The operation itself was done and checked.")
 
 
 def _guard_state(font):
@@ -1080,6 +1091,29 @@ def _guard_classify(font, name):
 
 
 def _guard_decide(font):
+    """v0.230: (allow, report) for the legacy display refresh (the font's and the glyph's legacy update calls) of create_glyph,
+    delete_glyph, set_glyph_unicode and the legacy width route. The checks of _guard_decide_checks still run (they forget synced glyphs
+    and report lost layers); while _SKIP_LEGACY_REFRESH is True, allow is always False and the report says why
+    (display_refresh_reason "power_brush_protection"; the refresh after FontLab's own brush work in another glyph flattens a
+    Power Brush glyph, DL2 2223-2296, and deletes and creates without it kept such a glyph intact, DL3a 2307, DL4 2388-2405), and
+    guard_checks_ok gives the verdict of the checks alone, which set_glyph_unicode's change mark still follows. Never raises."""
+    allow, report = _guard_decide_checks(font)
+    if not _SKIP_LEGACY_REFRESH:
+        return allow, report
+    try:
+        report = dict(report) if isinstance(report, dict) else {}
+        report["display_refresh"] = "skipped"
+        report["display_refresh_reason"] = "power_brush_protection"
+        report["guard_checks_ok"] = allow is True
+        if not report.get("display_refresh_note"):
+            report["display_refresh_note"] = _POWER_BRUSH_SKIP_NOTE
+    except Exception:
+        report = {"display_refresh": "skipped", "display_refresh_reason": "power_brush_protection", "guard_checks_ok": False,
+                  "display_refresh_note": _POWER_BRUSH_SKIP_NOTE}
+    return False, report
+
+
+def _guard_decide_checks(font):
     """(allow, report): allow is True only when no remembered glyph is unsynced or unreadable. Forgets synced / gone / lost glyphs. Never raises."""
     try:
         st = _guard_state(font)
@@ -7694,6 +7728,7 @@ def set_glyph_unicode(name, new_codepoint):
         call_error = str(exc)
 
     guard_ok, guard_report = _guard_decide(font)
+    checks_ok = guard_ok or guard_report.get("guard_checks_ok") is True      # v0.230: the mark follows the checks, the refresh guard_ok
     if guard_ok:
         try:
             glyph.update()
@@ -7721,7 +7756,7 @@ def set_glyph_unicode(name, new_codepoint):
     if success and int(new_codepoint) != 0:
         result["duplicate_check"] = _other_glyphs_with_unicode(font, name, int(new_codepoint))
     if success and before != after:
-        result["fontlab_changed_mark"] = (_mark_font_changed(font, name, "unicode") if guard_ok else
+        result["fontlab_changed_mark"] = (_mark_font_changed(font, name, "unicode") if checks_ok else
                                           {"called": False, "reason": "another glyph is still unsynced, so nothing further was called"})
     return result
 

@@ -5,6 +5,7 @@ Superseded decisions, and decisions no longer relevant to current work. Active d
 | Date | Decision | Reason | Superseded by |
 |---|---|---|---|
 | 2026-11-30 | The Mac visit stays on FontLab 8.4.2: **The visit continues with the FontLab 8.4.2 installed on that Mac; results there are recorded with that version.** | The user's choice, after the agent recommended 8.9.5 so that macOS would be the one difference from Windows. A failure there may come from the version. | No longer relevant: the visit ended on 2026-12-03. Moved here on 2026-12-03, at the end of the documents check. |
+| 2026-11-27 | Save tests wait for a later computer, also on the Mac, full text: **The Mac visit ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](MAC-SESSION-PLAN-visit-2026-11-30.md)) ran macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. | the user's choice, to spend the Mac time on macOS questions. | no longer relevant: the Mac visit ended on 2026-12-03 (moved 2026-12-04); this PC is covered by "research on a PC where FontLab cannot save" (2026-11-11) |
 | 2026-11-21 | From "the `.notdef` notice", first bullet, full text of its second sentence: **A missing or empty `.notdef` reaches the person through the chat (the agent's instruction) and one line in FontLab's OUTPUT panel, once per font.** | The user's choice: the dialog blocked FontLab and the call, repeated the chat, and made agents avoid `get_current_font`; OUTPUT is the place for Glyphbridge warnings (2026-11-13). | 2026-11-24, "speak only about real issues": an empty `.notdef` only in a mature font |
 | 2026-11-21 | From "the `.notdef` notice", the urgency bullet, its first sentence in full: **Urgency by the font's state, not the person's skill: missing is always flagged clearly; empty is called a likely oversight only in a mature font, otherwise one light sentence.** | The user's choice over kerning and a glyph count. | 2026-11-24: otherwise not raised |
 | 2026-11-21 | From "the `.notdef` notice", the explanation bullet: **`create_font`'s reply mentions the new font's empty `.notdef` once.** | The user's choice. | 2026-11-24: no mention |
@@ -239,6 +240,38 @@ The rule against personal data in live files ([AGENTS.md](../../AGENTS.md)) gets
 - **A named font also gets the legacy `font.info.familyName`,** written only when the font in front reads the new font's own family. *Reason:* the user's choice (option A): the server names a font from it, and the FONTS panel gave the font its own line only with it (885). Risk: it reverted once (872).
 - **A family name gives a PostScript name of at most 63 characters and holds none of `[](){}<>/%`; one check serves `create_font` and the `/debug/tryfont` probe.** *Reason:* the user's approval; the approved "58 characters" let the PostScript name reach 66, and PostScript names may not hold those characters.
 - **What can be improved goes to [ROADMAP.md](../ROADMAP.md) (P0.5c, P0.9, P0.10); what cannot is told to the person, in the agent's reply and in FontLab's OUTPUT panel.** *Reason:* the user's rule.
+
+## Moved and condensed on 2026-12-04, each entry in full
+
+Moved from [DECISIONS.md](../DECISIONS.md) to keep it within its budget (the user's approval of 2026-12-04), unchanged except for the link paths. Still in force; [DECISIONS.md](../DECISIONS.md) keeps each one condensed under the same heading. "Above" in the `add_contours` entry means in DECISIONS.md.
+
+### 2026-12-03: the Windows and Mac forks merged; the Mac visit's builds are named "Mac fork"
+
+- **The Mac visit's results, made on a clone of `ac42a24` before the Windows work of 2026-11-28 was committed, are kept as their own commit, unchanged, and merged into `main` by a merge commit; the merged code is listener 0.226 / server 0.102. A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100", and its records keep the numbers FontLab showed. The Mac fork's stub cases moved to free numbers (3130–3136, 3140–3146, part 61).** *Reason:* the user's approval of the merge plan ("Yes. Build v0.226 / v0.102 as described."): both forks had built different code under the same numbers and used the same stub case numbers, which git merged without a conflict. *To avoid it:* commit and push before working on another computer ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](MAC-SESSION-PLAN-visit-2026-11-30.md), W1).
+
+### 2026-11-19: Glyphbridge Community Source-Available License
+
+- **Glyphbridge uses custom source-available terms, not an OSI open-source license.** Eligible users are individuals acting on their own behalf, schools and non-profits of any size, and organizations with fewer than 10 people (owners, employees, and regular freelancers; not customers or one-time suppliers). Larger organizations other than schools and non-profits need a separate license. Eligible commercial use is free; Glyphbridge itself cannot be sold, while users may sell work made using it.
+- **Free copies and modified forks may be shared under the unchanged license,** with the copyright notice retained, changes identified, and no claim that a fork is official. Modified forks may be public, but use rights remain limited to eligible users. Unmodified copies may not be re-hosted as separate downloads; direct people to the official installation page.
+- **The effect of an eligible organization's later growth is intentionally unspecified.** The four URL placeholders remain for now, and the values section is non-binding. License text: [LICENSE](../../LICENSE). *Reason:* the user's stated access and sharing goals.
+
+### 2026-11-25: `remove_contours`, the third edit tool (research listener 0.207–0.209, ED5–ED7 1694–1719; built listener 0.210 / server 0.91)
+
+- **A call that removes every contour is allowed and leaves the glyph empty, with no shape (choice C).** *Reason:* every tool then treats the glyph as a new empty one; ED7 (1715, 1717) showed that FontLab's sync removes the shape left with no contour, so no `removeShape` call is needed.
+- **Each contour to remove is named by `index`, `node_count` and its first node `start`, with `expected_contours` for the glyph; any mismatch refuses the whole call (choice B).** *Reason:* removing cannot be undone (Edit > Undo offered nothing, 1703), and a count alone does not catch a contour reordered or redrawn since the read.
+- **FontLab asks Yes/No on every call, as `delete_glyph` does (choice B).** *Reason:* one general rule: a tool that destroys drawn work asks in FontLab.
+- **The same cases as `add_contours` (`_EDIT_ACCEPTS`); the glyph is checked again after the Yes; contours go highest index first; verified as `add_contours` is, plus 0 shapes after the sync when all go; the removed contours are returned.** *Reason:* one reply shape for the edit tools; the person may edit the glyph while the question is open.
+- *Reason for all:* the user's answers, one question at a time.
+
+### 2026-11-24: `add_contours`, the second edit tool (research listener 0.206, ED4 1657–1664; built listener 0.207 / server 0.89)
+
+- **A tool of its own, not a mode of `draw_path`.** *Reason:* `draw_path`'s refusal of a glyph that is not empty stays a safety net; adding is a different FontLab call (`shape.shapeData.addContour` on the existing shape) with a different check.
+- **Curved and open contours were researched by probe before the build** (choice B). *Reason:* each half was proven apart, their combination was not.
+- **A shape with its own transform, several shapes, a component and a Power Brush shape are refused**, as by `move_nodes` ([topics/refusals.md](../topics/refusals.md)). *Reason:* only one plain shape without a transform was seen; Power Brush risks the person's work (F1). Several shapes and components: lifted by the entry of 2026-11-25 and 2026-11-26 above.
+- **Verified as `move_nodes` is:** the re-read nodes; sidebearings computed from them, FontLab's lagging values shown apart; `undo_note`; marked whenever the outline changed. *Reason:* the same lag (ED2–ED4); one reply shape for both edit tools.
+- **`expected_contours` is required.** *Reason:* a contour placed against a stale read lands wrongly yet reads `verified`; a count needs nothing from FontLab that lags.
+- **`draw_path`'s input; new contours last, in order; 2,000 nodes counted over the whole glyph.** *Reason:* the cap protects the request time.
+- *Reason for all:* the user's answers, one question at a time.
 
 ## Budget history (moved from MARKDOWN-MAP on 2026-11-17)
 

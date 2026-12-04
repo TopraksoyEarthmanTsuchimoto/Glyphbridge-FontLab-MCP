@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.102)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.103)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -43,7 +43,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.102"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.103"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -58,6 +58,17 @@ DIALOG_PLACE_NOTE = ("On macOS the question can stay behind your AI app: before 
                      f"Dock icon, switch to FontLab and answer within {DIALOG_SECONDS} seconds." if sys.platform == "darwin" else "")
 DIALOG_PLACE_UNANSWERED = (" On macOS the question can stay behind the AI app while FontLab's Dock icon bounces: tell the person that too."
                            if sys.platform == "darwin" else "")
+# v0.103 (listener 0.230, a temporary F1 fix chosen by the user on 2026-12-04): create_glyph, delete_glyph and set_glyph_unicode no
+# longer make FontLab's whole-font display refresh; the agent warns the person once per conversation what will and what could happen.
+# Replaces REFRESH_WARNING in those tools' descriptions.
+REFRESH_WARNING_NOTE = (
+    "FONTLAB'S DISPLAY REFRESH (listener 0.230 or newer; such a reply has display_refresh_reason 'power_brush_protection'): before "
+    "your first call of create_glyph, delete_glyph or set_glyph_unicode in a conversation, warn the person once, in plain words. What "
+    "will happen: the change is made and checked in FontLab, and FontLab's whole-font display refresh is left out on purpose, because "
+    "after brush work in FontLab that refresh could turn Power Brush glyphs into plain outlines. What could happen: FontLab's grid or "
+    "panels may not show the change at once (for example a new glyph's cell or a Unicode value), although the change is there; and "
+    "whether FontLab asks to save when the font is closed after such a change has not been tested yet, so the person should save first "
+    "if they want to keep it. With an older listener the refresh still runs: no warning then.")
 BASE_URL = f"http://{LISTENER_HOST}:{LISTENER_PORT}"
 
 logging.basicConfig(level=logging.INFO)  # default handler writes to stderr
@@ -303,6 +314,8 @@ def _mark_modified(result: dict, modified: bool) -> None:
     if modified:
         _note_change()
         existing = result.get("agent_instruction")
+        if result.get("display_refresh") == "skipped" and result.get("display_refresh_reason") == "power_brush_protection":
+            existing = (existing + " " if existing else "") + _GUARD_POWER_BRUSH_INSTRUCTION      # v0.103 (listener 0.230)
         result["agent_instruction"] = (existing + " " + _SAVE_INSTRUCTION) if existing else _SAVE_INSTRUCTION
         mark = result.get("fontlab_changed_mark")
         if isinstance(mark, dict) and not (mark.get("called") is True and not mark.get("call_error")):
@@ -931,7 +944,8 @@ def _fontlab_safe_name(name: str) -> str:
 _GUARD_FLAG_KEYS = ("synced_with_fontlab",)
 _SYNC_BOOL_KEYS = ("attempted", "synced")
 _SYNC_TEXT_KEYS = ("verdict", "call_error", "reason")
-_GUARD_TEXT_KEYS = ("durability_note", "display_refresh", "display_refresh_note", "sync_check")   # sync_check: v0.100 (listener 0.224)
+_GUARD_TEXT_KEYS = ("durability_note", "display_refresh", "display_refresh_note", "sync_check",   # sync_check: v0.100 (listener 0.224)
+                    "display_refresh_reason")                                                    # v0.103 (listener 0.230)
 _GUARD_LIST_KEYS = ("display_refresh_skipped_to_protect", "display_refresh_unreadable_glyphs", "layers_missing_since_drawn")
 _GUARD_UNSYNCED_INSTRUCTION = ("The change is held only in FontLab's memory and FontLab has not synced it (synced_with_fontlab is false): the grid "
                                "thumbnail may stay blank, and create_glyph, delete_glyph and set_glyph_unicode skip FontLab's display refresh while it is "
@@ -942,6 +956,13 @@ _GUARD_SYNC_FAILED_INSTRUCTION = ("Glyphbridge asked FontLab to sync this glyph 
 _GUARD_SKIPPED_INSTRUCTION = ("The operation was done, but FontLab's display refresh was skipped on purpose (display_refresh is 'skipped') to protect "
                               "the unsynced drawings listed in display_refresh_skipped_to_protect; the grid may therefore not show the change at once. "
                               "Mention it to the person.")
+_GUARD_POWER_BRUSH_INSTRUCTION = (                  # v0.103 (listener 0.230)
+    "FontLab's whole-font display refresh was left out on purpose (display_refresh_reason 'power_brush_protection'). If you have not "
+    "yet told the person in this conversation, tell them now, once, in plain words. What happened: the change is made and checked, and "
+    "the refresh was left out because after brush work in FontLab it could turn Power Brush glyphs into plain outlines. What could "
+    "happen: FontLab's grid or panels may not show the change at once, although it is there; and whether FontLab asks to save when the "
+    "font is closed after such a change has not been tested yet, so the person should save first if they want to keep it. Do not repeat "
+    "it after every call.")
 _GUARD_MISSING_INSTRUCTION = ("layers_missing_since_drawn lists glyphs whose drawn layer was already gone when this was checked (it was lost "
                               "before this call). Tell the person and check those glyphs with get_glyph_outline.")
 
@@ -988,7 +1009,11 @@ def _add_guard_fields(result: dict, data: dict) -> None:
                 extra.append(_GUARD_SYNC_FAILED_INSTRUCTION)
             extra.append(_GUARD_UNSYNCED_INSTRUCTION)
         if result.get("display_refresh") == "skipped":
-            extra.append(_GUARD_SKIPPED_INSTRUCTION)
+            if result.get("display_refresh_reason") == "power_brush_protection":       # v0.103: skipped by design (listener 0.230);
+                if result.get("display_refresh_skipped_to_protect"):                   # its warning comes with a change (_mark_modified)
+                    extra.append(_GUARD_SKIPPED_INSTRUCTION)
+            else:
+                extra.append(_GUARD_SKIPPED_INSTRUCTION)
         if result.get("layers_missing_since_drawn"):
             extra.append(_GUARD_MISSING_INSTRUCTION)
         if extra:
@@ -5621,6 +5646,7 @@ def _tool():
     def decorate(fn: Any) -> Any:
         if fn.__doc__:
             fn.__doc__ = fn.__doc__.replace("SAVE_KEYS", SAVE_SHORTCUT)
+            fn.__doc__ = fn.__doc__.replace("REFRESH_WARNING", REFRESH_WARNING_NOTE)     # v0.103
             # v0.102 (Mac fork 0.100): the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
             fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
         return register(fn)
@@ -5887,6 +5913,8 @@ def create_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     FontLab is called: FontLab silently strips them (non-ASCII letters, spaces,
     # / * : + @ ! $ % & ( ) ~ = were all seen disappearing) and would create a
     glyph under a different name. For the letter e-acute use 'eacute' or 'uni00E9'.
+
+    REFRESH_WARNING
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -6617,6 +6645,8 @@ def set_glyph_unicode(name: str, codepoint: int, ctx: Context | None = None) -> 
     delete_glyph. Success is only reported after re-reading the glyph
     confirms the new mapping actually took effect.
 
+    REFRESH_WARNING
+
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
@@ -6644,6 +6674,8 @@ def delete_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     A deleted glyph cannot be reported to FontLab as changed, so the listener tells FontLab through one surviving glyph, whose content
     does not change: fontlab_changed_mark says what was done and via_glyph names that glyph. save_question_note appears when this was
     not possible (for example when only .notdef is left).
+
+    REFRESH_WARNING
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person

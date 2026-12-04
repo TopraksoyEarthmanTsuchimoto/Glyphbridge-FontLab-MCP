@@ -173,3 +173,8 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* before numbering new stub cases, list the numbers in every `expected_*.txt` and start above them.
 - **A static scan counted words, and a helper broke a product scan.** The first scan of `/debug/trydelete` counted `font.update()` in comments and messages (6 for one call); the research helper's `items.notifyPackageContentUpdated(pid)` doubled a text that two product checks require to occur once (2291v, 2293e).
   *Lesson:* scan code tokens only (comments and strings dropped), and keep research code from repeating the exact text a product check counts.
+
+## DL4 session (2026-12-04, 2328–2407)
+
+- **Three rounds were spent on an arming recipe that had drifted.** The DL4 plan copied DL3b's arming (the first glyph's tab closed) and put a read and a grid check before the control; in DL4a–DL4a3 no control flattened, so none could judge a candidate. A calibration round with DL2 round 4's recipe flattened at once (2378), and the candidates were then judged in one round each.
+  *Lesson:* before testing candidates against an effect, run one calibration round that reproduces the effect with the exact recipe of the run that showed it, and keep every step between the cause and the control out of the round unless it is the variable.

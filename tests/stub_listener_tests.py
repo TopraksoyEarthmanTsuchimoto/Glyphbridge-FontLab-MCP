@@ -2446,6 +2446,21 @@ _src87 = src[src.index("# v0.87 guard:"):src.index("def create_glyph(")]
 print("914 static scan of the guard     : forbidden call syntax found:", _re83.findall(r"\.(?:update|save\w*|export\w*|generate\w*|close|release|remove\w*|delete\w*|createGlyph|blockUpdate|unblockUpdate)\s*\(", _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _src87)), "| scanned chars > 3000:", len(_src87) > 3000)
 _fns87 = [src[src.index(a):src.index(b)] for a, b in (("def create_glyph(", "def _confirm_deletion("), ("def delete_glyph(", "def debug_glyph_info("), ("def _set_width_legacy(", "def set_glyph_width("), ("def set_glyph_unicode(", "class _RecordingPen:"))]
 print("915 every legacy update is guarded:", [(f.count("_guard_decide(font)"), f.count("if guard_ok:"), f.count(".update()")) for f in _fns87])
+# ---- v0.230: the legacy refresh is always skipped (Power Brush protection, a temporary F1 fix); the checks still run ----
+K230 = ("display_refresh", "display_refresh_reason", "guard_checks_ok", "display_refresh_skipped_to_protect")
+print("3160 _SKIP_LEGACY_REFRESH        :", ns["_SKIP_LEGACY_REFRESH"])
+g87_setup(); _a230, _r230 = ns["_guard_decide"](G87Font())
+print("3161 nothing tracked: skipped    : allow", _a230, "|", {k: _r230.get(k) for k in K230 if k in _r230}, "| note:", _r230.get("display_refresh_note", "")[:60])
+g87_setup(); p72_post("/glyph/polygon", {"name": "fresh", "points": TRI4}); _a230, _r230 = ns["_guard_decide"](G87Font())
+print("3162 unsynced drawing tracked    : allow", _a230, "|", {k: _r230.get(k) for k in K230 if k in _r230}, "| note:", _r230.get("display_refresh_note", "")[:40])
+g87_setup(); TS["other"] = TsGlyph("other", []); TS["other"].update = (lambda: G87["calls"].append("glyph.update")); TS["other"].unicode = None
+c, d = sbpost("/glyph/unicode", {"name": "other", "unicode": 65}); g87_show("3163 unicode, nothing tracked: marked  ", c, d, K230); print("3163b mark                     :", d.get("fontlab_changed_mark"))
+g87_setup(); p72_post("/glyph/polygon", {"name": "fresh", "points": TRI4}); TS["other"] = TsGlyph("other", []); TS["other"].update = (lambda: G87["calls"].append("glyph.update")); TS["other"].unicode = None
+G87["calls"].clear(); c, d = sbpost("/glyph/unicode", {"name": "other", "unicode": 65}); g87_show("3164 unicode, unsynced elsewhere: no mark", c, d, K230); print("3164b mark                     :", d.get("fontlab_changed_mark"))
+g87_setup(); c, d = sbpost("/glyph/create", {"name": "n1"}); c, d = sbpost("/glyph/delete", {"name": "n1"}); g87_show("3165 delete, nothing tracked: no update ", c, d, ("deleted",) + K230)
+ns["_SKIP_LEGACY_REFRESH"] = False
+g87_setup(); c, d = sbpost("/glyph/create", {"name": "n1"}); g87_show("3166 switch off: update runs again   ", c, d, ("created",) + K230)
+ns["_SKIP_LEGACY_REFRESH"] = True
 c, d = call("/version"); print("916 version                      :", d)
 ns["_UNSYNCED"].update(font=None, overflow=False); ns["_UNSYNCED"]["glyphs"].clear(); _fm.CurrentFont = lambda: TsFont(); sbx_setup()
 c, d = sbpost("/glyph/sidebearings", {"name": "tri", "left": 88, "right": 77}); print("917 sidebearings change remembered:", c, {k: d.get(k) for k in ("set", "changed", "synced_with_fontlab")}, "| tracked", sorted(ns["_UNSYNCED"]["glyphs"]))
@@ -5442,9 +5457,9 @@ v120_setup(); w120("1647 width on A, Update syncs     ", "/glyph/width", {"name"
 v120_setup(); w120("1648 sidebearings on A, syncs    ", "/glyph/sidebearings", {"name": "A", "left": 50, "right": 60}, keys=("set", "changed"))
 print("1648b the element moved         : dx", V120["m"]["A"]["dx"], "| advance", V120["m"]["A"]["adv"], "| legacy width", V120["glyphs"][1].width)
 v120_setup(sync=False); w120("1649 width, Update has no effect ", "/glyph/width", {"name": "A", "width": 700})
-SPY120.clear(); allow, rep = ns["_guard_decide"](V120Font())
+SPY120.clear(); allow, rep = ns["_guard_decide_checks"](V120Font())
 print("1650 the guard before an update  : allow", allow, "| report", {k: rep.get(k) for k in ("display_refresh", "display_refresh_skipped_to_protect")}, "| legacy members touched", SPY120)
-V120["glyphs"][1].width = 700.0; SPY120.clear(); allow, rep = ns["_guard_decide"](V120Font())
+V120["glyphs"][1].width = 700.0; SPY120.clear(); allow, rep = ns["_guard_decide_checks"](V120Font())
 print("1651 legacy width caught up      : allow", allow, "| report", rep, "| tracked", dict(ns["_guard_state"](V120Font())["glyphs"]), "| legacy members touched", SPY120)
 v120_setup(); _f = V120Font(); _gs = ns["_guard_state"](_f)["glyphs"]
 for _how in ("draw_polygon", "draw_path", "layer_created"):

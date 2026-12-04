@@ -1,10 +1,12 @@
 # DL4 plan: deleting without `font.update()` (research, listener 0.229)
 
-The plan of the DL4 rounds, written 2026-12-04 for a new session. It is a working plan: the results go to [LIVE-TESTS.md](LIVE-TESTS.md) and [topics/fonts-and-sync.md](topics/fonts-and-sync.md) §8l, and this file moves to `archive/` when DL4 ends ([MARKDOWN-MAP.md](MARKDOWN-MAP.md)). Background: DL2 and DL3 ([LIVE-TESTS.md](LIVE-TESTS.md), 2223–2327); the probe: [CHANGELOG.md](CHANGELOG.md) 0.229 and [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §3.
+> **Moved here from `mental-model/DL4-PLAN.md` on 2026-12-04, when DL4 ended; unchanged except for this note and the relative links.** Outcome: DL4a ran as planned (2328–2341), then DL4a2 and DL4a3; no control flattened, because the arming recipe below differs from DL2 round 4's. The rounds were then run with DL2 round 4's recipe as DL4r1 (calibration), DL4r2 (`how=plain`) and DL4r4 (`how=modern`), 2369–2407. DL4b (`notify`) and DL4d (`/debug/trycreate how=notify`) were not run, the user's choice. Records: [LIVE-TESTS.md](../LIVE-TESTS.md) (2328–2407); facts: [topics/fonts-and-sync.md](../topics/fonts-and-sync.md) §8l.
+
+The plan of the DL4 rounds, written 2026-12-04 for a new session. It is a working plan: the results go to [LIVE-TESTS.md](../LIVE-TESTS.md) and [topics/fonts-and-sync.md](../topics/fonts-and-sync.md) §8l, and this file moves to `archive/` when DL4 ends ([MARKDOWN-MAP.md](../MARKDOWN-MAP.md)). Background: DL2 and DL3 ([LIVE-TESTS.md](../LIVE-TESTS.md), 2223–2327); the probe: [CHANGELOG.md](../CHANGELOG.md) 0.229 and [topics/server-and-endpoints.md](../topics/server-and-endpoints.md) §3.
 
 ## Rules for every round
 
-- Follow [AGENTS.md](../AGENTS.md): state each prediction in chat before its call, one GUI action at a time, say what not to touch.
+- Follow [AGENTS.md](../../AGENTS.md): state each prediction in chat before its call, one GUI action at a time, say what not to touch.
 - FontLab runs in Demo mode; DL4 needs no File > Save stage, so it should be completable on this PC.
 - Each round starts from a fresh FontLab start: quit FontLab without saving, reopen it, start the listener from the Scripting panel; leave Claude Desktop running. Then touch nothing in FontLab until asked.
 - Arming, as in DL3b: the person draws `{p}_a` (Create Blank, one Power Brush stroke, default brush 50), closes its tab, then makes `{p}_b` with Create Blank, opens it and draws one stroke. No tool reads `{p}_a` before the probe.
