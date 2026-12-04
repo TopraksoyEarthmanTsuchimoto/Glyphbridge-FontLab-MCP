@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.228)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.229)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -54,6 +54,7 @@ nothing changed, while the server's X-Glyphbridge-Expect-Master does not name Fo
 is told first; repeating the call then goes through). Details at _master_unconfirmed. v0.227: the header is kept until the route
 has run; in 0.225 and 0.226 _route cleared it before any route read it, so no write was ever refused live (MM3 2185). v0.228:
 set_glyph_width no longer turns such a refusal of an empty glyph into a legacy width write (MM3 2190).
+v0.229: research probes only: /debug/trydelete and /debug/trycreate how=notify (F1 after GUI work, DL4).
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -62,6 +63,9 @@ F1, POWER BRUSH GLYPHS (v0.120): touching the legacy glyph.layer or reading glyp
 then any font.update(), writes a flattened copy of the glyph (live 332-496; glyph.width, glyph.components and the
 name are safe). So /glyph/outline and /font/notdef read a glyph that has modern nodes from the modern layer only,
 and the sync check after a width or sidebearing write compares only the legacy width (see _guard_classify).
+FontLab's own GUI work in another glyph (a new glyph with a brush stroke) arms a Power Brush glyph too, with no tool read, and the
+next font.update() of create_glyph or delete_glyph flattens it, while FontLab's own delete leaves it intact (DL2 2223-2296, DL3
+2297-2327). Not fixed yet; /debug/trydelete and /debug/trycreate how=notify (v0.229) research a refresh without font.update().
 
 Routes (GET unless marked POST):
 
@@ -228,7 +232,12 @@ Routes (GET unless marked POST):
                           in the same request as Build Names would (tfn, ffn, psn, sgn); &mark=yes (v0.145) then makes ONE
                           flItems.notifyChangesApplied(title, <that package>, False) on the package it just made
     /debug/trysync       flPackage.update() / flWorkspace.update() (both change nothing)
-    /debug/trycreate      createGlyph with and without font.update()
+    /debug/trycreate      createGlyph with and without font.update(); how=notify: then ONE notifyPackageContentUpdated(<package fgId>)
+                          (v0.229); 6 per how and listener run (v0.229)
+    /debug/trydelete      name=dl...&how=plain|notify|modern|legacy_update&go=yes: ONE delete of a glyph without components or Power Brush
+                          shapes: removeGlyph only, removeGlyph + ONE notifyPackageContentUpdated(<package fgId>), ONE
+                          flPackage.deleteGlyph(<legacy glyph>), or removeGlyph + font.update() (the control); exactly one font open,
+                          6 per how and listener run (v0.229, DL4: F1 after GUI work)
     /debug/tryrefresh     F1: createGlyph or a Unicode value, then ONE fontlab.Update on that glyph; never font.update()
     /debug/trymodern      sync candidates and modern glyph creation
     /debug/trykern        one font.kerning.get((a, b)) call, 20 per listener run
@@ -370,7 +379,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.228"
+VERSION = "0.229"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -14473,21 +14482,51 @@ def debug_try_sync(stage, go):
 # /debug/trycreate (v0.86) - EXPERIMENT: which part of create_glyph removes the layers of unsynced, API-drawn glyphs?
 #   how=plain          font.createGlyph(name) ONLY
 #   how=legacy_update  font.createGlyph(name), then font.update() (what create_glyph does today; the control)
-# Not called, ever, by this probe: removeGlyph, save, close, export, release, remove, blockUpdate, unblockUpdate.
+#   how=notify         font.createGlyph(name), then ONE flItems.notifyPackageContentUpdated(<package fgId>) (v0.229, DL4: does that
+#                      refresh FontLab's grid without the font.update() that flattens a Power Brush glyph armed by GUI work, DL2/DL3?)
+# v0.229: at most _TRYCREATE_MAX calls per how and listener run, counted BEFORE the calls.
+# Not called, ever, by this probe: removeGlyph, save, close, export, release, remove, blockUpdate, unblockUpdate, fontlab.Update,
+# the changed mark; font.update() only under how=legacy_update.
 # --------------------------------------------------------------------------
 
-_TRYCREATE_HOWS = ("plain", "legacy_update")
+_TRYCREATE_HOWS = ("plain", "legacy_update", "notify")
 _TRYCREATE_NAME_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
-_TRYCREATE = {"plain": 0, "legacy_update": 0}
+_TRYCREATE = {"plain": 0, "legacy_update": 0, "notify": 0}
+_TRYCREATE_MAX = 6      # v0.229
+
+
+def _try_content_notify(mod, pkg):
+    """v0.229: ONE flItems.notifyPackageContentUpdated(<package fgId>) for /debug/trycreate and /debug/trydelete, with the checks of
+    _refresh_kerning_panel (a plain number that fits a uint). Returns (called, error text or None). Never raises."""
+    try:
+        notifier = getattr(mod, "flItems", None)
+        if notifier is None:
+            return False, "the fontlab module has no flItems"
+        pid, err = _pkg_get(pkg, "fgId")
+        if err is not None:
+            return False, err
+        if type(pid) is not int:
+            return False, f"the package's fgId is a {type(pid).__name__}, not a plain number"
+        if not 0 <= pid <= _TRYNOTIFY_UINT_MAX:
+            return False, f"the package's fgId is {pid}, which does not fit a uint"
+    except Exception as exc:
+        return False, f"the refresh could not be prepared ({type(exc).__name__}: {exc})"
+    try:
+        notifier.notifyPackageContentUpdated(pid)
+    except Exception as exc:
+        return True, f"{type(exc).__name__}: {exc}"
+    return True, None
 
 
 def debug_try_create(name, how, go):
     import sys as _sys
     if how not in _TRYCREATE_HOWS:
-        return {"error": 'how must be "plain" (createGlyph only) or "legacy_update" (createGlyph, then font.update())'}
+        return {"error": ('how must be "plain" (createGlyph only), "legacy_update" (createGlyph, then font.update()) or "notify" '
+                          '(createGlyph, then one notifyPackageContentUpdated)')}
     if go != "yes":
-        what = ("calls font.createGlyph(name) ONLY and adds ONE glyph" if how == "plain"
-                else "calls font.createGlyph(name) and then font.update() and adds ONE glyph")
+        what = {"plain": "calls font.createGlyph(name) ONLY and adds ONE glyph",
+                "legacy_update": "calls font.createGlyph(name) and then font.update() and adds ONE glyph",
+                "notify": "calls font.createGlyph(name) and then ONE flItems.notifyPackageContentUpdated(<package fgId>) and adds ONE glyph"}[how]
         return {"error": f"how={how} {what}. Add &go=yes to run it."}
     if not isinstance(name, str) or not (1 <= len(name) <= 40) or any(ch not in _TRYCREATE_NAME_CHARS for ch in name):
         return {"error": "name must be 1 to 40 characters from A-Z a-z 0-9 . _ -"}
@@ -14501,6 +14540,9 @@ def debug_try_create(name, how, go):
     before = [str(g.name) for g in font.glyphs]
     if name in before:
         return {"how": how, "error": "a glyph with this name already exists", "before_count": len(before), "calls_so_far": dict(_TRYCREATE)}
+    if _TRYCREATE[how] >= _TRYCREATE_MAX:      # v0.229
+        return {"how": how, "error": f"how={how} has run {_TRYCREATE_MAX} times in this listener run, the limit", "calls_so_far": dict(_TRYCREATE),
+                "max_calls": _TRYCREATE_MAX}
     _TRYCREATE[how] += 1        # counted BEFORE the calls: whatever happens, it is on record
     calls = ["font.createGlyph(name)"]
     call_error, update_error = None, None
@@ -14514,13 +14556,21 @@ def debug_try_create(name, how, go):
             font.update()
         except Exception as exc:
             update_error = f"{type(exc).__name__}: {exc}"
+    notify = None
+    if how == "notify":         # v0.229
+        called, nerr = _try_content_notify(mod, pkg)
+        if called:
+            calls.append("flItems.notifyPackageContentUpdated(<package fgId>)")
+        notify = {"called": called, "error": nerr}
     after = [str(g.name) for g in font.glyphs]
     present = name in after
     out = {"how": how, "name": name, "calls": calls, "call_error": call_error, "update_error": update_error,
            "before_count": len(before), "after_count": len(after), "present": present,
-           "created": present and len(after) == len(before) + 1, "calls_so_far": dict(_TRYCREATE),
+           "created": present and len(after) == len(before) + 1, "calls_so_far": dict(_TRYCREATE), "max_calls": _TRYCREATE_MAX,
            "note": "EXPERIMENT: read the sidebearings or /glyph/outline of the glyphs drawn earlier (a lost layer says 'no layer yet'), "
                    "and look at the grid (does the new glyph show up?); nothing is saved by Glyphbridge; quit FontLab WITHOUT saving afterwards"}
+    if notify is not None:
+        out["notify"] = notify
     added = _names_added(before, after)
     if added and not out["created"]:
         out["created_under_other_names"] = added
@@ -14689,6 +14739,141 @@ def debug_layer_item(name, index=0):
         "debug_layer_item used layer[] subscript access, which crashed "
         "FontLab, and has been removed rather than left callable."
     )
+
+
+# --------------------------------------------------------------------------
+# /debug/trydelete (v0.229) - EXPERIMENT (DL4; topics/fonts-and-sync.md, section 8l): can a glyph be deleted without the font.update()
+# of delete_glyph, which flattens a Power Brush glyph armed by FontLab's own GUI work in another glyph (DL2, DL3), while FontLab's own
+# delete left such a glyph intact (DL3b 2322-2324)? ONE of, per request:
+#   how=plain          font.removeGlyph(name) ONLY
+#   how=notify         font.removeGlyph(name), then ONE flItems.notifyPackageContentUpdated(<package fgId>)
+#   how=modern         ONE flPackage.deleteGlyph(<legacy fgGlyph>) on the current package (names only so far: 1907,
+#                      "bool deleteGlyph(fgGlyph / flGlyph )"; this probe is its step 2 in FONTLAB-API-RULES.md section 10)
+#   how=legacy_update  font.removeGlyph(name), then font.update() (what delete_glyph does; the control)
+# Gates: go=yes; exactly one font open (_trysync_target); a name of 1 to 40 safe characters that starts with "dl"; the glyph exists; its
+# modern active layer, if it has one, holds only shapes whose isComponent and isComposite both read False (no component, no Power Brush;
+# read on the modern side only, never glyph.layer or glyph.layers, F1); at most _TRYDELETE_MAX calls per how and listener run, counted
+# BEFORE the calls. The reply names every call, its return value and type, its error, the glyph counts before and after, the names
+# removed or added besides the target (side_effect_detected), calls_so_far and max_calls.
+# Never called by this probe: save, close, export, release, blockUpdate, unblockUpdate, fontlab.Update, the changed mark, a dialog;
+# font.update() only under how=legacy_update; no subscript or iteration of a native object.
+# --------------------------------------------------------------------------
+
+_TRYDELETE_HOWS = ("plain", "notify", "modern", "legacy_update")
+_TRYDELETE = {"plain": 0, "notify": 0, "modern": 0, "legacy_update": 0}
+_TRYDELETE_MAX = 6
+_TRYDELETE_WHAT = {
+    "plain": "calls font.removeGlyph(name) ONLY and deletes ONE glyph",
+    "notify": "calls font.removeGlyph(name), then ONE flItems.notifyPackageContentUpdated(<package fgId>), and deletes ONE glyph",
+    "modern": "calls flPackage.deleteGlyph(<legacy glyph>) ONCE on the current package and deletes ONE glyph",
+    "legacy_update": "calls font.removeGlyph(name), then font.update(), and deletes ONE glyph (what delete_glyph does)",
+}
+
+
+def _trydelete_plain_glyph(glyph, font):
+    """v0.229: None when the glyph's modern active layer is missing or holds only plain shapes (isComponent and isComposite both False),
+    else the reason to refuse. Modern side only (F1). Never raises."""
+    try:
+        w, _how = _modern_wrapper(glyph, font)
+    except Exception as exc:
+        return f"the modern glyph could not be reached ({exc})"
+    layer, err = _tl_call(lambda: w.activeLayer)
+    if err is not None:
+        return f"the modern layer could not be read ({err})"
+    if layer is None:
+        return None
+    shapes, err = _tl_call(lambda: layer.shapes)
+    if err is not None or type(shapes) is not list:
+        return f"layer.shapes is not a plain list ({err or type(shapes).__name__})"
+    for i, sh in enumerate(shapes):
+        for attr in ("isComponent", "isComposite"):
+            v, err = _tl_call(lambda a=attr, s=sh: _call0(s, a))
+            if err is not None or type(v) is not bool:
+                return f"shape {i}: its {attr} could not be read as True or False (it reads {v!r}{', ' + err if err else ''})"
+            if v:
+                return f"shape {i}: its {attr} reads True; the probe deletes only a glyph without components and Power Brush shapes"
+    return None
+
+
+def debug_try_delete(name, how, go):
+    import sys as _sys
+    if how not in _TRYDELETE_HOWS:
+        return {"error": 'how must be "plain", "notify", "modern" or "legacy_update"'}
+    if go != "yes":
+        return {"error": f"how={how} {_TRYDELETE_WHAT[how]}. Add &go=yes to run it.", "calls_so_far": dict(_TRYDELETE), "max_calls": _TRYDELETE_MAX}
+    if (not isinstance(name, str) or not (1 <= len(name) <= 40) or any(ch not in _TRYCREATE_NAME_CHARS for ch in name)
+            or not name.startswith("dl")):
+        return {"error": 'name must be 1 to 40 characters from A-Z a-z 0-9 . _ - and start with "dl"'}
+    mod = _sys.modules.get("fontlab") or fl
+    ws, pkg, why = _trysync_target(mod)
+    if ws is None:
+        return {"how": how, "error": why, "calls_so_far": dict(_TRYDELETE), "max_calls": _TRYDELETE_MAX}
+    font = fl.CurrentFont()
+    if font is None:
+        return {"open": False}
+    before = [str(g.name) for g in font.glyphs]
+    if name not in before:
+        return {"how": how, "error": "no glyph with this name exists", "before_count": len(before), "calls_so_far": dict(_TRYDELETE),
+                "max_calls": _TRYDELETE_MAX}
+    glyph = _find_glyph(font, name)
+    if glyph is None:
+        return {"how": how, "error": "the glyph could not be found by its name", "calls_so_far": dict(_TRYDELETE), "max_calls": _TRYDELETE_MAX}
+    refuse = _trydelete_plain_glyph(glyph, font)
+    if refuse is not None:
+        return {"how": how, "error": refuse + ": nothing was deleted", "calls_so_far": dict(_TRYDELETE), "max_calls": _TRYDELETE_MAX}
+    if _TRYDELETE[how] >= _TRYDELETE_MAX:
+        return {"how": how, "error": f"how={how} has run {_TRYDELETE_MAX} times in this listener run, the limit", "calls_so_far": dict(_TRYDELETE),
+                "max_calls": _TRYDELETE_MAX}
+    _TRYDELETE[how] += 1        # counted BEFORE the calls: whatever happens, it is on record
+    calls, steps = [], []
+    if how == "modern":
+        calls.append("flPackage.deleteGlyph(<legacy glyph>)")
+        step = {"call": calls[-1]}
+        try:
+            returned = pkg.deleteGlyph(glyph)
+            step["return_type"] = type(returned).__name__
+            step["return_value"] = returned if type(returned) is bool else None
+            if type(returned) is not bool:
+                step["return_note"] = "not a bool, so not used"
+        except Exception as exc:
+            step["error"] = f"{type(exc).__name__}: {exc}"
+        steps.append(step)
+    else:
+        calls.append("font.removeGlyph(name)")
+        step = {"call": calls[-1]}
+        try:
+            returned = font.removeGlyph(name)
+            step["return_type"] = type(returned).__name__
+        except Exception as exc:
+            step["error"] = f"{type(exc).__name__}: {exc}"
+        steps.append(step)
+        if how == "legacy_update":
+            calls.append("font.update()")
+            step = {"call": calls[-1]}
+            try:
+                font.update()
+            except Exception as exc:
+                step["error"] = f"{type(exc).__name__}: {exc}"
+            steps.append(step)
+        elif how == "notify":
+            called, nerr = _try_content_notify(mod, pkg)
+            step = {"call": "flItems.notifyPackageContentUpdated(<package fgId>)", "called": called}
+            if called:
+                calls.append(step["call"])
+            if nerr is not None:
+                step["error"] = nerr
+            steps.append(step)
+    after = [str(g.name) for g in font.glyphs]
+    removed_other = [n for n in before if n not in after and n != name]
+    added = [n for n in after if n not in before]
+    present = name in after
+    return {"how": how, "name": name, "calls": calls, "steps": steps, "before_count": len(before), "after_count": len(after),
+            "present": present, "deleted": (not present) and len(after) == len(before) - 1,
+            "removed_other": removed_other, "added": added, "side_effect_detected": bool(removed_other or added),
+            "calls_so_far": dict(_TRYDELETE), "max_calls": _TRYDELETE_MAX,
+            "note": "EXPERIMENT: read /glyph/outline of the Power Brush glyph drawn earlier (flattened: every node in whole units, "
+                    "is_composite false), and look at the grid (is the deleted glyph gone?); nothing is saved by Glyphbridge; quit FontLab "
+                    "WITHOUT saving afterwards"}
 
 
 # --------------------------------------------------------------------------
@@ -18192,6 +18377,12 @@ def _route(method, full_path, body=b""):
         if path == "/debug/trycreate":
             try:
                 return _build_response(200, debug_try_create((query.get("name") or [""])[0], (query.get("how") or [""])[0], (query.get("go") or [""])[0]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/trydelete":      # v0.229
+            try:
+                return _build_response(200, debug_try_delete((query.get("name") or [""])[0], (query.get("how") or [""])[0], (query.get("go") or [""])[0]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

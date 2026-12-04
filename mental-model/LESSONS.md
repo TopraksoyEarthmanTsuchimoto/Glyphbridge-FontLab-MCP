@@ -162,3 +162,14 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 
 - **The root README's budget read from the wrong row.** MARKDOWN-MAP's core table listed `mental-model/README.md` as `[README.md](README.md)` with 700 words. An agent took that row for the root README (budget 1,100, given in the prose below the table) and told the user twice that the root README was over budget; the user then nearly lowered its budget.
   *Lesson:* read a budget by the file's path, not its name. Link text now gives the path wherever a file name is used more than once (MARKDOWN-MAP's header).
+
+## DL2–DL3 session (2026-12-03 to 2026-12-04, 2223–2327)
+
+- **A candidate from the code fitted the old run exactly and fell at the first reading.** In DL every candidate coincided; the code suggested a fourth (a rebuilt modern object after a delete) that matched all three glyphs of DL, and round 1 refuted it at once (`cached`, 2233).
+  *Lesson:* a perfect fit to an old run is a reason to test, not evidence; when candidates coincided, give each its own round and keep a control in the same run.
+- **The person's GUI steps varied, and the controls kept the rounds readable.** In DL3 the second glyph opened in the first glyph's tab (2305), and the person closed a tab first (2321); each round's `font.update()` control showed the glyph was armed all the same.
+  *Lesson:* ask the person to report any extra GUI step, and plan a control into every round so that a variation becomes a finding, not a lost round.
+- **New stub cases took numbers already in use.** The 0.229 cases were numbered 3128–3135, which the Mac fork's moved cases (3130–3136) already used; found when one case printed twice.
+  *Lesson:* before numbering new stub cases, list the numbers in every `expected_*.txt` and start above them.
+- **A static scan counted words, and a helper broke a product scan.** The first scan of `/debug/trydelete` counted `font.update()` in comments and messages (6 for one call); the research helper's `items.notifyPackageContentUpdated(pid)` doubled a text that two product checks require to occur once (2291v, 2293e).
+  *Lesson:* scan code tokens only (comments and strings dropped), and keep research code from repeating the exact text a product check counts.

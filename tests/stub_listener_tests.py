@@ -2318,7 +2318,7 @@ for _n in ("removeGlyph", "remove", "delete", "save", "close", "export", "export
     setattr(TC86Font, _n, _tc86_spy("font." + _n))
 def tc86_setup(names=(".notdef", "A"), ws=None, **cfg):
     ts85_setup(**(ws or {})); TC86["calls"].clear(); TC86["forbidden"].clear(); TC86["cfg"] = dict(cfg); TC86["font"] = TC86Font(names)
-    ns["_TRYCREATE"].update(plain=0, legacy_update=0)
+    ns["_TRYCREATE"].update(plain=0, legacy_update=0, notify=0)
     for _m in _tf_mods: _m.CurrentFont = lambda: TC86["font"]
 def t86(tag, query, keys=None):
     c, d = call("/debug/trycreate" + query)
@@ -12980,3 +12980,176 @@ for _m, _u in _mm_mods:
     else:
         _m.Update = _u
 ns["_forget_request_font"]()
+
+# ================= v0.229: /debug/trydelete and /debug/trycreate how=notify (DL4: F1 after GUI work; gated research probes; faked font) =================
+TD = {"calls": [], "forbidden": [], "cfg": {}, "font": None}
+def _td_spy(label):
+    def f(self, *a, **k):
+        TD["forbidden"].append(label); raise RuntimeError("FORBIDDEN CALL: " + label)
+    return f
+class TDShape:
+    def __init__(self, comp, compos): self._c, self._s = comp, compos
+    def isComponent(self): return self._c
+    def isComposite(self): return self._s
+class TDLayer:
+    def __init__(self, shapes): self._shapes = shapes
+    @property
+    def shapes(self):
+        if TD["cfg"].get("shapes_raise"): raise RuntimeError("shapes boom")
+        return self._shapes
+class TDGlyph:
+    def __init__(self, n, i, shapes=None): self.name, self._id, self._shapes = n, i, (shapes if shapes is not None else [])
+    def id(self): return self._id
+class TDW:
+    def __init__(self, glyph, font): self._g = glyph; self.name = glyph.name; self.fgGlyphId = glyph._id
+    def isValid(self): return True
+    @property
+    def activeLayer(self):
+        if TD["cfg"].get("no_layer") == self._g.name: return None
+        return TDLayer(self._g._shapes)
+for _n in ("update", "save", "remove", "clone", "release"):
+    setattr(TDW, _n, _td_spy("flGlyph." + _n))
+class TDFont:
+    path = ""
+    def __init__(self, glyphs): self.glyphs = glyphs
+    def removeGlyph(self, name):
+        TD["calls"].append("removeGlyph(" + name + ")")
+        if TD["cfg"].get("remove_raises"): raise RuntimeError("removeGlyph refused")
+        if TD["cfg"].get("remove_noop"): return None
+        drop = {name} | ({"dl_k"} if TD["cfg"].get("remove_two") else set())
+        self.glyphs = [g for g in self.glyphs if g.name not in drop]
+        return None
+    def createGlyph(self, name):
+        TD["calls"].append("createGlyph(" + name + ")")
+        self.glyphs = self.glyphs + [TDGlyph(name, 900 + len(self.glyphs))]
+    def update(self):
+        TD["calls"].append("font.update()")
+for _n in ("save", "close", "export", "exportFont", "release", "blockUpdate", "unblockUpdate", "delete", "deleteGlyph", "addGlyph", "clone"):
+    setattr(TDFont, _n, _td_spy("font." + _n))
+class TDPkg:
+    @property
+    def fgId(self):
+        v = TD["cfg"].get("fgId", 7)
+        if isinstance(v, Exception): raise v
+        return v
+    def isNull(self): return TD["cfg"].get("isNull", False)
+    def deleteGlyph(self, glyph):
+        TD["calls"].append("deleteGlyph(" + glyph.name + ")")
+        if TD["cfg"].get("del_raises"): raise RuntimeError("deleteGlyph refused")
+        TD["font"].glyphs = [g for g in TD["font"].glyphs if g is not glyph]
+        return TD["cfg"].get("del_returns", True)
+for _n in ("update", "save", "close", "release", "remove", "removeGlyph", "addGlyph", "blockUpdate", "unblockUpdate", "changed"):
+    setattr(TDPkg, _n, _td_spy("flPackage." + _n))
+TD_PKG = TDPkg()
+class TDWs:
+    @staticmethod
+    def instance(): return TD_WS
+    def packages(self): return [TD_PKG] * TD["cfg"].get("packages", 1)
+    @property
+    def currentPackage(self): return TD_PKG
+for _n in ("update", "save", "closePackage", "changed", "updateActiveViewport"):
+    setattr(TDWs, _n, _td_spy("flWorkspace." + _n))
+TD_WS = TDWs()
+class TDItems:
+    @staticmethod
+    def notifyPackageContentUpdated(pid):
+        TD["calls"].append(f"notifyPackageContentUpdated({pid})")
+        if TD["cfg"].get("notify_raises"): raise RuntimeError("notify boom")
+for _n in ("notifyChangesApplied", "notifyPackageUpdated", "notifyPackagesUpdated", "notifyModelChanged"):
+    setattr(TDItems, _n, staticmethod((lambda lab: (lambda *a, **k: (TD["forbidden"].append(lab), (_ for _ in ()).throw(RuntimeError("FORBIDDEN CALL: " + lab)))))("flItems." + _n)))
+_td_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace", "flItems", "flGlyph", "Update")]
+def _td_update_spy(*a, **k):
+    TD["forbidden"].append("fontlab.Update"); raise RuntimeError("FORBIDDEN CALL: fontlab.Update")
+def td_setup(glyphs=None, **cfg):
+    TD["calls"].clear(); TD["forbidden"].clear(); TD["cfg"] = dict(cfg)
+    if glyphs is None:
+        glyphs = [TDGlyph(".notdef", 1), TDGlyph("dl_k", 2), TDGlyph("dl_x1_yes", 3), TDGlyph("dl_x2_yes", 4),
+                  TDGlyph("dl_a", 5, [TDShape(False, True)])]
+    TD["font"] = TDFont(glyphs)
+    ns["_TRYDELETE"].update(plain=0, notify=0, modern=0, legacy_update=0); ns["_TRYCREATE"].update(plain=0, legacy_update=0, notify=0)
+    ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
+    for _m in _tf_mods:
+        _m.CountFonts = lambda: TD["cfg"].get("count", 1); _m.CurrentFont = lambda: TD["font"]
+        _m.flWorkspace = TDWs; _m.flItems = TDItems; _m.flGlyph = TDW; _m.Update = _td_update_spy
+KEYS229 = ("how", "name", "calls", "steps", "before_count", "after_count", "present", "deleted", "removed_other", "added", "side_effect_detected", "calls_so_far", "max_calls")
+def t229(tag, query, keys=KEYS229, path="/debug/trydelete"):
+    c, d = call(path + query)
+    print(tag, ":", c, d if keys is None else {k: d.get(k) for k in keys if k in d}, "| names", [g.name for g in TD["font"].glyphs], "| calls", TD["calls"], "| forbidden", TD["forbidden"])
+    return d
+td_setup()
+for _h in ("plain", "notify", "modern", "legacy_update"):
+    t229("3150 no go, how=" + _h + "        ", "?name=dl_x1_yes&how=" + _h, keys=("error", "calls_so_far"))
+t229("3150a go must be exactly yes      ", "?name=dl_x1_yes&how=plain&go=maybe", keys=("error",))
+t229("3150b unknown how                 ", "?name=dl_x1_yes&how=bogus&go=yes", keys=("error",))
+t229("3150c how missing                 ", "?name=dl_x1_yes&go=yes", keys=("error",))
+for _tag, _nm in (("3150d empty name               ", ""), ("3150e name of 41 characters     ", "dl" + "N" * 39), ("3150f name with a space         ", "dl%20x"),
+                  ("3150g name not starting with dl  ", "x1"), ("3150h .notdef                   ", ".notdef"), ("3150i non-ASCII name            ", "dl%C3%A4")):
+    t229(_tag, "?name=" + _nm + "&how=plain&go=yes", keys=("error", "calls_so_far"))
+t229("3150j name of 40 characters, missing", "?name=dl" + "N" * 38 + "&how=plain&go=yes", keys=("error", "before_count"))
+t229("3150k no such glyph               ", "?name=dl_zz&how=plain&go=yes", keys=("error", "before_count", "calls_so_far"))
+td_setup(count=2); t229("3150l two fonts open              ", "?name=dl_x1_yes&how=plain&go=yes", keys=("error", "calls_so_far"))
+td_setup(packages=2); t229("3150m two packages                ", "?name=dl_x1_yes&how=plain&go=yes", keys=("error",))
+td_setup(isNull=True); t229("3150n package is null             ", "?name=dl_x1_yes&how=plain&go=yes", keys=("error",))
+td_setup(); t229("3151 plain: removeGlyph only       ", "?name=dl_x1_yes&how=plain&go=yes")
+td_setup(); t229("3151a notify: remove + one notify  ", "?name=dl_x1_yes&how=notify&go=yes")
+td_setup(); t229("3151b modern: deleteGlyph once     ", "?name=dl_x1_yes&how=modern&go=yes")
+td_setup(); t229("3151c legacy_update: the control   ", "?name=dl_x1_yes&how=legacy_update&go=yes")
+td_setup(del_returns=None); t229("3152 modern returns None (no bool)", "?name=dl_x1_yes&how=modern&go=yes", keys=("steps", "deleted"))
+td_setup(del_returns=1); t229("3152a modern returns 1 (no bool)  ", "?name=dl_x1_yes&how=modern&go=yes", keys=("steps", "deleted"))
+td_setup(del_raises=1); t229("3152b modern raises               ", "?name=dl_x1_yes&how=modern&go=yes", keys=("steps", "present", "deleted", "calls_so_far"))
+td_setup(remove_raises=1); t229("3152c removeGlyph raises          ", "?name=dl_x1_yes&how=notify&go=yes", keys=("calls", "steps", "present", "deleted"))
+td_setup(remove_noop=1); t229("3152d removeGlyph does nothing    ", "?name=dl_x1_yes&how=plain&go=yes", keys=("present", "deleted", "side_effect_detected"))
+td_setup(remove_two=1); t229("3152e two glyphs gone (side effect)", "?name=dl_x1_yes&how=plain&go=yes", keys=("deleted", "removed_other", "side_effect_detected"))
+td_setup(fgId="7"); t229("3152f fgId not a number           ", "?name=dl_x1_yes&how=notify&go=yes", keys=("calls", "steps", "deleted"))
+td_setup(fgId=2 ** 33); t229("3152g fgId too large for a uint    ", "?name=dl_x1_yes&how=notify&go=yes", keys=("calls", "steps"))
+td_setup(fgId=RuntimeError("fgId boom")); t229("3152h fgId unreadable             ", "?name=dl_x1_yes&how=notify&go=yes", keys=("calls", "steps"))
+td_setup(notify_raises=1); t229("3152i the notification raises     ", "?name=dl_x1_yes&how=notify&go=yes", keys=("calls", "steps", "deleted"))
+_g = lambda shapes: [TDGlyph(".notdef", 1), TDGlyph("dl_k", 2), TDGlyph("dl_t", 3, shapes)]
+td_setup(_g([TDShape(False, True)])); t229("3153 Power Brush shape refused     ", "?name=dl_t&how=plain&go=yes", keys=("error", "calls_so_far"))
+td_setup(_g([TDShape(False, False), TDShape(True, False)])); t229("3153a component refused           ", "?name=dl_t&how=plain&go=yes", keys=("error", "calls_so_far"))
+td_setup(_g([TDShape(False, 1)])); t229("3153b isComposite reads 1 (no bool) ", "?name=dl_t&how=plain&go=yes", keys=("error",))
+td_setup(_g([TDShape(False, False)]), shapes_raise=1); t229("3153c shapes unreadable            ", "?name=dl_t&how=plain&go=yes", keys=("error",))
+td_setup(_g([TDShape(False, False), TDShape(False, False)])); t229("3153d two plain shapes: deleted   ", "?name=dl_t&how=plain&go=yes", keys=("deleted", "calls"))
+td_setup(_g([TDShape(False, True)]), no_layer="dl_t"); t229("3153e no modern layer: deleted     ", "?name=dl_t&how=plain&go=yes", keys=("deleted", "calls"))
+td_setup([TDGlyph(".notdef", 1)] + [TDGlyph(f"dl_c{i}", 10 + i) for i in range(8)])
+for i in range(7):
+    c, d = call(f"/debug/trydelete?name=dl_c{i}&how=plain&go=yes")
+    print(f"3154 cap, plain call {i + 1}:", c, d.get("deleted"), d.get("error"), d.get("calls_so_far"))
+print("3154a after the cap: calls", TD["calls"], "| names", [g.name for g in TD["font"].glyphs])
+c, d = call("/debug/trydelete?name=dl_c7&how=modern&go=yes"); print("3154b another how still runs:", c, d.get("deleted"), d.get("calls_so_far"))
+td_setup(); t229("3155 trycreate notify              ", "?name=dl_n1&how=notify&go=yes", path="/debug/trycreate",
+                 keys=("how", "calls", "created", "notify", "calls_so_far", "max_calls"))
+td_setup(); t229("3155a trycreate no go, notify      ", "?name=dl_n1&how=notify", path="/debug/trycreate", keys=("error",))
+td_setup(notify_raises=1); t229("3155b trycreate, notify raises    ", "?name=dl_n1&how=notify&go=yes", path="/debug/trycreate", keys=("calls", "created", "notify"))
+td_setup(fgId=True); t229("3155c trycreate, fgId is a bool   ", "?name=dl_n1&how=notify&go=yes", path="/debug/trycreate", keys=("calls", "created", "notify"))
+td_setup()
+for i in range(7):
+    c, d = call(f"/debug/trycreate?name=dl_m{i}&how=plain&go=yes")
+    print(f"3155d trycreate cap, plain call {i + 1}:", c, d.get("created"), d.get("error"), d.get("calls_so_far"))
+print("3155e trycreate after the cap: calls", TD["calls"])
+td_setup(); t229("3155f trycreate legacy_update      ", "?name=dl_n2&how=legacy_update&go=yes", path="/debug/trycreate", keys=("calls", "created"))
+_src229 = src[src.index("# /debug/trydelete (v0.229)"):src.index("# /debug/tryrefresh (v0.119)")]
+_srcn229 = src[src.index("def _try_content_notify("):src.index("def debug_try_create(")]
+import io as _io229, tokenize as _tok229
+def _code_only229(text):
+    """The code of a source segment without its comments and string literals, one space between tokens."""
+    return " ".join(t.string for t in _tok229.generate_tokens(_io229.StringIO(text).readline)
+                    if t.type not in (_tok229.COMMENT, _tok229.STRING, _tok229.NL, _tok229.NEWLINE, _tok229.INDENT, _tok229.DEDENT))
+_c229 = _code_only229(_src229)
+print("3156 static scan of /debug/trydelete (code only): forbidden call syntax:", _re83.findall(r"\. (?:save\w*|close\w*|export\w*|release|blockUpdate|unblockUpdate|Update|notifyChangesApplied|setActive|addGlyph|createGlyph) \(", _c229),
+      "| font.update() calls:", _c229.count("font . update ( )"), "| inside the legacy_update branch:",
+      bool(_re83.search(r'if how == "legacy_update":\n\s+calls\.append\("font\.update\(\)"\)\n\s+step = \{"call": calls\[-1\]\}\n\s+try:\n\s+font\.update\(\)\n', _src229)),
+      "| removeGlyph calls:", _c229.count("font . removeGlyph ( name )"), "| deleteGlyph calls:", _c229.count("pkg . deleteGlyph ( glyph )"),
+      "| glyph.layer reads:", len(_re83.findall(r"glyph \. layers?\b", _c229)), "| subscripts of a native object:", _re83.findall(r"\b(?:layer|shapes|pkg|font|w|glyph) \[", _c229),
+      "| scanned code tokens > 600:", len(_c229.split()) > 600)
+print("3156a static scan of the notify helper: one notification:", _srcn229.count("notifier.notifyPackageContentUpdated(pid)"), "| any update call:",
+      bool(_re83.findall(r"\.update\(|Update\(", _srcn229)))
+print("3156b delete_glyph unchanged: removeGlyph then font.update():", "font.removeGlyph(name)" in src[src.index("def delete_glyph("):src.index("def debug_glyph_info(")],
+      "font.update()" in src[src.index("def delete_glyph("):src.index("def debug_glyph_info(")])
+c, d = call("/version"); print("3157 version:", d)
+for _m, _a, _v in _td_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else:
+        setattr(_m, _a, _v)
+ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
