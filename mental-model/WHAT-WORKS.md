@@ -117,7 +117,7 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | modern reads and writes where the legacy glyph id reads 0 (macOS, FontLab 8.4.2) | 0.226 (live on macOS as Mac fork 0.223, 3017–3022) | — |
 | the listener restarts at once on macOS; a failed bind says what applies | 0.226 (live on macOS as Mac fork 0.224, 3050–3052) | — |
 | on macOS, the asking tools say FontLab's question can stay behind the AI app | — | 0.102 (live on macOS as Mac fork 0.100, `delete_glyph`, 3078) |
-| no legacy display refresh in `create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route (F1 after GUI work, temporary); the agent's warning about it | 0.230 (stub-tested only) | 0.103 (stub-tested only) |
+| no legacy display refresh in `create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route (F1 after GUI work, temporary); the agent's warning about it | 0.230 (V230 2410–2427: delete and create kept an armed glyph intact, one run each; `set_glyph_unicode` did not) | 0.103 (the warning in the replies, V230) |
 
 
 Releases that add only gated research probes are not listed; every release, and what it changed: [CHANGELOG.md](CHANGELOG.md).
