@@ -119,7 +119,7 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | on macOS, the asking tools say FontLab's question can stay behind the AI app | — | 0.102 (live on macOS as Mac fork 0.100, `delete_glyph`, 3078) |
 | no legacy display refresh in `create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route (F1 after GUI work, temporary; 0.230 and 0.231 only); the agent's warning about it (0.103 only) | 0.230 (V230 2410–2427: delete and create kept an armed glyph intact, one run each; `set_glyph_unicode` did not) | 0.103 (the warning in the replies, V230) |
 | the legacy display refresh back in those four routes; the Power Brush risk in the root README and, once per conversation, in chat | 0.232 (run live 2458 and V232 2490–2503: the three tools with no `display_refresh` field; an armed brush glyph flattened by `create_glyph`, 2501) | 0.104 (the same) |
-| a `master` parameter on ten tools: a named master's layer, switched for the call and back (design d, second build) | 0.233 (stub-tested only, not yet run live) | 0.105 (stub-tested only, not yet run live) |
+| a `master` parameter on ten tools: a named master's layer, switched for the call and back (design d, second build) | 0.233 (partly run live: MP1 2514–2527, 2545; MP2 2550–2561) | 0.105 (partly run live: MP1 2514–2527, 2545; MP2 2550–2561) |
 
 
 Releases that add only gated research probes are not listed; every release, and what it changed: [CHANGELOG.md](CHANGELOG.md).
