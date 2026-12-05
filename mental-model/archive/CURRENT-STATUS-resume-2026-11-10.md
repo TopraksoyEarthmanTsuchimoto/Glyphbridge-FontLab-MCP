@@ -168,3 +168,48 @@ Moved word for word from CURRENT-STATUS.md, unchanged except for the link paths;
 Moved word for word from CURRENT-STATUS.md after MM3 2185–2219, unchanged except for the link paths; the open points it names are kept in the short item that replaced it there.
 
 - *From "Resume here", the whole item:* **Finished (2026-11-27): MM, the tools on a font with two masters** (run 2046–2062, [LIVE-TESTS.md](../LIVE-TESTS.md); facts: [topics/masters.md](../topics/masters.md)). Asked which one thing brings Glyphbridge closest to facing the world, the agent answered: honest and safe behaviour on fonts with several masters; the user asked for the plan. Every tool write changed the current master only, and each master has its own kerning table. Gaps found: replies name no master, except the kerning tools' (2051); outline edits read as not synced and leave the font unmarked, because the legacy view shows `Bold` whatever master is current (2054, 2058, 2059; MR 2074); a new glyph gets no layer and drawing into it is refused, against `draw_polygon`'s description (2061, 2062). FontLab's own: an empty master layer whose width was never set follows the outline layer's width (2056c). Research for the design (MR–MR3 2070–2088): `font.update()` lost no edit (MR2); FontLab's New Glyph makes a layer for every master; selecting a glyph without the current master's layer split FontLab's current master (2085–2088). **Design decided (2026-11-27, [DECISIONS.md](../DECISIONS.md)):** B as the base, masters addressed by name (d) with an interim guard, a layer for every master, the sync check skipped on such fonts, the person told when it matters. Research probe built: listener 0.222, `/debug/trymaster` ([CHANGELOG.md](../CHANGELOG.md)), after MR4 2089–2094 (names only; kerning read by master name). **Run live MR5–MR9 2095–2148 (2026-11-28, listener 0.222 and 0.223, [LIVE-TESTS.md](../LIVE-TESTS.md); facts: [topics/masters.md](../topics/masters.md) §6; the full summary: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md), "Moved on 2026-12-03"):** `flLayer.setActive()` aligns a glyph's active layer; layers added through the API survive `create_glyph`'s legacy `font.update()` only after a sync (MR7–MR9). Open: the master click, `mr5_c` ([WATCH-POINTS.md](../WATCH-POINTS.md)). **Built (2026-11-28): design d's first build, listener 0.224 / server 0.100 ([CHANGELOG.md](../CHANGELOG.md); what the tools do: [topics/masters.md](../topics/masters.md) §7), run live MM2 2149–2184 (2026-11-28, [LIVE-TESTS.md](../LIVE-TESTS.md); facts: [topics/masters.md](../topics/masters.md) §7): every prediction about FontLab held, the alignment with a control (2181–2184). Seven findings, none in what FontLab did: §7's "every reply" (2149); FontLab's stale vertical ink box with no lag note (2170); `synced` false when the check was skipped (2159); `remove_kerning`'s refusal repeating itself; refused reads counted as reads in FontLab's OUTPUT panel; a change of master told only after the write that met it (2182); a tool-made glyph's width 0 (2164). Built (2026-11-28): listener 0.225 / server 0.101 for six of them and the two XT6 wording fixes ([CHANGELOG.md](../CHANGELOG.md)); a write on such a font is now refused once until FontLab's current master is named (choices b and i, [DECISIONS.md](../DECISIONS.md)); in effect since listener 0.227 (MM3 2185), for `set_glyph_width` on an empty glyph since 0.228 (2190); run live MM3 2193–2219 on 0.228. Left out: the width of 0, research of its own. Next: the second build (a `master` parameter).** Open after the research: a new glyph's width (FontLab 500, the probe's layer 0, the tool's too, 2164). The open questions: [WATCH-POINTS.md](../WATCH-POINTS.md). MM2's test font ("Unnamed Regular", `mm2_a` to `mm2_e`, unsaved) holds nothing to keep. The plan of the run and the earlier test font: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md) ("Moved on 2026-11-28, after MM2").
+
+## Moved on 2026-12-05, with the 0.232 / 0.104 build
+
+Moved word for word from CURRENT-STATUS.md when listener 0.232 / server 0.104 brought FontLab's display refresh back ([DECISIONS.md](../DECISIONS.md), 2026-12-05), unchanged except for the link paths.
+
+- *The start of the "Last verified" line:* Last verified: 2026-12-04 against the working tree after `4b60231` (listener 0.231 / server 0.103, [CHANGELOG.md](../CHANGELOG.md)): four harnesses PASS at 6461 + 58 + 121 + 2141, md5s, deployed listener identical, 29 tools; 0.231 (research probe only) not yet run live;
+- *From "Versions and identity":* listener `VERSION = "0.231"`, md5 `439c4d9cac1e182be91f250177cf6047` (1,197,898 bytes); server `SERVER_VERSION = "0.103"`, with "; the warning about the skipped refresh needs 0.230" at the end of its list, md5 `949d2c6486d9d2b7698c78d39eef62ae` (434,337 bytes); tests PASS at **6461 + 58 + 121 + 2141** lines.
+- *From "Not proven or not built", the F1 item:* a temporary fix, listener 0.230 / server 0.103, leaves `font.update()` out of all four routes; run live in V230 (2410–2427, one run): `delete_glyph` and `create_glyph` kept an armed brush glyph intact, but `set_glyph_unicode` flattened it without `font.update()` (2423), cause open; the final design waits for the deferred research;
+- *From "Resume here", the MM3 item:* **Next:** its live run MR10 (2431–2455), planned with predictions in [MR10-PLAN.md](MR10-PLAN-run-2026-12-05.md), to start in a new session; the listener 0.231 was restarted alone and read 0.231 / 0.103 (2026-12-04). The test font Unnamed holds nothing to keep.
+- *From "Resume here", the V230 item:* **Next: the user's choice, none made:** the copies of the claim in the code (the `display_refresh_note` and the server's warning say the refresh was left out to protect Power Brush glyphs, which does not hold for `set_glyph_unicode`; a build), and research of which call in `set_glyph_unicode` flattens ([WATCH-POINTS.md](../WATCH-POINTS.md)).
+- *From "Next steps", item 1:* the final fix design for F1 after GUI work (a temporary fix is built, 0.230 / 0.103; Resume here);
+- *The next free test number:* **2431** (2428–2430 names only, for writing to a master that is not current;
+- *From "Contradictions and watch points":* Versions, md5, the deployed listener and tests checked 2026-12-04 against listener 0.230 / server 0.103
+
+## Moved on 2026-12-05, after MR10
+
+Moved word for word from CURRENT-STATUS.md when MR10 ended (the MR10 repeat, FI and FW, 2456–2489, [LIVE-TESTS.md](../LIVE-TESTS.md)), unchanged except for the link paths; the plan's own link now points to its archived copy.
+
+- *From the "Last verified" line:* 0.232 / 0.104 not yet run live; 0.231 / 0.103 run live in MR10 2431–2435 (tools only; its research stages not yet);
+- *From "Resume here", the MM3 item:* **That research started (the user's choice, 2026-12-04):** names only 2428–2430 found no call that sets the sidebearings of a layer that is not active; the research probe listener 0.231 is built (`/debug/trymaster` stages `movenode`, `addcontour`, `sb` with `how=active` or `how=layer`; [CHANGELOG.md](../CHANGELOG.md)), stub-tested and deployed, not yet run live. **MR10 began 2026-12-05** (2431–2435 as predicted, [LIVE-TESTS.md](../LIVE-TESTS.md)) and was paused before 2436 for the 0.232 / 0.104 build. **Next:** restart the listener alone (0.232; FontLab and the font "Unnamed" with `mr11_a` … `mr11_e` stay open), then Claude Desktop; a new Claude Code session reads `fontlab_status` (predicted 0.232 / 0.104, "Unnamed Regular" open) and resumes MR10 at 2436 ([MR10-PLAN.md](MR10-PLAN-run-2026-12-05.md)). After MR10, V232 (from 2456): the restored refresh live (the notice before the first `create_glyph`, no `display_refresh` field, the grid cell at once, `set_glyph_unicode` likewise). The font holds nothing to keep.
+- *The next free test number:* **2456** (2431–2455 MR10, 2431–2435 run, the rest planned;
+- *From "Contradictions and watch points":* **50**
+
+## Moved on 2026-12-05, after V232
+
+Moved word for word from CURRENT-STATUS.md when V232 ended (2490–2503, [LIVE-TESTS.md](../LIVE-TESTS.md)), unchanged except for the link paths.
+
+- *From the "Last verified" line:* of V232 only 2458
+- *From "Resume here", the MM3 item:* or V232 from 2490 (the restored refresh live: the grid cell at once, `set_glyph_unicode`; `create_glyph`'s notice and missing `display_refresh` field ran in 2458). The font is closed; nothing to keep.
+- *The next free test number:* **2490**
+
+## Moved on 2026-12-05, after the design answers for the `master` parameter
+
+Moved word for word from CURRENT-STATUS.md when the user answered the two design questions ([DECISIONS.md](../DECISIONS.md), 2026-11-27 and 2026-11-28, "Refined 2026-12-05").
+
+- *From "Resume here", the MM3 item:* its design questions first: route A or B for sidebearings; how layer counts treat service layers.
+
+## Moved on 2026-12-05, after IN1
+
+Moved word for word from CURRENT-STATUS.md when IN1 ended (2504–2512, [LIVE-TESTS.md](../LIVE-TESTS.md)).
+
+- *From "Resume here", the MM3 item:* next: the build proposal, or first the one-master `#instance` research.
+- *The next free test number:* **2504**
+- *From "Contradictions and watch points":* **51**
+

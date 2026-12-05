@@ -4,6 +4,8 @@ Lets AI agents read and edit fonts open in **FontLab 8** through the Model Conte
 
 What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values and kerning pairs; create and delete glyphs; set widths, sidebearings, codepoints and kerning between two glyphs; draw straight and cubic outlines, closed or open; move nodes of an existing outline; place components; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
 
+**Known risk: Power Brush glyphs.** In tests, Glyphbridge turned glyphs drawn with FontLab's Power Brush into plain outlines when it created or deleted a glyph or set a Unicode value after work in FontLab on another glyph (a new glyph with a brush stroke). Which step in FontLab causes it, and whether other Glyphbridge changes do it too, is not known yet. Save before using Glyphbridge on such a font; if a glyph is flattened, close the font without saving and reopen it.
+
 License: [LICENSE](LICENSE).
 
 ## Requirements

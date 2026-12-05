@@ -2446,9 +2446,11 @@ _src87 = src[src.index("# v0.87 guard:"):src.index("def create_glyph(")]
 print("914 static scan of the guard     : forbidden call syntax found:", _re83.findall(r"\.(?:update|save\w*|export\w*|generate\w*|close|release|remove\w*|delete\w*|createGlyph|blockUpdate|unblockUpdate)\s*\(", _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _src87)), "| scanned chars > 3000:", len(_src87) > 3000)
 _fns87 = [src[src.index(a):src.index(b)] for a, b in (("def create_glyph(", "def _confirm_deletion("), ("def delete_glyph(", "def debug_glyph_info("), ("def _set_width_legacy(", "def set_glyph_width("), ("def set_glyph_unicode(", "class _RecordingPen:"))]
 print("915 every legacy update is guarded:", [(f.count("_guard_decide(font)"), f.count("if guard_ok:"), f.count(".update()")) for f in _fns87])
-# ---- v0.230: the legacy refresh is always skipped (Power Brush protection, a temporary F1 fix); the checks still run ----
+# ---- v0.230: with the switch on, the legacy refresh is always skipped (Power Brush protection, a temporary F1 fix); the checks still run.
+# v0.232: the switch is off by default (the refresh is back, 890-906 as in v0.229); 3161-3165 run with it on, to keep that path tested ----
 K230 = ("display_refresh", "display_refresh_reason", "guard_checks_ok", "display_refresh_skipped_to_protect")
 print("3160 _SKIP_LEGACY_REFRESH        :", ns["_SKIP_LEGACY_REFRESH"])
+ns["_SKIP_LEGACY_REFRESH"] = True
 g87_setup(); _a230, _r230 = ns["_guard_decide"](G87Font())
 print("3161 nothing tracked: skipped    : allow", _a230, "|", {k: _r230.get(k) for k in K230 if k in _r230}, "| note:", _r230.get("display_refresh_note", "")[:60])
 g87_setup(); p72_post("/glyph/polygon", {"name": "fresh", "points": TRI4}); _a230, _r230 = ns["_guard_decide"](G87Font())
@@ -2460,7 +2462,8 @@ G87["calls"].clear(); c, d = sbpost("/glyph/unicode", {"name": "other", "unicode
 g87_setup(); c, d = sbpost("/glyph/create", {"name": "n1"}); c, d = sbpost("/glyph/delete", {"name": "n1"}); g87_show("3165 delete, nothing tracked: no update ", c, d, ("deleted",) + K230)
 ns["_SKIP_LEGACY_REFRESH"] = False
 g87_setup(); c, d = sbpost("/glyph/create", {"name": "n1"}); g87_show("3166 switch off: update runs again   ", c, d, ("created",) + K230)
-ns["_SKIP_LEGACY_REFRESH"] = True
+g87_setup(); _a230, _r230 = ns["_guard_decide"](G87Font())
+print("3167 switch off, nothing tracked: allow", _a230, "|", {k: _r230.get(k) for k in K230 if k in _r230}, "| switch left off (the default):", ns["_SKIP_LEGACY_REFRESH"] is False)
 c, d = call("/version"); print("916 version                      :", d)
 ns["_UNSYNCED"].update(font=None, overflow=False); ns["_UNSYNCED"]["glyphs"].clear(); _fm.CurrentFont = lambda: TsFont(); sbx_setup()
 c, d = sbpost("/glyph/sidebearings", {"name": "tri", "left": 88, "right": 77}); print("917 sidebearings change remembered:", c, {k: d.get(k) for k in ("set", "changed", "synced_with_fontlab")}, "| tracked", sorted(ns["_UNSYNCED"]["glyphs"]))

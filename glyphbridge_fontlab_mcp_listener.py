@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.231)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.232)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -59,6 +59,9 @@ v0.230: create_glyph, delete_glyph, set_glyph_unicode and the legacy width route
 temporary fix); their replies say display_refresh "skipped" with display_refresh_reason "power_brush_protection".
 v0.231: research probe only: /debug/trymaster stages movenode, addcontour and sb, one write on the layer of a master that is not
 current (the second build of design d, a master parameter, needs it).
+v0.232: the legacy display refresh is back in create_glyph, delete_glyph, set_glyph_unicode and the legacy width route
+(_SKIP_LEGACY_REFRESH False, the user's choice of 2026-12-05: the Power Brush risk is accepted and told to the person); it is
+skipped again only while a changed glyph may be unsynced (the guard of v0.87).
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -69,10 +72,11 @@ name are safe). So /glyph/outline and /font/notdef read a glyph that has modern 
 and the sync check after a width or sidebearing write compares only the legacy width (see _guard_classify).
 FontLab's own GUI work in another glyph (a new glyph with a brush stroke) arms a Power Brush glyph too, with no tool read, and the
 next font.update() of create_glyph or delete_glyph flattens it, while FontLab's own delete leaves it intact (DL2 2223-2296, DL3
-2297-2327). A delete or create without font.update() kept it intact (DL3a 2307, DL4 2388-2405), so since v0.230, a temporary
-fix before the final design, create_glyph, delete_glyph, set_glyph_unicode and the legacy width route never call font.update() (nor
-the glyph.update() paired with it): _SKIP_LEGACY_REFRESH, checked in _guard_decide. /debug/trydelete and /debug/trycreate (v0.229)
-still call it under how=legacy_update, as a research control.
+2297-2327). A delete or create without font.update() kept it intact (DL3a 2307, DL4 2388-2405), so v0.230 and v0.231, a temporary
+fix, left font.update() (and the glyph.update() paired with it) out of create_glyph, delete_glyph, set_glyph_unicode and the
+legacy width route; set_glyph_unicode still flattened such a glyph (V230 2423). Since v0.232 they call it again (the user's
+choice of 2026-12-05, the risk accepted; the server tells the person): _SKIP_LEGACY_REFRESH, checked in _guard_decide, is False.
+/debug/trydelete and /debug/trycreate (v0.229) call it under how=legacy_update, as a research control.
 
 Routes (GET unless marked POST):
 
@@ -388,7 +392,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.231"
+VERSION = "0.232"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -791,12 +795,13 @@ _MM_SYNC_NOTE = ("Glyphbridge asked FontLab to sync this glyph right after the c
                  "font.update() (MR2 2078-2079, MR9 2146-2147).")   # v0.224
 _UNSYNCED_NOTE = ("This change exists only in FontLab's modern layer and FontLab has not synced it yet. A legacy display refresh "
                   "(font.update()) would throw such layers away; create_glyph, delete_glyph, set_glyph_unicode and the legacy width route "
-                  "skip that refresh (since listener 0.230 always, to protect Power Brush glyphs); the operation itself still runs. Opening "
+                  "skip that refresh while such a change is unsynced; the operation itself still runs. Opening "
                   "the glyph in an editor in FontLab and then sending any request makes FontLab sync it.")
-# v0.230: the legacy display refresh (the font's legacy update call, and the glyph's paired with it) is never called by create_glyph,
-# delete_glyph, set_glyph_unicode and the legacy width route (see _guard_decide). A temporary fix for F1 after GUI work, chosen by the
-# user on 2026-12-04 before the research of a final design; set it to False only through a reviewed build.
-_SKIP_LEGACY_REFRESH = True
+# v0.230: while True, the legacy display refresh (the font's legacy update call, and the glyph's paired with it) is never called by
+# create_glyph, delete_glyph, set_glyph_unicode and the legacy width route (see _guard_decide): a temporary fix for F1 after GUI work,
+# chosen by the user on 2026-12-04. v0.232: False again (the user's choice of 2026-12-05: the refresh is back, the Power Brush risk is
+# accepted and the server tells the person); change it only through a reviewed build.
+_SKIP_LEGACY_REFRESH = False
 _POWER_BRUSH_SKIP_NOTE = ("FontLab's whole-font display refresh (font.update()) was left out on purpose: after brush work in FontLab it "
                           "could turn Power Brush glyphs into plain outlines. The operation itself was done and checked.")
 
