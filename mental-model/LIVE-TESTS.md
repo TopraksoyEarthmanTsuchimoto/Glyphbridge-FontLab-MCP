@@ -3167,3 +3167,27 @@ The stop line is 3016's (twelve `/health` calls, then `/shutdown`), after which 
 |---|---|---|---|
 | 3084 | the agent reads the process list and Antigravity's folders after 3083e | none (an unplanned observation) | Antigravity 2.1.4 was running again from 01:06:33, six minutes after the Quit; the person did not knowingly reopen it. It started a Glyphbridge server at once and wrote 29 tool description files to `~/.gemini/antigravity/mcp/glyphbridge-fontlab/` at 01:06:36. An update finished downloading at 01:12 (`~/Library/Caches/antigravity-updater/`, pending), after the restart; what restarted the app is not known |
 | 3084a | the person quits Antigravity fully; the agent checks | stated in chat before: the Quit probably installs the waiting update | Antigravity and its server gone (01:18:30). **Wrong:** the app is still 2.1.4 and unchanged; the update still waits |
+
+### MP2: the repeat of the master-parameter run, 2550–2561 (2026-12-05–06, Windows, FontLab 8.9.5 Demo; listener 0.234 / server 0.105; new font `Unnamed Regular`; no saving)
+
+Predictions were stated in chat before each call or GUI step. Calls were serial, per the plan. The Add Layer dialog screenshot showed `Bold`, All glyphs, Add font master, Skip, with fill and rasterize unchecked. The user confirmed each planned title change.
+
+| # | Call or step | Predicted | Result |
+|---|---|---|---|
+| 2550 | `fontlab_status` | 0.234 / 0.105 reachable, no font open | Held; the listener also reported 27 earlier changes from `antigravity-client` in another same-named font, 23:16–23:25; they may already have been saved |
+| 2551 | the user: File > New Font; agent `get_current_font` check | Unnamed Regular, one master | Held; `get_current_font`: Unnamed Regular, one glyph, 1000 UPM; subsequent create replies named Regular and `master_count` 1 |
+| 2552 | `create_glyph` `mp2_a` … `mp2_h`, one call each | each created on Regular | Held; all eight created, synced, and marked |
+| 2553 | `draw_polygon` R on each glyph, one call each | verified, one shape, four nodes, advance 0 | Held; all eight verified, left 100, right −400, width 0 |
+| 2554 | `set_glyph_width` 500 on each, one call each | 0 → 500, modern route | Held; all eight changed, outline untouched |
+| 2555 | the user adds `Bold` as a font master | title `Unnamed: Bold` | Held; dialog settings matched the plan, title confirmed |
+| 2556a–b | user selects `mp2_h`, then clicks `Regular` | title stays `Unnamed: Bold`, then becomes `Unnamed: Regular` | Both held |
+| 2557 | `get_glyph_outline mp2_a`, no master | R, verified; Regular, two masters | Held |
+| 2558 | `draw_polygon` B on unselected `mp2_g`, master `Bold`; user reads title | verified, 50/50, width 500; active layer restored and current master unchanged | Held; title remained `Unnamed: Regular` |
+| 2559 | same draw on selected `mp2_h`; user reads title | verified, active layer restored; either the master stays Regular or changes to Bold | `verified`; active layer restored to Regular, but `current_master_unchanged` false and FontLab reported a switch back to Bold; user confirmed title `Unnamed: Bold`. Clicking Regular restored `Unnamed: Regular` |
+| 2560 | `draw_polygon` B on unselected `mp2_a` … `mp2_e`, `master` `Bold`, serially | each verified, 50/50, width 500; current master stays Regular | Held for all five; each active layer returned to Regular and `current_master_unchanged` true |
+| 2561a | `get_glyph_outline mp2_a`, no master | R on Regular | Held, verified |
+| 2561b | same outline read, master `Bold` | B on Bold | Nodes held at x=50–450, y=0–400, but reply was `unverified`: FontLab's margins/ink width were 100/100 and 300, while `computed_from_nodes` gave 50/50 and 400; width 500. A read cannot count as verified when those values disagree |
+| 2561c | immediate repeat of the Bold outline read | metrics catch up, or the same mismatch remains | Same mismatch, still `unverified` |
+| 2561d | `finish_changes` for the partial package | 31 changes, complete | Held: 31 certain changes. Nothing was saved; the disposable font remained open |
+
+**Reading:** the serial control pair shows that selecting the target glyph caused the current-master move seen in MP1 2527; parallel calls were not needed. The named-master outline read remains unresolved: its nodes came from Bold, but its reported margins matched Regular on two consecutive reads. Stage C stopped after 2561c. Steps 2562 onward and Stage D (FontLab's visual glyph and kerning checks) were not run. A targeted read-only check of master-specific metrics is needed before resuming. FontLab's UI title was checked by the user; the glyph shapes and kerning panel were not visually checked. No File > Save stage was needed, and nothing was saved.
