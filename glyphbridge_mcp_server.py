@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.104)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.105)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -43,7 +43,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.104"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.105"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -67,6 +67,14 @@ REFRESH_WARNING_NOTE = (
     "deleted a glyph or set a Unicode value after work in FontLab on another glyph (a new glyph with a brush stroke); which step in "
     "FontLab causes it, and whether other Glyphbridge changes do it too, is not known yet; save before using Glyphbridge on such a font, "
     "and if a glyph is flattened, close the font without saving and reopen it. Do not repeat it after every call.")
+# v0.105 (listener 0.233; design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): the master parameter of
+# ten tools. Replaces MASTER_PARAM in their descriptions.
+MASTER_PARAM_NOTE = (
+    "master (optional): the name of the font master to use, for a font with several masters. Leave it out unless the person names a "
+    "master: then FontLab's current master is used, as always. With a master named, the call works on that master's layer (a write "
+    "makes it the glyph's active layer for the call and switches back afterwards) and FontLab's current master is not changed; the "
+    "reply names master (the one used) and current_master (FontLab's). When the two differ, tell the person which master was used. A "
+    "name the font has no master of is refused, with the font's masters listed. Needs listener 0.233.")
 BASE_URL = f"http://{LISTENER_HOST}:{LISTENER_PORT}"
 
 logging.basicConfig(level=logging.INFO)  # default handler writes to stderr
@@ -112,6 +120,50 @@ def _client_headers() -> dict:
     if _EXPECT["value"] is not None:
         headers["X-Glyphbridge-Expect-Master"] = _EXPECT["value"]         # v0.101: the masters named before this tool call began
     return headers
+
+
+# v0.105 (listener 0.233): the master a tool call names goes in X-Glyphbridge-Target-Master, quoted, and only to the listener routes of
+# the ten tools that take it (the listener's _TARGET_ROUTES): inside one tool call the server also asks other routes (/version, the
+# automatic .notdef check), which refuse a named master.
+_TARGET = {"value": None, "name": None}        # set by _with_font_master for one tool call
+_TARGET_MIN_LISTENER = (0, 233)
+_TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), ("GET", "/kerning/pairs"), ("POST", "/kerning/pairs"),
+                            ("POST", "/kerning/set"), ("POST", "/glyph/width"), ("POST", "/glyph/sidebearings"), ("POST", "/glyph/polygon"),
+                            ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add")})
+_TARGET_REPLY_KEYS = ("active_layer_restored", "layers_restored", "current_master_unchanged", "switch_back_error", "current_master_note")
+_TARGET_REPLIES: list = []                     # the switch-back fields of each listener reply in the current tool call
+
+
+def _target_headers(method: str, path: str) -> dict:
+    """The X-Glyphbridge-Target-Master header for this request, or {} (no master named, or a route that takes none)."""
+    if _TARGET["value"] is None or (method, path.split("?", 1)[0]) not in _TARGET_ROUTES:
+        return {}
+    return {"X-Glyphbridge-Target-Master": _TARGET["value"]}
+
+
+def _clean_master_param(master: Any) -> str | None:
+    """The master a tool call names, unchanged, or None when none is named. Refuses a value that is not a usable name."""
+    if master is None:
+        return None
+    if not isinstance(master, str) or not master.strip():
+        raise ToolError("master must be the name of one of the font's masters, as text (leave it out to use FontLab's current master). "
+                        "Nothing was changed.")
+    if len(master) > 100 or any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in master):
+        raise ToolError("master must be a master's name of at most 100 characters, without control characters. Nothing was changed.")
+    return master
+
+
+def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
+    """v0.105: _with_font for the ten tools with a master parameter. With no master named the call is exactly as before."""
+    name = _clean_master_param(master)
+    if name is None:
+        return _with_font(fn, *args)
+    _require_listener(_TARGET_MIN_LISTENER, "The master parameter")
+    _TARGET.update(value=quote(name, safe=""), name=name)
+    try:
+        return _with_font(fn, *args)
+    finally:
+        _TARGET.update(value=None, name=None)
 
 
 # ---- launcher names (v0.35): the FILE NAME of the program that started this server process (two levels in v0.35,
@@ -381,6 +433,12 @@ def _do_request(req_or_url, path: str, timeout: float = TIMEOUT_SECONDS) -> dict
 
     if not isinstance(data, dict):
         raise OutcomeUnknown(f"The listener's reply to {path} had an unexpected shape.")
+    if _TARGET["name"] is not None:
+        if data.get("target_master_refused") is True:          # v0.105: refused before anything was read or changed
+            raise ToolError(str(data.get("error") or f"The listener refused the master {_TARGET['name']!r}. Nothing was changed."))
+        found = {k: data[k] for k in _TARGET_REPLY_KEYS if k in data}
+        if found:
+            _TARGET_REPLIES.append(found)
     return data
 
 
@@ -507,6 +565,13 @@ def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False)
     last = mcalls[-1]
     fields: dict = {"master": last["master"], "master_count": last["count"]}
     notes = []
+    named = _TARGET["name"]                       # v0.105: the master the call named; the headers name FontLab's current master
+    used = named if named is not None else last["master"]
+    if named is not None and last["count"] != "unknown":
+        fields.update(master=named, current_master=last["master"])
+        if named != last["master"]:
+            notes.append(f"This call worked on master {named}, which the request named; FontLab's current master is {last['master']} "
+                         f"and was not changed. Tell the person that this was about master {named}.")
     if last["count"] == "unknown":
         fields.pop("master")
         notes.append("The font's masters could not be read, so this reply cannot say which master the tool used.")
@@ -514,14 +579,15 @@ def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False)
         ident = (fcalls[-1][1] or fcalls[-1][0]) if fcalls else None
         before = _MASTER_SEEN.get(ident)
         if before is None:
-            notes.append(f"This font has {last['count']} masters. Glyphbridge works on FontLab's current master, {last['master']}: "
-                         "tell the person once which master the tools work on, and again whenever it changes.")
+            if named is None:                     # v0.105: a call that named its master has its own note above
+                notes.append(f"This font has {last['count']} masters. Glyphbridge works on FontLab's current master, {last['master']}: "
+                             "tell the person once which master the tools work on, and again whenever it changes.")
         elif before != last["master"]:
             notes.append(f"FontLab's current master changed since the previous Glyphbridge call on this font (was {before}, now "
                          f"{last['master']}): tell the person before any further change.")
         _MASTER_SEEN[ident] = last["master"]
         if tool in _WIDTH_TOOLS and not refused:      # v0.101: a refused call wrote nothing (found by test 60d)
-            notes.append(f"Only master {last['master']} was written. On a font with several masters FontLab can later carry this width "
+            notes.append(f"Only master {used} was written. On a font with several masters FontLab can later carry this width "
                          "over to another master whose width was never set itself (seen at a switch of master in FontLab): mention it, "
                          "and check the other masters in FontLab if their widths matter.")
     aligned = [{"glyph": g, "was_active": v} for c in mcalls for g, v in c["aligned"]]
@@ -539,6 +605,25 @@ def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False)
     if notes:
         fields["master_note"] = " ".join(notes)
     return fields
+
+
+def _target_fields(replies: list, mfields: dict) -> dict:
+    """v0.105 (listener 0.233): the switch-back fields of one tool call that named a master, merged over its listener replies:
+    active_layer_restored and current_master_unchanged only when every reply says so, the layers restored, and switch_back_error
+    (with what to tell the person) when any reply has one. {} when no glyph was switched."""
+    if not replies:
+        return {}
+    out: dict = {"active_layer_restored": all(r.get("active_layer_restored") is True for r in replies),
+                 "current_master_unchanged": all(r.get("current_master_unchanged") is not False for r in replies),
+                 "layers_restored": [x for r in replies for x in (r.get("layers_restored") or [])][:50]}
+    errors = [str(r["switch_back_error"]) for r in replies if r.get("switch_back_error")]
+    notes = [str(r["current_master_note"]) for r in replies if r.get("current_master_note")]
+    if errors:
+        out["switch_back_error"] = " ".join(errors)
+    extra = errors + notes
+    if extra:
+        out["master_note"] = " ".join(x for x in (mfields.get("master_note"), *extra) if x)
+    return out
 
 
 def _same_font(a: tuple, b: tuple) -> bool:
@@ -582,6 +667,7 @@ def _with_font(fn: Any, *args: Any) -> Any:
     ToolError carries the font_note at the end of its message (the same exception object, so its class is kept)."""
     _FONT_CALLS.clear()
     _MASTER_CALLS.clear()
+    _TARGET_REPLIES.clear()                        # v0.105
     _EXPECT["value"] = _expect_header_value()      # v0.101: as the call begins, so a read inside the call cannot confirm its own write
     result = None
     refusal = None
@@ -599,6 +685,8 @@ def _with_font(fn: Any, *args: Any) -> Any:
         fields = _font_fields(calls, result)
         mfields = _master_fields(mcalls, calls, getattr(fn, "__name__", ""),      # v0.100; v0.101: an unknown outcome may have written
                                  refused=refusal is not None and not isinstance(refusal, OutcomeUnknown))
+        mfields.update(_target_fields(list(_TARGET_REPLIES), mfields))            # v0.105
+        _TARGET_REPLIES.clear()
         if refusal is not None:
             for note_key in ("font_note", "master_note"):
                 if fields.get(note_key) or mfields.get(note_key):
@@ -613,7 +701,7 @@ def _with_font(fn: Any, *args: Any) -> Any:
 
 def _call_listener(path: str) -> dict:
     """GET a listener endpoint and return its parsed JSON object, or raise ToolError."""
-    return _do_request(urllib.request.Request(BASE_URL + path, headers=_client_headers()), path)
+    return _do_request(urllib.request.Request(BASE_URL + path, headers={**_client_headers(), **_target_headers("GET", path)}), path)
 
 
 def _call_listener_post(path: str, payload: dict, timeout: float = TIMEOUT_SECONDS) -> dict:
@@ -621,7 +709,7 @@ def _call_listener_post(path: str, payload: dict, timeout: float = TIMEOUT_SECON
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         BASE_URL + path, data=body, method="POST",
-        headers={"Content-Type": "application/json", **_client_headers()},
+        headers={"Content-Type": "application/json", **_client_headers(), **_target_headers("POST", path)},
     )
     return _do_request(req, path, timeout=timeout)
 
@@ -5636,6 +5724,7 @@ def _tool():
         if fn.__doc__:
             fn.__doc__ = fn.__doc__.replace("SAVE_KEYS", SAVE_SHORTCUT)
             fn.__doc__ = fn.__doc__.replace("REFRESH_WARNING", REFRESH_WARNING_NOTE)     # v0.103
+            fn.__doc__ = fn.__doc__.replace("MASTER_PARAM", MASTER_PARAM_NOTE)          # v0.105
             # v0.102 (Mac fork 0.100): the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
             fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
         return register(fn)
@@ -5692,7 +5781,7 @@ def list_glyphs(ctx: Context | None = None) -> dict[str, Any]:
 
 
 @_tool()
-def get_glyph_outline(name: str, ctx: Context | None = None) -> dict[str, Any]:
+def get_glyph_outline(name: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Read the actual outline (shape) of one glyph in the font open in FontLab 8.
 
     Returns every contour with its nodes (x, y, kind, smooth), the curve type
@@ -5761,9 +5850,11 @@ def get_glyph_outline(name: str, ctx: Context | None = None) -> dict[str, Any]:
     SMALL TRANSFORMS (server 0.98): a plain shape whose whole element transform is small (each scale axis 80-120 %, a rotation and a
     slant each at most 15 degrees, or an offset alone of at most 10 % of the em in each direction) is listed in transform_notes: it may be
     a leftover the person did not mean to keep. Follow agent_instruction (mention it once, never expand unasked).
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(read_glyph_outline_with_notes, name)
+    return _with_font_master(master, read_glyph_outline_with_notes, name)
 
 
 # ---- v0.98, case 3 of the expand design (the user's thresholds of 2026-11-27): small transforms are mentioned in passing ----
@@ -5937,7 +6028,7 @@ def create_font(family: str | None = None, ctx: Context | None = None) -> dict[s
 
 
 @_tool()
-def get_glyph_width(name: str, ctx: Context | None = None) -> dict[str, Any]:
+def get_glyph_width(name: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Get the advance width of one glyph in the font currently open in FontLab 8.
 
     Width is in font units, on the same scale as the font's units-per-em
@@ -5946,13 +6037,15 @@ def get_glyph_width(name: str, ctx: Context | None = None) -> dict[str, Any]:
     disagree, the reply adds legacy_width, widths_disagree and width_note: tell the person both values, and do not choose one,
     since which one FontLab saves is not known. When the modern width cannot be read, the older view's width is given instead
     (width_source "legacy", with a width_note saying why). Reading changes nothing.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(read_glyph_width, name)
+    return _with_font_master(master, read_glyph_width, name)
 
 
 @_tool()
-def set_glyph_width(name: str, width: float, ctx: Context | None = None) -> dict[str, Any]:
+def set_glyph_width(name: str, width: float, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Set the advance width of one glyph in the font currently open in FontLab 8.
 
     Width is in font units, same scale as get_glyph_width. This changes ONLY the advance width (the space the glyph takes when
@@ -5969,9 +6062,11 @@ def set_glyph_width(name: str, width: float, ctx: Context | None = None) -> dict
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_glyph_width, name, width)
+    return _with_font_master(master, write_glyph_width, name, width)
 
 
 @_tool()
@@ -5989,7 +6084,7 @@ def get_glyph_sidebearings(name: str, ctx: Context | None = None) -> dict[str, A
 
 
 @_tool()
-def get_kerning(pairs: list[list[str]] | None = None, text: str | None = None, confirmed_large_read: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def get_kerning(pairs: list[list[str]] | None = None, text: str | None = None, confirmed_large_read: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Read FontLab's kerning for selected glyph pairs of the font currently open in FontLab 8. Reading changes nothing.
 
     Give exactly one of: pairs, a list of [left, right] glyph names such as [["A", "V"], ["T", "o"]], or text,
@@ -5998,15 +6093,17 @@ def get_kerning(pairs: list[list[str]] | None = None, text: str | None = None, c
     There is no upper limit, but more than 250 pairs (text: more than 251 characters) in one call is refused until the PERSON has approved it:
     warn them that a large read costs many tokens, say how many pairs and why, ask for approval, and only after they said yes repeat the call with
     confirmed_large_read=true. Never set confirmed_large_read=true on your own.
-    Values are in font units and are the numbers FontLab applies, read from the kerning table of the current master, class (group) kerning
+    Values are in font units and are the numbers FontLab applies, read from the kerning table of the current master (or of the master named in master), class (group) kerning
     included; negative = closer. Each result says its source: 'glyph : glyph', 'glyph : class', 'class : glyph' (with the class named),
     'class : class', or 'none' (no entry: value 0, kerned false). Report the source; never guess whether a value comes from a class.
     A pair that could not be read has an 'error' and is never a zero. It reads the current font, the one whose window is in front in
     FontLab; with several fonts open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font).
-    Other masters, feature-based and contextual kerning are not covered. Needs listener v0.104 (several open fonts: v0.112).
+    Feature-based and contextual kerning are not covered. Needs listener v0.104 (several open fonts: v0.112).
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(read_kerning, pairs, text, confirmed_large_read)
+    return _with_font_master(master, read_kerning, pairs, text, confirmed_large_read)
 
 
 @_tool()
@@ -6032,7 +6129,7 @@ def get_kerning_groups(groups: list[str] | None = None, glyphs: list[str] | None
 
 
 @_tool()
-def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Set kerning for glyph pairs or kerning classes in the font currently open in FontLab 8: pairs is a list of [left, right, value]
     such as [["A", "V", -60], ["T", "@o", -40]], two sides and a value in font units (negative = closer).
 
@@ -6067,9 +6164,11 @@ def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = Non
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_kerning, pairs, confirmed_large_write)
+    return _with_font_master(master, write_kerning, pairs, confirmed_large_write)
 
 
 @_tool()
@@ -6162,7 +6261,7 @@ def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> 
 
 
 @_tool()
-def set_glyph_sidebearings(name: str, left: float, right: float | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def set_glyph_sidebearings(name: str, left: float, right: float | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Set the left and right sidebearing of one glyph, in font units, in the font currently open in FontLab 8.
 
     The OUTLINE is moved (its shape is unchanged) so that the left sidebearing equals `left` and the right one equals `right`;
@@ -6181,14 +6280,16 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, c
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_glyph_sidebearings, name, left, right)
+    return _with_font_master(master, write_glyph_sidebearings, name, left, right)
 
 
 @_tool()
 def draw_polygon(name: str, points: list[list[float]] | None = None,
-                 contours: list[list[list[float]]] | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                 contours: list[list[list[float]]] | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Draw closed contours of straight line segments into an EMPTY glyph in the font currently open in FontLab 8.
 
     Give exactly one of `points` (ONE contour: a list of 3 to 500 [x, y] pairs in font units, y up, in drawing order) or
@@ -6217,13 +6318,15 @@ def draw_polygon(name: str, points: list[list[float]] | None = None,
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_glyph_polygon, name, points, contours)
+    return _with_font_master(master, write_glyph_polygon, name, points, contours)
 
 
 @_tool()
-def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Draw contours (closed, or open) with straight AND cubic curve segments into an EMPTY glyph in the font currently open in FontLab 8.
 
     `contours` is a list of 1 to 20 contours (at most 2000 nodes in all, control points included, drawn together as ONE shape). A
@@ -6269,13 +6372,15 @@ def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], 
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_glyph_path, name, contours)
+    return _with_font_master(master, write_glyph_path, name, contours)
 
 
 @_tool()
-def move_nodes(name: str, moves: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def move_nodes(name: str, moves: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Move existing nodes of one glyph in the font currently open in FontLab 8: on-curve points and curve control points alike.
 
     Read the glyph with get_glyph_outline FIRST: its contours[].index and the position of a node in node_list are the numbers used
@@ -6318,14 +6423,16 @@ def move_nodes(name: str, moves: list[dict[str, Any]], ctx: Context | None = Non
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
     Needs listener 0.153; a glyph of several shapes needs listener 0.215.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_glyph_moves, name, moves)
+    return _with_font_master(master, write_glyph_moves, name, moves)
 
 
 @_tool()
 def add_contours(name: str, expected_contours: int, contours: list[list[dict[str, Any]] | dict[str, Any]],
-                 shape: int | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                 shape: int | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Add contours to the existing outline of one glyph in the font currently open in FontLab 8, beside the contours it already has.
 
     Read the glyph with get_glyph_outline FIRST and pass expected_contours = the number of contours it reported. If the glyph holds a
@@ -6370,9 +6477,11 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
     Needs listener 0.207; a glyph of several shapes or components only, and shape, need listener 0.215.
+
+    MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font(write_glyph_add_contours, name, expected_contours, contours, shape)
+    return _with_font_master(master, write_glyph_add_contours, name, expected_contours, contours, shape)
 
 
 @_tool()

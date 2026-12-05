@@ -213,3 +213,13 @@ Moved word for word from CURRENT-STATUS.md when IN1 ended (2504–2512, [LIVE-TE
 - *The next free test number:* **2504**
 - *From "Contradictions and watch points":* **51**
 
+## Moved on 2026-12-05, with the 0.233 / 0.105 build
+
+Moved word for word from CURRENT-STATUS.md when listener 0.233 / server 0.105 added the `master` parameter ([CHANGELOG.md](../CHANGELOG.md)), unchanged except for the link paths.
+
+- Last verified: 2026-12-05 against the working tree after `af1b2a7` with the build of listener 0.232 / server 0.104 ([CHANGELOG.md](../CHANGELOG.md)): four harnesses PASS at 6462 + 58 + 121 + 2142, md5s, deployed listener identical, 29 tools;
+- | `VERSION = "0.232"` | `27f406d1b210fe4548815c1a2c0c770b` (1,198,467 bytes) |
+- `SERVER_VERSION = "0.104"`, `MIN_LISTENER_VERSION` (0, 82);
+- | `acdde1051634cceedfabd15063779293` (433,122 bytes) |
+- | PASS at **6462 + 58 + 121 + 2142** lines |
+- next: the build proposal.

@@ -13094,7 +13094,7 @@ _ks = _ks[:_ks.index("\ndef ", 10)] if _ks else ""
 print("3123h set_kerning checks before kerning.set:", bool(_ks) and _ks.index("_master_unconfirmed(") < _ks.index("setter = kerning.set"))
 print("3123i calls of the check:", len(_re83.findall(r"_master_unconfirmed\(", "\n".join(l.split("#")[0] for l in src.splitlines()))))
 _code225 = "\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
-print("3123j every call site refuses on a reason:", _re83.findall(r"why = _(?:create_)?master_unconfirmed\([^\n]*\)\n\s+if why is not None:\n\s+return[^\n]*master_unconfirmed", _code225).__len__(),
+print("3123j every call site refuses on a reason:", _re83.findall(r"why = (?:None if [^\n]*? else )?_(?:create_)?master_unconfirmed\([^\n]*\)\n\s+if why is not None:\n\s+return[^\n]*master_unconfirmed", _code225).__len__(),
       "| refusals marked master_unconfirmed:", len(_re83.findall(r"master_unconfirmed(?:=True|\"\: True)", _code225)))
 # v0.227 (MM3 2185): the same check through _handle, as a real request reaches it. In 0.225 and 0.226 _route cleared the header before
 # any route read it, so the cases above (which call the check directly) passed while no write was ever refused live.
@@ -13203,6 +13203,154 @@ for _mode in ("normal", "writes"):
     print("3125b counted reads:", dict(ns["_ACT"]["reads"]), "| errors", ns["_ACT"]["read_errors"])
     ns["_act_flush"]()
 ns.update(_ar_saved)
+
+# ---- v0.233: a master named by the request (X-Glyphbridge-Target-Master; design d, second build; DECISIONS 2026-11-27 and 2026-11-28,
+# "Refined 2026-12-05", the user's choices 1-5: switch for the call, ten tools, no master check, one master accepts its own name,
+# a failed switch back reported only) ----
+print("\n==== v0.233 a named master ====")
+NT, RT = ns["_note_request_target"], ns["_REQUEST_TARGET"]
+def rt_view():
+    return {k: (RT[k][:60] if isinstance(RT[k], str) else RT[k]) for k in ("sent", "master", "bad")}
+for _tag, _raw in (("absent", None), ("plain", "Bold"), ("quoted", "Bold%20Italic"), ("empty", ""), ("spaces", "%20%20"),
+                   ("control character", "Bo%0Ald"), ("too long", "x" * 101)):
+    NT(_raw); print("3200 header", _tag, ":", rt_view())
+NT(None)
+def mt_setup(masters=("Regular", "Bold"), master="Bold", target="Regular", **cfg):
+    mm_setup(masters, master, **cfg); NT(target); cws(MMPkg(list(masters), master))
+def mt_ref(r):
+    return {k: (r[k][:110] if isinstance(r[k], str) else r[k]) for k in ("target_master_refused", "master_requested", "masters", "error", "open") if k in r} if isinstance(r, dict) else r
+TR = ns["_target_refusal"]
+mt_setup(); print("3201 no master named, any route   :", (NT(None), TR("POST", "/glyph/create"))[1])
+mt_setup(); print("3201b named, a route of the ten     :", TR("POST", "/glyph/move"), "| GET outline:", TR("GET", "/glyph/outline"))
+mt_setup(); print("3201c named, another route          :", mt_ref(TR("POST", "/glyph/create")))
+mt_setup(); print("3201d named, GET of a POST-only route:", mt_ref(TR("GET", "/glyph/sidebearings")))
+mt_setup(target="Bo%0Ald"); print("3201e a malformed name             :", mt_ref(TR("POST", "/glyph/width")))
+mt_setup(target="Black"); print("3201f a name the font has no master of:", mt_ref(TR("POST", "/glyph/width")))
+mt_setup(masters=("Regular",), master="Regular", target="Regular"); print("3201g one master, its own name     :", TR("POST", "/glyph/width"))
+mt_setup(masters=("Regular",), master="Regular", target="Bold"); print("3201h one master, another name    :", mt_ref(TR("POST", "/glyph/width")))
+mt_setup(); cws(None); print("3201i no package in front          :", mt_ref(TR("POST", "/glyph/width")))
+mt_setup(); _of = ns["_open_font"]; ns["_open_font"] = lambda: None; print("3201j no font open                  :", TR("POST", "/glyph/width")); ns["_open_font"] = _of
+GMS = ns["_glyph_masters"]
+mt_setup(); print("3202 masters, Regular named, Bold current:", GMS(MM["G"]["mm_a"]), "| current noted", RT["current"], "| headers", mm_headers())
+for _tag, _kw in (("a name the glyph's font has no master of", dict(target="Black")), ("masters unreadable", dict(masters_raise=True))):
+    mt_setup(**_kw)
+    try:
+        GMS(MM["G"]["mm_a"]); print("3202b", _tag, ": no exception (WRONG)")
+    except Exception as exc:
+        print("3202b", _tag, ":", type(exc).__name__, "|", str(exc)[:100], "| refused kept:", bool(RT["refused"]))
+mt_setup(target=None); print("3202c no master named: as before   :", GMS(MM["G"]["mm_a"]))
+mm_told("-")
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok")
+print("3203 write target, Regular named, Bold current, none named before (the check would refuse):", mm_ctx(c), r,
+      "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active, "| restore", [(n, b) for n, _w, b in RT["restore"]], "| aligned header", mm_headers())
+RL = ns["_restore_target_layers"]
+_rep = RL(); print("3204 switch back:", {k: _rep[k] for k in ("active_layer_restored", "layers_restored", "current_master_unchanged")},
+                  "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active, "| a second call changes nothing:", RL() is _rep, len(MM["calls"]))
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["cfg"]["setactive_noop"] = True; _rep = RL()
+print("3205 switch back fails:", {k: (v[:150] if isinstance(v, str) else v) for k, v in _rep.items()}, "| active", MM["G"]["mm_a"]._active)
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["cfg"]["setactive_raises"] = True; _rep = RL()
+print("3205b switch back raises:", _rep["active_layer_restored"], (_rep.get("switch_back_error") or "")[:60])
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["G"]["mm_a"]._pkg = MMPkg(["Regular", "Bold"], "Regular"); _rep = RL()
+print("3205c FontLab's master moved meanwhile:", _rep["current_master_unchanged"], _rep.get("current_master_note"))
+mt_setup(target="Bold"); mm_told("-"); c, r = T("mm_b", mm="ok")
+print("3206 the current master named (Bold): as before, no check:", mm_ctx(c), r, "| restore", RT["restore"], "| aligned header", mm_headers())
+mt_setup(target="Bold"); mm_told("-"); c, r = T("mm_a", mm="ok"); print("3206b named and aligned already:", mm_ctx(c), "| calls", MM["calls"], "| restore", RT["restore"])
+mt_setup(); mm_told("-"); c, r = T("mm_c", create_layer=True, mm="ok")
+print("3207 no layer, Regular named, Bold current:", mm_ctx(c), r, "| calls", MM["calls"], "| restore", [(n, b) for n, _w, b in RT["restore"]])
+_rep = RL(); print("3207b switch back to the current master:", _rep["active_layer_restored"], _rep["layers_restored"], "| active", MM["G"]["mm_c"]._active)
+mt_setup(master="Regular", target="Bold"); mm_told("-"); c, r = T("mm_d", mm="ok"); print("3207c no layer for the named master, glyph not empty:", c, mm_ref(r), "| calls", MM["calls"], "| restore", RT["restore"])
+mt_setup(); mm_told("-"); c, r = T("mm_a"); print("3207d a tool not run on two masters still refuses:", c, mm_ref(r).get("multi_master_refused"), "| calls", MM["calls"])
+mt_setup(masters=("Regular",), master="Regular", target="Regular"); mm_told("-"); c, r = T("mm_b", mm="ok")
+print("3208 one master, its own name named:", mm_ctx(c), r, "| calls", MM["calls"], "| restore", RT["restore"])
+BR = ns["_build_response"]
+def br_body(raw):
+    return json.loads(raw.partition(b"\r\n\r\n")[2].decode())
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); _b = br_body(BR(200, {"open": True, "set": True}))
+print("3209 reply of a named-master write:", _b, "| active", MM["G"]["mm_a"]._active)
+mt_setup(target=None); print("3209b reply without a named master:", br_body(BR(200, {"open": True})))
+mt_setup(target="Black")
+try:
+    GMS(MM["G"]["mm_a"])
+except Exception as exc:
+    _raw = BR(500, {"error": str(exc)})
+print("3209c an unusable name inside a route: a refusal, not an unknown outcome:", _raw.split(b"\r\n", 1)[0].decode(), mt_ref(br_body(_raw)))
+mt_setup(); print("3209d a 500 without a refusal stays a 500:", BR(500, {"error": "boom"}).split(b"\r\n", 1)[0].decode())
+mt_setup(); print("3209e a named-master read:", br_body(BR(200, {"open": True, "advance_width": 600})), "| (current_master only once a master was read)")
+mt_setup(); GMS(MM["G"]["mm_a"]); print("3209f after a master read:", br_body(BR(200, {"open": True})))
+# through _handle, as a real request reaches the listener
+_mt_saved = {k: ns[k] for k in ("_change_log_note", "_activity_note")}
+ns["_change_log_note"] = lambda *a, **k: None
+ns["_activity_note"] = lambda *a, **k: None
+def mt_send(method, path, payload, target, expect="-"):
+    body = json.dumps(payload).encode() if payload is not None else b""
+    head = f"{method} {path} HTTP/1.1\r\nX-Glyphbridge-Client: test\r\n"
+    if expect is not None:
+        head += f"X-Glyphbridge-Expect-Master: {expect}\r\n"
+    if target is not None:
+        head += f"X-Glyphbridge-Target-Master: {target}\r\n"
+    conn = PLConn(head.encode() + f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
+    ns["_handle"](conn)
+    status, _, rest = pl_status(conn).partition(" ")
+    try:
+        reply = json.loads(rest)
+    except Exception:
+        reply = rest[:120]
+    return status, reply
+def mt_keys(r):
+    keys = ("set", "target_master_refused", "master_unconfirmed", "master_requested", "current_master", "active_layer_restored",
+            "layers_restored", "current_master_unchanged", "switch_back_error", "error", "reason", "call_error", "created")
+    return {k: (r[k][:80] if isinstance(r[k], str) else r[k]) for k in keys if k in r} if isinstance(r, dict) else r
+_f = mx_setup()
+s, r = mt_send("POST", "/glyph/width", {"name": "mm_a", "width": 650}, "Regular")
+print("3210 width through _handle, Regular named, Bold current, none named before (the stub glyph's width cannot be set):", s, mt_keys(r),
+      "| calls", MM["calls"], "| active after", MM["G"]["mm_a"]._active, "| target forgotten after:", not RT["sent"], RT["restore"])
+_f = mx_setup()
+s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "Regular")
+print("3210c the same on a glyph already on Regular (no switch):", s, mt_keys(r), "| calls", MM["calls"], "| active after", MM["G"]["mm_b"]._active)
+_f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, None)
+print("3210b the same without a named master: the check refuses as before:", s, mt_keys(r), "| calls", MM["calls"])
+_f = mx_setup(); s, r = mt_send("POST", "/glyph/create", {"name": "mt_a"}, "Regular")
+print("3211 create_glyph takes no master:", s, mt_keys(r), "| createGlyph called", _f.created)
+_f = mx_setup(); s, r = mt_send("GET", "/glyph/sidebearings?name=mm_a", None, "Regular")
+print("3211b get_glyph_sidebearings takes no master:", s, mt_keys(r), "| calls", MM["calls"])
+_f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "Black")
+print("3211c an unknown master through _handle:", s, mt_keys(r), "| calls", MM["calls"])
+_f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "")
+print("3211d an empty name through _handle:", s, mt_keys(r), "| calls", MM["calls"])
+ns.update(_mt_saved)
+mt_setup(); ns["_MODERN_FIRST"] = False; print("3212 outline, legacy reader, named master:", ns["get_glyph_outline"]("mm_a"))
+mt_setup(); print("3212b outline, layer route, named master:", ns["get_glyph_outline"]("mm_a", route="layer"))
+mt_setup(); print("3212c outline, modern off, named master:", ns["get_glyph_outline"]("mm_a", modern=False))
+# the kerning table of the named master
+class _KTab:
+    def __init__(self, m): self.m = m
+    def get(self, key): return None
+class _KPkg(MMPkg):
+    def kerning(self, m):
+        MM["calls"].append(("kerning", m)); return _KTab(m)
+class _KFont:
+    glyphs = [_MXGlyph("mm_a")]
+_kt_saved = ns["_trysync_target"]
+for _tag, _tgt, _cur in (("Regular named, Bold current", "Regular", "Bold"), ("no master named", None, "Bold"), ("an unknown name", "Black", "Bold")):
+    mt_setup(target=_tgt); ns["_trysync_target"] = lambda mod, _c=_cur: ("ws", _KPkg(["Regular", "Bold"], _c), None)
+    t, why = ns["_kern_table_target"](_KFont(), 1)
+    print("3213 kerning table,", _tag, ":", (t or {}).get("master"), why, "| tables read", MM["calls"], "| current noted", RT["current"], "| headers", mm_headers())
+ns["_trysync_target"] = _kt_saved
+_code233 = "\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
+print("3214 the master check is skipped only under a named master:",
+      len(_re83.findall(r"None if (?:named|_REQUEST_TARGET\[\"master\"\] is not None) else _master_unconfirmed\(", _code233)),
+      "| calls of the check:", len(_re83.findall(r"_master_unconfirmed\(", _code233)))
+print("3214b routes:", sorted(ns["_TARGET_ROUTES"]))
+_hdl233 = src[src.index("def _handle("):src.index("def _poll(")]
+print("3214c _handle notes the header before the route and forgets it after:", _hdl233.index("_note_request_target(") < _hdl233.index("_route(method, path, body)") < _hdl233.index("_forget_request_target()"),
+      "| switches back if no reply was built:", "_restore_target_layers()" in _hdl233)
+_rt233 = src[src.index("def _route("):]
+print("3214d _route checks a named master before any route:", _rt233.index("_target_refusal(method, path)") < _rt233.index('if path == "/health"'))
+_br233 = src[src.index("def _build_response("):src.index("def _route(")]
+print("3214e _build_response switches back before the body is made:", _br233.index("_restore_target_layers()") < _br233.index("json.dumps(payload)"))
+NT(None); ns["_forget_request_target"]()
+for m, w in _cws_saved:
+    m.flWorkspace = w
 for _k, _v in _mm_saved.items():
     ns[_k] = _v
 for _m, _u in _mm_mods:

@@ -1576,7 +1576,10 @@ r = srv22.get_glyph_width("A"); print("22v a call outside a tool does not leak i
 print("22q finish_changes makes no listener call: no font fields:", [k for k in srv22.finish_changes() if k.startswith("font")])
 _src22 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 _tools22 = _re19.findall(r"@_tool\(\)\ndef (\w+)\((?:.|\n)*?\n    return (.*)\n", _src22)
-print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if not ret.startswith("_with_font(")])
+print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if not ret.startswith("_with_font(")
+                                                                  and not ret.startswith("_with_font_master(master, ")],    # v0.105: it calls _with_font
+      "| through _with_font_master:", sum(ret.startswith("_with_font_master(master, ") for _n, ret in _tools22),
+      "| _with_font_master ends in _with_font:", _src22[_src22.index("def _with_font_master("):].split("\ndef ", 1)[0].count("return _with_font(fn, *args)"))
 print("22s headers read inside _do_request    :", "_note_font_headers(getattr(resp, \"headers\", None))" in _src22[_src22.index("def _do_request("):_src22.index("def _call_listener(")])
 # v0.39: a ToolError carries the font_note (test 277: a failed first call after a window switch hid the switch).
 def _refuse_unknown22():
@@ -4483,3 +4486,87 @@ print("62e an older listener (no reason)          ->", g62({"display_refresh": "
 print("62f another reason      ->", g62({"display_refresh": "skipped", "display_refresh_reason": "other"}, True))
 print("62g not skipped         ->", g62({"display_refresh_reason": "power_brush_protection"}, True))
 print("62z version:", srv.SERVER_VERSION)
+
+print()
+print("==== 63. v0.105 (listener 0.233): the master parameter of ten tools (design d, second build) ====")
+# A fresh copy of the server module: the parts above replaced its request functions with fakes, so here the real ones run
+# against a fake opener that records each request's named master and answers per (method, path).
+_spec63 = importlib.util.spec_from_file_location("srv63", find("glyphbridge_mcp_server.py"))
+s63 = importlib.util.module_from_spec(_spec63); _spec63.loader.exec_module(s63)
+s63.DIALOG_PLACE_UNANSWERED = ""
+s63._read_change_log = lambda ids: (None, "not asked in this test part")
+s63._changes_by_font = lambda: {}
+_tools63 = ("get_glyph_outline", "get_glyph_width", "set_glyph_width", "set_glyph_sidebearings", "draw_polygon", "draw_path",
+            "move_nodes", "add_contours", "get_kerning", "set_kerning")
+_sig63 = {n: _inspect.signature(getattr(s63, n)) for n in _tools63}
+print("63a the ten tools take master (default None):", all("master" in s.parameters and s.parameters["master"].default is None for s in _sig63.values()),
+      "| the note in all ten:", all(s63.MASTER_PARAM_NOTE in (getattr(s63, n).__doc__ or "") for n in _tools63),
+      "| placeholder left anywhere:", sum("MASTER_PARAM" in (f.__doc__ or "").replace("MASTER_PARAM_NOTE", "") for f in vars(s63).values() if callable(f)))
+_others63 = ("remove_contours", "create_glyph", "get_glyph_sidebearings", "remove_kerning", "add_component", "delete_glyph")
+print("63b tools without it:", [n for n in _others63 if "master" in _inspect.signature(getattr(s63, n)).parameters],
+      "| get_kerning no longer says other masters are not covered:", "Other masters, feature-based" not in (s63.get_kerning.__doc__ or ""))
+for _tag, _v in (("none", None), ("a name", "Bold"), ("a name with a space", "Bold Italic"), ("empty", ""), ("spaces", "  "), ("a number", 5),
+                 ("too long", "x" * 101), ("a control character", "Bo\nld")):
+    try:
+        _out = repr(s63._clean_master_param(_v))
+    except ToolError as e:
+        _out = "ToolError: " + str(e)[:70]
+    print("63c master value,", _tag, "->", _out)
+print("63d outside a tool call: no header ->", s63._target_headers("POST", "/glyph/move"))
+s63._TARGET.update(value="Bold%20Italic", name="Bold Italic")
+for _m, _p in (("GET", "/glyph/outline?name=a"), ("GET", "/glyph/width?name=a"), ("POST", "/glyph/move"), ("POST", "/kerning/set"),
+               ("GET", "/version"), ("POST", "/font/notdef/warn"), ("POST", "/glyph/create"), ("GET", "/glyph/sidebearings?name=a"), ("POST", "/changes")):
+    print("63d header,", _m, _p.ljust(26), "->", s63._target_headers(_m, _p))
+s63._TARGET.update(value=None, name=None)
+class _R63:
+    def __init__(self, raw, hdrs): self.raw, self.headers = raw, hdrs
+    def read(self): return self.raw
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+class _O63:
+    def __init__(self): self.reqs, self.replies = [], {}
+    def open(self, req, timeout=None):
+        path = req.full_url[len(s63.BASE_URL):]
+        hdrs = {k.lower(): v for k, v in req.header_items()}
+        self.reqs.append((req.get_method(), path.split("?")[0], hdrs.get("x-glyphbridge-target-master")))
+        body, rh = self.replies.get((req.get_method(), path.split("?")[0]), ({"error": "no reply set"}, {}))
+        return _R63(json.dumps(body).encode(), rh)
+_O = _O63(); s63._opener = _O
+_WIDTH63 = {"open": True, "found": True, "name": "mm_a", "set": True, "route": "modern", "before": 600.0, "after": 650.0, "requested": 650,
+            "synced_with_fontlab": True, "fontlab_changed_mark": {"called": True, "glyph_has_changes": True},
+            "master_requested": "Regular", "current_master": "Bold", "active_layer_restored": True,
+            "layers_restored": [{"glyph": "mm_a", "active_layer": "Bold"}], "current_master_unchanged": True}
+def run63(tag, fn, version="0.233"):
+    _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {})
+    s63._EXPECT_SEEN.clear(); s63._MASTER_SEEN.clear(); s63._FONT_SEEN.update(name=None, key=None, seen=False)
+    try:
+        r = fn()
+        keys = ("set", "master", "current_master", "master_count", "active_layer_restored", "layers_restored", "current_master_unchanged",
+                "switch_back_error", "master_note")
+        out = {k: (r[k][:160] if isinstance(r[k], str) else r[k]) for k in keys if k in r}
+    except ToolError as e:
+        out = ("OutcomeUnknown: " if isinstance(e, s63.OutcomeUnknown) else "ToolError: ") + str(e)[:160]
+    print(tag, "->", out, "| requests", _O.reqs, "| target cleared:", s63._TARGET["value"] is None)
+_O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63), h59("Bold", 2))
+run63("63e set_glyph_width, master Regular, Bold current", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"))
+run63("63f the same on listener 0.232: refused before anything is sent", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"), version="0.232")
+run63("63g master left out: no header, no version check for it", lambda: s63.set_glyph_width("mm_a", 650))
+run63("63h the current master named", lambda: s63.set_glyph_width("mm_a", 650, master="Bold"))
+_O.replies[("POST", "/glyph/width")] = ({"target_master_refused": True, "master_requested": "Black",
+                                         "error": "the font in front has no master named 'Black' (its masters: 'Regular', 'Bold'); nothing was read or changed. Ask the person which master they mean"}, {})
+run63("63i an unknown master: the listener's refusal passed on", lambda: s63.set_glyph_width("mm_a", 650, master="Black"))
+_O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63, active_layer_restored=False, layers_restored=[],
+                                              switch_back_error="mm_a: setActive() on 'Bold' failed (boom). The change itself was made and checked as this reply says, but mm_a still has master 'Regular' as its active layer."), h59("Bold", 2))
+run63("63j a failed switch back is reported, the change still counted", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"))
+_r63j = s63.set_glyph_width("mm_a", 650, master="Regular")
+print("63j the switch-back error is in master_note too:", "setActive() on 'Bold' failed" in _r63j.get("master_note", ""),
+      "| changes counted in this package:", s63._CHANGES["package"])
+s63._MASTER_SEEN.clear(); _O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63, master_requested="Bold", layers_restored=[]), h59("Bold", 2))
+_r63m = s63.set_glyph_width("mm_a", 650, master="Bold")
+print("63m first call, the current master named: no 'was None' note:", "was None" not in _r63m.get("master_note", ""), "|", _r63m.get("master_note"))
+run63("63k an empty master: refused before anything is sent", lambda: s63.set_glyph_width("mm_a", 650, master=""))
+print("63l _target_fields, no replies ->", s63._target_fields([], {}),
+      "| two replies, one moved master ->", s63._target_fields([{"active_layer_restored": True, "current_master_unchanged": True},
+                                                               {"active_layer_restored": True, "current_master_unchanged": False, "current_master_note": "moved"}],
+                                                              {"master_note": "N."}))
+print("63z versions:", s63.SERVER_VERSION, s63._TARGET_MIN_LISTENER, "| routes the same as the listener's:", sorted(s63._TARGET_ROUTES) == sorted(ns["_TARGET_ROUTES"]))
