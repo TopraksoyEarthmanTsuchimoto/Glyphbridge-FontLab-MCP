@@ -2913,6 +2913,30 @@ Reading (one run each): on Windows, minimizing FontLab does not slow the listene
 
 **Reading (one run):** on a font with one master, opening a glyph added no service layer; with two compatible masters it did (2484). The tools that count layers today on fonts with one master (`add_component`'s one-layer check, the `.notdef` count) do not meet `#instance` this way. The font holds nothing to keep.
 
+### 2514–2527, 2545 MP1: the `master` parameter live, a partial run (2026-12-05; listener 0.234 / server 0.105, FontLab 8.9.5 in Demo mode, through Antigravity IDE with Gemini 4 Hydrogen Medium; a font made with File > New Font, a second master added in the GUI; no File > Save stage, nothing saved; plan: [MP1-PLAN.md](MP1-PLAN.md))
+
+**Why:** the first live run of the `master` parameter (listener 0.233 and 0.234, server 0.105). **Predictions:** 2514–2527 are the plan's, written before the run; 2545 and the `finish_changes` count of 27 are not in the plan, and whether they were stated in chat before the call is not recorded. **Review (2026-12-05, a Claude Code session):** 2527 ran its five calls at the same time, which server 0.105 does not handle safely (its per-call state is shared without a lock, [CURRENT-STATUS.md](CURRENT-STATUS.md)); 2545 differs from 2527 in the selection, the tool and the parallel calls, so the cause of 2527 is open ([WATCH-POINTS.md](WATCH-POINTS.md)). The rows below are as recorded in the run.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 2514 | `fontlab_status` | 0.234 / 0.105, reachable, no font open, `changes_by_font` `[]` | Held |
+| 2515 | the person: File > New Font | "Unnamed Regular", one master `Regular` | Held |
+| 2516 | Power Brush notice in chat, then `create_glyph` `mp1_a` … `mp1_g` | each created, layer `Regular`, marked | Held (`glyph_has_changes` `false` on `mp1_a`, `true` on `mp1_b`–`mp1_g`) |
+| 2517 | `draw_polygon` R on each | `verified`, 1 shape, 4 nodes, advance 0 | Held (all 7: `left` 100, `right` −400) |
+| 2518 | `set_glyph_width` 500 on each | 0 → 500, modern route, marked | Held |
+| 2519 | `get_glyph_width mp1_a`, `master` `Regular` | 500; `master` `Regular`, `current_master` `Regular`, `master_count` 1; no switch fields | Held |
+| 2520 | `get_glyph_width mp1_a`, `master` `Bold` | refused before anything is read, listing `Regular` | Held |
+| 2521 | the person: Add Layer `Bold` (All glyphs, Add font master, Skip, not filled, not rasterized) | title `"Unnamed: Bold"`; empty thumbnails | Held (confirmed by user) |
+| 2522a | the person selects `mp1_a` in the grid (one click) | title `"Unnamed: Bold"`; both rows in Layers & Masters | Held (screenshots) |
+| 2522b | the person clicks `Regular` in Layers & Masters | title `"Unnamed: Regular"` | Held (screenshots) |
+| 2523 | `get_glyph_outline mp1_a` (no master) | R, `verified`; `master` `Regular`, `master_count` 2; `master_note` | Held |
+| 2524 | `get_glyph_outline mp1_a`, `master` `Bold` | 0 nodes on `Bold`, empty layer; `master` `Bold`, `current_master` `Regular`; no switch fields | Held (`empty` true) |
+| 2525 | `get_glyph_width mp1_a`, `master` `Bold` | 500 | Held (`width_source` `modern`) |
+| 2526 | `get_glyph_width mp1_a`, `master` `Black` | refused before anything is read, listing `Regular` and `Bold` | Held |
+| 2527 | `draw_polygon` B on `mp1_a` … `mp1_e`, `master` `Bold` (parallel batch) | each `verified` on `Bold`, 50 / 50, width 500; `active_layer_restored` true, `current_master_unchanged` true | **Failed on `mp1_a`:** `mp1_a` (selected at 2522a) drew B `verified` on `Bold` and restored `active_layer` to `Regular`, but `current_master_unchanged` was **`false`** (`master_note`: FontLab's current master read `Bold` after the switch back); FontLab's title read `"Unnamed: Bold"` (screenshot). `mp1_b`–`mp1_e` then saw `current_master` `Bold` and drew B on `Bold`. Stage C stopped (`2528–2536` and Stage D `2537–2544` not run) |
+| 2545 | follow-up: the person clicks `Regular` (title `"Unnamed: Regular"`, `mp1_a` still selected), then `set_glyph_width mp1_g` 510, `master` `Bold` (`mp1_g` not selected) | 500 → 510 on `Bold`, `current_master` `Regular`, `active_layer_restored` true, `current_master_unchanged` true | Held (`width_source` modern, `current_master_unchanged` `true`) |
+| — | `finish_changes`; the person closes the font without saving | 27 changes, `complete`; bold save reminder | Held (`27` changes: 21 Stage A + 5 in 2527 + 1 in 2545) |
+
 ### MC series: the Mac visit (2026-11-30, a Mac with Apple Silicon, listener 0.222 / server 0.99, through Claude Desktop; no font open, nothing written; plan: [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md))
 
 **Version numbers in this series** (added at the merge, 2026-12-03): the versions named in the MC records are the Mac fork's, built on the Mac from listener 0.222 / server 0.99: "listener 0.223", "0.224" and "server 0.100" here mean Mac fork 0.223, Mac fork 0.224 and Mac fork server 0.100, not the Windows builds of the same numbers ([CHANGELOG.md](CHANGELOG.md)). Their code is in listener 0.226 / server 0.102. The stub cases 3100–3106 and 3110–3116 named here are now 3130–3136 and 3140–3146. The records are otherwise as written on the Mac.
@@ -3143,25 +3167,3 @@ The stop line is 3016's (twelve `/health` calls, then `/shutdown`), after which 
 |---|---|---|---|
 | 3084 | the agent reads the process list and Antigravity's folders after 3083e | none (an unplanned observation) | Antigravity 2.1.4 was running again from 01:06:33, six minutes after the Quit; the person did not knowingly reopen it. It started a Glyphbridge server at once and wrote 29 tool description files to `~/.gemini/antigravity/mcp/glyphbridge-fontlab/` at 01:06:36. An update finished downloading at 01:12 (`~/Library/Caches/antigravity-updater/`, pending), after the restart; what restarted the app is not known |
 | 3084a | the person quits Antigravity fully; the agent checks | stated in chat before: the Quit probably installs the waiting update | Antigravity and its server gone (01:18:30). **Wrong:** the app is still 2.1.4 and unchanged; the update still waits |
-
-### MP1: the `master` parameter live, partial run 2514–2527, 2545 (2026-12-05, Windows, FontLab 8.9.5 Demo mode, listener 0.234 / server 0.105, Antigravity IDE with Gemini 4 Hydrogen Medium; nothing saved; [MP1-PLAN.md](MP1-PLAN.md))
-
-| # | Step | Predicted | Result |
-|---|---|---|---|
-| 2514 | `fontlab_status` | 0.234 / 0.105, reachable, no font open, `changes_by_font` `[]` | Held |
-| 2515 | the person: File > New Font | "Unnamed Regular", one master `Regular` | Held |
-| 2516 | Power Brush notice in chat, then `create_glyph` `mp1_a` … `mp1_g` | each created, layer `Regular`, marked | Held (`glyph_has_changes` `false` on `mp1_a`, `true` on `mp1_b`–`mp1_g`) |
-| 2517 | `draw_polygon` R on each | `verified`, 1 shape, 4 nodes, advance 0 | Held (all 7: `left` 100, `right` −400) |
-| 2518 | `set_glyph_width` 500 on each | 0 → 500, modern route, marked | Held |
-| 2519 | `get_glyph_width mp1_a`, `master` `Regular` | 500; `master` `Regular`, `current_master` `Regular`, `master_count` 1; no switch fields | Held |
-| 2520 | `get_glyph_width mp1_a`, `master` `Bold` | refused before anything is read, listing `Regular` | Held |
-| 2521 | the person: Add Layer `Bold` (All glyphs, Add font master, Skip, not filled, not rasterized) | title `"Unnamed: Bold"`; empty thumbnails | Held (confirmed by user) |
-| 2522a | the person selects `mp1_a` in the grid (one click) | title `"Unnamed: Bold"`; both rows in Layers & Masters | Held (screenshots) |
-| 2522b | the person clicks `Regular` in Layers & Masters | title `"Unnamed: Regular"` | Held (screenshots) |
-| 2523 | `get_glyph_outline mp1_a` (no master) | R, `verified`; `master` `Regular`, `master_count` 2; `master_note` | Held |
-| 2524 | `get_glyph_outline mp1_a`, `master` `Bold` | 0 nodes on `Bold`, empty layer; `master` `Bold`, `current_master` `Regular`; no switch fields | Held (`empty` true) |
-| 2525 | `get_glyph_width mp1_a`, `master` `Bold` | 500 | Held (`width_source` `modern`) |
-| 2526 | `get_glyph_width mp1_a`, `master` `Black` | refused before anything is read, listing `Regular` and `Bold` | Held |
-| 2527 | `draw_polygon` B on `mp1_a` … `mp1_e`, `master` `Bold` (parallel batch) | each `verified` on `Bold`, 50 / 50, width 500; `active_layer_restored` true, `current_master_unchanged` true | **Failed on `mp1_a`:** `mp1_a` (selected at 2522a) drew B `verified` on `Bold` and restored `active_layer` to `Regular`, but `current_master_unchanged` was **`false`** (`master_note`: FontLab's current master read `Bold` after the switch back); FontLab's title read `"Unnamed: Bold"` (screenshot). `mp1_b`–`mp1_e` then saw `current_master` `Bold` and drew B on `Bold`. Stage C stopped (`2528–2536` and Stage D `2537–2544` not run) |
-| 2545 | follow-up: the person clicks `Regular` (title `"Unnamed: Regular"`, `mp1_a` still selected), then `set_glyph_width mp1_g` 510, `master` `Bold` (`mp1_g` not selected) | 500 → 510 on `Bold`, `current_master` `Regular`, `active_layer_restored` true, `current_master_unchanged` true | Held (`width_source` modern, `current_master_unchanged` `true`) |
-| — | `finish_changes`; the person closes the font without saving | 27 changes, `complete`; bold save reminder | Held (`27` changes: 21 Stage A + 5 in 2527 + 1 in 2545) |
