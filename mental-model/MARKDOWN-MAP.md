@@ -34,6 +34,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [RUNBOOK.md](RUNBOOK.md) | machine setup, restart rules, PowerShell conventions, re-verify steps, ready commands |
 | [LIVE-TESTS.md](LIVE-TESTS.md) | the K-series and T-series live tests in full |
 | [ROADMAP.md](ROADMAP.md) | work items P0–P5 and LAST; known limits |
+| [MP1-PLAN.md](MP1-PLAN.md) | the plan of MP1, the first live run of the `master` parameter (listener 0.234 / server 0.105), with its predictions; moves to `archive/` when it has run |
 | [CHANGELOG.md](CHANGELOG.md) | one entry per release of the two scripts |
 | [LESSONS.md](LESSONS.md) | incidents and method lessons |
 | [topics/server-and-endpoints.md](topics/server-and-endpoints.md) | every server tool and listener route, switches, save policy mechanics; finished research probes: [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md) |

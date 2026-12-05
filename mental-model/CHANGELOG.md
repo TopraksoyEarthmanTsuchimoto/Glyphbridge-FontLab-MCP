@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.234 (2026-12-05): no legacy stand-in on several masters (server unchanged, v0.105)
+
+**Built as proposed and approved** ("Yes. Build v0.234 as described."), after the health check of the 0.233 build (findings 1 and 3). Stub-tested only: not yet run live.
+
+- Listener: on a font with several masters no legacy route stands in where the modern one gave no answer (`_legacy_stand_in_refused`), since FontLab's older view can show another master (MR 2074): the outline read's fallback to the legacy reader, and the legacy width route for an empty glyph. With a master named, the legacy route stands in only when the font in front has exactly one master (an unreadable count refuses); with none named, it is refused when the font in front has more than one (an unreadable count keeps the earlier behaviour). The reply is an error (`legacy_refused`), with nothing read or changed. The count comes from the package in front: read by `_target_refusal` and kept for the request (`front_count`), otherwise read once (`_front_master_count`). A 500 becomes a named-master refusal only when its error text is that refusal's, so a refusal caught elsewhere (such as in `_guard_classify`) never relabels another error.
+- Tests: four stub harnesses PASS at 6540 + 58 + 121 + 2175 lines; the deployed listener copy is identical. New: listener 3215–3219: a named-master width write that succeeds through `_handle`, with the current master as the control (the stub glyph's `advanceWidth` is the active layer's width, an assumption MP1 checks live); the outline fallback and the legacy width route on two masters, one master and an unreadable count, named and not; the kept count; a swallowed refusal followed by another 500; static scans. Changed as intended: the version lines. Mutation run: 9 of 9 caught, the control identical.
+
 ## Listener v0.233 / server v0.105 (2026-12-05): a `master` parameter (design d, second build)
 
 **Built as proposed and approved** ("Yes. Build v0.233 / v0.105 as described."), after the MR10 repeat 2456–2479 and IN1 ([LIVE-TESTS.md](LIVE-TESTS.md)), with the user's five choices ([DECISIONS.md](DECISIONS.md), 2026-11-27 and 2026-11-28, "Refined 2026-12-05"). Stub-tested only: not yet run live.

@@ -36,7 +36,7 @@ As of October 2026 there was only one MCP project for FontLab on GitHub which at
 - **Prefer small piece-by-piece of reads instead of whole-table or whole-font reads** where a few items is enough to answer the bigger question. Large reads need the person's approval.
 - No direct FontLab access from the MCP server, and no network exposure of the listener.
 - No TypeRig or other FontLab wrapper libraries. The project uses the FontLab API only, through probes ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md)).
-- No feature-based (GPOS), contextual or multi-master kerning in the kerning tools.
+- No feature-based (GPOS) or contextual kerning in the kerning tools. Kerning on fonts with several masters is in scope: what is built and what still refuses: [topics/kerning.md](topics/kerning.md) §8.
 
 ## Success criteria
 

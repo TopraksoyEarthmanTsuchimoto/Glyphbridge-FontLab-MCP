@@ -12926,7 +12926,16 @@ class MMGlyph:
     def activeLayer(self): return self._layers.get(self._active) if self._active else None
     @property
     def advanceWidth(self):
-        MM["calls"].append(("glyph.advanceWidth", self._n)); return 999.0
+        MM["calls"].append(("glyph.advanceWidth", self._n))
+        if MM["cfg"].get("width_settable"):         # v0.234: the active layer's width (an ASSUMPTION about FontLab, for MP1 to check)
+            return self._layers[self._active]._w
+        return 999.0
+    @advanceWidth.setter
+    def advanceWidth(self, v):
+        if not MM["cfg"].get("width_settable"):
+            raise AttributeError("property 'advanceWidth' of 'MMGlyph' object has no setter")
+        MM["calls"].append(("glyph.advanceWidth =", self._n, self._active, v))
+        self._layers[self._active]._w = v
     def findLayer(self, name):
         return self._layers.get(name)
     def findLayerCreate(self, name):
@@ -13317,6 +13326,15 @@ _f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width"
 print("3211c an unknown master through _handle:", s, mt_keys(r), "| calls", MM["calls"])
 _f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "")
 print("3211d an empty name through _handle:", s, mt_keys(r), "| calls", MM["calls"])
+# v0.234 (finding 3 of the 0.233 health check): a named-master write that succeeds, end to end. The stub glyph's advanceWidth is the
+# active layer's width: an ASSUMPTION about FontLab that MP1 checks live (finding 2).
+def mt_widths(n):
+    return {l: v._w for l, v in MM["G"][n]._layers.items()}
+_f = mx_setup(width_settable=True); s, r = mt_send("POST", "/glyph/width", {"name": "mm_a", "width": 650}, "Regular")
+print("3215 width through _handle, Regular named, Bold current, settable:", s, mt_keys(r), "| widths", mt_widths("mm_a"),
+      "| active after", MM["G"]["mm_a"]._active, "| calls", MM["calls"])
+_f = mx_setup(width_settable=True); s, r = mt_send("POST", "/glyph/width", {"name": "mm_a", "width": 650}, "Bold")
+print("3215b control, the current master Bold named:", s, mt_keys(r), "| widths", mt_widths("mm_a"), "| active after", MM["G"]["mm_a"]._active)
 ns.update(_mt_saved)
 mt_setup(); ns["_MODERN_FIRST"] = False; print("3212 outline, legacy reader, named master:", ns["get_glyph_outline"]("mm_a"))
 mt_setup(); print("3212b outline, layer route, named master:", ns["get_glyph_outline"]("mm_a", route="layer"))
@@ -13336,7 +13354,47 @@ for _tag, _tgt, _cur in (("Regular named, Bold current", "Regular", "Bold"), ("n
     t, why = ns["_kern_table_target"](_KFont(), 1)
     print("3213 kerning table,", _tag, ":", (t or {}).get("master"), why, "| tables read", MM["calls"], "| current noted", RT["current"], "| headers", mm_headers())
 ns["_trysync_target"] = _kt_saved
-_code233 = "\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
+# v0.234 (finding 1 of the 0.233 health check): no legacy route stands in for the modern one on several masters
+def _mw_raises(g, f):
+    raise RuntimeError("modern boom")
+_ls_saved = {k: ns[k] for k in ("_set_width_legacy",)}
+ns["_set_width_legacy"] = lambda font, glyph, name, target: (MM["calls"].append(("LEGACY WIDTH WRITE", name)),
+                                                           {"set": True, "route": "legacy_empty_glyph", "before": 0.0, "after": 650.0})[1]
+def ls_out(r):
+    return {k: (r[k][:150] if isinstance(r[k], str) else r[k]) for k in ("LEGACY", "legacy_refused", "error", "set", "route", "reason") if k in r}
+for _tag, _ms, _tgt, _ws in (("named, two masters", ("Regular", "Bold"), "Regular", True), ("named, one master (its own)", ("Regular",), "Regular", True),
+                             ("none named, two masters", ("Regular", "Bold"), None, True), ("none named, one master", ("Regular",), None, True),
+                             ("none named, count unreadable", ("Regular", "Bold"), None, False), ("named, count unreadable", ("Regular", "Bold"), "Regular", False)):
+    mt_setup(masters=_ms, master=_ms[0], target=_tgt)
+    if not _ws:
+        cws(None)
+    ns["_modern_wrapper"] = _mw_raises
+    print("3216 outline, modern unreachable,", _tag, ":", ls_out(ns["get_glyph_outline"]("mm_a")))
+    mt_setup(masters=_ms, master=_ms[0], target=_tgt)
+    if not _ws:
+        cws(None)
+    ns["_modern_wrapper"] = _mw_raises
+    print("3217 width of an empty glyph, modern unreachable,", _tag, ":", ls_out(ns["set_glyph_width"]("mm_c", 650)), "| calls", MM["calls"])
+ns.update(_ls_saved)
+mt_setup(); RT["front_count"] = 1; print("3216g the count _target_refusal read is reused (1, workspace says 2):", ns["_legacy_stand_in_refused"]())
+mt_setup(); TR("POST", "/glyph/width"); print("3216h _target_refusal keeps the count:", RT["front_count"], "| forgotten after:", (ns["_forget_request_target"](), RT["front_count"])[1])
+# a refusal caught elsewhere never relabels another 500 (finding 1, _guard_classify)
+mt_setup(target="Black")
+try:
+    GMS(MM["G"]["mm_a"])
+except Exception as exc:
+    _refused = str(exc)
+print("3218 a swallowed refusal, then an unrelated 500:", BR(500, {"error": "boom"}).split(b"\r\n", 1)[0].decode())
+print("3218b the refusal itself, as str(exc):", BR(500, {"error": _refused}).split(b"\r\n", 1)[0].decode(),
+      "| as 'Type: exc':", BR(500, {"error": "_TargetMasterError: " + _refused}).split(b"\r\n", 1)[0].decode())
+_code234 = "\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
+_go234 = src[src.index("def get_glyph_outline("):src.index("def _get_glyph_outline_legacy(")]
+_sw234 = src[src.index("def set_glyph_width("):src.index("def set_glyph_sidebearings(")]
+print("3219 the rule is asked before each legacy stand-in: outline", _go234.index("_legacy_stand_in_refused()") < _go234.index("_get_glyph_outline_legacy("),
+      "| width", _sw234.index("_legacy_stand_in_refused()") < _sw234.index("_set_width_legacy("),
+      "| calls of the rule:", len(_re83.findall(r"_legacy_stand_in_refused\(\)", _code234)) - 1,
+      "| legacy outline and width calls:", len(_re83.findall(r"_get_glyph_outline_legacy\(", _code234)) - 1, len(_re83.findall(r"_set_width_legacy\(", _code234)) - 1)
+_code233 ="\n".join(l.split("#")[0].rstrip() for l in src.splitlines())
 print("3214 the master check is skipped only under a named master:",
       len(_re83.findall(r"None if (?:named|_REQUEST_TARGET\[\"master\"\] is not None) else _master_unconfirmed\(", _code233)),
       "| calls of the check:", len(_re83.findall(r"_master_unconfirmed\(", _code233)))

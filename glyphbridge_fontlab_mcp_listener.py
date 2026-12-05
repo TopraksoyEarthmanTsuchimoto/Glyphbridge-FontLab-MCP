@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.233)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.234)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -67,6 +67,9 @@ X-Glyphbridge-Target-Master, on the routes of ten tools only (_TARGET_ROUTES; an
 FontLab's current master where the layer is chosen (_glyph_masters, the kerning table); a write makes its layer active for the
 call and makes the earlier active layer active again when the reply is built (_restore_target_layers, route A, MR10 2470). The
 master check (v0.225) is skipped, and the reply names master_requested and current_master. Details at _REQUEST_TARGET.
+v0.234 (the health check of 0.233, findings 1 and 3): on a font with several masters no legacy route stands in for the modern one
+(_legacy_stand_in_refused: the outline read's fallback and the legacy width route), since FontLab's older view can show another
+master (MR 2074); and a 500 becomes a named-master refusal only when its error text is that refusal's.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -397,7 +400,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.233"
+VERSION = "0.234"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -609,7 +612,8 @@ def _master_unconfirmed(master, count):
 _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), ("GET", "/kerning/pairs"), ("POST", "/kerning/pairs"),
                             ("POST", "/kerning/set"), ("POST", "/glyph/width"), ("POST", "/glyph/sidebearings"), ("POST", "/glyph/polygon"),
                             ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add")})
-_REQUEST_TARGET = {"sent": False, "master": None, "bad": None, "current": None, "restore": [], "report": None, "refused": None}
+_REQUEST_TARGET = {"sent": False, "master": None, "bad": None, "current": None, "restore": [], "report": None, "refused": None,
+                   "front_count": None}       # v0.234: the number of masters _target_refusal read for the font in front
 _TARGET_RESTORE_MAX = 50
 
 
@@ -634,7 +638,7 @@ def _note_request_target(raw):
 
 
 def _forget_request_target():
-    _REQUEST_TARGET.update(sent=False, master=None, bad=None, current=None, restore=[], report=None, refused=None)
+    _REQUEST_TARGET.update(sent=False, master=None, bad=None, current=None, restore=[], report=None, refused=None, front_count=None)
 
 
 def _target_refusal(method, path):
@@ -663,11 +667,51 @@ def _target_refusal(method, path):
     except Exception as exc:
         return dict(base, error=(f"the masters of the font in front could not be read ({exc}), so master {_REQUEST_TARGET['master']!r} "
                                  "could not be found; nothing was read or changed"))
+    _REQUEST_TARGET["front_count"] = len(masters)        # v0.234: for _legacy_stand_in_refused
     if _REQUEST_TARGET["master"] not in masters:
         return dict(base, masters=list(masters),
                     error=(f"the font in front has no master named {_REQUEST_TARGET['master']!r} (its masters: "
                            f"{', '.join(repr(m) for m in masters)}); nothing was read or changed. Ask the person which master they mean"))
     return None
+
+
+def _front_master_count():
+    """v0.234: the number of masters of the package in front (flWorkspace.currentPackage, as _target_refusal), or None when it cannot
+    be read. A request that names a master reuses the count _target_refusal read. READ ONLY. Never raises."""
+    if isinstance(_REQUEST_TARGET["front_count"], int):
+        return _REQUEST_TARGET["front_count"]
+    try:
+        import sys as _sys
+        mod = _sys.modules.get("fontlab") or fl
+        pkg, err = _pkg_get(mod.flWorkspace.instance(), "currentPackage")
+        if err is not None or pkg is None:
+            return None
+        masters, err = _pkg_get(pkg, "masters")
+        if err is not None or not isinstance(masters, (list, tuple)) or not all(isinstance(m, str) for m in masters):
+            return None
+        return len(masters)
+    except Exception:
+        return None
+
+
+def _legacy_stand_in_refused():
+    """v0.234 (finding 1 of the 0.233 health check): None when a legacy route may stand in where the modern one gave no answer,
+    otherwise the reason it may not. On a font with several masters FontLab's older (legacy) view can show another master (MR 2074,
+    2076a), so it never stands in there. With a master named it stands in only when the font in front has exactly one master (an
+    unreadable count refuses); with none named it is refused when the font in front has more than one (an unreadable count keeps
+    the behaviour before v0.234). READ ONLY. Never raises."""
+    named = _REQUEST_TARGET["master"]
+    count = _front_master_count()
+    if named is not None:
+        if count == 1:
+            return None
+        return (f"FontLab's modern route gave no answer for master {named!r}, and the older (legacy) route, the only other one, can show "
+                "another master on a font with several masters" + ("" if isinstance(count, int) else
+                                                                    " (the number of masters of the font in front could not be read)"))
+    if not isinstance(count, int) or count <= 1:
+        return None
+    return (f"FontLab's modern route gave no answer, and on this font with {count} masters the older (legacy) route, the only other "
+            "one, can show another master than FontLab's current one")
 
 
 def _target_note_restore(name, w, back):
@@ -2374,6 +2418,12 @@ def set_glyph_width(name, new_width):
     # v0.228 (MM3 2190): a refusal from the several-masters path (it carries master_count) is returned as it is. Before, an empty
     # glyph's refusal there, the master check's included, fell through to the legacy width write below, unmarked.
     if "master_count" not in refusal and _tryshape_known_empty(_tryshape_state(glyph)) and not refusal.get("existing_layer"):
+        why = _legacy_stand_in_refused()          # v0.234: the legacy width route never stands in on several masters
+        if why is not None:
+            out = _public_refusal(refusal)
+            out.update({"before": None, "after": None, "requested": new_width, "legacy_refused": True,
+                        "reason": f"{refusal.get('reason') or 'the modern route could not be used'}; {why}; nothing was changed"})
+            return out
         out = _set_width_legacy(font, glyph, name, target)
         if refusal.get("create_layer_error"):
             out["layer_create_note"] = refusal["create_layer_error"]
@@ -13307,6 +13357,9 @@ def get_glyph_outline(name, route="body", modern=True):
         first = _modern_only_outline(name, route)
         if first is not None:
             return first
+        why = _legacy_stand_in_refused()          # v0.234: the legacy reader never stands in on several masters
+        if why is not None:
+            return {"open": True, "name": name, "legacy_refused": True, "error": why + "; nothing was read"}
     result = _get_glyph_outline_legacy(name, route, modern)
     if modern and isinstance(result, dict) and result.get("found") is True and route in ("body", "active"):
         mc = _reader_modern_check(name, result.get("node_count"), result.get("margins"))
@@ -18611,8 +18664,10 @@ def changes_report(run=None, since=None, server_run=None, ask_ids=None):
 
 def _build_response(status, payload):
     if _REQUEST_TARGET["sent"] and isinstance(payload, dict):       # v0.233: a request that named a master
-        if _REQUEST_TARGET["refused"] and status >= 500:
-            # raised by _glyph_masters before anything was changed: a refusal, not an unknown outcome
+        if (_REQUEST_TARGET["refused"] and status >= 500
+                and str(payload.get("error") or "").endswith(_REQUEST_TARGET["refused"])):
+            # raised by _glyph_masters before anything was changed: a refusal, not an unknown outcome. v0.234: only when the error is
+            # that refusal (its handler writes str(exc) or "Type: exc"), so a refusal caught elsewhere never relabels another 500
             status, payload = 200, {"target_master_refused": True, "error": _REQUEST_TARGET["refused"]}
         payload = dict(payload)
         report = _restore_target_layers()
