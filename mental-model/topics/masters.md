@@ -107,3 +107,10 @@ From DU 2697–2714 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener 
 - **Neither tool has a master check, and their replies name no master.**
 - **Setting a Unicode value and deleting another glyph left the other glyphs read afterwards unchanged on both masters** (outlines and widths), and FontLab's current master stayed.
 - They stay without the check ([DECISIONS.md](../DECISIONS.md), "Refined 2026-12-07 (after DU").
+
+## 13. Curves and components on two masters (MM4)
+
+From MM4 2747–2771 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener 0.241 / server 0.110; `Bold` added with Add Layer filled from the same font, so both masters started with the same outlines.
+- **Cubic outlines:** node moves, an added cubic contour, sidebearings with `master` and outline reads were `verified` on each master, with FontLab's current master unmoved by the named writes.
+- **Components:** each master's component names that master's source layer, and a sidebearing change of the source on `Bold` moved the composite on `Bold` only. `add_contours` beside a component worked on both masters; a node move on a component's contour was refused, and so was `set_glyph_sidebearings` with `master` on a layer holding a component.
+- **Not a master matter, found here:** `set_glyph_sidebearings` right after a node move ([geometry.md](geometry.md) §8c).

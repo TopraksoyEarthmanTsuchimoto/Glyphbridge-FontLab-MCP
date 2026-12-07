@@ -191,6 +191,10 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-07: sidebearings from the nodes on plain shapes (listener 0.242 / server 0.111)
+
+- **On a layer of plain shapes `set_glyph_sidebearings` works from the nodes, in whole units, on the current master too; every other layer keeps `setSB`, whose error now names the known cause and that a repeat set it.** *Reason:* the user's choice after MM4 found `setSB` writing a wrong width right after a node move. Not chosen: a second write in the same call (the glyph briefly wrong), compensating the values (rests on a model), a clearer error alone. Known leftover, all still on `setSB`: a glyph with a component beside its outline, Power Brush and transformed shapes, and quadratic (TrueType) outlines. Agent's choices, autonomous mode, confirmed by the user on 2026-12-07: an outline the nodes cannot decide goes to `setSB` instead of being refused; on plain shapes a negative total width is refused; the new error sentence, reworded for clarity at the user's request (listener 0.243).
+
 ### 2026-12-07: anchors and glyph guides follow a sidebearing change (listener 0.241 / server 0.110)
 
 - **`set_glyph_sidebearings` moves the glyph's anchors and own guides with the outline, as a value typed into FontLab's sidebearing box does; font guides stay. No option to leave them behind, and no new reply field: the description says they are not re-read.** The agent's choice, autonomous mode, confirmed by the user on 2026-12-07. *Reason:* FontLab is the oracle (AN 2727, AN2 2737); leaving anchors behind misplaces attached accents. The user had approved the test probe, not this fix.

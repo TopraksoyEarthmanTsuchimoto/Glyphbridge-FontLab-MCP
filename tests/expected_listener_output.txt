@@ -1,6 +1,6 @@
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
 /health ('200', {'status': 'ok'})
-/version ('200', {'version': '0.241'})
+/version ('200', {'version': '0.243'})
 /font/current ('200', {'open': True, 'path': 'x', 'glyph_count': 3, 'family_name': 'F', 'style_name': 'R', 'postscript_font_name': '', 'postscript_full_name': '', 'units_per_em': 1000, 'ascender': 800, 'descender': -200, 'cap_height': 700, 'x_height': 500, 'weight_class': 400, 'package_names_unavailable': "the number of open fonts is unknown or not a positive number, so the font's package cannot be matched to it"})
 /font/glyphs ('200', {'open': True, 'count': 3, 'names': ['A', 'empty', 'B']})
 /glyph/width?name=A ('200', {'open': True, 'found': True, 'name': 'A', 'advance_width': None, 'legacy_width': 500.0, 'width': 500.0, 'source': 'legacy', 'modern_reason': "FontLab's modern glyph could not be reached (the fontlab module has no flGlyph class)"})
@@ -271,7 +271,7 @@ shape_count in outline: 1
 207 bad route       : unknown route 'bogus': use rou
 208 unknown tri glyph: False no glyph named 'trinope'
 209 no font open    : {'open': False}
-210 version         : {'version': '0.241'}
+210 version         : {'version': '0.243'}
 220 legacy lsb refused: True refused: the legacy setters glyph.leftMargin / glyph.rightMa | leftMargin 0.0 | calls []
 221 legacy rsb refused: True | rightMargin -500.0
 222 legacy width still allowed: glyph.width = 600.0 | width 600.0
@@ -350,7 +350,7 @@ shape_count in outline: 1
 305 same values again: True | changed False | setter_returned False
 306 setSB ignored    : False | the re-read margins do not match the request: lsb_ok, rsb_ok, advance_ok | {'lsb_ok': False, 'rsb_ok': False, 'advance_ok': False} | changed False
 307 setSB raises     : False | RuntimeError: setSB refused | FontLab raised an error in setSB; the re-read marg | before {'lsb': 0.0, 'rsb': 0.0, 'advance': 500.0} after {'lsb': 0.0, 'rsb': 0.0, 'advance': 500.0}
-308 advance mismatch : False | the re-read margins do not match the request: rsb_ok, advance_ok | {'lsb_ok': True, 'rsb_ok': False, 'advance_ok': False} | changed True | after {'lsb': 40.0, 'rsb': 65.0, 'advance': 605.0}
+308 advance mismatch : False | the re-read margins do not match the request: rsb_ok, advance_ok. This can happen right after nodes are edited, because FontLab still measures the old outline. In testing, repeating the same call then set the requested values | {'lsb_ok': True, 'rsb_ok': False, 'advance_ok': False} | changed True | after {'lsb': 40.0, 'rsb': 65.0, 'advance': 605.0}
 309 no modern layer  : False False | this glyph has no editable layer yet: open it once in an editor tab in FontLab (double-click it in the glyph overview), then try again. | calls [] | keys ['found', 'modern_layer', 'name', 'open', 'reason', 'requested', 'set']
 310 no outline       : False | this glyph has no outline, so it has no sidebearings to set: | calls []
 311 no QTransform    : False | no QTransform class found: PythonQt.QtGui: ImportE | calls []
@@ -393,7 +393,7 @@ shape_count in outline: 1
 341g unchanged      : {'set': False, 'route': 'modern', 'before': 500.0, 'after': 500.0, 'requested': 700.0, 'width_rounded': None, 'changed': None, 'reason': 'width did not change to the requested value after setting'} | mark False
 341h OUTPUT line     : ('NOT DONE width tri: width did not change to the requested value after setting', False)
 341i legacy route rounds: {'set': True, 'route': 'legacy_empty_glyph', 'before': 500.0, 'after': 641.0, 'requested': 640.5, 'width_rounded': {'requested': 640.5, 'written': 641.0}, 'changed': None, 'reason': None} | legacy width 641.0
-342 version          : {'version': '0.241'}
+342 version          : {'version': '0.243'}
 343 state            : 200 {'is_none': True} 0 | findLayer {'is_none': True} | nocreate {'is_none': True} | ref True | calls [('findLayer', 'Master'), ('getLayerByName', 'Master', False)]
 344 create without go: 200 refused: stage=create can change the fon | calls []
 345 findLayerCreate  : 200 w.findLayerCreate('Master') | returned {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | same {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | rebuilt built {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0}
@@ -410,14 +410,14 @@ shape_count in outline: 1
 356 no name          : 400
 357 unknown glyph    : {'open': True, 'found': False, 'reason': "no glyph named 'nope'", 'font_master': {'error': "AttributeError: 'TsFont' object has no attribute 'master'"}}
 358 no font          : {'open': False}
-359 version          : {'version': '0.241'}
+359 version          : {'version': '0.243'}
 360 font_master      : 200 {'is_none': False, 'type': 'FmLayer', 'public_names': ['id', 'isBodyLayer', 'isMasterLayer', 'mutate', 'name'], 'name': 'test_font', 'id': 7, 'isMasterLayer': True, 'isBodyLayer': False}
 361 master, no glyph : False test_font
 362 create has no section: False
 363 master is None   : {'is_none': True}
 364 master raises    : {'error': 'RuntimeError: no master'}
 365 no master member : {'error': "AttributeError: 'TsFont' object has no attribute 'master'"}
-366 version          : {'version': '0.241'}
+366 version          : {'version': '0.243'}
 400 width, new glyph  : 200 {'set': True, 'route': 'modern', 'layer_created': 'test_font', 'before': 0.0, 'after': 600.0} | calls [('findLayerCreate', 'fresh', 'test_font'), ('advanceWidth', 'fresh', 600.0)]
 401 width again       : True modern | layer_created None | creates 1
 402 names disagree    : True legacy_empty_glyph | the glyphs of this font have different layer names (['Alpha' | creates [] | legacy width 600.0
@@ -454,7 +454,7 @@ shape_count in outline: 1
 434 reader, agree     : 3 | modern_check {'available': True, 'modern_layer': True, 'modern_nodes': 3, 'modern_shapes': 1, 'agree': True, 'margins_agree': True}
 435 reader, modern=no : False
 436 reader, no modern : 3 | modern_check {'available': True, 'modern_layer': False}
-437 version           : {'version': '0.241'}
+437 version           : {'version': '0.243'}
 440 stage=layer       : 200 1 | getContours {'type': 'list', 'python_sequence': True, 'len': 1} | getShapes {'type': 'list', 'python_sequence': True, 'len': 1} | shapes {'type': 'R73Native', 'python_sequence': False, 'len': 2} | shapesCount 1
 441 stage=contour     : 1 True False 4 {'type': 'list', 'python_sequence': True, 'len': 4}
 442 node via getNodeAt: {'type': 'R73Node', 'x': 400, 'y': 300, 'isOn': True, 'isOff': False, 'isCurve': False, 'smooth': False, 'index': 2} | calls [('getNodeAt', 2)]
@@ -477,7 +477,7 @@ shape_count in outline: 1
 459 no modern layer    : this glyph has no modern active layer, so there is nothing to read
 460 no font            : {'open': False}
 461 read-only          : calls [] | shapes still 1
-462 version           : {'version': '0.241'}
+462 version           : {'version': '0.243'}
 470 modern_outline    : True | nodes 5 of 5 | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0} | check agree False
 471 contour 0         : {'index': 0, 'closed': True, 'clockwise': True, 'nodesCount': 5}
 472 nodes             : [(10.0, 20.0, True), (410.0, 20.0, True), (410.0, 220.0, True), (210.0, 320.0, True), (10.0, 220.0, True)]
@@ -493,7 +493,7 @@ shape_count in outline: 1
 482 count mismatch    : {'available': False, 'error': 'read 5 nodes but the layer reports 6: the outline is not trusted'}
 483 too many nodes    : {'available': False, 'error': 'the layer has 5 nodes, more than the 3 that are read'}
 484 no QTransform     : margins key False | available True
-485 version           : {'version': '0.241'}
+485 version           : {'version': '0.243'}
 490 two contours      : 200 {'drawn': True, 'points': 8, 'contours': 2, 'contour_sizes': [4, 4], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'contours_ok': True}, 'layer_created': 'test_font'} | after {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 8, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P72Layer' object has no attribute 'shapes')"}
 491 calls             : [('findLayerCreate', 'fresh', 'test_font'), 'flContour', 'flContour', 'addShape']
 492 read back         : True | contours 2 [4, 4]
@@ -513,7 +513,7 @@ shape_count in outline: 1
 506 second contour dropped: False | after drawing, the layer reads 1 shape(s), 4 node(s) and 1 contour(s); expected 1, 8 and 2 | changed True | checks {'shapes_ok': True, 'nodes_ok': False, 'contours_ok': False}
 507 getContours unreadable: True | checks {'shapes_ok': True, 'nodes_ok': True, 'contours_ok': None}
 508 not empty         : False | the glyph's layer is not KNOWN to be empty (needs  | calls []
-509 version           : {'version': '0.241'}
+509 version           : {'version': '0.243'}
 510 curve probe        : 200 curve | call node(index 1).convertToCurve(False) | returned True | nodes_added 2 | may_change False
     before             : 4 True ['0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '1: (400.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '2: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '3: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False']
     after              : 6 True ['0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '1: (132.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False', '2: (268.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False', '3: (400.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '4: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '5: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False']
@@ -531,7 +531,7 @@ shape_count in outline: 1
 520 bogus stage        : unknown stage 'bogus' for route=modern: use stage=names or stage=build or stage=attach or stage=refresh
 521 bogus variant      : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
 522 curve without go   : 200 refused: this probe can change the font 
-523 version           : {'version': '0.241'}
+523 version           : {'version': '0.243'}
 524 curve2 normal | may_change False | keys []
     A plan: convertToCurve(False) on node 1; setPoint(1, QPointF(100, 60 | error: None | note: None | final_as_expected: True
       step getNodeAt(1).convertToCurve(False) | returned True | error None | as_expected None | n 6
@@ -616,7 +616,7 @@ shape_count in outline: 1
 537 QPointF missing    : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 538 curve2 without go  : 200 refused: this probe can change the font 
 539 variant=curve still works: 2 1: (132.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False
-540 version           : {'version': '0.241'}
+540 version           : {'version': '0.243'}
 541 build (dry run)   : 200 curve3 | built {'contour': {'nodesCount': 7, 'closed': True, 'clockwise': False}, 'shape': {'contoursCount': 1, 'isEmpty': False}} | may_change False | layer shapes/nodes 0 0
     calls             : ['flContour([5 QPointF])', 'contour.closed = True', 'getNodeAt(2).convertToCurve(False)', 'setPoint(2, QPointF(355.0, 0.0))', 'setPoint(3, QPointF(400.0, 45.0))', 'flShape()', 'shape.shapeData', 'shapeData.addContour(contour)']
     notes             : ['detached nodes before attach: 0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 1: (300.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 2: (355.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False | 3: (400.0, 45.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False | 4: (400.0, 100.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 5: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 6: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', "after adding the contour, the detached shape reads {'contoursCount': 1, 'hasContours': True, 'isEmpty': False}"]
@@ -641,7 +641,7 @@ shape_count in outline: 1
 557 attach without go : 200 refused: this probe can change the font 
 558 second attach refused: True | layer 1 7
 559 variant=single unchanged: single {'nodesCount': 3, 'closed': True, 'clockwise': False}
-560 version           : {'version': '0.241'}
+560 version           : {'version': '0.243'}
 561 curve3 whole-number handles: None | built {'contour': {'nodesCount': 7, 'closed': True, 'clockwise': False}, 'shape': {'contoursCount': 1, 'isEmpty': False}} | calls ['setPoint(2, QPointF(355.0, 0.0))', 'setPoint(3, QPointF(400.0, 45.0))']
 562 curve3 attach     : True {'shapes': 1, 'nodes': 7} | layer 1 7
 563 curve3, FontLab rounds everything: None | layer 1 7
@@ -708,7 +708,7 @@ shape_count in outline: 1
 573 QPointF missing   : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 574 curve4 without go : 200 refused: this probe can change the font 
 575 bogus variant     : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
-576 version           : {'version': '0.241'}
+576 version           : {'version': '0.243'}
 577 curve5, everything works (stub assumptions) | may_change False | error None
      T1 closing segment: convertToCurve(False) on node 0 of a square | {'returned': True, 'handle_indices': [4, 5], 'nodesCount': 6}
      T2a convertToCurve(True) on node 1 of a square | {'returned': True, 'smooth_flags': [False, False, False, True, False, False]}
@@ -764,7 +764,7 @@ shape_count in outline: 1
 586 QPointF missing   : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 587 curve5 without go : 200 refused: this probe can change the font 
 588 bogus variant     : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
-589 version           : {'version': '0.241'}
+589 version           : {'version': '0.243'}
 600 one curved segment       : {'drawn': True, 'nodes_match': True, 'points': 4, 'segments_curved': 1, 'contour_sizes': [6], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'nodes_match': True}} | rounded 0 | reason 
 601 nodes read back       : [[(0.0, 0.0, 'on', False), (400.0, 0.0, 'on', False), (500.0, 100.0, 'h', False), (500.0, 300.0, 'h', False), (400.0, 400.0, 'on', False), (0.0, 400.0, 'on', False)]] | after {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 6, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"} | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0}
 602 calls                 : [('findLayerCreate', 'fresh', 'test_font'), 'flContour', 'convertToCurve', 'addShape'] | layer_created test_font
@@ -824,7 +824,7 @@ shape_count in outline: 1
 667 second draw refused   : False | the glyph's layer is not KNOWN to be empty (needs 
 668 plain triangle via path : {'drawn': True, 'nodes_match': True, 'points': 3, 'segments_curved': 0, 'contour_sizes': [3], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'nodes_match': True}} | rounded 0 | reason 
 669 no convert calls      : 0
-671 version               : {'version': '0.241'}
+671 version               : {'version': '0.243'}
 672 pure helpers          : 3.0 -2.0 0.0 0.0 0.0 -3.0
 700 first draw             : True | layer_created test_font | layer (1, 6, 1) | creates 1
 701 legacy view lags       : True | wrapper activeLayer None
@@ -836,7 +836,7 @@ shape_count in outline: 1
 708 findLayer missing        : False | the glyph may already have a layer (the glyph has no findLayer to ask with), so no layer was created | creates 0 | layer None
 709 glyph without layer, nobody answers yes: True | layer_created test_font | creates 1
 710 width on a glyph with no layer still works: True modern | layer_created test_font | creates 1
-711 version                : {'version': '0.241'}
+711 version                : {'version': '0.243'}
 720 state, nothing open        : 200 {'CountFonts': 0, 'CurrentFont': None, 'packages_len': 0, 'currentPackage': None, 'hasPackage': None} | constructed False | attached False | calls []
 721 default stage is state     : 200 state
 722 construct without go       : 200 stage=construct constructs ONE native flPackage object (it is not attached to anything). Add &go=yes to run it. | calls []
@@ -860,7 +860,7 @@ shape_count in outline: 1
 738 no flPackage class         : 200 the fontlab module has no flPackage class; nothing was constructed | constructed False
 739 forbidden members called   : [] | calls ['flPackage()', 'addPackage']
 740 static scan of the probe   : forbidden call syntax found: [] | real addPackage calls: 1 | scanned chars > 3000: True
-741 version                    : {'version': '0.241'}
+741 version                    : {'version': '0.243'}
 750 first glyph of a new font, polygon    : {'drawn': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
 751 what was read             : ['cp', 'cp_fgId', 'cp_isNull', 'defaultMaster', 'glyphsCount', 'gp', 'gp_fgId', 'isNull', 'master', 'masters', 'mastersCount', 'upm'] | reads 15
 752 first glyph, width               : {'set': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
@@ -920,7 +920,7 @@ shape_count in outline: 1
 798 forbidden members called, whole run: [] | addShape calls 1
 799 static scan of the fallback  : forbidden call syntax found: [] | scanned chars > 3000: True
 799b v0.150 no isEqual in the product: layer name False | create_font False | calls in the whole listener: 4 (4: research probes only, trynotify 1 call + 1 docstring, trypackage 2) | w.package read: True
-800 version                      : {'version': '0.241'}
+800 version                      : {'version': '0.243'}
 810 state, one font open               : 200 {'stage': 'state', 'state': {'package_isChanged': False, 'workspace_isChanged': False, 'package_glyphsCount': 1}, 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 811 default stage is state           : 200 {'stage': 'state', 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 812 package_update without go        : 200 {'error': "stage=package_update calls flPackage.update() ONCE on the font's package. Add &go=yes to run it."} | calls []
@@ -951,7 +951,7 @@ shape_count in outline: 1
 842 the module has no CountFonts     : 200 {'error': 'the fontlab module has no CountFonts, so the number of open fonts is unknown', 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 843 forbidden members called    : [] | calls ['flPackage.update()', 'flWorkspace.update()']
 844 static scan of the probe     : forbidden call syntax found: [] | real update calls: 1 | scanned chars > 3000: True
-845 version                      : {'version': '0.241'}
+845 version                      : {'version': '0.243'}
 850 no go                         : 200 {'error': 'how=plain calls font.createGlyph(name) ONLY and adds ONE glyph. Add &go=yes to run it.'} | names ['.notdef', 'A'] | calls []
 851 go must be exactly yes           : 200 {'error': 'how=plain calls font.createGlyph(name) ONLY and adds ONE glyph. Add &go=yes to run it.'} | names ['.notdef', 'A'] | calls []
 852 unknown how                      : 200 {'error': 'how must be "plain" (createGlyph only), "legacy_update" (createGlyph, then font.update()) or "notify" (createGlyph, then one notifyPackageContentUpdated)'} | names ['.notdef', 'A'] | calls []
@@ -983,7 +983,7 @@ shape_count in outline: 1
 878 forbidden members called     : [] | calls ['createGlyph', 'createGlyph', 'update'] | names ['.notdef', 'A', 'P1', 'P2']
 879 static scan of the probe     : forbidden call syntax found: [] | real createGlyph calls: 1 | real font.update calls: 1 | scanned chars > 2000: True
 880 create_glyph itself unchanged: True | still calls font.update(): True
-881 version                      : {'version': '0.241'}
+881 version                      : {'version': '0.243'}
 890 nothing tracked: update runs       : 200 {'created': True} | calls ['createGlyph', 'font.update'] | layers ['ref'] | tracked []
 891 draw: reply says not synced         : 200 {'drawn': True, 'synced_with_fontlab': False} | calls [] | layers ['fresh', 'ref'] | tracked ['fresh']
 891b durability note present  : True | mentions create_glyph: True
@@ -1026,7 +1026,7 @@ shape_count in outline: 1
 3165 delete, nothing tracked: no update  : 200 {'deleted': True, 'display_refresh': 'skipped', 'display_refresh_reason': 'power_brush_protection', 'guard_checks_ok': True} | calls ['createGlyph', 'removeGlyph'] | layers ['ref'] | tracked []
 3166 switch off: update runs again    : 200 {'created': True} | calls ['createGlyph', 'font.update'] | layers ['ref'] | tracked []
 3167 switch off, nothing tracked: allow True | {} | switch left off (the default): True
-916 version                      : {'version': '0.241'}
+916 version                      : {'version': '0.243'}
 917 sidebearings change remembered: 200 {'set': True, 'changed': True, 'synced_with_fontlab': False} | tracked ['tri']
 918 same values again: not remembered: {'set': True, 'changed': False, 'synced_with_fontlab': None} | tracked []
 920 margins agree                    : 200 node_count 3 | check {'modern_nodes': 3, 'modern_shapes': 1, 'agree': True, 'margins_agree': True} | modern_outline None
@@ -1049,7 +1049,7 @@ shape_count in outline: 1
 936 margins argument not a dict  : {'available': True, 'modern_layer': True, 'modern_nodes': 3, 'modern_shapes': 1, 'agree': True}
 937 direct compare, missing key  : {'margins_agree': None, 'margins_note': 'the legacy margins are not numbers, so they could not be compared'}
 938 static scan of the compare   : forbidden call syntax found: [] | getLSB / getRSB reads in the helper: 1 | scanned chars > 1500: True
-939 version                      : {'version': '0.241'}
+939 version                      : {'version': '0.243'}
 940 state, drawn glyph                  : 200 {'stage': 'state', 'name': 'fresh', 'glyph': {'found': True, 'legacy': {'layers': 0, 'components': 0, 'body_layer': 'None'}, 'modern': {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 4, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"}, 'updated_fg_glyphs': {'count': 0, 'ids': []}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'}, 'registry': {'fresh': 'at_risk'}, 'calls_so_far': {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}} | calls ['updatedFgGlyphs']
 940b                              : {'found': True, 'legacy_layers': 0, 'modern': 'present', 'modern_nodes': 4, 'updated_fg_glyphs': {'count': 0, 'ids': []}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'} | registry {'fresh': 'at_risk'} | counters {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}
 941 state, updatedFgGlyphs ids          : 200 {'stage': 'state', 'name': 'fresh', 'glyph': {'found': True, 'legacy': {'layers': 0, 'components': 0, 'body_layer': 'None'}, 'modern': {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 4, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"}, 'updated_fg_glyphs': {'count': 2, 'ids': [5, 7]}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'}, 'registry': {'fresh': 'at_risk'}, 'calls_so_far': {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}} | calls ['updatedFgGlyphs']
@@ -1137,7 +1137,7 @@ shape_count in outline: 1
 981 forbidden members called     : [] | pkg.update / other recorded package calls: []
 982 static scan of the probe     : forbidden call syntax found: ['.update(', '.update('] | real calls: Update 2 UpdateAll 1 fillFgData 1 prepareFontGateData 1 addGlyph 1 flGlyph() 1 | scanned chars > 6000: True
 983 no other tool changed        : True | create_glyph still calls font.update(): True
-984 version                      : {'version': '0.241'}
+984 version                      : {'version': '0.243'}
 990 polygon, Update syncs           : 200 {'drawn': True} | synced_with_fontlab True | fontlab_sync {'attempted': True, 'verdict': 'synced', 'synced': True} | note Glyphbridge asked Font | calls [('Update', 'M88Mod')] | tracked []
 990b                              : unsynced note gone: True | layer kept: True | legacy layers: 1
 991 polygon, Update has no effect     : 200 {'drawn': True} | synced_with_fontlab False | fontlab_sync {'attempted': True, 'verdict': 'at_risk', 'synced': False} | note This change exists onl | calls [('Update', 'M88Mod')] | tracked ['fresh']
@@ -1162,7 +1162,7 @@ shape_count in outline: 1
 1005 calls over all cases        : UpdateAll called: False | forbidden: [] | Update calls: 10 | all Update args are the modern wrapper: True
 1006 static scan of the sync     : forbidden call syntax found: [] | upd(w) calls: 1 | scanned chars > 900: True
 1007 constants                   : shipped default ['True'] | synced note mentions legacy view: True
-1008 version                     : {'version': '0.241'}
+1008 version                     : {'version': '0.243'}
 
 ==== v0.90 /debug/fontdir ====
 1010 dir                     : 200 {'open': True, 'count_fonts': 1, 'stage': 'dir', 'font_type': 'FDFont'} | names ['boom', 'familyName', 'flag', 'kerning', 'lenboom', 'method', 'nolen', 'nothing', 'unitsPerEm'] | doc len None | touched [] | called []
@@ -1775,12 +1775,12 @@ shape_count in outline: 1
 1328 poll: health, shutdown, version : raised None | accepts 2 | left 1 | socket closed True | timer stopped True | listener running False
 1329 replies                       : 200 {"status": "ok"} | 200 {"status": "shutting down"} | (nothing sent) | closed True True
 1330 poll: one request, then none : raised None | accepts 2 | left 0 | socket closed False | timer stopped False | listener running True
-1331 reply                         : 200 {"version": "0.241"}
+1331 reply                         : 200 {"version": "0.243"}
 1332 poll after stop()             : returns quietly
 [glyphbridge] Listener stopped.
 1333 poll: shutdown as 8th request : raised None | accepts 8 | left 0 | socket closed True | timer stopped True | listener running False
 1334 start() prints:
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.241
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.243
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
 1334 start() result                : socket set True | timer started True | interval 25 | signal timeout()
@@ -1788,17 +1788,17 @@ shape_count in outline: 1
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
 1335 (one line above, none for the second /health)
 3140 macOS: the option before the bind
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.241
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.243
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('setsockopt', 11, 22, 1), ('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
 3141 Windows: no option
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.241
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.243
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
 3142 another system: no option
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.241
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.243
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
@@ -2581,7 +2581,7 @@ shape_count in outline: 1
 1621 forbidden members called    : [] | calls [('createGlyph', 'P1'), ('createGlyph', 'P2'), ('flGlyph', 'P2'), ('Update', ['P2']), ('flGlyph', 'A'), ('set unicode', 'A', 57346), ('Update', ['A'])] | names ['.notdef', 'A', 'P1', 'P2']
 1622 static scan of the probe     : forbidden call syntax found: [] | real calls: createGlyph 1 upd(w) 2 unicode set 1 | scanned chars > 6000: True
 1623 no product route changed    : create_glyph still calls font.update(): True | mentions of debug_try_refresh( (its def and its route): 2 | route wired: True
-1624 version                      : {'version': '0.241'}
+1624 version                      : {'version': '0.243'}
 
 ==== v0.120 F1: modern-only reads, the light sync check, the box probe ====
 1630 outline, modern nodes        : 200 {'source': 'modern', 'node_count': 3, 'contour_count': 1, 'component_count': 0, 'shape_count': 1, 'layer_route': 'body'} | legacy members touched []
@@ -2627,7 +2627,7 @@ shape_count in outline: 1
 1665 static scan light part of _guard_classify  : legacy members named: [] | scanned chars True
 1665 static scan _guard_is_light                : legacy members named: [] | scanned chars True
 1666 shipped switch              : ['True'] | full kinds ('draw_polygon', 'draw_path', 'layer_created', 'move_nodes', 'add_component', 'remove_component', 'add_contours', 'remove_contours', 'expand') | light kinds ('width', 'sidebearings', 'trycomponent_light')
-1667 version                     : {'version': '0.241'}
+1667 version                     : {'version': '0.243'}
 
 ==== v0.121: fontlab_ink_box on the modern-only outline read ====
 1668 ink box, read once           : 200 | source modern | fontlab_ink_box {'type': 'SimpleNamespace', 'left': 192.466, 'right': 464.534, 'top': 0.0, 'bottom': 700.0, 'width': 272.068, 'height': 700.0} | inkBox calls [((), {})] | outline kept True | legacy members touched []
@@ -3654,7 +3654,7 @@ shape_count in outline: 1
 --- static checks
 2308a forbidden call syntax           : [] | scanned chars > 6000: True
 2308b one construction, one mark      : True True | no per-run counter: True
-2308c route registered once, documented: True True | in the activity writes: create font | version 0.241
+2308c route registered once, documented: True True | in the activity writes: create font | version 0.243
 2308d one shared family check        : True | probe uses it: True | route uses it: True | psn limit 63 | forbidden [](){}<>/%
 
 ==== v0.148 /debug/trypackage ====
@@ -3688,7 +3688,7 @@ shape_count in outline: 1
 2309ab request 21 refused           : 200 {'error': 'the probe already ran 20 times in this listener run; restart the listener to repeat it', 'runs_so_far': 20} | isEqual [('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg')] | forbidden []
 2309ac  isEqual calls in 21 requests: 20
 2309ad static scan of the probe   : forbidden call syntax: [] | fgPackage: False | subscripts of a native object: [] | one isEqual per stage: True | counter before the first read: True | scanned chars > 4000: True
-2309ae route documented, registered once: True True | version 0.241
+2309ae route documented, registered once: True True | version 0.243
 --- v0.149 stage=cached
 2310a cached without go            : 200 {'error': 'reads flGlyph.package and calls isEqual on it, which have not been called live before. Add &go=yes to run it.'} | isEqual [] | forbidden []
 2310b cached with a name           : 200 {'error': "stage=cached takes no name: it reads the wrappers already in the listener's cache"} | isEqual [] | forbidden []
@@ -5978,7 +5978,7 @@ departures from _EDIT_ACCEPTS: []
 2880 a tick at the closing   : 200 {'countdown_ticks': 10, 'countdown_last_label': 'No (1)', 'countdown_label_after': 'No (1)', 'closed_without_click': True} | labels set ['No (2)', 'No (1)']
 2881 relabels fail from tick 2: 200 {'countdown_ticks': 9, 'countdown_last_label': 'No (9)', 'countdown_error': 'relabel at tick 2: RuntimeError: setText boom 3', 'closed_without_click': True}
 2878 dialog raises, countdown: 200 {'dialog_started': True, 'error': 'the dialog failed: RuntimeError: exec boom'} | both timers stopped [1, 1]
-2879 static scan             : font names in the code: [] | _open_font calls 0 | .text() calls: 0 | countdown in the docstring: True | version 0.241
+2879 static scan             : font names in the code: [] | _open_font calls 0 | .text() calls: 0 | countdown in the docstring: True | version 0.243
 
 ==== v0.203 self-closing Yes/No dialogs ====
 2882 dialog_seconds          : [(45, None), (30, None), (10, None), (50, None), (None, '"dialog_seconds" must be a whole number of seconds'), (None, '"dialog_seconds" must be a whole number of seconds'), (None, '"dialog_seconds" must be a whole number of seconds')]
@@ -6018,7 +6018,7 @@ departures from _EDIT_ACCEPTS: []
 [Glyphbridge] 12:00:00 NOT DONE delete a: no dialog could be shown, so nothing was deleted
 [Glyphbridge] 12:00:00 kerning group remove geR: not answered within 45 s, nothing removed
 [Glyphbridge] 12:00:00 REFUSED kerning group remove geR: set-up boom; nothing was removed
-2907 static scan             : font names in the dialog: [] | exec_ calls: 1 | the closing timer is a Qt connection: True | no other QMessageBox in the listener: True | version 0.241
+2907 static scan             : font names in the dialog: [] | exec_ calls: 1 | the closing timer is a Qt connection: True | no other QMessageBox in the listener: True | version 0.243
 
 ==== v0.218 /debug/tryexpand ====
 3000a without go                     : 200 {'error': 'how=noarg makes ONE shape.applyTransform() on shape 0 of the glyph. Add &go=yes to run it.'} | applyTransform [] | Update [] | marks []
@@ -6075,7 +6075,7 @@ departures from _EDIT_ACCEPTS: []
 3014o  matrix before / after: (1.5, 0.0, 0.0, 1.0, 0.0, 0.0) / (1.0, 0.0, 0.0, 1.0, 0.0, 0.0) | deviations {'raw_vs_kept': 200.0, 'raw_vs_mapped': 0.0, 'matrix_vs_kept': 0.5, 'matrix_vs_identity': 0.0, 'matrix_vs_twice': 1.25} | ink boxes after: [(0.0, 600.0)]
 3015 the limit: call 7 is refused    : 200 {'error': 'the probe already ran 6 times in this listener run; restart the listener to repeat it', 'calls_so_far': 6} | applyTransform [('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1)] | Update [('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',)] | marks []
 3016 spies over all cases: forbidden members, subscripts, iterations: []
-3016a applyTransform statements: ['ret = target.applyTransform()', 'ret = target.applyTransform(own_tx)', '_v, err = _tl_call(lambda: layer.applyTransform(t))'] | forbidden call syntax: [] | counter before the read: True | route documented: True | dispatched: True | mark title: Glyphbridge expand | version 0.241
+3016a applyTransform statements: ['ret = target.applyTransform()', 'ret = target.applyTransform(own_tx)', '_v, err = _tl_call(lambda: layer.applyTransform(t))'] | forbidden call syntax: [] | counter before the read: True | route documented: True | dispatched: True | mark title: Glyphbridge expand | version 0.243
 
 ==== v0.219 /debug/tryhistory and the tryexpand bracket ====
 3020a without go                     : 200 {'error': "reads FontLab's history values of the glyph, its active layer and shape 0: hasHistoryStates, currentHistoryState(), initialHistoryState(), historyStates(True) and historyStates(False), each called once and never called before; nothing is changed. Add &go=yes to run it."} | edits [] | Update [] | marks []
@@ -6114,7 +6114,7 @@ departures from _EDIT_ACCEPTS: []
 3030a  trace: [('Started', 0, 0), ('applyTransform', 0), ('Finished', 0, 0)]
 3031 no flItems: not counted         : 200 {'error': 'bracket=yes needs fontlab.flItems, which is missing: nothing was touched', 'calls_so_far': 0} | applyTransform [] | Update [] | marks []
 3032 spies over all cases: forbidden members, subscripts, iterations: []
-3032a never called: [] | bracket call statements: ['ret = items.notifyEditActionStarted()', 'ret = items.notifyEditActionFinished()'] | Finished guarded by started: True | routes documented: True True | dispatched: True True | version 0.241
+3032a never called: [] | bracket call statements: ['ret = items.notifyEditActionStarted()', 'ret = items.notifyEditActionFinished()'] | Finished guarded by started: True | routes documented: True True | dispatched: True True | version 0.243
 
 ==== v0.220 /debug/tryexpand mark variants ====
 3040a mark=glyph                     : 200 {'error': 'mark must be "recursive" (notifyChangesApplied on the glyph, recursive) or "shape" (on the expanded shape), or left out'} | applyTransform [] | Update [] | marks []
@@ -6129,7 +6129,7 @@ departures from _EDIT_ACCEPTS: []
 3046 the variant mark raises         : 200 {'outcome': 'expanded', 'expanded': True, 'mark': 'shape', 'variant_mark': {'called': True, 'call': 'flItems.notifyChangesApplied(title, <the expanded shape>, False)', 'call_error': 'RuntimeError: notifyChangesApplied boom', 'glyph_has_changes': 'unknown'}, 'fontlab_changed_mark': {'called': False, 'reason': 'replaced by mark=shape (research)'}, 'synced_with_fontlab': True, 'calls_so_far': 1} | applyTransform [('applyTransform', 0)] | Update [('P72Mod',)] | marks [('Glyphbridge expand', 'XTShape', False)]
 3047 nothing changed: no mark        : 200 {'outcome': 'unchanged', 'expanded': False, 'mark': 'recursive', 'variant_mark': {'called': False, 'reason': 'the glyph did not change'}, 'calls_so_far': 1} | applyTransform [('applyTransform', 0)] | Update [] | marks []
 3048 spies over all cases: forbidden members, subscripts, iterations: []
-3048a notifyChangesApplied call statements: ['ret = items.notifyChangesApplied(_MARK_TITLES["tryexpand"], target, recursive)'] | never called: [] | route documented: True | dispatched: True | version 0.241
+3048a notifyChangesApplied call statements: ['ret = items.notifyChangesApplied(_MARK_TITLES["tryexpand"], target, recursive)'] | never called: [] | route documented: True | dispatched: True | version 0.243
 
 ==== v0.221 POST /glyph/expand ====
 3060a not JSON                      : 400 request body was not valid JSON
@@ -6180,7 +6180,7 @@ departures from _EDIT_ACCEPTS: []
 3078a OUTPUT line, write       : ('expand xt1a: 1 shape (verified)', True) | change verdict: yes
 3078b OUTPUT line, refused     : REFUSED expand xt1e: shape 0 is a component of 'xt9src'; expanding a component would break its link to its sou | change verdict: no
 3079 spies over all cases: forbidden members, subscripts, iterations: []
-3079a applyTransform statements: ['"""ONE shape.applyTransform() per named shape of one checked glyph, then the verdict, the sync and the recursive mark."""', 'step, touched = f"shape {p[\'index\']}: applyTransform()", True', 'chk["shapes"][p["index"]].applyTransform()'] | forbidden call syntax: [] | recursive mark: ('expand',) 1 | title: Glyphbridge expand transformation | guard full: True | activity: expand | route documented: True | dispatched: True | version 0.241
+3079a applyTransform statements: ['"""ONE shape.applyTransform() per named shape of one checked glyph, then the verdict, the sync and the recursive mark."""', 'step, touched = f"shape {p[\'index\']}: applyTransform()", True', 'chk["shapes"][p["index"]].applyTransform()'] | forbidden call syntax: [] | recursive mark: ('expand',) 1 | title: Glyphbridge expand transformation | guard full: True | activity: expand | route documented: True | dispatched: True | version 0.243
 
 ==== v0.222 /debug/trymaster ====
 3080 state     no go: nothing runs : 200 {'error': "stage=state reads, for every master by name, the glyph's layer: isMasterLayer(), isActive(), advanceWidth and inkBox(), never called live before; nothing is changed. Add &go=yes to run it."} | calls []
@@ -6324,7 +6324,7 @@ departures from _EDIT_ACCEPTS: []
 3182e a curve point refuses the nodes' box: (None, 'the layer holds a curve point; a box from the nodes is the ink box for straight contours only') | no outline: (None, "the layer's outline was not listed") | no width: {'error': "the layer's advance width was not read"}
 3183 width mr_e Bold 520           : 200 {'call': "findLayer('Bold').advanceWidth = value", 'current_master_after': 'Regular', 'current_master_unchanged': True} | writes [('advanceWidth=', 'mr_e', 'Bold', 520.0), ('Update', 'mr_e')]
 3099 spies over all cases: forbidden members touched: []
-3099a static scan: forbidden call syntax: [] | setActive calls: ['layer.setActive()', 'prev.setActive()', 'layer.setActive()'] | in stage setactive: 1 in route A: 2 | setMaster only in stage setmaster: True | in debug_try_master, the counter before setActive and the width: True | the new stages after the counter: True | one write per stage: 2 1 1 1 1 1 1 1 | marks: 1 | route registered once: True | in the module docstring: True True | max 10 | version 0.241
+3099a static scan: forbidden call syntax: [] | setActive calls: ['layer.setActive()', 'prev.setActive()', 'layer.setActive()'] | in stage setactive: 1 in route A: 2 | setMaster only in stage setmaster: True | in debug_try_master, the counter before setActive and the width: True | the new stages after the counter: True | one write per stage: 2 1 1 1 1 1 1 1 | marks: 1 | route registered once: True | in the module docstring: True True | max 10 | version 0.243
 3099b v0.237 static scan: addShape calls: 1 | in the draw branch: 1 | setActive in the draw branch: False | stage=draw in the module docstring: True
 
 ==== v0.224 several masters ====
@@ -6521,6 +6521,13 @@ departures from _EDIT_ACCEPTS: []
 3222 width, targeted: {'set': True, 'before': 500.0, 'after': 650.0, 'outline_untouched': True} | calls [('layer.advanceWidth =', 'mm_a', 'Regular', 650.0), ('mark', 'mm_a', 'width', None)] | widths {'Regular': 650.0, 'Bold': 600.0}
 3222b margins of a targeted write: FontLab's own for the named layer (its ink box 90-410, not the nodes' 100-400): {'lsb': 90.0, 'rsb': 90.0, 'advance': 500.0} | calls [('inkBox', 'Regular')]
 3222c no ink box to read: no margins: None
+3223 current Bold, plain, 50/60: from the nodes: {'set': True, 'route': 'layer_transform', 'changed': True, 'before': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'after': {'lsb': 50.0, 'rsb': 60.0, 'advance': 410.0}, 'expected_advance': 410.0} | calls [('applyTransform', 'Bold', -50.0), ('layer.advanceWidth =', 'mm_a', 'Bold', 410.0), ('mark', 'mm_a', 'sidebearings', None)] | widths {'Regular': 500.0, 'Bold': 410.0}
+3223b a glyph on Regular is aligned first, then the nodes: {'set': True, 'route': 'layer_transform', 'changed': True, 'before': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'after': {'lsb': 50.0, 'rsb': 60.0, 'advance': 410.0}, 'expected_advance': 410.0} | calls [('setActive', 'mm_b', 'Bold'), ('applyTransform', 'Bold', -50.0), ('layer.advanceWidth =', 'mm_b', 'Bold', 410.0), ('mark', 'mm_b', 'sidebearings', None)]
+3223c one master, plain: {'set': True, 'route': 'layer_transform', 'changed': True, 'before': {'lsb': 100.0, 'rsb': 100.0, 'advance': 500.0}, 'after': {'lsb': 50.0, 'rsb': 60.0, 'advance': 410.0}, 'expected_advance': 410.0} | calls [('applyTransform', 'Regular', -50.0), ('layer.advanceWidth =', 'mm_d', 'Regular', 410.0), ('mark', 'mm_d', 'sidebearings', None)]
+3223d a component -> setSB: {'set': False, 'route': 'modern', 'changed': False, 'before': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'after': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'expected_advance': 410.0, 'reason': 'the re-read margins do not match the request: lsb_ok, rsb_ok, advance_ok'} | calls [('setSB', 'Bold', 50.0, 60.0, True)]
+3223d a composite (brush) -> setSB: {'set': False, 'route': 'modern', 'changed': False, 'before': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'after': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'expected_advance': 410.0, 'reason': 'the re-read margins do not match the request: lsb_ok, rsb_ok, advance_ok'} | calls [('setSB', 'Bold', 50.0, 60.0, True)]
+3223d an element transform -> setSB: {'set': False, 'route': 'modern', 'changed': False, 'before': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'after': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'expected_advance': 410.0, 'reason': 'the re-read margins do not match the request: lsb_ok, rsb_ok, advance_ok'} | calls [('setSB', 'Bold', 50.0, 60.0, True)]
+3223d a quadratic outline -> setSB: {'set': False, 'route': 'modern', 'changed': False, 'before': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'after': {'lsb': 100.0, 'rsb': 200.0, 'advance': 600.0}, 'expected_advance': 410.0, 'reason': 'the re-read margins do not match the request: lsb_ok, rsb_ok, advance_ok'} | calls [('setSB', 'Bold', 50.0, 60.0, True)]
 3223 no setActive under a targeted master: _align_glyph calls 2 | one behind 'elif not targeted': True | one aligns the current master: True | switch-back names left: 0
 3150 no go, how=plain         : 200 {'error': 'how=plain calls font.removeGlyph(name) ONLY and deletes ONE glyph. Add &go=yes to run it.', 'calls_so_far': {'plain': 0, 'notify': 0, 'modern': 0, 'legacy_update': 0}} | names ['.notdef', 'dl_k', 'dl_x1_yes', 'dl_x2_yes', 'dl_a'] | calls [] | forbidden []
 3150 no go, how=notify         : 200 {'error': 'how=notify calls font.removeGlyph(name), then ONE flItems.notifyPackageContentUpdated(<package fgId>), and deletes ONE glyph. Add &go=yes to run it.', 'calls_so_far': {'plain': 0, 'notify': 0, 'modern': 0, 'legacy_update': 0}} | names ['.notdef', 'dl_k', 'dl_x1_yes', 'dl_x2_yes', 'dl_a'] | calls [] | forbidden []
@@ -6585,7 +6592,7 @@ departures from _EDIT_ACCEPTS: []
 3156 static scan of /debug/trydelete (code only): forbidden call syntax: [] | font.update() calls: 1 | inside the legacy_update branch: True | removeGlyph calls: 1 | deleteGlyph calls: 1 | glyph.layer reads: 0 | subscripts of a native object: [] | scanned code tokens > 600: True
 3156a static scan of the notify helper: one notification: 1 | any update call: False
 3156b delete_glyph unchanged: removeGlyph then font.update(): True True
-3157 version: {'version': '0.241'}
+3157 version: {'version': '0.243'}
 
 ==== v0.236: the layer's own advance width when the layer read is not the glyph's active one ====
 3158 current Bold, mm_a active Bold         -> Bold | layer_metrics None
@@ -6594,4 +6601,4 @@ departures from _EDIT_ACCEPTS: []
 3161 one master                            -> has layer_metrics: False
 3162 refusal wording, no master named      -> the current master is 'Bold'
 3163 refusal wording, Bold named           -> the request named master 'Bold'
-3164 version: {'version': '0.241'}
+3164 version: {'version': '0.243'}

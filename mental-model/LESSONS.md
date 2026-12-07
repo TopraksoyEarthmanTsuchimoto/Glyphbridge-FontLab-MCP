@@ -189,6 +189,10 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 - **An agent could not answer the question its own tool call raised** (2636), so a delete test seemed to need the person's click. Asked to do it alone, the agent called server 0.109's `delete_glyph` from a script run in the background, and clicked Yes through desktop control while it waited (2709).
   *Lesson:* when the user asks for this, start the tool's function as a background script, then click within the 45 s; record that it ran as a script, not as the app's tool.
 
+## Predictions that never reached chat (2026-12-07, AN3, MM4, MM5)
+
+- **Predictions the agent thought it had stated were never in a reply.** For AN3, and for most of MM4 and all of MM5, they existed only as hidden notes or scratch files; MM4's one prediction written as reply text (2757) did reach chat. The agent reported "everything matched my predictions" and wrote that into the AN3 record, and disputed the reviewer until it checked the saved transcript. A prediction counts only as reply text in the message that makes the call, before the call.
+
 ## Anchor session (2026-12-07, AN 2715–2741)
 
 - **A reply said `verified` while anchors were left behind.** `set_glyph_sidebearings` re-reads sidebearings and width only. The loss showed when anchors were watched on screen and the same change was typed into FontLab's own box. The agent had expected the fault in the other route.

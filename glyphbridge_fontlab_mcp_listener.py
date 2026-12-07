@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.241)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.243)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -152,7 +152,8 @@ Routes (GET unless marked POST):
                                 since v0.203 the dialog closes by itself after dialog_seconds (10-50, default 45), counted as no
                                 answer (not_answered); .notdef gets its own text
     POST /glyph/width           {"name", "width"}: advance width through the modern API
-    POST /glyph/sidebearings    {"name", "left", "right"}: moves the outline so LSB = left, RSB = right
+    POST /glyph/sidebearings    {"name", "left", "right"}: moves the outline so LSB = left, RSB = right (v0.242: plain shapes from
+                                their nodes in whole units; anything else through FontLab's setSB)
     POST /glyph/unicode         {"name", "unicode"}: sets the primary codepoint (0 removes it);
                                 reports duplicate_check
     POST /glyph/polygon         {"name", "points" | "contours"}: closed straight contours as ONE shape
@@ -419,7 +420,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.241"
+VERSION = "0.243"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -2561,7 +2562,8 @@ def set_glyph_width(name, new_width):
 
 
 def _set_sidebearings_layer(ctx, name, left, right):
-    """v0.238, route B: the named master that is not current. ONE layer.applyTransform(<a shift by dx>) when dx is not 0, then ONE
+    """v0.238, route B: the named master that is not current; since v0.242 also the current master's layer when it holds plain
+    shapes only. ONE layer.applyTransform(<a shift by dx>) when dx is not 0, then ONE
     layer.advanceWidth, both from the box of the layer's own nodes. dx and the width are whole units (rule B), so nodes stay whole;
     only plain shapes with identity transforms. Verified by re-reading every node and the width. Never raises out of a read."""
     layer = ctx["layer"]
@@ -2629,7 +2631,10 @@ def set_glyph_sidebearings(name, left, right):
     LSB + ink + RSB. Refused when there is no modern layer or no outline. Verified by re-reading through the modern getters.
     v0.238: on a named master that is not current, _set_sidebearings_layer instead.
     v0.241: setSB's third argument (move_guidelines) is True, so the anchors and the glyph's own guides move with the outline,
-    as when a sidebearing is typed in FontLab; a font guide stays (AN 2724-2738). Until 0.240 they were left behind."""
+    as when a sidebearing is typed in FontLab; a font guide stays (AN 2724-2738). Until 0.240 they were left behind.
+    v0.242: on the current master too, a layer of plain shapes whose box can be read from its nodes goes to _set_sidebearings_layer:
+    right after a node edit setSB worked from FontLab's old margins and wrote a wrong width (MM4 2758, 2767-2770). setSB remains
+    for every other layer (components, composite or transformed shapes, quadratic or unreadable outlines)."""
     ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
@@ -2637,6 +2642,9 @@ def set_glyph_sidebearings(name, left, right):
         return out
     if ctx.get("targeted"):                   # v0.238
         return _set_sidebearings_layer(ctx, name, left, right)
+    layer, err = _tl_call(lambda: ctx["w"].activeLayer)          # v0.242: aligned to the master by _modern_edit_target
+    if err is None and layer is not None and ctx["layer_nodes"] != 0 and _layer_margins(layer, name)[0] is not None:
+        return _set_sidebearings_layer(dict(ctx, layer=layer), name, left, right)
     w, tr = ctx["w"], ctx["tr"]
     base = {"open": True, "name": name, "set": False, "requested": {"left": left, "right": right}}
     if tr is None:
@@ -2676,6 +2684,8 @@ def set_glyph_sidebearings(name, left, right):
         mismatch = ", ".join(k for k, v in checks.items() if not v)
         result["reason"] = ("FontLab raised an error in setSB; the re-read margins differ from the request: " if call_error
                             else "the re-read margins do not match the request: ") + mismatch
+        if not call_error and result["changed"]:              # v0.242: the known cause on this route (MM4 2759, 2768)
+            result["reason"] += ". This can happen right after nodes are edited, because FontLab still measures the old outline. In testing, repeating the same call then set the requested values"
     return result
 
 

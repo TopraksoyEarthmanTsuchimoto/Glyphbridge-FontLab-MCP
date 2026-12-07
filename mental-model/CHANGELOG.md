@@ -4,9 +4,21 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.243 (2026-12-07): a clearer sidebearing error
+
+Wording only: the sentence added when `setSB` changes a glyph but the re-read margins differ now reads "This can happen right after nodes are edited, because FontLab still measures the old outline. In testing, repeating the same call then set the requested values". The user's request. Stub-tested (308); deployed and started by `/restart`; the sentence was not seen live.
+
+## Server v0.112 (2026-12-07): the sidebearing description names the quadratic exception
+
+Wording only: `set_glyph_sidebearings`' description said every layer of plain shapes is written from its nodes; quadratic outlines go through `setSB`. Built at the session's end (autonomous mode). Not loaded by an AI app.
+
+## Listener v0.242 / server v0.111 (2026-12-07): sidebearings from the nodes on plain shapes
+
+`set_glyph_sidebearings` on the current master takes the node-based route of 0.238 when the layer holds plain shapes whose box can be read: right after a node move FontLab's `setSB` worked from the old outline and wrote a wrong width (MM4 2758–2770). Those layers are now written in whole units (`sidebearings_rounded` says when that differs). Components, composite or transformed shapes and quadratic or unreadable outlines still go through `setSB`; its failure now names the known cause and the repeat. The user's choice. Stub-tested (3223); run live in MM5 2772–2783 ([LIVE-TESTS.md](LIVE-TESTS.md)). Server 0.111 (the tool description) was not loaded by an AI app yet.
+
 ## Listener v0.240 and v0.241 / server v0.110 (2026-12-07): anchors and guides follow a sidebearing change
 
-0.240 built after the user's "Yes, build and run" (the probe); 0.241 and server 0.110, the fix, were the agent's choice in autonomous mode, kept by the user ("Yes, keep it"). Stub-tested (290–297, 303); deployed and started by `/restart`; run live in AN2 2731–2741 ([LIVE-TESTS.md](LIVE-TESTS.md)). Server 0.110 was not loaded by an AI app yet.
+0.240 built after the user's "Yes, build and run" (the probe); 0.241 and server 0.110, the fix, were the agent's choice in autonomous mode, kept by the user ("Yes, keep it"). Stub-tested (290–297, 303); deployed and started by `/restart`; run live in AN2 2731–2741 ([LIVE-TESTS.md](LIVE-TESTS.md)). Server 0.110 ran inside Claude Code in AN3 2742–2746 (one run, one master, two anchors).
 
 - 0.240, research: `/debug/trymetrics&guides=yes` passes True as `setSB`'s third argument (`move_guidelines`); one font open, 4 calls per run.
 - 0.241: `set_glyph_sidebearings` passes True there, so anchors and the glyph's own guides move with the outline and font guides stay. Until then they were left behind on the current master (AN 2724–2729).

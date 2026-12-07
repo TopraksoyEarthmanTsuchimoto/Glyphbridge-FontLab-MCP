@@ -122,7 +122,8 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | the legacy display refresh back in those four routes; the Power Brush risk in the root README (also, once per conversation, in chat until server 0.106) | 0.232 (run live 2458 and V232 2490–2503: the three tools with no `display_refresh` field; an armed brush glyph flattened by `create_glyph`, 2501) | 0.104 (the same) |
 | a `master` parameter on ten tools: a named master's layer, switched for the call and back until 0.237 (design d, second build) | 0.233 (run live: MP1–MP3, 2514–2624; the outline read right from 0.236, V236 2638–2649) | 0.105 (run live: MP1–MP3); 0.108 for the outline read (run as a script in V236; inside Claude Code in V108 2650–2657) |
 | a write with `master` to a master that is not current makes no layer switch, so FontLab's current master stays | 0.239 (run live: NW 2670–2689, two masters, one run each) | 0.109 (one write run as a script, 2688; inside Claude Code V109 2690–2696) |
-| anchors and glyph guides follow `set_glyph_sidebearings`; the description says so | 0.241 (live, 2739, 2740) | 0.110 (not loaded by an AI app yet) |
+| anchors and glyph guides follow `set_glyph_sidebearings`; the description says so | 0.241 (live, 2739, 2740, 2745) | 0.110 (live, 2745) |
+| sidebearings right after a node move, plain shapes; other shapes and quadratic outlines can still fail, a repeat sets it ([topics/geometry.md](topics/geometry.md) §8c) | 0.242 (live, 2773–2783) | 0.112 (not loaded by an AI app yet) |
 | the Power Brush issue told by the root README alone, in calmer words; no notice in chat | — | 0.107 (V107 2633–2637) |
 
 

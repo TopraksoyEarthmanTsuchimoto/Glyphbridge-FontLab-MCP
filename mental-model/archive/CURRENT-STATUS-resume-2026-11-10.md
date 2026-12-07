@@ -277,3 +277,15 @@ Last verified: 2026-12-07 after the build of listener 0.239 / server 0.109 (a wr
 - **Anchor check finished (2026-12-07, AN 2715–2730, [LIVE-TESTS.md](../LIVE-TESTS.md); facts: [topics/geometry.md](../topics/geometry.md) §8c): next, the user's choice of a fix or of research first.**
 
 - **Anchors left behind (AN 2724–2729):** `set_glyph_sidebearings` on the current master, the ordinary case, one master included, moves the outline but not the anchors, and its reply says `verified`; FontLab's own sidebearing box moves them. On a master that is not current the tool moves them. Not fixed. The tool description's "exactly as when a person drags the sidebearing lines" is doubtful (dragging not run) and stays until the fix is chosen.
+
+## Moved on 2026-12-07, at the next session's start
+
+Last verified: 2026-12-07 after the build of listener 0.241 / server 0.110 (anchors and guides follow a sidebearing change): headers match; four harnesses PASS at 6597 + 58 + 121 + 2214; the deployed listener identical, started by `/restart` (`/version` 0.241); run live in AN2 2731–2741 ([LIVE-TESTS.md](../LIVE-TESTS.md)). Server 0.110 has not been loaded by an AI app (only its `--check`); server 0.109 ran in the session that built it. Checked again at that session's end against the working tree on top of commit `694c49f`, not yet committed (tests PASS at the same counts, md5 unchanged, deployed copy identical, `/version` 0.241). The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).
+
+## Moved on 2026-12-07, after the sidebearing fix
+
+Last verified: 2026-12-07 after the build of listener 0.241 / server 0.110 (anchors and guides follow a sidebearing change): headers match; four harnesses PASS at 6597 + 58 + 121 + 2214; the deployed listener identical, started by `/restart` (`/version` 0.241); run live in AN2 2731–2741 ([LIVE-TESTS.md](../LIVE-TESTS.md)). Server 0.110 ran inside Claude Code in AN3 2742–2746 (the anchor change, one run); server 0.109 ran in the session that built it. Checked again at the next session's start against commit `fad2d64` (tests PASS at the same counts, md5 unchanged, deployed copy identical, `/version` 0.241). The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).
+
+## Moved on 2026-12-07, at the session's end
+
+- **Anchors fixed (2026-12-07, listener 0.241 / server 0.110; AN 2715–2730, AN2 2731–2741, AN3 2742–2746, [LIVE-TESTS.md](../LIVE-TESTS.md); facts: [topics/geometry.md](../topics/geometry.md) §8c).** The user kept the fix ([DECISIONS.md](../DECISIONS.md)). **Next: the user's choice.**

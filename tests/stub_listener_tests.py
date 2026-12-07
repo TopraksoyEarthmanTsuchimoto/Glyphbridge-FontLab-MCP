@@ -13554,6 +13554,32 @@ sb_setup(); _c2, _r = T("mm_a", mm="ok"); print("3222b margins of a targeted wri
                                               ns["_edit_margins"](_c2), "| calls", MM["calls"])
 del MMLayer.inkBox
 sb_setup(); _c2, _r = T("mm_a", mm="ok"); print("3222c no ink box to read: no margins:", ns["_edit_margins"](_c2))
+# v0.242: the current master takes route B too on plain shapes; setSB only where the nodes cannot decide (MM4 2758, 2767-2770)
+_sb242_margins = ns["_modern_margins_read"]
+def _setsb242(self, left, right, move_guidelines, all_layers, tr):
+    MM["calls"].append(("setSB", self._active, left, right, move_guidelines))
+MMGlyph.setSB = _setsb242
+def sb_current(contours=None, element=None, masters=("Regular", "Bold"), master="Bold", **kw):
+    ns["_REQUEST_TARGET"]["master"] = None                      # no master named: an earlier case leaves one set
+    mm_setup(masters=masters, master=master); NE(f"{_F}|{_K}|{master}"); MM["calls"].clear(); SB.clear(); SB.update(kw)
+    one = lambda: contours() if callable(contours) else (contours or [_c([_n(100, 0), _n(400, 0), _n(400, 300), _n(100, 300)])])
+    SB["contours"] = {"Regular": one(), "Bold": one()}
+    SB["element"] = element or {}
+    G = MM["G"]
+    ns["_move_snapshot"] = lambda name: {"contours": [{"closed": c["closed"], "nodes": [dict(x) for x in c["nodes"]]} for c in SB["contours"][G[name]._active]]}
+    ns["_trymetrics_transform"] = lambda: ("tr", "stub")
+    ns["_modern_margins_read"] = lambda w, tr: ({"lsb": 100.0, "rsb": 200.0, "advance": 600.0}, None)   # FontLab's old numbers
+def sb_cur(glyph, left, right):
+    return sb_view(ns["set_glyph_sidebearings"](glyph, left, right))
+sb_current(); print("3223 current Bold, plain, 50/60: from the nodes:", sb_cur("mm_a", 50, 60), "| calls", MM["calls"],
+                    "| widths", {l: v._w for l, v in MM["G"]["mm_a"]._layers.items()})
+sb_current(); print("3223b a glyph on Regular is aligned first, then the nodes:", sb_cur("mm_b", 50, 60), "| calls", MM["calls"])
+sb_current(masters=("Regular",), master="Regular"); print("3223c one master, plain:", sb_cur("mm_d", 50, 60), "| calls", MM["calls"])
+for _tag, _kw in (("a component", {"element": {"is_component": True}}), ("a composite (brush)", {"element": {"is_composite": True}}),
+                  ("an element transform", {"element": {"matrix": dict(ns["_MOVE_IDENTITY"], dx=5.0)}}),
+                  ("a quadratic outline", {"contours": [_c([_n(0, 0), _n(50, 50, "Off"), _n(100, 0)])]})):
+    sb_current(**_kw); print("3223d", _tag, "-> setSB:", sb_cur("mm_a", 50, 60), "| calls", MM["calls"])
+ns["_modern_margins_read"] = _sb242_margins; del MMGlyph.setSB
 ns.update(_sb_saved); del MMLayer.applyTransform
 _sw238 = src[src.index("def set_glyph_width("):]
 print("3223 no setActive under a targeted master: _align_glyph calls", len(_re83.findall(r"_align_glyph\(", _code233)) - 1,

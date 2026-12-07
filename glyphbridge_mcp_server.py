@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.110)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.112)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -44,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.110"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.112"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1918,7 +1918,7 @@ def write_glyph_sidebearings(name: str, left: float, right: Any = None) -> dict:
     }
     if data.get("display_note"):
         result["display_note"] = data["display_note"]
-    if data.get("sidebearings_rounded"):                  # v0.109: a master that is not current is written in whole units
+    if data.get("sidebearings_rounded"):                  # v0.109, v0.111: plain shapes are written in whole units
         result["sidebearings_rounded"] = data["sidebearings_rounded"]
     _add_guard_fields(result, data)
     _mark_modified(result, bool(data.get("changed")))
@@ -6367,10 +6367,13 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     FontLab's screen (centre info box, ghost fill, grid thumbnail) refresh only when the person switches to the grid tab and
     back; the saved numbers are right. If other glyphs use this glyph as a component, they may not follow the change (the
     reply's component_note; get_glyph_outline on such a glyph says source_in_step).
-    On a master that is not current (see master) the layer must hold plain shapes only: components, Power Brush shapes and element
-    transforms are refused there. The outline is shifted by whole units and the width is a whole number, taken from the nodes and
-    the curves' own extremes; when that differs from the request (a fraction was asked for, or a curve's extreme is not a whole
-    number) the reply says sidebearings_rounded.
+    On a layer of plain shapes only (no component, Power Brush shape or element transform) with straight and cubic segments
+    (listener 0.242 or newer; quadratic outlines are not among them) the outline is
+    shifted by whole units and the width is a whole number, taken from the nodes and the curves' own extremes, and every node is
+    re-read; when that differs from the request (a fraction was asked for, or a curve's extreme is not a whole number) the reply
+    says sidebearings_rounded. Any other layer goes through FontLab's own sidebearing call, which right after a node edit can work
+    from the old outline: the call then fails and says so, with the glyph changed; tell the person, and repeating the same call has
+    set it. On a master that is not current (see master) only such a straight or cubic layer of plain shapes is accepted.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
