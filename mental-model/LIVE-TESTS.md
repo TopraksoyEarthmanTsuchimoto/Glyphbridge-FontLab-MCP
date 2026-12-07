@@ -2913,7 +2913,7 @@ Reading (one run each): on Windows, minimizing FontLab does not slow the listene
 
 **Reading (one run):** on a font with one master, opening a glyph added no service layer; with two compatible masters it did (2484). The tools that count layers today on fonts with one master (`add_component`'s one-layer check, the `.notdef` count) do not meet `#instance` this way. The font holds nothing to keep.
 
-### 2514–2527, 2545 MP1: the `master` parameter live, a partial run (2026-12-05; listener 0.234 / server 0.105, FontLab 8.9.5 in Demo mode, through Antigravity IDE with Gemini 4 Hydrogen Medium; a font made with File > New Font, a second master added in the GUI; no File > Save stage, nothing saved; plan: [MP1-PLAN.md](MP1-PLAN.md))
+### 2514–2527, 2545 MP1: the `master` parameter live, a partial run (2026-12-05; listener 0.234 / server 0.105, FontLab 8.9.5 in Demo mode, through Antigravity IDE with Gemini 4 Hydrogen Medium; a font made with File > New Font, a second master added in the GUI; no File > Save stage, nothing saved; plan: [MP1-PLAN.md](archive/MP1-PLAN-runs-2026-12-07.md))
 
 **Why:** the first live run of the `master` parameter (listener 0.233 and 0.234, server 0.105). **Predictions:** 2514–2527 are the plan's, written before the run; 2545 and the `finish_changes` count of 27 are not in the plan, and whether they were stated in chat before the call is not recorded. **Review (2026-12-05, a Claude Code session):** 2527 ran its five calls at the same time, which server 0.105 does not handle safely (its per-call state is shared without a lock, [CURRENT-STATUS.md](CURRENT-STATUS.md)); 2545 differs from 2527 in the selection, the tool and the parallel calls, so the cause of 2527 is open ([WATCH-POINTS.md](WATCH-POINTS.md)). The rows below are as recorded in the run.
 
@@ -2937,7 +2937,7 @@ Reading (one run each): on Windows, minimizing FontLab does not slow the listene
 | 2545 | follow-up: the person clicks `Regular` (title `"Unnamed: Regular"`, `mp1_a` still selected), then `set_glyph_width mp1_g` 510, `master` `Bold` (`mp1_g` not selected) | 500 → 510 on `Bold`, `current_master` `Regular`, `active_layer_restored` true, `current_master_unchanged` true | Held (`width_source` modern, `current_master_unchanged` `true`) |
 | — | `finish_changes`; the person closes the font without saving | 27 changes, `complete`; bold save reminder | Held (`27` changes: 21 Stage A + 5 in 2527 + 1 in 2545) |
 
-### 2550–2561 MP2: the repeat of MP1, a partial run (2026-12-05 and 2026-12-06; listener 0.234 / server 0.105, FontLab 8.9.5 in Demo mode, through Codex; a font made with File > New Font, a second master added in the GUI; no File > Save stage, nothing saved; plan: [MP1-PLAN.md](MP1-PLAN.md), MP2)
+### 2550–2561 MP2: the repeat of MP1, a partial run (2026-12-05 and 2026-12-06; listener 0.234 / server 0.105, FontLab 8.9.5 in Demo mode, through Codex; a font made with File > New Font, a second master added in the GUI; no File > Save stage, nothing saved; plan: [MP1-PLAN.md](archive/MP1-PLAN-runs-2026-12-07.md), MP2)
 
 **Predictions:** the plan's for 2550–2560 and 2561a–b, written before the run; the run's record says each was stated in chat before its call, which the shared transcript (its final messages and question cards only) neither shows nor contradicts. 2561c (the repeat) and 2561d (`finish_changes` for the partial package, the plan's 2576) are not in the plan, and 2561c's entry names both possible outcomes, so it is not a prediction. Calls were serial, per the plan. The Add Layer dialog screenshot showed `Bold`, All glyphs, Add font master, Skip, with fill and rasterize unchecked. The user confirmed each planned title change.
 
@@ -3009,6 +3009,71 @@ Reading (one run each): on Windows, minimizing FontLab does not slow the listene
 | 2632 | `def broken(:` appended to the deployed copy; `/restart`; the real file copied back; `/version`; a capture | `restarting` false with a `SyntaxError`; 0.235 keeps answering; no new start lines | Held: `SyntaxError … line 20573`; the real file back, md5 identical |
 
 **Reading:** a running listener restarts itself, and a broken file is refused with the old listener left running; one run each. Windows freed the port at once. **Not run:** the retries while the port is not free and the fall-back to the old listener; a restart into another version; macOS.
+
+### 2633–2637 V107: the live check of server 0.107 (2026-12-07; listener 0.235 / server 0.107, FontLab 8.9.5 in Demo mode, through Claude Code; a new font from `create_font`; no File > Save stage, nothing saved)
+
+**Predictions:** stated in chat before each step. The plan named a font opened from a file; the user asked why the agent did not make one, and a new font was used: 0.107 changed tool descriptions only.
+
+| # | Call or step | Predicted | Result |
+|---|---|---|---|
+| 2633 | `fontlab_status` | 0.235 / 0.107 | Held; no font open |
+| — | the loaded descriptions of `create_glyph`, `delete_glyph`, `set_glyph_unicode` | no Power Brush notice | Held |
+| 2634 | `create_font`, no name | a new `Unnamed…` font | Held: "Unnamed Regular" |
+| 2635 | `create_glyph` `v107_yes` | created with a layer; no Power Brush mention | Held |
+| 2636 | `delete_glyph` `v107_yes`, sent together with a computer-use batch that waits and then presses `y` | both outcomes named: the key answers Yes, or the question closes after 45 s | Neither: deleted, no Power Brush mention, but the screenshot taken before the key press already showed the glyph gone. The Yes was a click the agent did not make (taken to be the user's, not confirmed) |
+| 2637 | `finish_changes` | 3 changes, one font, `complete`, a save reminder | Held |
+
+**Reading:** server 0.107 runs in Claude Code, and its replies and three descriptions carry no notice; one run. In this one try the agent's two calls did not overlap, so it could not answer a question raised by its own call. Seen afterwards, not predicted: closing the font with its X, FontLab asked "Save changes … before closing?" although only `.notdef` was left and 2636's reply had carried `save_question_note` (Don't Save; one run; whether the new glyph's mark or something else raised it was not isolated). **Not run:** `set_glyph_unicode`; the Claude Desktop chat and the other AI apps.
+
+### 2599–2624 MP3: the rest of MP2 (2026-12-07; listener 0.235 / server 0.107, FontLab 8.9.5 in Demo mode, through Claude Code in autonomous mode; a new font from File > New Font; no File > Save stage, nothing saved)
+
+**Predictions:** those of [MP1-PLAN.md](archive/MP1-PLAN-runs-2026-12-07.md), written before the run and restated in chat; 2599's listener version was corrected to 0.235 before the call. The agent did the GUI steps by desktop control.
+
+| # | Result |
+|---|---|
+| 2599–2603 | Held: no font open; "Unnamed Regular", one glyph; `mr14_a`–`mr14_g` created, R drawn (`verified`, advance 0), width 0 → 500 (modern), all marked |
+| 2604–2605b | Held: `Bold` added to all glyphs; `mr14_g` selected, the title still "Unnamed: Bold"; after the `Regular` row, "Unnamed: Regular". Before 2604 the agent cleared the grid's encoding view and selected `mr14_a` (not in the plan) |
+| 2606 | Held: R, `verified`, `master` `Regular`, `master_count` 2 |
+| 2607 | Held, five times: B on `Bold` `verified`, 50 / 50, width 500, `active_layer_restored` and `current_master_unchanged` true |
+| 2608 | Held: `Regular` `verified`; `Bold` `unverified`, computed 50 / 50 / 400 against FontLab's 100 / 100 / 300, vertical check held, `outline_lag_note` |
+| 2609 | Held: 500 → 520 on `Bold`; reads 500 (no master) and 520 (`Bold`) |
+| 2610 | Held: 500 → 480 on `Regular`, no refusal, the note that another master may follow |
+| 2611 | Held: `Bold` 60 / 70, width 530; an added read of `Regular`: 100 / 100, width 500 |
+| 2612a, 2612b | Held: node 2 (450,400) → (460,380) on `Bold`, `verified`, computed 50 / 40, FontLab's own 50 / 50 (`fontlab_sidebearings_current` false) |
+| 2612c | Probe (`stage=state`, the user's go-ahead): `Regular` active, 500, ink x 100–400; `Bold` 500, ink box x 50–450 although the node was at 460. The probe gives node counts, not positions |
+| 2612d | Held: (460,380) in the read, `unverified`, computed 50 / 40, ink width 410 |
+| 2612e | Probe again: `Bold`'s ink box still x 50–450; the read of 2612d did not bring it up to date |
+| 2613 | Held: `Bold` 2 contours, `verified`; an added read of `Regular` after 2622: 1 contour |
+| 2614 | Held: `draw_path` refused, nothing changed; its text calls `Bold` "the current master" and then says FontLab's current master is `Regular` |
+| 2615–2616 | Held: −40 in `Bold`'s table, `current_master` `Regular`; without `master` 0, `none`. Not predicted: with a master named, the `agent_instruction` of both kerning tools still says "the current master" was written or read |
+| 2617–2618 | Held: "Unnamed: Regular" after `mr14_c` and `mr14_e`; "Unnamed: Bold" after the `Bold` row |
+| 2619 | Held (screenshots): `mr14_a` 50 / 500 / 50; `mr14_b` 50 / 520 / 70; `mr14_c` 60 / 530 / 70; `mr14_d` the moved corner, its info box still 50 / 50 and the right margin marker 40; `mr14_e` two contours; `mr14_f` empty, width 480 (FontLab carried `Regular`'s width over); `mr14_g` empty, 500 |
+| 2620–2622 | Held: the panel showed the pair on `Bold` only; reads 520 and −40 on `Bold`; `mr14_b` and `mr14_c` 100 / 500 / 100 on `Regular` |
+| 2623–2624 | Held: 32 changes, `complete`; FontLab asked to save; Don't Save |
+
+**Deviation:** in 2601 and 2603 the last five calls were sent in one message each; they ran one after another, but each result was not read before the next.
+
+**Reading:** with two masters and straight contours, writes with `master` to glyphs neither selected nor current changed that master and left FontLab's current master alone, one run each; the ten tools that take `master` have now all run live (`draw_path` its refusal only). A layer's own `inkBox()` lagged after a node move and a read did not refresh it. **Not run:** curves, three masters, a write to the selected or current glyph (MP2 2559, MO1 2590c), Edit > Undo.
+
+### 2638–2649 V236: the outline read on a named master (2026-12-07; listener 0.236, FontLab 8.9.5 in Demo mode, autonomous mode; writes through Claude Code's server 0.107, the 0.108 reads by running the repository's server code as a script; a new font from `create_font`, two masters; no File > Save stage, nothing saved)
+
+**Predictions:** stated in chat before each step.
+
+| # | Call or step | Result |
+|---|---|---|
+| 2638 | `/restart` done before it; `fontlab_status` | Held: 0.236, no font open |
+| 2639–2642 | `create_font`; `mr15_a`, `mr15_g`; R on `mr15_a`, width 500; `Bold` added in FontLab; `mr15_g` selected, `Regular` clicked | Held |
+| 2643 | `draw_polygon` B on `mr15_a`, `master` `Bold` | Held: `verified`, 50 / 50, width 500 |
+| 2644 | 0.108 outline read, `Bold` | Held: `verified`, 50 / 50, 500, ink 400, `margins_source`; `current_master` `Regular` |
+| 2645 | control: 0.108, no master | Held: `verified`, 100 / 100, no `margins_source` |
+| 2646 | control: the same `Bold` read through 0.107 | Held: `unverified`, `Regular`'s 100 / 100 |
+| 2647 | width 520 on `Bold`; 0.108 read | Held: `verified`, 50 / 70, 520 |
+| 2648 | node (450,400) → (460,380) on `Bold`; 0.108 read | Held: `unverified`, 50 / 70 from the stale ink box, computed right 60, `outline_lag_note` |
+| 2649 | 0.108 `get_kerning` and `draw_path` on `Bold` | Held: neither calls `Bold` the current master; `draw_path` refused, nothing changed |
+
+`finish_changes`: 8 changes, `incomplete` because the listener had restarted; the font closed with Don't Save (FontLab asked).
+
+**Reading:** the outline read of a master that is not active is confirmed against that layer's own values, and stays `unverified` after a node move, one run each, straight contours. **Not run:** 0.108 inside an AI app; a read without `master` on a glyph out of step with the current master (stub-tested); components, curves, an element transform.
 
 ### MC series: the Mac visit (2026-11-30, a Mac with Apple Silicon, listener 0.222 / server 0.99, through Claude Desktop; no font open, nothing written; plan: [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md))
 

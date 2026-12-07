@@ -1,6 +1,8 @@
 # MP1 plan: the `master` parameter, live (listener 0.234 / server 0.105)
 
-The first live run of the second build of design d: ten tools that take a `master` parameter ([CHANGELOG.md](CHANGELOG.md) 0.233 and 0.234; the design: [DECISIONS.md](DECISIONS.md), "Refined 2026-12-05"; facts so far: [topics/masters.md](topics/masters.md) §7, §8). Planned 2026-12-05. **Partly run 2026-12-05–06** (MP1 2514–2527 and 2545; MP2 2550–2561, [LIVE-TESTS.md](LIVE-TESTS.md)): MP2's serial controlled pair showed that a write on the selected glyph moves FontLab's current master to `Bold`, while an unselected glyph stays on `Regular`; stage C stopped at 2561 because a repeated `Bold` outline read returned unverified sidebearing metrics. Steps 2562 onward and Stage D remain unrun. MO1 (2586–2598) settled the cause of 2561; the rest runs as MP3, below. Do not treat the master parameter as fully live-proven. When MP3 is done, this file goes to `archive/` at once (see the end of MP3).
+**Archived 2026-12-07:** MP1 2514–2527 and 2545, MP2 2550–2561 and MP3 2599–2624 ran (records: [LIVE-TESTS.md](../LIVE-TESTS.md)); 2528–2544, 2546–2549, 2562–2583 and 2625–2629 were not used. The text below is the plan as written.
+
+The first live run of the second build of design d: ten tools that take a `master` parameter ([CHANGELOG.md](../CHANGELOG.md) 0.233 and 0.234; the design: [DECISIONS.md](../DECISIONS.md), "Refined 2026-12-05"; facts so far: [topics/masters.md](../topics/masters.md) §7, §8). Planned 2026-12-05. **Partly run 2026-12-05–06** (MP1 2514–2527 and 2545; MP2 2550–2561, [LIVE-TESTS.md](../LIVE-TESTS.md)): MP2's serial controlled pair showed that a write on the selected glyph moves FontLab's current master to `Bold`, while an unselected glyph stays on `Regular`; stage C stopped at 2561 because a repeated `Bold` outline read returned unverified sidebearing metrics. Steps 2562 onward and Stage D remain unrun. MO1 (2586–2598) settled the cause of 2561; the rest runs as MP3, below. Do not treat the master parameter as fully live-proven. When MP3 is done, this file goes to `archive/` at once (see the end of MP3).
 
 **Why:** the build is stub-tested only. MP1 checks, on a font with two masters, that a named master that is not FontLab's current one is read and written, that the other master, FontLab's current master and every glyph's active layer stay as they were, and that FontLab shows the same. It also checks `set_glyph_width` on such a master (finding 2 of the 0.233 health check): its route sets the glyph-level `advanceWidth` after switching the active layer, while MR10 proved only the layer-level width route (2467).
 
@@ -70,7 +72,7 @@ The first live run of the second build of design d: ten tools that take a `maste
 
 ## What each outcome decides
 
-- **Stage C holds and stage D agrees:** the ten tools' `master` parameter counts as live-proven on two masters with straight contours (one run); [WHAT-WORKS.md](WHAT-WORKS.md) and [topics/masters.md](topics/masters.md) §7 say so, and [topics/refusals.md](topics/refusals.md) drops "stub-tested only" for the cases run.
+- **Stage C holds and stage D agrees:** the ten tools' `master` parameter counts as live-proven on two masters with straight contours (one run); [WHAT-WORKS.md](../WHAT-WORKS.md) and [topics/masters.md](../topics/masters.md) §7 say so, and [topics/refusals.md](../topics/refusals.md) drops "stub-tested only" for the cases run.
 - **2529 fails:** the glyph-level width route does not follow the active layer; propose a build that writes the named layer's own `advanceWidth` (the route of 2102).
 - **2534's wording flaw is seen:** propose correcting the refusal text under a named master.
 - **Any other failed prediction:** record it, stop that stage, and propose a follow-up before any design.
@@ -80,7 +82,7 @@ The first live run of the second build of design d: ten tools that take a `maste
 Written 2026-12-05, after the partial run and its review, before MP2 runs. It repeats the setup of stages A and B (their checks held in MP1), then a controlled pair for 2527, then the rest of stage C and stage D.
 
 **Rules added for MP2:**
-- **One tool call at a time.** Never several calls in one batch or in parallel: server 0.105 shares its per-call state between calls, so calls made at the same time can lose their master header or mix up their replies (the review of 2527, [CURRENT-STATUS.md](CURRENT-STATUS.md)); server 0.106 runs them one after another, but a test still changes one thing per call. Each result is read before the next call.
+- **One tool call at a time.** Never several calls in one batch or in parallel: server 0.105 shares its per-call state between calls, so calls made at the same time can lose their master header or mix up their replies (the review of 2527, [CURRENT-STATUS.md](../CURRENT-STATUS.md)); server 0.106 runs them one after another, but a test still changes one thing per call. Each result is read before the next call.
 - **Glyph `mp2_h` is the selected glyph.** The person selects it before clicking `Regular` (2556a) and selects nothing else until stage D. No write except 2559 names it.
 - Squares R and B, the common predictions and the other rules are those of MP1 above. Glyph roles: `mp2_a` … `mp2_e` the stage C writes, `mp2_f` the width control and the `draw_path` refusal, `mp2_g` the pair's glyph that is not selected, `mp2_h` the selected one.
 
@@ -139,15 +141,15 @@ The same call, one at a time, on a glyph that is not selected and on the selecte
 
 2578–2583 are spare.
 
-**What MP2 decides,** besides the outcomes listed for MP1: 2559 settles the watch point on 2527 ([WATCH-POINTS.md](WATCH-POINTS.md)). If the selected glyph moves the master, propose a listener fix (for example, restoring FontLab's master after the switch back, after a names-only check of the call) before the `master` parameter counts as working on a selected glyph; if not, the cause was the parallel calls, which the server lock (server 0.106, proposed) removes.
+**What MP2 decides,** besides the outcomes listed for MP1: 2559 settles the watch point on 2527 ([WATCH-POINTS.md](../WATCH-POINTS.md)). If the selected glyph moves the master, propose a listener fix (for example, restoring FontLab's master after the switch back, after a names-only check of the call) before the `master` parameter counts as working on a selected glyph; if not, the cause was the parallel calls, which the server lock (server 0.106, proposed) removes.
 
 ## MP3: the rest of MP2 (`mr14_`, 2599–2629)
 
-Written 2026-12-07, before MP3 runs. MP2 stopped at 2561; MO1 (2586–2598) then settled why: an outline read on a named master compares that layer's nodes with FontLab's glyph-level values, which follow the active layer ([topics/masters.md](topics/masters.md) §7). MP3 repeats MP2's setup without its controlled pair (settled, 2558–2559), then runs the rest of stage C and stage D. The design of the outline read on a named master waits for MP3 ([CURRENT-STATUS.md](CURRENT-STATUS.md)).
+Written 2026-12-07, before MP3 runs. MP2 stopped at 2561; MO1 (2586–2598) then settled why: an outline read on a named master compares that layer's nodes with FontLab's glyph-level values, which follow the active layer ([topics/masters.md](../topics/masters.md) §7). MP3 repeats MP2's setup without its controlled pair (settled, 2558–2559), then runs the rest of stage C and stage D. The design of the outline read on a named master waits for MP3 ([CURRENT-STATUS.md](../CURRENT-STATUS.md)).
 
 **Rules for MP3** (MP2's rules, except as stated):
 - Listener 0.234 / server 0.106 or newer. **One tool call at a time**, each result read before the next call.
-- **Glyph prefix `mr14_`**: the masters probe accepts only glyph names that start with `mr` ([topics/server-and-endpoints.md](topics/server-and-endpoints.md)).
+- **Glyph prefix `mr14_`**: the masters probe accepts only glyph names that start with `mr` ([topics/server-and-endpoints.md](../topics/server-and-endpoints.md)).
 - **`mr14_g` is parked: the selected glyph and FontLab's current glyph.** The person selects it at 2605a and clicks nothing else in the grid or in a glyph window until stage D. No tool call names it. Every write with `master` goes to a glyph that is neither selected nor current, since a write to either moved FontLab's master (MP2 2559, MO1 2590c).
 - Glyph roles: `mr14_a` … `mr14_e` the stage C writes, `mr14_f` the width control and the `draw_path` refusal, `mr14_g` parked.
 - **The probe steps 2612c and 2612e** (`/debug/trymaster stage=state`, gated, read only) run only after the user's go-ahead in chat for each call.
@@ -157,7 +159,7 @@ Written 2026-12-07, before MP3 runs. MP2 stopped at 2561; MO1 (2586–2598) then
 
 | # | Step | Predicted |
 |---|---|---|
-| 2599 | `fontlab_status` | 0.234 / 0.107, reachable, no font open |
+| 2599 | `fontlab_status` | 0.235 / 0.107, reachable, no font open |
 | 2600 | the person: File > New Font; `get_current_font` | "Unnamed Regular", one master `Regular`, one glyph |
 | 2601 | `create_glyph` `mr14_a` … `mr14_g`, one call each | each created, layer `Regular`, marked |
 | 2602 | `draw_polygon` R on each, one call each | `verified`, 1 shape, 4 nodes, advance 0 |
@@ -203,4 +205,4 @@ Written 2026-12-07, before MP3 runs. MP2 stopped at 2561; MO1 (2586–2598) then
 
 **What MP3 decides,** besides MP1's outcomes: 2612c and 2612e show whether a layer's own `inkBox()` can be trusted right after a node move, which the first recorded option of the outline-read design needs; the design is chosen after MP3.
 
-**After MP3** (run in full, or stopped and not to be resumed, the user's call), in that session's end update: the record goes to [LIVE-TESTS.md](LIVE-TESTS.md), its facts to [topics/masters.md](topics/masters.md), [WHAT-WORKS.md](WHAT-WORKS.md) and [topics/refusals.md](topics/refusals.md), and **this file moves to `archive/MP1-PLAN-runs-<date>.md`** with a note of what ran, [MARKDOWN-MAP.md](MARKDOWN-MAP.md) and every link to it updated. It does not stay live for another round; a further round gets a plan file of its own.
+**After MP3** (run in full, or stopped and not to be resumed, the user's call), in that session's end update: the record goes to [LIVE-TESTS.md](../LIVE-TESTS.md), its facts to [topics/masters.md](../topics/masters.md), [WHAT-WORKS.md](../WHAT-WORKS.md) and [topics/refusals.md](../topics/refusals.md), and **this file moves to `archive/MP1-PLAN-runs-<date>.md`** with a note of what ran, [MARKDOWN-MAP.md](../MARKDOWN-MAP.md) and every link to it updated. It does not stay live for another round; a further round gets a plan file of its own.

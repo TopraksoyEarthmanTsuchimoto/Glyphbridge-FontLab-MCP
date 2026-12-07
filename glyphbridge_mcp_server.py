@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.107)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.108)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -44,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.107"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.108"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1454,6 +1454,21 @@ def read_glyph_sidebearings(name: str) -> dict:
 
 _KERN_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,63}$")
 _KERN_CONFIRM_ABOVE = 250     # more pairs than this need the person's approval (confirmed_large_read=true); there is no upper limit
+
+
+def _named_master_wording(text: str) -> str:
+    """v0.108 (MP3 2614-2616): the kerning instructions say "the current master"; with a master named by the request, the table
+    read or written is that one's, which need not be FontLab's current master."""
+    name = _TARGET["name"]
+    if name is None:
+        return text
+    for old, new in (("the current master's kerning table", f"master {name}'s kerning table"),
+                     ("the kerning table of the current master", f"the kerning table of master {name}"),
+                     ("only the current one was", f"only master {name} was")):
+        text = text.replace(old, new)
+    return text
+
+
 _KERN_INSTRUCTION = (
     "Values are in font units (units_per_em says how many per em); a NEGATIVE value moves the pair closer together, a positive one pushes it apart. "
     "They are FontLab's own numbers from the kerning table of the current master (master names it), class (group) kerning included. "
@@ -1671,7 +1686,7 @@ def read_kerning(pairs: Any = None, text: Any = None, confirmed_large_read: Any 
     if data.get("side_effect_detected") is True:
         reply["side_effect_detected"] = True
         instruction += " WARNING: the size of the kerning table changed while reading, which a read must never do. Tell the person and do not trust further kerning edits until they have looked."
-    reply["agent_instruction"] = instruction
+    reply["agent_instruction"] = _named_master_wording(instruction)
     return reply
 
 
@@ -2125,7 +2140,7 @@ def write_kerning(pairs: Any, confirmed_large_write: Any = None) -> dict:
                         "Tell the person and do not make further kerning edits until they have looked.")
     if large:
         reply["large_write_confirmed"] = True
-    reply["agent_instruction"] = instruction
+    reply["agent_instruction"] = _named_master_wording(instruction)
     _mark_modified(reply, changed)
     return reply
 
@@ -5612,9 +5627,52 @@ def _apply_outline_lag(result: dict) -> None:
     result["agent_instruction"] = (existing + " " + _OUTLINE_LAG_INSTRUCTION) if existing else _OUTLINE_LAG_INSTRUCTION
 
 
+_LAYER_MARGINS_SOURCE = (
+    "left, right, advance_width and ink_width are those of the layer read here (its own ink box and advance width), because it is "
+    "not the glyph's active layer: FontLab's sidebearings for the glyph are those of another master.")
+
+
+def _with_layer_margins(data: dict):
+    """v0.108 (listener 0.236, MO1 2586-2598). (data, None), or (data, why not) when the listener says the layer read is not the
+    glyph's active layer: the margins it sent follow the active layer, so they are replaced by the read layer's own, from
+    fontlab_ink_box and layer_metrics.advance_width. Without both, no margins at all: never another master's."""
+    metrics, mo = data.get("layer_metrics"), data.get("modern_outline")
+    if not (isinstance(metrics, dict) and isinstance(mo, dict)):
+        return data, None
+    mo = {k: v for k, v in mo.items() if k != "margins"}
+    box, advance = _box_sides(data.get("fontlab_ink_box")), metrics.get("advance_width")
+    why = None
+    if box is None:
+        why = f"its ink box could not be used ({_box_problem(data.get('fontlab_ink_box'))})"
+    elif not _num(advance):
+        why = f"its advance width could not be read ({metrics.get('error') or 'not a number'})"
+    else:
+        mo["margins"] = {"lsb": box[0], "rsb": advance - box[1], "advance": advance}
+    return dict(data, modern_outline=mo), why
+
+
 def _modern_first_result(clean: str, data: dict) -> dict:
-    """v0.50: the modern-first read, then the check of each component against its source. v0.90: then the lag check."""
+    """v0.50: the modern-first read, then the check of each component against its source. v0.90: then the lag check.
+    v0.108: a layer that is not the glyph's active one is checked against its own values."""
+    layer_read = isinstance(data.get("layer_metrics"), dict)
+    data, no_margins = _with_layer_margins(data)
     result = _modern_first_read(clean, data)
+    if layer_read:
+        v = result["verification"]
+        if no_margins:
+            v["reason"] = f"this layer is not the glyph's active one, and {no_margins}, so the horizontal values could not be checked"
+        else:
+            result["margins_source"] = _LAYER_MARGINS_SOURCE
+            old = "the modern left sidebearing and ink width"
+            if isinstance(v.get("reason"), str):
+                v["reason"] = v["reason"].replace(old, "the left side and width of that layer's own ink box")
+        y_checked = v.get("y_extent_checked") is not False
+        if no_margins:
+            v["checked_against"] = ("FontLab's own ink box of the layer read (vertical extent only)" if y_checked else
+                                    "nothing: neither the horizontal values nor the vertical extent could be checked")
+        else:
+            v["checked_against"] = ("FontLab's own ink box and advance width of the layer read" +
+                                    ("" if y_checked else " (horizontal only; the vertical extent was not checked, see y_extent_note)"))
     _apply_source_step(result, data)
     _apply_outline_lag(result)
     return result
@@ -5868,6 +5926,11 @@ def get_glyph_outline(name: str, master: str | None = None, ctx: Context | None 
     width, the top-level left, right and ink_width stay FontLab's values, computed_from_nodes gives the values computed from the nodes,
     and outline_lag_note and agent_instruction say what that means and when to mention it. When only FontLab's ink box disagrees
     vertically (server 0.101), computed_from_nodes gives bottom and top beside FontLab's, with the same note fields.
+
+    SEVERAL MASTERS (listener 0.236): when the layer read is not the glyph's active layer (a master named that FontLab is not
+    on), left, right, advance_width, ink_width and the check come from that layer's own ink box and advance width, and
+    margins_source says so. After a node edit that ink box can still show the old shape: the read is then 'unverified' with
+    outline_lag_note.
 
     .notdef: this is the mandatory glyph shown when a character is missing from the font; it may legitimately be empty
     (an empty one comes back as empty: true, with notdef_check saying what to tell the person). If a glyph's layer cannot be read at all,

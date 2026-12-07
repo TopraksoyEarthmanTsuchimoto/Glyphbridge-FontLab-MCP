@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.235)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.236)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -407,7 +407,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.235"
+VERSION = "0.236"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -2139,9 +2139,17 @@ def _ensure_master_layers(w, mi):
     return {"layer": layer, "layers_created": made}, None
 
 
-_MM_NOT_RUN = ("this tool has not yet been run on a font with several masters (this one has {n}; the current master is {m!r}), so it "
+_MM_NOT_RUN = ("this tool has not yet been run on a font with several masters (this one has {n}; {who}), so it "
                "refuses here instead of guessing what FontLab does{extra}; nothing was {what}. It works on fonts with one master. What "
                "would lift this: a live run of the tool on a font with two masters (mental-model/topics/refusals.md)")
+
+
+def _mm_who(master):
+    """v0.236 (MP3 2614): how a refusal calls the master it was about. With a master named by the request, that one is not
+    necessarily FontLab's current master."""
+    if _REQUEST_TARGET["master"] is not None:
+        return f"the request named master {master!r}"
+    return f"the current master is {master!r}"
 
 
 def _ensure_modern_layer(font, glyph, w, name):
@@ -2237,7 +2245,7 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     master, count = mi["master"], mi["count"]
     mbase = dict(base, master=master, master_count=count, glyph=glyph, font=font)
     if mm not in ("ok", "create"):
-        return None, dict(mbase, multi_master_refused=True, reason=_MM_NOT_RUN.format(n=count, m=master, extra="", what="changed"))
+        return None, dict(mbase, multi_master_refused=True, reason=_MM_NOT_RUN.format(n=count, who=_mm_who(master), extra="", what="changed"))
     # v0.233: a named master that is not FontLab's current one ("targeted"): no master check (choice 3), and the glyph's earlier
     # active layer is noted for _restore_target_layers. Naming the current master works as before, without the check.
     named = _REQUEST_TARGET["master"] is not None
@@ -2264,7 +2272,7 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
         _guard_register(font, name, "layer_created")
     elif mm == "create":
         return None, dict(mbase, multi_master_refused=True,
-                          reason=_MM_NOT_RUN.format(n=count, m=master, what="changed",
+                          reason=_MM_NOT_RUN.format(n=count, who=_mm_who(master), what="changed",
                                                     extra=" (on such a font it only gives a glyph without a layer its layers)"))
     else:
         aligned_from, why = _align_glyph(w, layer, master)
@@ -7102,7 +7110,7 @@ def _kern_mm_refusal(target, verb):
     if len(masters) <= 1:
         return None
     return {"open": True, "multi_master_refused": True, "master": target["master"], "master_count": len(masters),
-            "error": _MM_NOT_RUN.format(n=len(masters), m=target["master"], extra="", what=verb)}
+            "error": _MM_NOT_RUN.format(n=len(masters), who=_mm_who(target["master"]), extra="", what=verb)}
 
 
 def _kern_table_target(font, count):
@@ -13338,9 +13346,29 @@ def _modern_only_outline(name, route):
                     "layer_name": desc.get("layer_name"), "shapes": desc["shapes"]}
         if boxes_seconds is not None:
             elements["boxes_seconds"] = boxes_seconds
-    return dict(base, node_count=mo["node_count"], contour_count=len(mo["contours"]), modern_outline=mo,
-                elements=elements, component_count=state.get("components"), shape_count=state.get("shapes"),
-                fontlab_ink_box=_modern_ink_box(layer))
+    result = dict(base, node_count=mo["node_count"], contour_count=len(mo["contours"]), modern_outline=mo,
+                  elements=elements, component_count=state.get("components"), shape_count=state.get("shapes"),
+                  fontlab_ink_box=_modern_ink_box(layer))
+    if _several_masters(mi):
+        metrics = _inactive_layer_metrics(w, layer, mi["master"])
+        if metrics is not None:
+            result["layer_metrics"] = metrics
+    return result
+
+
+def _inactive_layer_metrics(w, layer, master):
+    """v0.236 (MO1 2586-2598). The glyph's own sidebearings and advance width follow its ACTIVE layer, so they are another
+    master's when the layer read is not the active one. None when it is the active one; otherwise (also when that cannot be
+    told) the layer's own advanceWidth, {"advance_width"} or {"error"}; the server takes the horizontal values from it and
+    fontlab_ink_box. Read only."""
+    active, err = _tl_call(lambda: w.activeLayer)
+    if err is None and active is not None and _layer_name(active) == master:
+        return None
+    value, err = _tl_call(lambda: layer.advanceWidth)
+    if err is not None:
+        return {"error": err}
+    advance = _num(value)
+    return {"advance_width": advance} if advance is not None else {"error": f"not a number: {type(value).__name__}"}
 
 
 def _modern_ink_box(layer):

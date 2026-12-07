@@ -35,7 +35,6 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [WORK-MODES.md](WORK-MODES.md) | supervised and autonomous mode: what an agent does without asking, what stops it (budget 600) |
 | [LIVE-TESTS.md](LIVE-TESTS.md) | the K-series and T-series live tests in full |
 | [ROADMAP.md](ROADMAP.md) | work items P0–P5 and LAST; known limits |
-| [MP1-PLAN.md](MP1-PLAN.md) | the plan of MP1, the first live run of the `master` parameter (listener 0.234 / server 0.105, partly run), of its repeat MP2 and of MP3, the rest of MP2 (2599–2629), with their predictions; moves to `archive/` as soon as MP3 is done |
 | [CHANGELOG.md](CHANGELOG.md) | one entry per release of the two scripts |
 | [LESSONS.md](LESSONS.md) | incidents and method lessons |
 | [topics/server-and-endpoints.md](topics/server-and-endpoints.md) | every server tool and listener route, switches, save policy mechanics; finished research probes: [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md) |
@@ -63,6 +62,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 - [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md): the plan of the Mac visit (MC 3000–3084, 2026-11-30 to 2026-12-01), archived on 2026-12-03 with its progress line.
 - [archive/DL4-PLAN-rounds-2026-12-04.md](archive/DL4-PLAN-rounds-2026-12-04.md): the plan of the DL4 research rounds (listener 0.229, 2328–2407), archived on 2026-12-04 with a note of what ran.
 - [archive/MR10-PLAN-run-2026-12-05.md](archive/MR10-PLAN-run-2026-12-05.md): the plan of MR10, writing to a master that is not current (listener 0.231; run 2431–2435, then again as 2456–2479 on 0.232), archived on 2026-12-05 with a note of what ran.
+- [archive/MP1-PLAN-runs-2026-12-07.md](archive/MP1-PLAN-runs-2026-12-07.md): the plans of MP1, MP2 and MP3, the live runs of the `master` parameter (2514–2624), archived on 2026-12-07 with a note of what ran.
 - [archive/ROADMAP-finished-items.md](archive/ROADMAP-finished-items.md): finished ROADMAP items moved word for word: P0.3's design record and P0.4 (2026-12-03).
 - [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word out of the topic file of the same name on 2026-11-26, under its section numbers.
 - [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md): the old module docstrings with the full version history.

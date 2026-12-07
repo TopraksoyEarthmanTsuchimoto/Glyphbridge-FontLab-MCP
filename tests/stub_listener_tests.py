@@ -13051,7 +13051,7 @@ print("3117 static scan of the v0.224 helpers: setActive calls:", _re83.findall(
 print("3117a tools that opt in: mm=ok:", sorted(set(_re83.findall(r'def (\w+)\([^)]*\):(?:(?!\ndef ).)*?_modern_edit_target\(name(?:, create_layer=True)?, mm="ok"\)', _code224, _re83.S))),
       "| mm=create:", sorted(set(_re83.findall(r'def (\w+)\([^)]*\):(?:(?!\ndef ).)*?_modern_edit_target\(name, create_layer=True, mm="create"\)', _code224, _re83.S))),
       "| every call with mm=:", len(_re83.findall(r'_modern_edit_target\([^)]*mm="', _code224)))
-print("3117b the refusal text:", ns["_MM_NOT_RUN"].format(n=2, m="Bold", extra="", what="changed"))
+print("3117b the refusal text:", ns["_MM_NOT_RUN"].format(n=2, who=ns["_mm_who"]("Bold"), extra="", what="changed"))
 # ---- v0.225: a write on several masters waits until the server has named the current master (DECISIONS 2026-11-28, b and i) ----
 print("\n==== v0.225 master confirmation ====")
 NE, UC = ns["_note_request_expect"], ns["_master_unconfirmed"]
@@ -13206,7 +13206,7 @@ for _mode in ("normal", "writes"):
     ns["_ACT"].update(kind=None, shown=0, more=0, reads={}, no_font={}, kern_pairs=0, read_errors=0, last=0.0, pending=False, client=None)
     print("3125 refused reads, log", _mode, ":")
     ns["_activity_note"]("GET", "/glyph/sidebearings?name=mm_a", b"", ns["_build_response"](200, {"open": True, "found": True, "multi_master_refused": True,
-                         "reason": ns["_MM_NOT_RUN"].format(n=2, m="Regular", extra="", what="changed")}))
+                         "reason": ns["_MM_NOT_RUN"].format(n=2, who=ns["_mm_who"]("Regular"), extra="", what="changed")}))
     ns["_activity_note"]("POST", "/kerning/groups", b"{}", ns["_build_response"](200, {"open": True, "multi_master_refused": True, "error": "refused here"}))
     ns["_activity_note"]("GET", "/glyph/outline?name=mm_a", b"", ns["_build_response"](200, {"open": True, "contours": []}))
     print("3125b counted reads:", dict(ns["_ACT"]["reads"]), "| errors", ns["_ACT"]["read_errors"])
@@ -13590,3 +13590,29 @@ for _m, _a, _v in _td_saved:
     else:
         setattr(_m, _a, _v)
 ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
+
+print()
+print("==== v0.236: the layer's own advance width when the layer read is not the glyph's active one ====")
+_save236 = dict(_mm_saved)
+for _t236, _g236, _cfg236 in (("3158 current Bold, mm_a active Bold        ", "mm_a", {}), ("3159 current Bold, mm_b active Regular     ", "mm_b", {})):
+    mm_setup(**_cfg236)
+    _r236 = ns["get_glyph_outline"](_g236)
+    print(_t236, "->", _r236.get("layer_name"), "| layer_metrics", _r236.get("layer_metrics"))
+mm_setup()
+ns["_REQUEST_TARGET"]["master"] = "Regular"
+_r236 = ns["get_glyph_outline"]("mm_a")
+print("3160 Regular named, mm_a active Bold       ->", _r236.get("layer_name"), "| layer_metrics", _r236.get("layer_metrics"))
+ns["_REQUEST_TARGET"]["master"] = None
+mm_setup(masters=("Regular",), master="Regular")
+_r236 = ns["get_glyph_outline"]("mm_b")
+print("3161 one master                            -> has layer_metrics:", "layer_metrics" in _r236)
+print("3162 refusal wording, no master named      ->", ns["_mm_who"]("Bold"))
+ns["_REQUEST_TARGET"]["master"] = "Bold"
+print("3163 refusal wording, Bold named           ->", ns["_mm_who"]("Bold"))
+ns["_REQUEST_TARGET"]["master"] = None
+for _k236, _v236 in _save236.items():
+    ns[_k236] = _v236
+for _m236, _u236 in _mm_mods:
+    _m236.Update = _u236
+ns["_forget_request_font"]()
+c, d = call("/version"); print("3164 version:", d)

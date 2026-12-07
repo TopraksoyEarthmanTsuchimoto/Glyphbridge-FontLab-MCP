@@ -4,6 +4,15 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.236 / server v0.108 (2026-12-07): the outline read on a layer that is not active
+
+**Built after the user chose option A** ("Yes, build A", in autonomous mode), after MO1 and MP3. Run live in V236 2638–2649 ([LIVE-TESTS.md](LIVE-TESTS.md)), the server's code run as a script, not inside an AI app.
+
+- Listener: on a font with several masters, when the layer read is not the glyph's active layer (or that cannot be told), `get_glyph_outline`'s reply carries `layer_metrics`, that layer's own `advanceWidth` (or why it could not be read).
+- Server: with `layer_metrics`, the glyph's margins (another master's) are replaced by the layer's own, from `layer.inkBox()` and that width; without both, no horizontal values are given. The reply says so in `margins_source` and `checked_against`.
+- Wording: with a master named, the refusal of a tool not run on several masters and the instructions of `get_kerning` and `set_kerning` no longer call it "the current master".
+- Tests: four stub harnesses PASS at 6549 + 58 + 121 + 2214 lines. New: listener 3158–3164, server part 66. Changed as intended: the version lines; two cases fill the refusal template through its new `{who}` field, with the same text.
+
 ## Listener v0.235 (2026-12-07): `/restart`, a restart without the Scripting panel (server unchanged, v0.107)
 
 **Built as proposed and approved** ("Yes. Build v0.235 as described."): agents can load a new listener without the user or desktop control. Run live in R235 2630–2632 ([LIVE-TESTS.md](LIVE-TESTS.md)).
@@ -14,7 +23,7 @@ Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listene
 
 ## Server v0.107 (2026-12-07): the root README alone tells of the Power Brush issue (listener unchanged, v0.234)
 
-**Built as proposed and approved** ("Yes. Build v0.107 as described."): the user found the agents' Power Brush notice in chat needlessly alarming for end users. Stub-tested only: not yet run live.
+**Built as proposed and approved** ("Yes. Build v0.107 as described."): the user found the agents' Power Brush notice in chat needlessly alarming for end users. Run live in V107 2633–2637 ([LIVE-TESTS.md](LIVE-TESTS.md)).
 
 - Server: `REFRESH_WARNING_NOTE` (v0.104), its `REFRESH_WARNING` placeholder in the descriptions of `create_glyph`, `delete_glyph` and `set_glyph_unicode`, and the line that filled it in are removed; a comment says why. No tool asks the agent to raise the issue in chat any more. The descriptions that refuse a glyph holding a Power Brush shape are unchanged.
 - Root README: the section is now "Known issue: Power Brush glyphs", in calmer words with the same facts and unknowns (83 → 80 words).

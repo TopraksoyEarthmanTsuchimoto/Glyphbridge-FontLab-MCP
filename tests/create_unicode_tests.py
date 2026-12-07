@@ -4682,3 +4682,34 @@ print("65a tools:", len(_d65), "| descriptions with the notice's wording:",
       "| the constant gone:", not hasattr(srv, "REFRESH_WARNING_NOTE"))
 print("65b the refusal texts that name Power Brush shapes kept:", sorted(n for n, d in _d65.items() if "Power Brush" in d))
 print("65z version:", srv.SERVER_VERSION)
+
+print()
+print("==== 66. v0.108: a layer that is not the glyph's active one is checked against its own ink box and advance width ====")
+_wrong66 = {"lsb": 100.0, "rsb": 239.0, "advance": 639.0}      # the active (other) master's margins, as the listener's getters give them
+def _box66(left=192.466, right=464.534, **kw):
+    return ink(0.0, 700.0, left=left, right=right, **kw)
+def m66(tag, reply):
+    s10_reset(); S9["get"]["/glyph/outline"] = reply
+    r = srv.read_glyph_outline("A")
+    v = r["verification"]
+    print(tag, "->", v["status"], "| left right adv ink", [r.get(k) for k in ("left", "right", "advance_width", "ink_width")],
+          "| margins_source", "margins_source" in r, "| lag", "outline_lag_note" in r, r.get("computed_from_nodes", {}).get("right"))
+    print(tag, "   reason:", v.get("reason"), "| checked against:", v.get("checked_against"))
+    return r
+m66("66a no layer_metrics (control: the active layer's margins)", mf_reply(margins=_wrong66, fontlab_ink_box=_box66()))
+m66("66b the layer's own values agree", mf_reply(margins=_wrong66, fontlab_ink_box=_box66(), layer_metrics={"advance_width": 639.0}))
+m66("66c its ink box lags (right 450)", mf_reply(margins=_wrong66, fontlab_ink_box=_box66(right=450.0), layer_metrics={"advance_width": 639.0}))
+m66("66d its advance width differs", mf_reply(margins=_wrong66, fontlab_ink_box=_box66(), layer_metrics={"advance_width": 520.0}))
+m66("66e advance width unreadable", mf_reply(margins=_wrong66, fontlab_ink_box=_box66(), layer_metrics={"error": "RuntimeError: boom"}))
+m66("66f ink box unreadable", mf_reply(margins=_wrong66, fontlab_ink_box={"error": "RuntimeError: box boom"}, layer_metrics={"advance_width": 639.0}))
+_saved66 = srv._TARGET["name"]
+for _n66 in (None, "Bold"):
+    srv._TARGET["name"] = _n66
+    for _t66, _c66 in (("get", srv._KERN_INSTRUCTION), ("set", srv._KERN_SET_INSTRUCTION)):
+        _w66 = srv._named_master_wording(_c66 + " This font has 2 masters; only the current one was changed. Say so.")
+        print("66g master named", _n66, _t66, "| unchanged:", _w66.startswith(_c66), "| 'current master' / 'current one' left:",
+              _w66.count("current master"), _w66.count("current one"), "| names Bold:", "master Bold" in _w66)
+srv._TARGET["name"] = _saved66
+_src66 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
+print("66h both kerning replies go through the helper:", _src66.count('reply["agent_instruction"] = _named_master_wording(instruction)'))
+print("66z version:", srv.SERVER_VERSION)
