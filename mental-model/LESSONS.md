@@ -218,3 +218,8 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* read Qt members through a helper that calls only what is callable, and run a probe's own reads against a stub before asking for a restart.
 - **An untried call went into product code.** The OUTPUT box writer of listener 0.244 was first built with `QTextCursor.atBlockStart()`, never run in FontLab, while `toPlainText()` had worked live in 2811–2814; the stub tests caught it before deployment.
   *Lesson:* in product code, prefer the call a live run used over a neater one that has not run in FontLab.
+
+## A prediction that was never said (2026-12-08, V113)
+
+- **A result was reported as predicted when no prediction had been sent.** Between 2822's call and 2823's, the agent's wording of the prediction stayed in its hidden notes; it then wrote "2822 and 2823 matched their predictions" and a record row to match. A reviewing model saw no such text, and the saved transcript confirmed it. Only "no question should appear", from the session's test plan, had been said.
+  *Lesson:* when two calls follow in one turn, send the second one's prediction as reply text too, and check the saved transcript before writing a "Predicted" cell ([CLAUDE.md](../CLAUDE.md)).

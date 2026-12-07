@@ -6,7 +6,7 @@ Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listene
 
 ## Listener v0.244 / server v0.113 (2026-12-07): the listener can start automatically every time FontLab starts
 
-Built after the user's "Yes. Build v0.244 / v0.113 as described." (ROADMAP P7; research 2805–2814; [DECISIONS.md](DECISIONS.md), 2026-12-07). Stub-tested; deployed and started by `/restart`; run live in V244 2815–2820, except the tool ([LIVE-TESTS.md](LIVE-TESTS.md)).
+Built after the user's "Yes. Build v0.244 / v0.113 as described." (ROADMAP P7; research 2805–2814; [DECISIONS.md](DECISIONS.md), 2026-12-07). Stub-tested; deployed and started by `/restart`; run live in V244 2815–2820, the tool in V113 2821–2826 ([LIVE-TESTS.md](LIVE-TESTS.md)).
 
 - New Scripts-menu file "Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py": the block for FontLab's `startupScript.py` and the code that finds, reads and changes that file (a backup first, the line endings kept, a re-read after). Run from the Scripts menu it flips the setting and shows the new state.
 - Listener: `_STARTED_BY` (`fontlab_start` or `scripting_panel`), kept through `/restart`; one helper `_say` in place of every `print`: a listener started together with FontLab writes plain text into the OUTPUT panel's text box, else prints; the start line says how it started; `/health` adds `started_by` and `output_route`; GET and POST `/listener/starts-with-fontlab`, the change after a self-closing Yes/No in FontLab.
