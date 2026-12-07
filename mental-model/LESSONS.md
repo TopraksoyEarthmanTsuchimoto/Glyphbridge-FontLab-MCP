@@ -183,3 +183,8 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 
 - **A new value put into an old reply field took the old field's meaning.** 0.238 filled `margins` with figures computed from the nodes; the server shows that field as FontLab's own (`fontlab_sidebearings`, `fontlab_sidebearings_current`), so the reply said FontLab confirmed numbers it had never given. The stubs passed; only reading a live reply showed it (2674–2679).
   *Lesson:* before changing what fills a reply field, read how the other process labels it, and compare a live reply's labels with where each number came from.
+
+## Two masters, Unicode and delete (2026-12-07, DU 2697–2714)
+
+- **An agent could not answer the question its own tool call raised** (2636), so a delete test seemed to need the person's click. Asked to do it alone, the agent called server 0.109's `delete_glyph` from a script run in the background, and clicked Yes through desktop control while it waited (2709).
+  *Lesson:* when the user asks for this, start the tool's function as a background script, then click within the 45 s; record that it ran as a script, not as the app's tool.

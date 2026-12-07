@@ -1,6 +1,6 @@
 # Fonts with several masters
 
-What the tools do on a font with more than one master, as seen live. Everything here comes from MM 2046–2062, MR–MR4 2070–2094, MR5 2095–2114 (listener 0.222) and MR6–MR9 2115–2148 (listener 0.223), MM2 2149–2184 (listener 0.224 / server 0.100) the MR10 repeat, FI and FW 2456–2489 (listener 0.232 / server 0.104, §8, §9) NS 2658–2669 (listener 0.237, §10) and NW 2670–2689 (listener 0.238, 0.239, §11) ([LIVE-TESTS.md](../LIVE-TESTS.md)); the design built on it: [DECISIONS.md](../DECISIONS.md), 2026-11-27. Conditions: one run each unless stated, two masters made with FontLab's Add Layer dialog (All glyphs, Add font master, the new master left empty), straight contours, listener 0.221 / server 0.99, FontLab 8.9.5 in Demo mode. Open questions: [WATCH-POINTS.md](../WATCH-POINTS.md); the refusal: [refusals.md](refusals.md). Word budget: 6,000 ([MARKDOWN-MAP.md](../MARKDOWN-MAP.md)).
+What the tools do on a font with more than one master, as seen live. Everything here comes from MM 2046–2062, MR–MR4 2070–2094, MR5 2095–2114 (listener 0.222) and MR6–MR9 2115–2148 (listener 0.223), MM2 2149–2184 (listener 0.224 / server 0.100) the MR10 repeat, FI and FW 2456–2489 (listener 0.232 / server 0.104, §8, §9) NS 2658–2669 (listener 0.237, §10) NW 2670–2689 (listener 0.238, 0.239, §11) and DU 2697–2714 (listener 0.239 / server 0.109, §12) ([LIVE-TESTS.md](../LIVE-TESTS.md)); the design built on it: [DECISIONS.md](../DECISIONS.md), 2026-11-27. Conditions: one run each unless stated, two masters made with FontLab's Add Layer dialog (All glyphs, Add font master, the new master left empty), straight contours, listener 0.221 / server 0.99, FontLab 8.9.5 in Demo mode. Open questions: [WATCH-POINTS.md](../WATCH-POINTS.md); the refusal: [refusals.md](refusals.md). Word budget: 6,000 ([MARKDOWN-MAP.md](../MARKDOWN-MAP.md)).
 
 ## 1. Masters, layers and the current master
 
@@ -99,3 +99,10 @@ From NW 2670–2689 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, two maste
 - **FontLab's current master stayed** through a drawing, a width, a node move, an added contour and sidebearings on a selected glyph and a control, and through a width on a glyph current but not selected (MO1's case, 2687).
 - **FontLab's own bottom bar matched** the tools' sidebearings and widths on `Bold` for four glyphs, with a straight, a curved and an open contour (2686): a curve counts by its own extreme, not its control points, and **an open contour counts in FontLab's sidebearings**.
 - **The width of a new glyph's layers was 0** (2670), as MM2 2164; NS read 500 on glyphs set up otherwise.
+
+## 12. `set_glyph_unicode` and `delete_glyph` on two masters (DU)
+
+From DU 2697–2714 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener 0.239 / server 0.109, plain straight squares.
+- **Neither tool has a master check, and their replies name no master.**
+- **Setting a Unicode value and deleting another glyph left the other glyphs read afterwards unchanged on both masters** (outlines and widths), and FontLab's current master stayed.
+- They stay without the check ([DECISIONS.md](../DECISIONS.md), "Refined 2026-12-07 (after DU").

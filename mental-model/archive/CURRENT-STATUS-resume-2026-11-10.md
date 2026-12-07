@@ -265,3 +265,7 @@ The "Last verified" line as it stood (links adjusted to this folder).
 ## Moved on 2026-12-07, after NW (the no-switch build's resume item)
 
 - **Next (2026-12-07): build the write with `master` and no layer switch** ([DECISIONS.md](DECISIONS.md), "Refined 2026-12-07 (after V108)"), not started. The research passed: NS 2658–2669 ([LIVE-TESTS.md](LIVE-TESTS.md); facts: [topics/masters.md](topics/masters.md) §10), straight contours; no write moved FontLab's master, so the decision's refusal did not trigger (MO1's case, current but not selected, was not run). Open for the build: route B's box on curves (it must be the curves' own extremes, not the control points'), curves and open contours run live, MO1's `master_note`. The run's plan: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md) ("Moved on 2026-12-07, after NS").
+
+## Moved on 2026-12-07, settled by the user (DECISIONS.md, "Refined 2026-12-07 (after DU 2697–2714)")
+
+- Open (found 2026-12-04): `delete_glyph` and `set_glyph_unicode` have no master check on a font with several masters; run once each on two masters, both left the other glyphs read unchanged (DU 2697–2714, [topics/masters.md](../topics/masters.md) §12); [topics/refusals.md](../topics/refusals.md) does not list them; whether they are exempt from decision B ([DECISIONS.md](../DECISIONS.md), 2026-11-27) or should refuse is the user's choice, none made.
