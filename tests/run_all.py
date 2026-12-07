@@ -1,4 +1,4 @@
-r"""Run the four stub test harnesses and compare their output with the saved expected output.
+r"""Run the five stub test harnesses and compare their output with the saved expected output.
 
     python tests/run_all.py            # check (exit code 0 = everything as expected, 1 = something differs, 2 = a script was not found)
     python tests/run_all.py --update   # after REVIEWING a legitimate change, re-save the expected output
@@ -24,7 +24,8 @@ OLD_FILES = ("glyphbridge_listener.py", "glyphbridge_server.py")   # names befor
 JOBS = (("stub_listener_tests.py", "expected_listener_output.txt"),
         ("server_analysis_tests.py", "expected_server_output.txt"),
         ("notdef_tests.py", "expected_notdef_output.txt"),
-        ("create_unicode_tests.py", "expected_create_unicode_output.txt"))
+        ("create_unicode_tests.py", "expected_create_unicode_output.txt"),
+        ("installer_tests.py", "expected_installer_output.txt"))
 
 
 def locate(name):

@@ -1,1 +1,15 @@
 * text=auto eol=lf
+
+# Left out of GitHub's "Download ZIP" and release archives, so a user's copy holds only what Glyphbridge needs to run
+# (README.md, LICENSE, install.py, the server, the listener and the auto-start file). A git clone still gets everything.
+/mental-model export-ignore
+/tests export-ignore
+/scripts export-ignore
+/icons export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/CODEX.md export-ignore
+/GEMINI.md export-ignore
+/.mcp.json export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore

@@ -287,6 +287,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-08: the root README.md budget 1,250 → 1,500
+
+The user's choice, made before the build of installer v1 ("Let the tight budget of README be raised to make enough room"), over moving the per-app steps by hand to a linked file; the figure was set from the real count after the build, 1,422 words. Nothing was moved. The reference total including the root README becomes 27,850; the core total stays 26,350.
+
 ### 2026-12-08: ARCHITECTURE.md budget 1,700 → 1,900, CHECKLIST.md budget 2,500 → 2,750
 
 The user's request, at 1,693 and 2,253 words, after the live check of the listener-start tool (2821–2826) was recorded; the figures were proposed by the agent and approved. Nothing was moved. Both are startup core files, so the reference totals become 27,600 and 26,350.

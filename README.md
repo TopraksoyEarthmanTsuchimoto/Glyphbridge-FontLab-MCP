@@ -15,7 +15,7 @@ License: [LICENSE](LICENSE).
 - **Components:** glyphs that use an edited glyph as a component may not follow the change until that glyph is edited in FontLab.
 - **Kerning:** kerning is read and written in the current master, or in a master the agent names (between two glyphs only); feature (GPOS) kerning is not. With several fonts open, kerning needs a font saved to a file.
 - **Several fonts open:** the tools work on the font whose window is in front. Keep it in front while the agent works.
-- **Installation** is by hand. The listener must be started each time FontLab starts, unless you turn on its automatic start (below).
+- **Installation:** the installer is new and not yet tried on macOS; the steps by hand work on both systems. The listener must be started each time FontLab starts, unless you turn on its automatic start (below).
 
 ## Requirements
 
@@ -28,9 +28,19 @@ Make sure you have these installed on your computer. Glyphbridge needs all of th
 
 **Option 1:** open the AI agent of your choice and type *"Tell me how to install and use https://github.com/TopraksoyEarthmanTsuchimoto/Glyphbridge-FontLab-MCP on this computer"*.
 
-**Option 2:** do these steps by hand:
+**Option 2:** use the installer:
 
-1. Download or clone this repository, for example to `Documents\GitHub\Glyphbridge-FontLab-MCP` (You can use the green "< > Code" button and Download ZIP).
+1. Download this repository with the green "< > Code" button > Download ZIP, and unzip it, for example to `Documents\GitHub\Glyphbridge-FontLab-MCP`.
+2. If you have never started FontLab 8, start it once and quit it.
+3. Fully quit your AI apps (**including their tray icons**).
+4. Open PowerShell in that folder and run `py install.py`. It sets up the server's Python, copies the two FontLab files and asks Yes/No for each AI app it finds. It keeps a backup of every file it changes. `py install.py --dry-run` only shows what it would do.
+5. Start your AI app again.
+
+Run the installer again after downloading a new version: it updates what changed.
+
+**Option 3:** do these steps by hand:
+
+1. Download the repository as in Option 2.
 2. Open PowerShell in that folder and create the server's own Python environment:
    ```
    py -m venv venv
@@ -75,6 +85,18 @@ Use **Work** or **Codex** mode: In ChatGPT Desktop a plain chat has no Glyphbrid
 
 Quit Antigravity (if it is still open), then go to `%USERPROFILE%\.gemini\config\mcp_config.json` and open it in a text editor (it may be empty). The `"mcpServers"` block you need to put there is the same one shown for Claude Desktop. If it is empty, put the block inside top-level braces `{ }`; otherwise add only the `"glyphbridge-fontlab"` entry to its `"mcpServers"`. Start Antigravity and open **⋮ > Settings > Conversations**: under Customizations, **Show breakdown** lists `glyphbridge-fontlab`. Approve each tool when asked.
 
+### Grok Build (not tested yet)
+
+For the `grok` command, add this block at the end of `%USERPROFILE%\.grok\config.toml` (make the file if it is missing):
+
+```toml
+[mcp_servers.glyphbridge-fontlab]
+command = "C:\\path\\to\\Glyphbridge-FontLab-MCP\\venv\\Scripts\\python.exe"
+args = ["C:\\path\\to\\Glyphbridge-FontLab-MCP\\glyphbridge_mcp_server.py"]
+```
+
+Grok Build's desktop app reads `%USERPROFILE%\.cursor\mcp.json` instead, which Cursor reads too: the same entry as for Claude Desktop, with `"type": "stdio"` added and no `cwd`.
+
 ### Other AI apps
 
 Any app that starts a local (stdio) MCP server should work with the same three values. Not tested yet: please report what works.
@@ -82,7 +104,8 @@ Any app that starts a local (stdio) MCP server should work with the same three v
 ## Install Glyphbridge on macOS (tested with Claude Desktop, ChatGPT Desktop and Antigravity)
 
 The same steps apply, with these differences:
-- Step 2: `python3 -m venv venv` and `venv/bin/python -m pip install mcp==2.2.0`.
+- The installer: `python3 install.py` (not yet tried on macOS).
+- Step 2 by hand: `python3 -m venv venv` and `venv/bin/python -m pip install mcp==2.2.0`.
 - Step 3: the Scripts folder is not in Documents but in `~/Library/Application Support/FontLab/FontLab 8/Scripts/` (FontLab's **Preferences > General > Open user data folder** opens it). Then choose **Scripts > Update/Install Scripts**: no restart needed.
 - Step 4: `command` is `.../venv/bin/python`, and paths use single forward slashes (no doubled backslashes). The config files: Claude Desktop `~/Library/Application Support/Claude/claude_desktop_config.json` (it usually has a `"preferences"` block already, so put a comma between it and `"mcpServers"`); ChatGPT Desktop `~/.codex/config.toml` (it appears after the app's first start); Antigravity `~/.gemini/config/mcp_config.json`.
 - Step 5: quit with **Cmd+Q**. Closing Antigravity's window leaves it running in the menu bar: quit it from its menu bar icon.
@@ -108,4 +131,4 @@ The listener only accepts connections from your own computer (`127.0.0.1:8765`).
 - "Cannot reach the Glyphbridge listener": start the listener (step 2 above).
 - Tools missing: check the config file and its path, then fully quit your AI app (**including its tray icon**) and start it again. If tools are still missing or show old descriptions after that, quit and start it a second time. In ChatGPT Desktop, check that the chat is in Work or Codex mode.
 
-Developer documentation: [mental-model/README.md](mental-model/README.md).
+Developer documentation: [mental-model/README.md](https://github.com/TopraksoyEarthmanTsuchimoto/Glyphbridge-FontLab-MCP/blob/main/mental-model/README.md).

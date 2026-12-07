@@ -2,6 +2,8 @@
 
 Instructions for any AI agent working in this repository.
 
+**Installing or using Glyphbridge, not developing it? Follow [README.md](README.md) only.**
+
 ## Where the knowledge lives
 
 - **Start at [mental-model/MARKDOWN-MAP.md](mental-model/MARKDOWN-MAP.md).** It lists every Markdown file, its role, and the word budgets of the core files.
@@ -54,7 +56,7 @@ Follow [mental-model/HOW-TO-GET-ORGANIZED.md](mental-model/HOW-TO-GET-ORGANIZED.
 
 ## Commands
 
-- Tests (from the repository root): `.\venv\Scripts\python.exe -B tests\run_all.py`. All four harnesses must PASS. The expected line counts are in [mental-model/CURRENT-STATUS.md](mental-model/CURRENT-STATUS.md).
+- Tests (from the repository root): `.\venv\Scripts\python.exe -B tests\run_all.py`. All five harnesses must PASS. The expected line counts are in [mental-model/CURRENT-STATUS.md](mental-model/CURRENT-STATUS.md).
   - Review every diff before `--update`.
   - Never use `--update` to silence a console-encoding diff (`�` in the output).
 - Self-check against a running listener: `.\venv\Scripts\python.exe glyphbridge_mcp_server.py --check`. Options: [mental-model/topics/server-and-endpoints.md](mental-model/topics/server-and-endpoints.md).

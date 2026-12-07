@@ -8,6 +8,14 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ## Principles and working rules
 
+### 2026-12-08: the installer (installer v1.0; ROADMAP P8)
+
+- **One standard-library Python script, `install.py`, for Windows and macOS; it keeps one row per config file, and each Yes/No question names every app that reads that file.** *Reason:* the user's choice of one general mechanism over a script per system and a rule per app; adding an app is one row.
+- **Grok Build gets two rows: its terminal (`~/.grok/config.toml`) and its desktop app, which shares `~/.cursor/mcp.json` with Cursor.** *Reason:* the user's choice ("Yes, both rows"); designers will mostly use the desktop app, and writing Cursor's file under a question that named only Grok would change an app the person did not choose.
+- **A user's download holds only what runs: `export-ignore` leaves the developer documents, tests and agent files out of GitHub's archives; a clone keeps everything.** *Reason:* the user's choice; the agent files would steer a user's agent into developer procedures. Not chosen: copying the runtime files to a separate install folder.
+- **The root README's budget was raised to fit the installer** ([archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md), budget changes, 2026-12-08). *Reason:* the user's choice over moving the steps by hand to a linked file.
+- Not built, each a later proposal: a Claude Desktop extension (`.mcpb`) as a release file, `uvx` from a published package ([ROADMAP.md](ROADMAP.md) P8.6).
+
 ### 2026-12-07: the listener can start automatically every time FontLab starts (listener 0.244 / server 0.113)
 
 - **Opt-in, off until turned on: a marked block in FontLab's own `startupScript.py` starts the deployed listener 3 s after FontLab starts, once per FontLab session.** *Reason:* the user's request (ROADMAP P7); research 2805–2814 found this file to be FontLab's own startup mechanism.

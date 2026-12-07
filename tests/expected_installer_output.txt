@@ -1,0 +1,314 @@
+== 1. version and entries
+header version equals INSTALLER_VERSION: True 1.0
+rows: ['claude', 'chatgpt', 'antigravity', 'grok', 'cursor']
+win entry: {"command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"], "cwd": "C:\\Users\\someone\\Glyphbridge"}
+win cursor entry: {"type": "stdio", "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]}
+win grok entry: {"command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]}
+mac entry: {"command": "/Users/someone/Glyphbridge/venv/bin/python", "args": ["/Users/someone/Glyphbridge/glyphbridge_mcp_server.py"], "cwd": "/Users/someone/Glyphbridge"}
+
+== 2. JSON merges
+[2a empty file] added
+    bom: False | crlf: False
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ],
+    |       "cwd": "C:\\Users\\someone\\Glyphbridge"
+    |     }
+    |   }
+    | }
+[2b whitespace only] added
+    bom: False | crlf: False
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ],
+    |       "cwd": "C:\\Users\\someone\\Glyphbridge"
+    |     }
+    |   }
+    | }
+[2c {}] added
+    bom: False | crlf: False
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ],
+    |       "cwd": "C:\\Users\\someone\\Glyphbridge"
+    |     }
+    |   }
+    | }
+[2d other settings kept] added
+    bom: False | crlf: False
+    | {
+    |   "preferences": {
+    |     "theme": "dark"
+    |   },
+    |   "mcpServers": {
+    |     "other": {
+    |       "command": "x"
+    |     },
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ],
+    |       "cwd": "C:\\Users\\someone\\Glyphbridge"
+    |     }
+    |   }
+    | }
+[2e already there] unchanged
+[2f same paths in another case and with / (Windows)] unchanged
+[2g same text on macOS is case sensitive] different
+[2h other values, not replaced] different
+    existing shown: {"command": "C:\\old\\python.exe", "args": ["C:\\old\\server.py"], "cwd": "C:\\old", "env": {"GLYPHBRIDGE_NOTDEF_WARN": "0"}}
+[2i other values, replaced (env kept)] replaced
+    bom: False | crlf: False
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ],
+    |       "cwd": "C:\\Users\\someone\\Glyphbridge",
+    |       "env": {
+    |         "GLYPHBRIDGE_NOTDEF_WARN": "0"
+    |       }
+    |     }
+    |   }
+    | }
+[2j invalid JSON] invalid | reason: the file is not valid JSON (Expecting property name enclosed in double quotes: line 1 column 17 (char 16))
+[2k a list, not an object] invalid | reason: the file does not hold a JSON object
+[2l mcpServers is a list] invalid | reason: its "mcpServers" is not an object
+[2m not UTF-8] invalid | reason: the file is not UTF-8 text
+[2n BOM and CRLF kept] added
+    bom: True | crlf: True
+    | {
+    |   "preferences": {},
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ],
+    |       "cwd": "C:\\Users\\someone\\Glyphbridge"
+    |     }
+    |   }
+    | }
+[2o Cursor and Grok desktop: type stdio] added
+    bom: False | crlf: False
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "type": "stdio",
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ]
+    |     }
+    |   }
+    | }
+[2p non-ASCII path kept as text] added
+    bom: False | crlf: False
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "command": "C:\\Users\\Ayşe\\GB\\venv\\Scripts\\python.exe"
+    |     }
+    |   }
+    | }
+[2r no cwd, same paths: unchanged] unchanged
+[2s other cwd: different] different
+[2t Cursor entry without type: different] different
+[2q args with another length] different
+
+== 3. TOML merges
+[3a empty file] added
+    bom: False | crlf: False
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+[3b other servers, no newline at the end (3082)] added
+    bom: False | crlf: False
+    | model = "gpt"
+    | 
+    | [mcp_servers.node_repl]
+    | command = "node"
+    | 
+    | [mcp_servers.computer-use]
+    | command = "cu"
+    | 
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+[3c ends with one newline] added
+    bom: False | crlf: False
+    | model = "gpt"
+    | 
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+[3d ends with a blank line] added
+    bom: False | crlf: False
+    | model = "gpt"
+    | 
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+[3e CRLF and BOM kept] added
+    bom: True | crlf: True
+    | model = "gpt"
+    | 
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+    3a parses back to the entry: True
+[3f already there] unchanged
+[3g other values, not replaced] different
+[3h other values, replaced (comment and timeout kept)] replaced
+    bom: False | crlf: False
+    | model = "gpt"
+    | 
+    | [mcp_servers.glyphbridge-fontlab]
+    | # my note
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+    | startup_timeout_sec = 60
+    | 
+    | [other]
+    | x = 1
+[3i quoted table name, replaced (missing keys added)] replaced
+    bom: False | crlf: False
+    | [mcp_servers."glyphbridge-fontlab"]
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+[3j args over several lines: refused, nothing written] manual | reason: the changed file would not be valid TOML
+[3k mcp_servers as an inline table: refused] manual | reason: the changed file would not be valid TOML
+[3l entry as an inline table: by hand] manual | reason: its Glyphbridge entry is not written as one [mcp_servers.glyphbridge-fontlab] table
+[3m invalid TOML] invalid | reason: the file is not valid TOML (Expected ']' at the end of a table declaration (at line 1, column 15))
+[3n a sub-table [glyphbridge-fontlab.env] is kept] replaced
+    bom: False | crlf: False
+    | [mcp_servers.glyphbridge-fontlab]
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+    | cwd = "C:\\Users\\someone\\Glyphbridge"
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | [mcp_servers.glyphbridge-fontlab.env]
+    | X = "1"
+[3o mcp_servers is a string] invalid | reason: its "mcp_servers" is not a table
+[3p Grok: command and args only] added
+    bom: False | crlf: False
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+[3q macOS paths] added
+    bom: False | crlf: False
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "/Users/someone/Glyphbridge/venv/bin/python"
+    | args = ["/Users/someone/Glyphbridge/glyphbridge_mcp_server.py"]
+    | cwd = "/Users/someone/Glyphbridge"
+
+== 4. where the config files are (temporary user folders)
+[4a nothing installed]
+    claude       absent     
+    chatgpt      absent     
+    antigravity  absent     
+    grok         absent     
+    cursor       absent     
+[4b this PC's layout (Store Claude, ChatGPT, Antigravity folder, Grok, Cursor folders)]
+    claude       file       AppData/Local/Claude-Data/claude_abc/claude_desktop_config.json
+    chatgpt      file       .codex/config.toml
+    antigravity  new        .gemini/config/mcp_config.json
+    grok         new        .grok/config.toml
+    cursor       new        .cursor/mcp.json
+[4c two Claude config files: ambiguous, nothing chosen]
+    claude       ambiguous  <tmp>/two/AppData/Local/Claude-Data/claude_abc/claude_desktop_config.json; <tmp>/two/AppData/Roaming/Claude/claude_desktop_config.json
+    chatgpt      absent     
+    antigravity  absent     
+    grok         absent     
+    cursor       absent     
+[4d Claude and ChatGPT installed, no config file yet: by hand]
+    claude       unknown    
+    chatgpt      unknown    
+    antigravity  absent     
+    grok         absent     
+    cursor       absent     
+[4e the package's LocalCache file only]
+    claude       file       AppData/Local/Packages/Claude_abc/LocalCache/Roaming/Claude/claude_desktop_config.json
+    chatgpt      absent     
+    antigravity  absent     
+    grok         absent     
+    cursor       absent     
+[4f macOS: Claude's folder, no file yet: made]
+    claude       new        Library/Application Support/Claude/claude_desktop_config.json
+    chatgpt      absent     
+    antigravity  absent     
+    grok         absent     
+    cursor       absent     
+    scripts folder (win): Documents/FontLab/FontLab 8/Scripts
+    scripts folder (mac): Library/Application Support/FontLab/FontLab 8/Scripts
+
+== 5. running apps
+    claude       ['Claude.exe']
+    chatgpt      ['ChatGPT.exe']
+    antigravity  ['Antigravity IDE.exe']
+    grok         []
+    cursor       []
+    claude code alone: []
+    mac claude   ['Claude']
+    mac chatgpt  []
+    mac antigravity []
+    mac grok     []
+    mac cursor   ['Cursor']
+
+== 6. FontLab files
+[6a no Scripts folder] [('glyphbridge_fontlab_mcp_listener.py', 'missing-folder'), ('Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py', 'missing-folder')]
+[6b empty Scripts folder] [('glyphbridge_fontlab_mcp_listener.py', 'new'), ('Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py', 'new')]
+    after copy: ['Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py', 'glyphbridge_fontlab_mcp_listener.py', 'update-install.py']
+[6c again] [('glyphbridge_fontlab_mcp_listener.py', 'unchanged'), ('Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py', 'unchanged')]
+[6d older listener] [('glyphbridge_fontlab_mcp_listener.py', 'changed'), ('Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py', 'unchanged')]
+    after copy: ['Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py', 'glyphbridge_fontlab_mcp_listener.py', 'glyphbridge_fontlab_mcp_listener.py.glyphbridge-backup', 'update-install.py']
+    backup holds the older copy: b'older listener'
+    FontLab's own file untouched: b"FontLab's own"
+    no temporary file left: True
+
+== 7. writes and backups
+    written: b'{"a": 2}' | leftovers: ['config.json']
+    backup name: config.json.glyphbridge-backup-20261208-090507
+    entry text (json):
+    | {
+    |   "mcpServers": {
+    |     "glyphbridge-fontlab": {
+    |       "type": "stdio",
+    |       "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe",
+    |       "args": [
+    |         "C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"
+    |       ]
+    |     }
+    |   }
+    | }
+    entry text (toml):
+    | [mcp_servers.glyphbridge-fontlab]
+    | command = "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe"
+    | args = ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]
+
+== 8. options
+    ['--bogus']: exit 2 | Unknown option: --bogus - the options are --dry-run and --home FOLDER.
+    ['--home']: exit 2 | --home needs a folder.
+
+done

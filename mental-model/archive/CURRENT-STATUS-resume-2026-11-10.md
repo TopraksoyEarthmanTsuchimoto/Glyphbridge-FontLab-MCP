@@ -305,3 +305,9 @@ Last verified: 2026-12-07 after the build of listener 0.241 / server 0.110 (anch
 ## Moved on 2026-12-08, after V113
 
 - **Run live 2815–2826: the listener starts automatically every time FontLab starts (P7; listener 0.244 / server 0.113; [ROADMAP.md](../ROADMAP.md) P7, [DECISIONS.md](../DECISIONS.md), 2026-12-07).** Research P7 2805–2814, live checks V244 2815–2820 ([LIVE-TESTS.md](../LIVE-TESTS.md); [WHAT-WORKS.md](../WHAT-WORKS.md)): on and off from the Scripts menu (the file back to FontLab's original), a FontLab start (the listener 3 s later, its lines in the OUTPUT panel's text box before any Run), `/restart` keeping the mode, a start by hand afterwards (printed, bold). Opt-in, three ways in: the Scripts-menu file, `set_listener_starts_with_fontlab` (a Yes/No in FontLab), editing by hand. Check 5, the tool, ran as predicted: Yes, No, no answer, already set (V113 2821–2826). **Next: the user's choice.** Open: a FontLab start after the tool turned it on; whether a Scripts-menu run also runs the startup block ([WATCH-POINTS.md](../WATCH-POINTS.md)); macOS (stub-tested only).
+
+## Moved on 2026-12-08, after installer v1.0
+
+Moved unchanged except for the link paths.
+
+- The "Last verified" line replaced on 2026-12-08 after installer v1.0: Last verified: 2026-12-08 against commit `d5ea039` (listener 0.244 / server 0.113): headers and md5 match the table; four harnesses PASS at 6669 + 58 + 121 + 2238; the deployed listener and Scripts-menu file identical; the listener running 0.244, started by hand, the automatic start off. P7 2805–2814 and V244 2815–2820 ran in the session before, V113 2821–2826 after the commit ([LIVE-TESTS.md](../LIVE-TESTS.md)). The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).

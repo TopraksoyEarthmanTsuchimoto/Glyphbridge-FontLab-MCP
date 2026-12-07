@@ -4,6 +4,15 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Installer v1.0 (2026-12-08): one script sets Glyphbridge up
+
+Built after the user's "Yes. Build installer v1 as described." (ROADMAP P8; research R1–R3 the same day; [DECISIONS.md](DECISIONS.md), 2026-12-08). The listener and the server are unchanged. Stub-tested; run on this PC as a dry run and on copies of the configs (INS 2827–2830, the last a real refusal of a running Cursor; [LIVE-TESTS.md](LIVE-TESTS.md)); a real write to a live config, macOS, and Grok are not run yet.
+
+- New `install.py` (standard library only; `py install.py`, `python3 install.py`; `--dry-run`, `--home FOLDER`): checks Python 3.14+ and refuses an Administrator or root run; makes the `venv` and installs `mcp==2.2.0` when needed; copies the listener and the auto-start file into FontLab's Scripts folder (found through the real Documents folder on Windows), keeping an older copy as `.glyphbridge-backup`; asks Yes/No for each config file it finds, one row per file naming every app that reads it (Claude Desktop; ChatGPT Desktop and Codex; Antigravity; Grok Build's terminal; Grok Build's desktop app and Cursor), refuses while such an app runs, backs the file up, writes through a temporary file, and adds or, after asking, replaces only the Glyphbridge entry. TOML is appended or edited as text and parsed again: anything else changed means nothing is written. Claude Desktop's file is used only when exactly one of its known places holds one. An entry without `cwd` but with the same paths counts as unchanged (found in INS 2827).
+- `.gitattributes`: `export-ignore` keeps the developer documents, tests, scripts, icons, agent files and git files out of GitHub's Download ZIP and release archives (a local `git archive` showed only the runtime files; GitHub's own ZIP not yet checked, R4).
+- Root README: the installer is Option 2, the steps by hand Option 3, a Grok Build section, the developer link a full GitHub address. AGENTS.md: a first line for people who only install.
+- Tests: five harnesses PASS at 6669 + 58 + 121 + 2238 + 314 lines. New: `installer_tests.py`. Found by the tests during the build: missing TOML keys were inserted in reverse order.
+
 ## Listener v0.244 / server v0.113 (2026-12-07): the listener can start automatically every time FontLab starts
 
 Built after the user's "Yes. Build v0.244 / v0.113 as described." (ROADMAP P7; research 2805–2814; [DECISIONS.md](DECISIONS.md), 2026-12-07). Stub-tested; deployed and started by `/restart`; run live in V244 2815–2820, the tool in V113 2821–2826 ([LIVE-TESTS.md](LIVE-TESTS.md)).
