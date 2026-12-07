@@ -2,11 +2,20 @@
 
 Lets AI agents read and edit fonts open in **FontLab 8** through the Model Context Protocol (MCP). Two parts work together: a **listener** that runs inside FontLab, and an **MCP server** that your AI app starts.
 
-What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values and kerning pairs; create and delete glyphs; set widths, sidebearings, codepoints and kerning between two glyphs; draw straight and cubic outlines, closed or open; move nodes of an existing outline; place components; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
-
-**Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
+What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values, kerning pairs and kerning groups; create and delete glyphs; set widths, sidebearings and codepoints; set and remove kerning between two glyphs or kerning classes; rename and remove kerning groups; draw straight and cubic outlines, closed or open; move nodes and add or remove contours in an existing outline; place and remove components; expand element transformations; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
 
 License: [LICENSE](LICENSE).
+
+## Known limits
+
+- **Edit > Undo does not take back a change made through Glyphbridge**, except an expanded transformation. To undo a change, ask the agent to change it back, or close the font without saving.
+- **Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
+- **Fonts with several masters** are tested with two masters only. Still refused on such a font: removing contours, placing and removing components, expanding transformations, reading sidebearings, removing kerning, class kerning, and reading, renaming and removing kerning groups.
+- **Closing without saving:** after most changes FontLab asks whether to save, but not after every kind.
+- **Components:** glyphs that use an edited glyph as a component may not follow the change until that glyph is edited in FontLab.
+- **Kerning:** only the current master's kerning is read and written; feature (GPOS) kerning is not. With several fonts open, kerning needs a font saved to a file.
+- **Several fonts open:** the tools work on the font whose window is in front. Keep it in front while the agent works.
+- **Installation** is by hand, and the listener must be started again each time FontLab starts.
 
 ## Requirements
 
@@ -73,7 +82,7 @@ Any app that starts a local (stdio) MCP server should work with the same three v
 ## Install Glyphbridge on macOS (tested with Claude Desktop, ChatGPT Desktop and Antigravity)
 
 The same steps apply, with these differences:
-- Step 2: `python3 -m venv venv` and `venv/bin/python -m pip install mcp==2.2.0`. For Claude Code, also run `mkdir -p venv/Scripts && ln -s ../bin/python venv/Scripts/python.exe`: the repository's `.mcp.json` names the Windows path.
+- Step 2: `python3 -m venv venv` and `venv/bin/python -m pip install mcp==2.2.0`.
 - Step 3: the Scripts folder is not in Documents but in `~/Library/Application Support/FontLab/FontLab 8/Scripts/` (FontLab's **Preferences > General > Open user data folder** opens it). Then choose **Scripts > Update/Install Scripts**: no restart needed.
 - Step 4: `command` is `.../venv/bin/python`, and paths use single forward slashes (no doubled backslashes). The config files: Claude Desktop `~/Library/Application Support/Claude/claude_desktop_config.json` (it usually has a `"preferences"` block already, so put a comma between it and `"mcpServers"`); ChatGPT Desktop `~/.codex/config.toml` (it appears after the app's first start); Antigravity `~/.gemini/config/mcp_config.json`.
 - Step 5: quit with **Cmd+Q**. Closing Antigravity's window leaves it running in the menu bar: quit it from its menu bar icon.

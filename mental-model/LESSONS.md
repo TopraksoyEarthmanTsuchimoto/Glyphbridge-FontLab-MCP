@@ -197,3 +197,10 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 
 - **A reply said `verified` while anchors were left behind.** `set_glyph_sidebearings` re-reads sidebearings and width only. The loss showed when anchors were watched on screen and the same change was typed into FontLab's own box. The agent had expected the fault in the other route.
   *Lesson:* for a write tool, make the same change once in FontLab's GUI on a glyph that holds more than an outline (anchors, guides) and compare everything on it, not only what the reply reads.
+
+## Wording build and tidy-up (2026-12-07)
+
+- **A line-ending check misread the files.** `grep -c $'\r'` in Git Bash reported a CR on every line of two LF files, so a script wrote them back with CRLF; Git's warning showed it.
+  *Lesson:* count line endings in the file's bytes with Python before a script rewrites a file, and keep what is there.
+- **The expected test output was updated while the printed diff was cut off;** the full files were compared with a backup only afterwards.
+  *Lesson:* when a diff is truncated, compare the whole output before `--update`, not after.

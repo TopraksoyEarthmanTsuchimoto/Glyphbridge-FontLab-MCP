@@ -6,15 +6,15 @@ Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listene
 
 ## Listener v0.243 (2026-12-07): a clearer sidebearing error
 
-Wording only: the sentence added when `setSB` changes a glyph but the re-read margins differ now reads "This can happen right after nodes are edited, because FontLab still measures the old outline. In testing, repeating the same call then set the requested values". The user's request. Stub-tested (308); deployed and started by `/restart`; the sentence was not seen live.
+Wording only: the sentence added when `setSB` changes a glyph but the re-read margins differ now reads "This can happen right after nodes are edited, because FontLab still measures the old outline. In testing, repeating the same call then set the requested values". The user's request. Stub-tested (308); deployed and started by `/restart`; the sentence was seen live in V112 2801 ([LIVE-TESTS.md](LIVE-TESTS.md)).
 
 ## Server v0.112 (2026-12-07): the sidebearing description names the quadratic exception
 
-Wording only: `set_glyph_sidebearings`' description said every layer of plain shapes is written from its nodes; quadratic outlines go through `setSB`. Built at the session's end (autonomous mode). Not loaded by an AI app.
+Wording only: `set_glyph_sidebearings`' description said every layer of plain shapes is written from its nodes; quadratic outlines go through `setSB`. Built at the session's end (autonomous mode). Loaded by Claude Code and run live in V112 2784–2804 ([LIVE-TESTS.md](LIVE-TESTS.md)).
 
 ## Listener v0.242 / server v0.111 (2026-12-07): sidebearings from the nodes on plain shapes
 
-`set_glyph_sidebearings` on the current master takes the node-based route of 0.238 when the layer holds plain shapes whose box can be read: right after a node move FontLab's `setSB` worked from the old outline and wrote a wrong width (MM4 2758–2770). Those layers are now written in whole units (`sidebearings_rounded` says when that differs). Components, composite or transformed shapes and quadratic or unreadable outlines still go through `setSB`; its failure now names the known cause and the repeat. The user's choice. Stub-tested (3223); run live in MM5 2772–2783 ([LIVE-TESTS.md](LIVE-TESTS.md)). Server 0.111 (the tool description) was not loaded by an AI app yet.
+`set_glyph_sidebearings` on the current master takes the node-based route of 0.238 when the layer holds plain shapes whose box can be read: right after a node move FontLab's `setSB` worked from the old outline and wrote a wrong width (MM4 2758–2770). Those layers are now written in whole units (`sidebearings_rounded` says when that differs). Components, composite or transformed shapes and quadratic or unreadable outlines still go through `setSB`; its failure now names the known cause and the repeat. The user's choice. Stub-tested (3223); run live in MM5 2772–2783 ([LIVE-TESTS.md](LIVE-TESTS.md)). Server 0.111 (the tool description) was never loaded by an AI app; 0.112, which replaced it, ran live in V112 2784–2804.
 
 ## Listener v0.240 and v0.241 / server v0.110 (2026-12-07): anchors and guides follow a sidebearing change
 
@@ -69,7 +69,7 @@ Built in autonomous mode after the user's choice "Yes, no switch" ([DECISIONS.md
 
 ## Server v0.106 (2026-12-06): one tool call at a time (listener unchanged, v0.234)
 
-**Built as proposed and approved** ("Yes. Build v0.106 as described."), after the review of MP1 2527 (2026-12-05) found that server 0.105 is not safe for parallel tool calls. Stub-tested only: not yet run live.
+**Built as proposed and approved** ("Yes. Build v0.106 as described."), after the review of MP1 2527 (2026-12-05) found that server 0.105 is not safe for parallel tool calls. Stub-tested at build; a parallel batch of reads ran live in V106 2584–2585 ([LIVE-TESTS.md](LIVE-TESTS.md)); the lock's wait and its refusal after 5 s are stub-tested only.
 
 - Server: the MCP library runs each tool call in a worker thread of its own (`anyio.to_thread.run_sync`, mcp 2.2.0), while the state of the call in progress is module-level (`_TARGET`, `_TARGET_REPLIES`, `_FONT_CALLS`, `_MASTER_CALLS`, `_EXPECT`, `_CHANGE_LOG["pending_id"]`). `_with_font` and `_with_font_master` now hold one re-entrant lock, `_CALL_LOCK`, for the whole call (`_with_font_master` from its version check on, before it sets `_TARGET`; the body of `_with_font` moved to `_with_font_locked`). A call that cannot get the lock within `_CALL_WAIT_SECONDS` (5) is refused with a `ToolError` before any request is sent (`_CALL_BUSY`: nothing was read or changed; make tool calls one at a time). All 29 tools go through one of the two wrappers.
 - Tests: four stub harnesses PASS at 6540 + 58 + 121 + 2189 lines; the deployed listener copy is identical. New: server part 64 (a fresh server module against a fake opener, two threads: a call naming a master and one without, the second held off until the first has finished, each with its own header and reply fields (64a); two parallel writes with one request ID each (64c); the lock held elsewhere past the wait limit refuses a write, a write with a master and a read before any request (64b); every tool through a wrapper (64d); the wait limit plus a dialog tool's wait within 60 s (64z)). Changed as intended: the version lines. Mutation run, the lock removed in a throwaway copy: 64a, 64b and 64c fail, the rest unchanged. Not covered by a test: a lock taken in `_with_font` only, without `_with_font_master` (64a starts the call that names a master first).

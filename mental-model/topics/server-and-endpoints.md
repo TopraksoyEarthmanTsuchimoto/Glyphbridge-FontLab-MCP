@@ -26,7 +26,7 @@ Tool names as Claude sees them: [CLAUDE.md](../../CLAUDE.md). After a server upd
 - A timeout raises the "listener did not answer" error. Its wording (since 0.83): FontLab is probably busy or frozen, since Glyphbridge's own dialogs
   close by themselves within 45 s; and for a requested change, check the font's state before repeating it.
   While a dialog is open the listener serves nothing else, so every other tool call times out after 5 s (live-verified with `/health`).
-- **One tool call at a time (server 0.106, stub-tested only):** the MCP library runs each tool call in a worker thread of its own, so calls
+- **One tool call at a time (server 0.106; a parallel batch of reads run live, V106 2584–2585; the wait and the refusal stub-tested only):** the MCP library runs each tool call in a worker thread of its own, so calls
   made at once ran together and shared the state of the call in progress (the named master, the replies' font and master fields, the
   request ID). `_with_font` and `_with_font_master` now hold one re-entrant lock (`_CALL_LOCK`) for the whole call. A call that cannot get
   it within `_CALL_WAIT_SECONDS` (5) is refused before anything is sent, saying nothing was read or changed and to make calls one at a

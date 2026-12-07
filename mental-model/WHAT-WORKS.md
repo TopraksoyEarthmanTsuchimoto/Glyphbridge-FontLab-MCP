@@ -1,6 +1,6 @@
 # What works
 
-What is live-proven in FontLab, and which version each feature needs. An entry is added only after a live run; what is stub-tested only is named as such. What is not proven or not built, and what comes next: [CURRENT-STATUS.md](CURRENT-STATUS.md). This file is not a startup core file: [AGENTS.md](../AGENTS.md) says when to read it. Word budget: 5,750 ([MARKDOWN-MAP.md](MARKDOWN-MAP.md)).
+What is live-proven in FontLab, and which version each feature needs. An entry is added only after a live run; what is stub-tested only is named as such. What is not proven or not built, and what comes next: [CURRENT-STATUS.md](CURRENT-STATUS.md). This file is not a startup core file: [AGENTS.md](../AGENTS.md) says when to read it. Word budget: 6,750 ([MARKDOWN-MAP.md](MARKDOWN-MAP.md)).
 
 ## Live-proven in FontLab
 
@@ -123,7 +123,7 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | a `master` parameter on ten tools: a named master's layer, switched for the call and back until 0.237 (design d, second build) | 0.233 (run live: MP1–MP3, 2514–2624; the outline read right from 0.236, V236 2638–2649) | 0.105 (run live: MP1–MP3); 0.108 for the outline read (run as a script in V236; inside Claude Code in V108 2650–2657) |
 | a write with `master` to a master that is not current makes no layer switch, so FontLab's current master stays | 0.239 (run live: NW 2670–2689, two masters, one run each) | 0.109 (one write run as a script, 2688; inside Claude Code V109 2690–2696) |
 | anchors and glyph guides follow `set_glyph_sidebearings`; the description says so | 0.241 (live, 2739, 2740, 2745) | 0.110 (live, 2745) |
-| sidebearings right after a node move, plain shapes; other shapes and quadratic outlines can still fail, a repeat sets it ([topics/geometry.md](topics/geometry.md) §8c) | 0.242 (live, 2773–2783) | 0.112 (not loaded by an AI app yet) |
+| sidebearings right after a node move, plain shapes; other shapes and quadratic outlines can still fail, a repeat sets it ([topics/geometry.md](topics/geometry.md) §8c) | 0.242 (live, 2773–2783; the failure's sentence 0.243, live 2801) | 0.112 (live, V112 2788–2802) |
 | the Power Brush issue told by the root README alone, in calmer words; no notice in chat | — | 0.107 (V107 2633–2637) |
 
 
