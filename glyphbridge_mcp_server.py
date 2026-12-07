@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.108)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.109)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -44,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.108"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.109"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -66,10 +66,11 @@ DIALOG_PLACE_UNANSWERED = (" On macOS the question can stay behind the AI app wh
 # ten tools. Replaces MASTER_PARAM in their descriptions.
 MASTER_PARAM_NOTE = (
     "master (optional): the name of the font master to use, for a font with several masters. Leave it out unless the person names a "
-    "master: then FontLab's current master is used, as always. With a master named, the call works on that master's layer (a write "
-    "makes it the glyph's active layer for the call and switches back afterwards) and FontLab's current master is not changed; the "
-    "reply names master (the one used) and current_master (FontLab's). When the two differ, tell the person which master was used. A "
-    "name the font has no master of is refused, with the font's masters listed. Needs listener 0.233.")
+    "master: then FontLab's current master is used, as always. With a master named, the call works on that master's layer; for a "
+    "master that is not current, a write goes straight to that layer without making it the glyph's active one, so FontLab's current "
+    "master stays. The reply names master (the one used) and current_master (FontLab's), and after a write current_master_unchanged, "
+    "read from FontLab. When the two masters differ, tell the person which master was used. A name the font has no master of is "
+    "refused, with the font's masters listed. Needs listener 0.239.")
 BASE_URL = f"http://{LISTENER_HOST}:{LISTENER_PORT}"
 
 logging.basicConfig(level=logging.INFO)  # default handler writes to stderr
@@ -121,12 +122,12 @@ def _client_headers() -> dict:
 # the ten tools that take it (the listener's _TARGET_ROUTES): inside one tool call the server also asks other routes (/version, the
 # automatic .notdef check), which refuse a named master.
 _TARGET = {"value": None, "name": None}        # set by _with_font_master for one tool call
-_TARGET_MIN_LISTENER = (0, 233)
+_TARGET_MIN_LISTENER = (0, 239)
 _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), ("GET", "/kerning/pairs"), ("POST", "/kerning/pairs"),
                             ("POST", "/kerning/set"), ("POST", "/glyph/width"), ("POST", "/glyph/sidebearings"), ("POST", "/glyph/polygon"),
                             ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add")})
-_TARGET_REPLY_KEYS = ("active_layer_restored", "layers_restored", "current_master_unchanged", "switch_back_error", "current_master_note")
-_TARGET_REPLIES: list = []                     # the switch-back fields of each listener reply in the current tool call
+_TARGET_REPLY_KEYS = ("current_master_unchanged", "current_master_note")      # v0.109 (listener 0.238): no switch, so no switch-back
+_TARGET_REPLIES: list = []                     # the master read-back fields of each listener reply in the current tool call
 
 
 def _target_headers(method: str, path: str) -> dict:
@@ -587,8 +588,11 @@ def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False)
     if named is not None and last["count"] != "unknown":
         fields.update(master=named, current_master=last["master"])
         if named != last["master"]:
-            notes.append(f"This call worked on master {named}, which the request named; FontLab's current master is {last['master']} "
-                         f"and was not changed. Tell the person that this was about master {named}.")
+            # v0.109 (MO1, NS 2668): never "was not changed" beside a listener reading that says it was
+            moved = any(r.get("current_master_unchanged") is False for r in _TARGET_REPLIES)
+            stayed = "" if moved else f"; FontLab's current master is {last['master']} and was not changed"
+            notes.append(f"This call worked on master {named}, which the request named{stayed}. Tell the person that this was about "
+                         f"master {named}.")
     if last["count"] == "unknown":
         fields.pop("master")
         notes.append("The font's masters could not be read, so this reply cannot say which master the tool used.")
@@ -625,21 +629,15 @@ def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False)
 
 
 def _target_fields(replies: list, mfields: dict) -> dict:
-    """v0.105 (listener 0.233): the switch-back fields of one tool call that named a master, merged over its listener replies:
-    active_layer_restored and current_master_unchanged only when every reply says so, the layers restored, and switch_back_error
-    (with what to tell the person) when any reply has one. {} when no glyph was switched."""
+    """v0.105; v0.109 (listener 0.238): the master read-back of one tool call that wrote to a master that is not current, merged over
+    its listener replies: current_master_unchanged only when every reply says so, and the listener's note (with what to tell the
+    person) added to master_note when any reply has one. {} when there was no such write."""
     if not replies:
         return {}
-    out: dict = {"active_layer_restored": all(r.get("active_layer_restored") is True for r in replies),
-                 "current_master_unchanged": all(r.get("current_master_unchanged") is not False for r in replies),
-                 "layers_restored": [x for r in replies for x in (r.get("layers_restored") or [])][:50]}
-    errors = [str(r["switch_back_error"]) for r in replies if r.get("switch_back_error")]
+    out: dict = {"current_master_unchanged": all(r.get("current_master_unchanged") is not False for r in replies)}
     notes = [str(r["current_master_note"]) for r in replies if r.get("current_master_note")]
-    if errors:
-        out["switch_back_error"] = " ".join(errors)
-    extra = errors + notes
-    if extra:
-        out["master_note"] = " ".join(x for x in (mfields.get("master_note"), *extra) if x)
+    if notes:
+        out["master_note"] = " ".join(x for x in (mfields.get("master_note"), *notes) if x)
     return out
 
 
@@ -1902,6 +1900,9 @@ def write_glyph_sidebearings(name: str, left: float, right: Any = None) -> dict:
             raise ToolError(f"Sidebearings of glyph '{clean}' were changed, but {detail}. "
                             f"Now: left {_tidy_number(after.get('lsb'))}, right {_tidy_number(after.get('rsb'))}, "
                             f"advance width {_tidy_number(after.get('advance'))}. {_CHANGED_BY_ERROR_NOTE}")
+        if data.get("changed") not in (None, False) and not isinstance(after, dict):       # v0.109
+            _note_change()
+            raise ToolError(f"Sidebearings of glyph '{clean}' may have been changed: {detail}. {_CHANGED_BY_ERROR_NOTE}")
         raise ToolError(f"Sidebearings of glyph '{clean}' were NOT changed: {detail}")
 
     before, after = data.get("before") or {}, data.get("after") or {}
@@ -1917,6 +1918,8 @@ def write_glyph_sidebearings(name: str, left: float, right: Any = None) -> dict:
     }
     if data.get("display_note"):
         result["display_note"] = data["display_note"]
+    if data.get("sidebearings_rounded"):                  # v0.109: a master that is not current is written in whole units
+        result["sidebearings_rounded"] = data["sidebearings_rounded"]
     _add_guard_fields(result, data)
     _mark_modified(result, bool(data.get("changed")))
     return result
@@ -6363,6 +6366,10 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     FontLab's screen (centre info box, ghost fill, grid thumbnail) refresh only when the person switches to the grid tab and
     back; the saved numbers are right. If other glyphs use this glyph as a component, they may not follow the change (the
     reply's component_note; get_glyph_outline on such a glyph says source_in_step).
+    On a master that is not current (see master) the layer must hold plain shapes only: components, Power Brush shapes and element
+    transforms are refused there. The outline is shifted by whole units and the width is a whole number, taken from the nodes and
+    the curves' own extremes; when that differs from the request (a fraction was asked for, or a curve's extreme is not a whole
+    number) the reply says sidebearings_rounded.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person

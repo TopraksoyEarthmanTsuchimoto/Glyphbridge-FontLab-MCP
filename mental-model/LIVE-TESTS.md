@@ -3094,6 +3094,47 @@ Reading (one run each): on Windows, minimizing FontLab does not slow the listene
 
 **Reading:** server 0.108 gives the same outline reads inside Claude Code as it gave as a script in V236 (2644, 2645), one run, straight contours. The OUTPUT panel named the client `local-agent-mode` with the launcher `CLAUDE`.
 
+### 2658–2669 NS: writes to a master that is not current, with no layer switch (2026-12-07; listener 0.237 / server 0.108, FontLab 8.9.5 in Demo mode, autonomous mode, through Claude Code; gated probes run on the user's `go=yes`; no File > Save stage, nothing saved)
+
+**Setup:** the unsaved font "Unnamed Regular", masters `Regular` and `Bold`; `mr16_s` selected and FontLab's current glyph (named in the bottom bar), the control `mr16_c` neither; both drawn (100,0)–(400,400), width 500, on `Regular`; `Regular` current. Every write went to `Bold`, the control first in each stage. **Predictions:** stated in chat before the calls.
+
+| # | Call or step | Predicted | Result |
+|---|---|---|---|
+| 2658a, b | `stage=state`, both glyphs | `Bold` empty, width 0 (less firm: 500) | `Bold` empty, **width 500** |
+| 2658, 2659 | `stage=draw` (50,0)–(450,400), `mark=yes` | 4 nodes, width 500 | Held, both |
+| 2660, 2661 | `stage=width` 520 (500 was already there; this stage has no mark) | 520, 50 / 70 | Held, both |
+| 2662, 2663 | `stage=movenode` contour 0 node 2, +10 / −20, `mark=yes` | node (460,380); from the nodes 50 / 60; ink box probably still 50–450 | Held, both, the lag included |
+| 2664, 2665 | `stage=sb how=layer box=nodes` 60 / 70, `mark=yes` | shift +10, width 540, 60 / 70 | Held, both; `inkBox()` current (60–470) |
+| 2666, 2667 | `stage=addcontour` (600,600)–(650,650), `mark=yes` | 2 contours; from the nodes 60 / −110; ink box probably still 60–470 | Held; **the ink box lagged in `mr16_c`'s reply, not in `mr16_s`'s** (60–650) |
+| 2667a, b | `stage=state`, both glyphs | as left | Held; `mr16_c`'s ink box now 60–650 |
+| 2668 | positive control, product `set_glyph_width mr16_s` 560, `master` `Bold` (switches layers) | the master moves to `Bold`, the active layer is switched back | Held: `current_master_unchanged` false, `active_layer_restored` true, title "Unnamed: Bold"; FontLab's bottom bar 60 / 560 / −90 |
+| 2669 | added during the run: `mr16_c` selected, `Bold` clicked (agent, desktop control, a live screenshot) | bottom bar 60 / 540 / −110 | Held, 2 contours in Elements |
+
+After each of the ten probe writes: `current_master_unchanged` true (also read at the start of the next call), the glyph's active layer `Regular`, `Regular` unchanged, and the title "Unnamed: Regular" in a capture (2667's taken after 2667b). After 2669 the agent clicked `Regular` and reselected `mr16_s` (bottom bar 100 / 500 / 100). 2668's `master_note` said both that the current master "was not changed" and that it read `Bold`. `finish_changes`: 1 change (2668), `complete`; the probe writes are not in that count. The font holds nothing to keep.
+
+**Reading:** on the selected glyph, as on the control, none of the five writes by master name moved FontLab's current master, while one write that switches the layer did (2668). One run each, straight contours, two masters. **Not run:** curves, open contours, a glyph that is current but not selected, a glyph open in the glyph window, the product tools without the switch (not built).
+
+### 2670–2689 NW: the write with `master` and no layer switch, product tools (2026-12-07; listener 0.238 for 2670–2679, 0.239 from 2680; the session's server 0.108 through Claude Code, 2688 server 0.109 run as a script; FontLab 8.9.5 in Demo mode, autonomous mode; no File > Save stage, nothing saved)
+
+**Setup:** the unsaved font "Unnamed Regular", masters `Regular` (current) and `Bold`; `mr17_s`, `mr17_c`, `mr17_x`, `mr17_o` made by `create_glyph`; `mr17_s` selected by a click, `mr17_c` the control. Every write named `Bold` unless said. **Predictions:** stated in chat before the calls.
+
+| # | Call or step | Predicted | Result |
+|---|---|---|---|
+| 2670, 2671 | `draw_polygon` (50,0)–(450,400), `mr17_c`, `mr17_s` | 50 / 50, width 500 | Drawn; **width 0**, so 50 / −450 |
+| 2672, 2673 | `set_glyph_width` 520 | after 2670: 0 → 520 | Held, both |
+| 2674, 2675 | `move_nodes` (450,400) → (460,380) | 50 / 60 | Held, both |
+| 2676, 2677 | `set_glyph_sidebearings` 60 / 70 | shift +10, width 540 | Held, both |
+| 2678, 2679 | `add_contours` square (600,0)–(650,50) | 60 / −110 | Held, both |
+| 2680, 2681 | `mr17_x`: `draw_polygon` (100,0)–(200,100), then `add_contours` with a curve whose extreme is x 450 (control points 500) | right edge 450 | Held; FontLab's ink box agreed (`fontlab_sidebearings` 100 / −450) |
+| 2682 | `mr17_x` sidebearings 20 / 30 | width 400 (control points would give 450) | Held |
+| 2683–2685 | `mr17_o`: the same square, an open line to (650,100), sidebearings 20 / 30 | width 600 | Held |
+| 2686 | `Bold` clicked (desktop control); FontLab's bottom bar for `mr17_s`, `_c`, `_x`, `_o` | 60/540/−110 twice, 20/400/30, 20/600/30 | **All four held** (live screenshots) |
+| 2687 | `Regular` clicked; `mr17_s` current but not selected (Ctrl+click); width 545 | `Bold` 540 → 545, `Regular` stays current | Held (title "Unnamed: Regular"; the bar named `mr17_s` and read 0/9 selected, a live zoom after 2689 with no click in between) |
+| 2688 | server 0.109 as a script: `mr17_c` sidebearings 60.5 / 70 | written 61 / 70, width 721, `sidebearings_rounded` | Held |
+| 2689 | control of the untouched path: `draw_polygon` into `mr17_c` `Regular`, no `master` | left 0 | Held (0 / 440, width 540) |
+
+Every named-master reply of 2670–2687 said `current_master_unchanged` true. The replies of the session's server 0.108 also showed `active_layer_restored` false, its own computation from a field the new listener no longer sends. In 2674–2679 (0.238) `fontlab_sidebearings` were the listener's node-computed values, not FontLab's (fixed in 0.239). After 2686 the empty `Regular` layer of `mr17_s` showed width 540, never written (the carry-over at a master switch, MM3 2198). `finish_changes`: 22 changes, record `incomplete` (listener restart), 2688 listed apart. One run each. **Not run:** a layer with two plain shapes, components, anchors, a glyph open in the glyph window, a drawing into a glyph with no layers, the refusals of route B (stub only), and 0.239's `fontlab_sidebearings` where FontLab's ink box lags (the lagging case ran on 0.238 only). The font holds nothing to keep.
+
 ### MC series: the Mac visit (2026-11-30, a Mac with Apple Silicon, listener 0.222 / server 0.99, through Claude Desktop; no font open, nothing written; plan: [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md))
 
 **Version numbers in this series** (added at the merge, 2026-12-03): the versions named in the MC records are the Mac fork's, built on the Mac from listener 0.222 / server 0.99: "listener 0.223", "0.224" and "server 0.100" here mean Mac fork 0.223, Mac fork 0.224 and Mac fork server 0.100, not the Windows builds of the same numbers ([CHANGELOG.md](CHANGELOG.md)). Their code is in listener 0.226 / server 0.102. The stub cases 3100–3106 and 3110–3116 named here are now 3130–3136 and 3140–3146. The records are otherwise as written on the Mac.

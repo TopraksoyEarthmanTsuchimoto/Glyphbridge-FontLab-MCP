@@ -12963,6 +12963,10 @@ class MMLayer:
     def componentsCount(self): return 0
     @property
     def advanceWidth(self): return self._w
+    @advanceWidth.setter
+    def advanceWidth(self, v):
+        MM["calls"].append(("layer.advanceWidth =", self._g._n, self._name, v))
+        self._w = v
     def setActive(self):
         MM["calls"].append(("setActive", self._g._n, self._name))
         if MM["cfg"].get("setactive_raises"): raise RuntimeError("setActive boom")
@@ -13271,8 +13275,8 @@ for _mode in ("normal", "writes"):
 ns.update(_ar_saved)
 
 # ---- v0.233: a master named by the request (X-Glyphbridge-Target-Master; design d, second build; DECISIONS 2026-11-27 and 2026-11-28,
-# "Refined 2026-12-05", the user's choices 1-5: switch for the call, ten tools, no master check, one master accepts its own name,
-# a failed switch back reported only) ----
+# "Refined 2026-12-05" and "Refined 2026-12-07 (after V108)": ten tools, no master check, one master accepts its own name; v0.238:
+# a named master that is not current is written by name with NO layer switch, and the reply re-reads FontLab's current master) ----
 print("\n==== v0.233 a named master ====")
 NT, RT = ns["_note_request_target"], ns["_REQUEST_TARGET"]
 def rt_view():
@@ -13308,26 +13312,28 @@ mt_setup(target=None); print("3202c no master named: as before   :", GMS(MM["G"]
 mm_told("-")
 mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok")
 print("3203 write target, Regular named, Bold current, none named before (the check would refuse):", mm_ctx(c), r,
-      "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active, "| restore", [(n, b) for n, _w, b in RT["restore"]], "| aligned header", mm_headers())
-RL = ns["_restore_target_layers"]
-_rep = RL(); print("3204 switch back:", {k: _rep[k] for k in ("active_layer_restored", "layers_restored", "current_master_unchanged")},
-                  "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active, "| a second call changes nothing:", RL() is _rep, len(MM["calls"]))
-mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["cfg"]["setactive_noop"] = True; _rep = RL()
-print("3205 switch back fails:", {k: (v[:150] if isinstance(v, str) else v) for k, v in _rep.items()}, "| active", MM["G"]["mm_a"]._active)
-mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["cfg"]["setactive_raises"] = True; _rep = RL()
-print("3205b switch back raises:", _rep["active_layer_restored"], (_rep.get("switch_back_error") or "")[:60])
-mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["G"]["mm_a"]._pkg = MMPkg(["Regular", "Bold"], "Regular"); _rep = RL()
-print("3205c FontLab's master moved meanwhile:", _rep["current_master_unchanged"], _rep.get("current_master_note"))
+      "| targeted", c.get("targeted"), c["layer"].name, "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active,
+      "| noted", [n for n, _w in RT["wrote"]], "| aligned header", mm_headers())
+RP = ns["_target_master_report"]
+_rep = RP(); print("3204 the master is read again:", _rep, "| calls", MM["calls"], "| kept for a second call:", RP() is _rep)
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["G"]["mm_a"]._pkg = MMPkg(["Regular", "Bold"], "Regular"); _rep = RP()
+print("3205 FontLab's master moved meanwhile:", _rep["current_master_unchanged"], _rep.get("current_master_note"))
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok"); MM["G"]["mm_a"]._pkg = MMPkg(["Regular", "Bold"], "Regular"); GMS(MM["G"]["mm_a"])
+print("3205b a later master read keeps the first one as the start:", RT["current"], "| targeted still", ns["_targeted"](), "| report", RP()["current_master_unchanged"])
 mt_setup(target="Bold"); mm_told("-"); c, r = T("mm_b", mm="ok")
-print("3206 the current master named (Bold): as before, no check:", mm_ctx(c), r, "| restore", RT["restore"], "| aligned header", mm_headers())
-mt_setup(target="Bold"); mm_told("-"); c, r = T("mm_a", mm="ok"); print("3206b named and aligned already:", mm_ctx(c), "| calls", MM["calls"], "| restore", RT["restore"])
+print("3206 the current master named (Bold): as before, no check:", mm_ctx(c), r, "| targeted", c.get("targeted"), "| noted", RT["wrote"],
+      "| calls", MM["calls"], "| aligned header", mm_headers())
+mt_setup(target="Bold"); mm_told("-"); c, r = T("mm_a", mm="ok"); print("3206b named and aligned already:", mm_ctx(c), "| calls", MM["calls"], "| noted", RT["wrote"])
 mt_setup(); mm_told("-"); c, r = T("mm_c", create_layer=True, mm="ok")
-print("3207 no layer, Regular named, Bold current:", mm_ctx(c), r, "| calls", MM["calls"], "| restore", [(n, b) for n, _w, b in RT["restore"]])
-_rep = RL(); print("3207b switch back to the current master:", _rep["active_layer_restored"], _rep["layers_restored"], "| active", MM["G"]["mm_c"]._active)
-mt_setup(master="Regular", target="Bold"); mm_told("-"); c, r = T("mm_d", mm="ok"); print("3207c no layer for the named master, glyph not empty:", c, mm_ref(r), "| calls", MM["calls"], "| restore", RT["restore"])
+print("3207 no layer, Regular named, Bold current (the current master's layer is left active):", mm_ctx(c), r, "| calls", MM["calls"],
+      "| layer written", c["layer"].name, "| active", MM["G"]["mm_c"]._active, "| noted", [n for n, _w in RT["wrote"]])
+mt_setup(master="Regular", target="Bold"); mm_told("-"); c, r = T("mm_d", mm="ok"); print("3207c no layer for the named master, glyph not empty:", c, mm_ref(r), "| calls", MM["calls"], "| noted", RT["wrote"])
 mt_setup(); mm_told("-"); c, r = T("mm_a"); print("3207d a tool not run on two masters still refuses:", c, mm_ref(r).get("multi_master_refused"), "| calls", MM["calls"])
 mt_setup(masters=("Regular",), master="Regular", target="Regular"); mm_told("-"); c, r = T("mm_b", mm="ok")
-print("3208 one master, its own name named:", mm_ctx(c), r, "| calls", MM["calls"], "| restore", RT["restore"])
+print("3208 one master, its own name named:", mm_ctx(c), r, "| calls", MM["calls"], "| noted", RT["wrote"])
+mt_setup(); mm_told("-"); c, r = T("mm_a", mm="ok")
+print("3208b the state read of a targeted write takes the named layer:", ns["_tryshape_modern_state"](MM["G"]["mm_a"])[1].name,
+      "| without a target the active one:", (NT(None), ns["_tryshape_modern_state"](MM["G"]["mm_a"])[1].name)[1])
 BR = ns["_build_response"]
 def br_body(raw):
     return json.loads(raw.partition(b"\r\n\r\n")[2].decode())
@@ -13363,16 +13369,16 @@ def mt_send(method, path, payload, target, expect="-"):
         reply = rest[:120]
     return status, reply
 def mt_keys(r):
-    keys = ("set", "target_master_refused", "master_unconfirmed", "master_requested", "current_master", "active_layer_restored",
-            "layers_restored", "current_master_unchanged", "switch_back_error", "error", "reason", "call_error", "created")
+    keys = ("set", "target_master_refused", "master_unconfirmed", "master_requested", "current_master",
+            "current_master_unchanged", "current_master_note", "error", "reason", "call_error", "created")
     return {k: (r[k][:80] if isinstance(r[k], str) else r[k]) for k in keys if k in r} if isinstance(r, dict) else r
 _f = mx_setup()
 s, r = mt_send("POST", "/glyph/width", {"name": "mm_a", "width": 650}, "Regular")
 print("3210 width through _handle, Regular named, Bold current, none named before (the stub glyph's width cannot be set):", s, mt_keys(r),
-      "| calls", MM["calls"], "| active after", MM["G"]["mm_a"]._active, "| target forgotten after:", not RT["sent"], RT["restore"])
+      "| calls", MM["calls"], "| active after", MM["G"]["mm_a"]._active, "| target forgotten after:", not RT["sent"], RT["wrote"])
 _f = mx_setup()
 s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "Regular")
-print("3210c the same on a glyph already on Regular (no switch):", s, mt_keys(r), "| calls", MM["calls"], "| active after", MM["G"]["mm_b"]._active)
+print("3210c the same on a glyph whose active layer is Regular already:", s, mt_keys(r), "| calls", MM["calls"], "| active after", MM["G"]["mm_b"]._active)
 _f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, None)
 print("3210b the same without a named master: the check refuses as before:", s, mt_keys(r), "| calls", MM["calls"])
 _f = mx_setup(); s, r = mt_send("POST", "/glyph/create", {"name": "mt_a"}, "Regular")
@@ -13457,12 +13463,82 @@ print("3214 the master check is skipped only under a named master:",
       "| calls of the check:", len(_re83.findall(r"_master_unconfirmed\(", _code233)))
 print("3214b routes:", sorted(ns["_TARGET_ROUTES"]))
 _hdl233 = src[src.index("def _handle("):src.index("def _poll(")]
-print("3214c _handle notes the header before the route and forgets it after:", _hdl233.index("_note_request_target(") < _hdl233.index("_route(method, path, body)") < _hdl233.index("_forget_request_target()"),
-      "| switches back if no reply was built:", "_restore_target_layers()" in _hdl233)
+print("3214c _handle notes the header before the route and forgets it after:", _hdl233.index("_note_request_target(") < _hdl233.index("_route(method, path, body)") < _hdl233.index("_forget_request_target()"))
 _rt233 = src[src.index("def _route("):]
 print("3214d _route checks a named master before any route:", _rt233.index("_target_refusal(method, path)") < _rt233.index('if path == "/health"'))
 _br233 = src[src.index("def _build_response("):src.index("def _route(")]
-print("3214e _build_response switches back before the body is made:", _br233.index("_restore_target_layers()") < _br233.index("json.dumps(payload)"))
+print("3214e _build_response reads the master before the body is made:", _br233.index("_target_master_report()") < _br233.index("json.dumps(payload)"))
+# v0.238: the box from the nodes (curves by their own extremes) and route B of set_glyph_sidebearings
+XB = ns["_x_box"]
+def _n(x, y, kind="On"): return {"x": float(x), "y": float(y), "kind": kind, "smooth": False}
+def _c(nodes, closed=True): return {"closed": closed, "nodes": nodes}
+_rect = _c([_n(100, 0), _n(400, 0), _n(400, 300), _n(100, 300)])
+_bow = _c([_n(100, 0), _n(0, 100, "Curve"), _n(0, 200, "Curve"), _n(100, 300)])
+print("3220 box, a rectangle:", XB([_rect]))
+print("3220b box, a closed curve bulging left of its nodes (control points at 0, curve at 25):", XB([_bow]))
+print("3220c the same, node 0 a control point:", XB([_c(_bow["nodes"][1:] + _bow["nodes"][:1])]))
+print("3220d an open curve:", XB([_c([_n(100, 0), _n(500, 100, "Curve"), _n(500, 200, "Curve"), _n(100, 300)], closed=False)]))
+print("3220e two contours:", XB([_rect, _c([_n(600, 0), _n(650, 0), _n(650, 50)])]))
+print("3220f a quadratic node:", XB([_c([_n(0, 0), _n(50, 50, "Off"), _n(100, 0)])]))
+print("3220g one control point only:", XB([_c([_n(0, 0), _n(50, 50, "Curve"), _n(100, 0)])]))
+print("3220h an open contour starting off-curve:", XB([_c([_n(0, 0, "Curve"), _n(10, 0), _n(20, 0)], closed=False)]))
+print("3220i empty:", XB([]))
+_sb_saved = {k: ns[k] for k in ("_move_snapshot", "_trycomp_elements", "_trymaster_shift", "_guard_mark", "_repaint_viewport")}
+SB = {}
+def _apply(t, lay):
+    MM["calls"].append(("applyTransform", lay._name, t))
+    if SB.get("apply_raises"): raise RuntimeError("apply boom")
+    for c in SB["contours"][lay._name]:
+        for node in c["nodes"]:
+            node["x"] += t
+MMLayer.applyTransform = lambda self, t: _apply(t, self)
+def sb_setup(contours=None, element=None, **kw):
+    mt_setup(); mm_told("-"); SB.clear(); SB.update(kw)
+    SB["contours"] = {"Regular": contours or [_c([_n(100, 0), _n(400, 0), _n(400, 300), _n(100, 300)])], "Bold": [_c([_n(0, 0), _n(10, 0), _n(10, 10)])]}
+    SB["element"] = element or {}
+def _snap(name):
+    return {"contours": [{"closed": c["closed"], "nodes": [dict(x) for x in c["nodes"]]} for c in SB["contours"]["Regular"]]}
+ns["_move_snapshot"] = _snap
+ns["_trycomp_elements"] = lambda layer: [dict({"index": 0, "is_component": False, "is_composite": False,
+                                              "matrix": dict(ns["_MOVE_IDENTITY"])}, **SB["element"])]
+ns["_trymaster_shift"] = lambda dx: (dx, "stub", None)
+ns["_guard_mark"] = lambda font, name, how, result, no_mark=None: MM["calls"].append(("mark", name, how, no_mark))
+ns["_repaint_viewport"] = lambda: True
+def sb_view(r):
+    return {k: r[k] for k in ("set", "route", "changed", "before", "after", "expected_advance", "sidebearings_rounded", "reason", "call_error") if k in r}
+def sb_run(left, right):
+    return sb_view(ns["set_glyph_sidebearings"]("mm_a", left, right))
+sb_setup(); print("3221 route B, 100/200 -> 50/60:", sb_run(50, 60), "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active,
+                  "| widths", {l: v._w for l, v in MM["G"]["mm_a"]._layers.items()})
+sb_setup(); print("3221b already so: nothing written:", sb_run(100, 100), "| calls", MM["calls"])
+sb_setup(); print("3221c width only:", sb_run(100, 40), "| calls", MM["calls"])
+sb_setup(contours=[_bow]); print("3221d a curve (left extreme 25), 10/10:", sb_run(10, 10), "| calls", MM["calls"])
+sb_setup(); print("3221e a fraction is rounded to whole units, and said:", sb_run(50.5, 60.2), "| calls", MM["calls"])
+sb_setup(); print("3221f a negative width:", sb_run(-400, -400), "| calls", MM["calls"])
+for _tag, _el in (("a component", {"is_component": True}), ("a composite (brush)", {"is_composite": True}),
+                  ("an element transform", {"matrix": dict(ns["_MOVE_IDENTITY"], dx=5.0)})):
+    sb_setup(element=_el); print("3221g", _tag, ":", sb_run(50, 60), "| calls", MM["calls"])
+sb_setup(apply_raises=True); print("3221h applyTransform raises:", sb_run(50, 60), "| calls", MM["calls"])
+sb_setup(); print("3222 width, targeted:", {k: v for k, v in ns["set_glyph_width"]("mm_a", 650).items() if k in ("set", "before", "after", "outline_untouched", "warning")},
+                  "| calls", MM["calls"], "| widths", {l: v._w for l, v in MM["G"]["mm_a"]._layers.items()})
+class _Rect:
+    def left(self): return 90.0
+    def right(self): return 410.0
+    def top(self): return 0.0
+    def bottom(self): return 300.0
+    def width(self): return 320.0
+    def height(self): return 300.0
+MMLayer.inkBox = lambda self: (MM["calls"].append(("inkBox", self._name)), _Rect())[1]
+sb_setup(); _c2, _r = T("mm_a", mm="ok"); print("3222b margins of a targeted write: FontLab's own for the named layer (its ink box 90-410, not the nodes' 100-400):",
+                                              ns["_edit_margins"](_c2), "| calls", MM["calls"])
+del MMLayer.inkBox
+sb_setup(); _c2, _r = T("mm_a", mm="ok"); print("3222c no ink box to read: no margins:", ns["_edit_margins"](_c2))
+ns.update(_sb_saved); del MMLayer.applyTransform
+_sw238 = src[src.index("def set_glyph_width("):]
+print("3223 no setActive under a targeted master: _align_glyph calls", len(_re83.findall(r"_align_glyph\(", _code233)) - 1,
+      "| one behind 'elif not targeted':", "elif not targeted:\n        aligned_from, why = _align_glyph(" in src,
+      "| one aligns the current master:", "_align_glyph(w, _tl_call(lambda: w.findLayer(show))[0], show)" in src,
+      "| switch-back names left:", len(_re83.findall(r"_restore_target_layers|_target_note_restore", src)))
 NT(None); ns["_forget_request_target"]()
 for m, w in _cws_saved:
     m.flWorkspace = w

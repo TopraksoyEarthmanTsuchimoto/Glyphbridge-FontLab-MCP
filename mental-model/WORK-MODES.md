@@ -8,7 +8,7 @@ Everything in AGENTS.md as written: a code change is built only after "Yes. Buil
 
 ## Autonomous mode
 
-**Start and end.** It starts when the user types "Autonomous mode on." and ends at "Supervised mode on." or with the session. Every session starts supervised. The agent says when the mode starts and ends.
+**Start and end.** It starts when the user types "Autonomous mode on." and ends at "Supervised mode on." or with the session. In Claude Code, `/aon` and `/aoff` do the same (skills in the user's Claude Code folder, outside the repository). Every session starts supervised. The agent says when the mode starts and ends.
 
 **Without asking,** the agent:
 - builds, with the version bumps, tests and deploy copy that AGENTS.md requires;

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.237)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.239)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -65,9 +65,9 @@ v0.232: the legacy display refresh is back in create_glyph, delete_glyph, set_gl
 skipped again only while a changed glyph may be unsynced (the guard of v0.87).
 v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): a request may name a master in
 X-Glyphbridge-Target-Master, on the routes of ten tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
-FontLab's current master where the layer is chosen (_glyph_masters, the kerning table); a write makes its layer active for the
-call and makes the earlier active layer active again when the reply is built (_restore_target_layers, route A, MR10 2470). The
-master check (v0.225) is skipped, and the reply names master_requested and current_master. Details at _REQUEST_TARGET.
+FontLab's current master where the layer is chosen (_glyph_masters, the kerning table). The master check (v0.225) is skipped, and
+the reply names master_requested and current_master. Details at _REQUEST_TARGET. (Until 0.237 a write switched the glyph's
+active layer for the call; see v0.238.)
 v0.234 (the health check of 0.233, findings 1 and 3): on a font with several masters no legacy route stands in for the modern one
 (_legacy_stand_in_refused: the outline read's fallback and the legacy width route), since FontLab's older view can show another
 master (MR 2074); and a 500 becomes a named-master refusal only when its error text is that refusal's.
@@ -78,6 +78,12 @@ the old listener starts again (_restart_prepare, _restart_begin, _restart_run). 
 v0.237: research probe only: /debug/trymaster stage=draw (a rectangle into an EMPTY layer of a master that is not current,
 without a layer switch), stage=sb how=layer&box=nodes (route B with the box from the nodes, not inkBox), and the current
 master after stage=width (a write with master, no switch: DECISIONS 2026-12-07).
+v0.238 (DECISIONS "Refined 2026-12-07 (after V108)"; NS 2658-2667): a write to a named master that is not current makes no layer
+switch. It writes to that master's layer found by name; set_glyph_sidebearings there is one layer.applyTransform and one
+layer.advanceWidth, with the box from the nodes and the curves' own extremes (plain shapes only). The switch-back is gone; the
+reply re-reads FontLab's current master (_target_master_report). A call that names no master, or the current one, is as before.
+v0.239 (live 2674-2679): such a write's "margins" are FontLab's own figures for that layer (its inkBox() and advance width), as
+every reply means by them; 0.238 sent the node-computed ones, which the server then showed as FontLab's.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -412,7 +418,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.237"
+VERSION = "0.239"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -606,27 +612,31 @@ def _master_unconfirmed(master, count):
             "ask them first")
 
 
-# v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05", the user's choices 1-5): the master a tool
+# v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05", the user's choices 2-5): the master a tool
 # call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the ten tools that take a master accept it
 # (_TARGET_ROUTES; _route refuses it on any other route, and refuses a name the font in front has no master of, before the route runs).
 # With it:
 #   * _glyph_masters hands back the named master in place of FontLab's current one (current_master keeps FontLab's), so reads find its
-#     layer by name, and writes make it the glyph's active layer exactly as they do for the current master (choice 1, D1: switch for the
-#     call; route A of MR10 2470). The kerning routes use that master's own table. A font with one master accepts its own name only
-#     (choice 4). Naming FontLab's current master works as a call without a name, except that the master check is skipped.
+#     layer by name. The kerning routes use that master's own table. A font with one master accepts its own name only (choice 4).
+#     Naming FontLab's current master works as a call without a name, except that the master check is skipped.
+#   * v0.238 (DECISIONS "Refined 2026-12-07 (after V108)"): a write to a named master that is not current ("targeted") makes NO layer
+#     switch. It writes to that layer found by name: the width (layer.advanceWidth), nodes, contours and drawings, and
+#     set_glyph_sidebearings by one layer.applyTransform and one layer.advanceWidth, its box computed from the nodes (route B). Until
+#     0.237 the layer was made active for the call, which moved FontLab's current master on the selected glyph (MP2 2559, MO1 2590c);
+#     NS 2658-2667 showed the same writes by name leaving it. v0.239: the margins of such a reply are FontLab's own for that layer
+#     (_layer_fontlab_margins), which can lag after a node edit; set_glyph_sidebearings there reports its node-computed ones.
 #   * the master check of v0.225 is skipped (choice 3): the write goes to the named master, whatever FontLab's current master is.
-#   * each glyph whose active layer a write moved to the named master is noted in "restore"; when the reply is built (_build_response,
-#     also for an error), its earlier active layer is made active again, then ONE fontlab.Update of the glyph, as MR10's probe did, and
-#     the active layer and FontLab's current master are read again (active_layer_restored, current_master_unchanged). A failure is
-#     reported with what the person can do, never blocked (choice 5).
+#   * each glyph a targeted write got hold of is noted in "wrote"; when the reply is built (_build_response, also for an error),
+#     FontLab's current master is read again (current_master_unchanged). A move is reported with what the person can do, never
+#     blocked (choice 5).
 #   * every reply names master_requested and current_master; the reply headers keep naming FontLab's current master, so the server's
 #     bookkeeping of v0.225 stays as it was.
 _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), ("GET", "/kerning/pairs"), ("POST", "/kerning/pairs"),
                             ("POST", "/kerning/set"), ("POST", "/glyph/width"), ("POST", "/glyph/sidebearings"), ("POST", "/glyph/polygon"),
                             ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add")})
-_REQUEST_TARGET = {"sent": False, "master": None, "bad": None, "current": None, "restore": [], "report": None, "refused": None,
+_REQUEST_TARGET = {"sent": False, "master": None, "bad": None, "current": None, "wrote": [], "report": None, "refused": None,
                    "front_count": None}       # v0.234: the number of masters _target_refusal read for the font in front
-_TARGET_RESTORE_MAX = 50
+_TARGET_WRITES_MAX = 50
 
 
 class _TargetMasterError(ValueError):
@@ -650,7 +660,7 @@ def _note_request_target(raw):
 
 
 def _forget_request_target():
-    _REQUEST_TARGET.update(sent=False, master=None, bad=None, current=None, restore=[], report=None, refused=None, front_count=None)
+    _REQUEST_TARGET.update(sent=False, master=None, bad=None, current=None, wrote=[], report=None, refused=None, front_count=None)
 
 
 def _target_refusal(method, path):
@@ -726,54 +736,39 @@ def _legacy_stand_in_refused():
             "one, can show another master than FontLab's current one")
 
 
-def _target_note_restore(name, w, back):
-    """v0.233: remember that this request moved `name`'s active layer to the named master, and the layer to make active again."""
-    if len(_REQUEST_TARGET["restore"]) < _TARGET_RESTORE_MAX and back:
-        _REQUEST_TARGET["restore"].append((name, w, back))
+def _targeted():
+    """v0.238: the named master when this request names one that is not FontLab's current master (as _glyph_masters first read it in
+    this request), else None. Reads nothing."""
+    named, current = _REQUEST_TARGET["master"], _REQUEST_TARGET["current"]
+    return named if named is not None and current is not None and named != current else None
 
 
-def _restore_target_layers():
-    """v0.233: make the earlier active layer active again in every glyph this request moved to the named master (route A, MR10 2470),
-    then ONE fontlab.Update of the glyph, and read the active layer and FontLab's current master again. The reply fields, or None when
-    no glyph was moved. Runs once per request (the result is kept). Never raises."""
-    if _REQUEST_TARGET["report"] is not None or not _REQUEST_TARGET["restore"]:
+def _target_note_write(name, w):
+    """v0.238: remember that this request may write to the named master of `name`, so the reply re-reads FontLab's current master."""
+    if len(_REQUEST_TARGET["wrote"]) < _TARGET_WRITES_MAX:
+        _REQUEST_TARGET["wrote"].append((name, w))
+
+
+def _target_master_report():
+    """v0.238: FontLab's current master read again for every glyph a targeted write got hold of. The reply fields, or None when there
+    was none. Runs once per request (the result is kept). Reads only. Never raises."""
+    if _REQUEST_TARGET["report"] is not None or not _REQUEST_TARGET["wrote"]:
         return _REQUEST_TARGET["report"]
-    import sys as _sys
-    upd = getattr(_sys.modules.get("fontlab") or fl, "Update", None)
-    restored, problems, moved_master = [], [], []
-    current = _REQUEST_TARGET["current"]
-    for name, w, back in _REQUEST_TARGET["restore"]:
+    current, moved = _REQUEST_TARGET["current"], []
+    for name, w in _REQUEST_TARGET["wrote"]:
         try:
-            layer, err = _tl_call(lambda: w.findLayer(back))
-            if err is not None or layer is None:
-                problems.append((name, f"its layer {back!r} could not be found again ({err or 'not found'})"))
-                continue
-            _v, err = _tl_call(lambda: layer.setActive())
-            after, err2 = _tl_call(lambda: w.activeLayer)
-            now = _layer_name(after) if err2 is None and after is not None else None
-            if callable(upd):
-                _tl_call(lambda: upd(w))
-            if now != back:
-                problems.append((name, f"setActive() on {back!r} " + (f"failed ({err})" if err is not None else f"left the active layer at {now!r}")))
-                continue
-            restored.append({"glyph": name, "active_layer": back})
             pkg, perr = _pkg_get(w, "package")
             master, merr = _pkg_get(pkg, "master") if perr is None and pkg is not None else (None, perr)
             if merr is not None or not isinstance(master, str) or master != current:
-                moved_master.append((name, master if merr is None else f"unreadable ({merr})"))
+                moved.append((name, master if merr is None else f"unreadable ({merr})"))
         except Exception as exc:
-            problems.append((name, f"{type(exc).__name__}: {exc}"))
-    report = {"active_layer_restored": not problems, "layers_restored": restored, "current_master_unchanged": not moved_master}
-    if problems:
-        names = ", ".join(n for n, _ in problems)
-        report["switch_back_error"] = (
-            "; ".join(f"{n}: {why}" for n, why in problems) + f". The change itself was made and checked as this reply says, but "
-            f"{names} still has master {_REQUEST_TARGET['master']!r} as its active layer, so selecting it in FontLab would switch FontLab's "
-            f"master to {_REQUEST_TARGET['master']!r}. Tell the person to click the master {current!r} in FontLab's Layers & Masters "
-            "panel (that makes it the active layer of every glyph) before selecting that glyph")
-    if moved_master:
-        report["current_master_note"] = ("FontLab's current master read differently after the switch back: "
-                                         + ", ".join(f"{n}: {m!r}" for n, m in moved_master) + f" (it was {current!r}): tell the person")
+            moved.append((name, f"unreadable ({type(exc).__name__}: {exc})"))
+    report = {"current_master_unchanged": not moved}
+    if moved:
+        report["current_master_note"] = ("FontLab's current master read differently after this write: "
+                                         + ", ".join(f"{n}: {m!r}" for n, m in moved) + f" (it was {current!r}). Tell the person, and "
+                                         f"ask them to click the master {current!r} in FontLab's Layers & Masters panel if that is the "
+                                         "one they were working on")
     _REQUEST_TARGET["report"] = report
     return report
 
@@ -2035,7 +2030,7 @@ _EXISTING_LAYER_PREFIXES = (_EXISTING_LAYER_MAYBE, _EXISTING_LAYER_FOUND)
 # master's layer up by name (w.findLayer, live MR5 2101-2113): the glyph's active layer can be another master's (MR5 2105-2106,
 # 2085-2088), and reading changes nothing. Writes align the glyph first: ONE flLayer.setActive() on the master's layer when the active
 # layer differs (MR6 2119-2122: aligned, and selecting the glyph then no longer splits FontLab's master), because calls such as
-# flGlyph.setSB act on the active layer. A glyph with no layer gets one for EVERY master, then ONE fontlab.Update at once: layers added
+# flGlyph.setSB act on the active layer. v0.238: a write to a named master that is not current never aligns; it writes by name. A glyph with no layer gets one for EVERY master, then ONE fontlab.Update at once: layers added
 # through the API are thrown away by the next legacy font.update() unless a sync came first (MR7-MR9 2126-2148). A tool that has not
 # been run on two masters refuses on such a font (_modern_edit_target's mm, decision B). With one master, or when the masters cannot
 # be read, everything stays as before v0.224 (w.activeLayer), and the reply headers say "unknown" in the second case.
@@ -2070,12 +2065,13 @@ def _glyph_masters(w):
         return {"error": f"the font's masters could not be read ({exc})"}
     _note_request_master(master, len(masters))
     if target is not None:                    # v0.233
-        _REQUEST_TARGET["current"] = master
+        if _REQUEST_TARGET["current"] is None:     # v0.238: the first reading stays, so a later move is not taken for the start
+            _REQUEST_TARGET["current"] = master
         if target not in masters:
             _REQUEST_TARGET["refused"] = (f"this glyph's font has no master named {target!r} (its masters: "
                                           f"{', '.join(repr(m) for m in masters)}); nothing was changed. Ask the person which master they mean")
             raise _TargetMasterError(_REQUEST_TARGET["refused"])
-        return {"master": target, "masters": list(masters), "count": len(masters), "current_master": master}
+        return {"master": target, "masters": list(masters), "count": len(masters), "current_master": _REQUEST_TARGET["current"]}
     return {"master": master, "masters": list(masters), "count": len(masters)}
 
 
@@ -2118,8 +2114,9 @@ def _align_glyph(w, layer, master):
 
 def _ensure_master_layers(w, mi):
     """A layer for EVERY master of a glyph that has none for the current master (FontLab's own New Glyph makes them all, MR3 2081),
-    by ONE findLayerCreate per missing master (live MR5 2105, 2106); then the current master's layer made active (MR6), and ONE
-    fontlab.Update at once (MR9 2142-2148). Returns ({"layer", "layers_created"}, None) or (None, reason)."""
+    by ONE findLayerCreate per missing master (live MR5 2105, 2106); then FontLab's current master's layer made active (MR6), and
+    ONE fontlab.Update at once (MR9 2142-2148). The layer handed back is that of mi["master"], which v0.238 leaves inactive when it
+    is a named master that is not current. Returns ({"layer", "layers_created"}, None) or (None, reason)."""
     import sys as _sys
     made = []
     for m in mi["masters"]:
@@ -2135,7 +2132,8 @@ def _ensure_master_layers(w, mi):
     if missing:
         return None, f"no layer could be found afterwards for master(s) {missing}; layers created: {made}"
     layer = _tl_call(lambda: w.findLayer(mi["master"]))[0]
-    _from, why = _align_glyph(w, layer, mi["master"])
+    show = mi.get("current_master") or mi["master"]                  # v0.238
+    _from, why = _align_glyph(w, _tl_call(lambda: w.findLayer(show))[0], show)
     if why is not None:
         return None, why + f"; layers created: {made}"
     upd = getattr(_sys.modules.get("fontlab") or fl, "Update", None)
@@ -2199,7 +2197,8 @@ def _modern_edit_target(name, create_layer=False, mm=None):
     (None when unreadable). A glyph whose modern layer does not exist (not opened in an editor tab yet) is a refusal.
     v0.224, a font with several masters: mm=None refuses (the tool was not run on two masters); mm="ok" uses the current master's
     layer, aligning the glyph to it first (aligned_from in ctx); mm="create" allows the call only to give a glyph without that layer
-    its layers (one per master, layers_created in ctx). ctx then also has master and master_count."""
+    its layers (one per master, layers_created in ctx). ctx then also has master and master_count.
+    v0.238: with a named master that is not current, ctx has "targeted" True and "layer", that master's layer, never made active."""
     font = _open_font()
     if font is None:
         return None, {"open": False}
@@ -2251,8 +2250,8 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     mbase = dict(base, master=master, master_count=count, glyph=glyph, font=font)
     if mm not in ("ok", "create"):
         return None, dict(mbase, multi_master_refused=True, reason=_MM_NOT_RUN.format(n=count, who=_mm_who(master), extra="", what="changed"))
-    # v0.233: a named master that is not FontLab's current one ("targeted"): no master check (choice 3), and the glyph's earlier
-    # active layer is noted for _restore_target_layers. Naming the current master works as before, without the check.
+    # v0.233: a named master skips the master check (choice 3). v0.238: when it is not FontLab's current one ("targeted"), nothing
+    # is made active; the write goes to the layer found by name. Naming the current master works as before, without the check.
     named = _REQUEST_TARGET["master"] is not None
     targeted = named and mi.get("current_master") not in (None, master)
     which = "the named master" if named else "the current master"
@@ -2279,7 +2278,7 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
         return None, dict(mbase, multi_master_refused=True,
                           reason=_MM_NOT_RUN.format(n=count, who=_mm_who(master), what="changed",
                                                     extra=" (on such a font it only gives a glyph without a layer its layers)"))
-    else:
+    elif not targeted:
         aligned_from, why = _align_glyph(w, layer, master)
         if why is not None:
             return None, dict(mbase, reason=why + "; nothing was changed")
@@ -2296,14 +2295,12 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     if layers_created:
         ctx["layers_created"] = layers_created
         _REQUEST_MASTER["created"].extend((name, m) for m in layers_created)
-        if targeted:                          # v0.233: the glyph had no layer before: back to FontLab's current master
-            _target_note_restore(name, w, mi["current_master"])
     if aligned_from is not None:
         ctx["aligned_from"] = aligned_from
-        if targeted:                          # v0.233: switched for this call only, switched back when the reply is built
-            _target_note_restore(name, w, aligned_from if aligned_from != "none" else mi["current_master"])
-        else:
-            _REQUEST_MASTER["aligned"].append((name, aligned_from))
+        _REQUEST_MASTER["aligned"].append((name, aligned_from))
+    if targeted:                              # v0.238
+        ctx.update(targeted=True, layer=layer)
+        _target_note_write(name, w)
     return ctx, None
 
 
@@ -2329,22 +2326,124 @@ def get_glyph_sidebearings(name):
             "advance": m["advance"], "ink_width": m["advance"] - m["lsb"] - m["rsb"], "layer_nodes": ctx["layer_nodes"]}
 
 
+def _curve_x_extremes(p0, p1, p2, p3):
+    """The x values at the interior turning points of one cubic segment (its x coordinates). Pure."""
+    a, b, c = -p0 + 3 * p1 - 3 * p2 + p3, 2 * (p0 - 2 * p1 + p2), p1 - p0
+    if abs(a) < 1e-9:
+        roots = [] if abs(b) < 1e-9 else [-c / b]
+    else:
+        disc = b * b - 4 * a * c
+        roots = [] if disc < 0 else [(-b + disc ** 0.5) / (2 * a), (-b - disc ** 0.5) / (2 * a)]
+    return [(1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3 for t in roots if 0 < t < 1]
+
+
+def _x_box(contours):
+    """v0.238: ((left, right), None) of the outline of _move_snapshot contours, or (None, reason): every on-curve node, and the real
+    turning points of the cubic segments (never their control points). A quadratic or unexpected node run is a reason. Pure."""
+    xs = []
+    for ci, contour in enumerate(contours):
+        nodes = contour.get("nodes") or []
+        on = [i for i, n in enumerate(nodes) if n.get("kind") == "On"]
+        if not on:
+            return None, f"contour {ci} has no on-curve node"
+        closed = contour.get("closed") is True
+        if not closed and (on[0] != 0 or on[-1] != len(nodes) - 1):
+            return None, f"the open contour {ci} does not start and end on an on-curve node"
+        seq = nodes[on[0]:] + nodes[:on[0]] + [nodes[on[0]]] if closed else nodes
+        start, run = seq[0], []
+        xs.append(float(start["x"]))
+        for node in seq[1:]:
+            if node.get("kind") != "On":
+                run.append(node)
+                continue
+            if run:
+                if len(run) != 2 or any(n.get("kind") != "Curve" for n in run):
+                    return None, f"contour {ci} has a segment that is not a straight line or a cubic curve"
+                xs.extend(_curve_x_extremes(float(start["x"]), float(run[0]["x"]), float(run[1]["x"]), float(node["x"])))
+            xs.append(float(node["x"]))
+            start, run = node, []
+    if not xs:
+        return None, "the layer holds no node"
+    return (min(xs), max(xs)), None
+
+
+def _plain_layer_reason(layer):
+    """v0.238: None when every shape of the layer is a plain shape with an identity transform, else why not. Read only."""
+    tel = _trycomp_elements(layer)
+    if isinstance(tel, dict):
+        return f"the layer's elements could not be read ({tel['error']})"
+    for e in tel:
+        if e.get("is_component") is not False or e.get("is_composite") is not False:
+            return f"shape {e['index']} is a component, a Power Brush or other composite shape, or could not be told apart"
+        m = e.get("matrix")
+        if not isinstance(m, dict) or "error" in m or any(abs(m[k] - want) > 1e-9 for k, want in _MOVE_IDENTITY.items()):
+            return f"shape {e['index']} carries an element transform, or its transform could not be read"
+    return None
+
+
+def _layer_margins(layer, name):
+    """v0.238: ({"lsb", "rsb", "advance"}, box, contours) of the named master's layer from its OWN nodes and advance width (plain
+    shapes only), or (None, reason, None). Not FontLab's getters: those follow the active layer, and inkBox() lags. Read only."""
+    why = _plain_layer_reason(layer)
+    if why is not None:
+        return None, why, None
+    snap = _move_snapshot(name)
+    if "error" in snap:
+        return None, f"the outline could not be read ({snap['error']})", None
+    box, why = _x_box(snap["contours"])
+    if box is None:
+        return None, why, None
+    adv, err = _tl_call(lambda: _call0(layer, "advanceWidth"))
+    adv = _num(adv)
+    if err is not None or adv is None:
+        return None, f"the layer's advance width could not be read ({err or 'not a number'})", None
+    return {"lsb": round(box[0], 3), "rsb": round(adv - box[1], 3), "advance": adv}, box, snap["contours"]
+
+
+def _layer_fontlab_margins(layer):
+    """v0.239: FontLab's own sidebearings for one layer, from its inkBox() (x only) and advance width, as the 0.236 outline read
+    takes them, or None. After a node edit they can still show the old shape: the server compares them with the nodes. Read only."""
+    box = _modern_ink_box(layer)
+    value, err = _tl_call(lambda: _call0(layer, "advanceWidth"))
+    adv = _num(value)
+    if err is not None or adv is None or not isinstance(box, dict) or "error" in box:
+        return None
+    left, right = _num(box.get("left")), _num(box.get("right"))
+    if left is None or right is None:
+        return None
+    return {"lsb": left, "rsb": adv - right, "advance": adv}
+
+
+def _edit_margins(ctx):
+    """The margins a write reply reports: FontLab's own for the layer written (v0.239), or None when they cannot be read."""
+    if ctx.get("targeted"):
+        return _layer_fontlab_margins(ctx["layer"])
+    if ctx["tr"] is None:
+        return None
+    return _modern_margins_read(ctx["w"], ctx["tr"])[0]
+
+
 def _set_width_modern(ctx, name, new_width):
     w, tr = ctx["w"], ctx["tr"]
+    targeted = ctx.get("targeted") is True
+    holder = ctx["layer"] if targeted else w            # v0.238: the named master's layer, never made active
     try:
-        before = _num(w.advanceWidth)
+        before = _num(holder.advanceWidth)
     except Exception as exc:
         return {"open": True, "set": False, "name": name, "before": None, "after": None, "requested": new_width,
                 "reason": f"the advance width could not be read: {type(exc).__name__}: {exc}"}
-    m_before = _modern_margins_read(w, tr)[0] if tr is not None else None
+    if targeted:
+        snap_before = _move_snapshot(name).get("contours")
+    else:
+        m_before = _modern_margins_read(w, tr)[0] if tr is not None else None
     call_error = None
     try:
-        w.advanceWidth = float(new_width)
+        holder.advanceWidth = float(new_width)
     except Exception as exc:
         call_error = f"{type(exc).__name__}: {exc}"
     repainted = _repaint_viewport()
     try:
-        after = _num(w.advanceWidth)
+        after = _num(holder.advanceWidth)
     except Exception:
         after = None
     success = (after is not None) and abs(after - float(new_width)) < 0.01
@@ -2363,6 +2462,13 @@ def _set_width_modern(ctx, name, new_width):
         result["reason"] = f"the width changed to {_act_num(after)}, not to the requested {_act_num(new_width)}"
     elif not success and not call_error:
         result["reason"] = "width did not change to the requested value after setting"
+    if targeted:
+        snap_after = _move_snapshot(name).get("contours")
+        if snap_before is not None and snap_after is not None:
+            result["outline_untouched"] = snap_before == snap_after
+            if not result["outline_untouched"]:
+                result["warning"] = "the master's outline changed although only the advance width was set"
+        return result
     m_after = _modern_margins_read(w, tr)[0] if tr is not None else None
     if m_before is not None and m_after is not None:
         result["outline_untouched"] = abs(m_before["lsb"] - m_after["lsb"]) < 0.01
@@ -2453,14 +2559,81 @@ def set_glyph_width(name, new_width):
     return out
 
 
+def _set_sidebearings_layer(ctx, name, left, right):
+    """v0.238, route B: the named master that is not current. ONE layer.applyTransform(<a shift by dx>) when dx is not 0, then ONE
+    layer.advanceWidth, both from the box of the layer's own nodes. dx and the width are whole units (rule B), so nodes stay whole;
+    only plain shapes with identity transforms. Verified by re-reading every node and the width. Never raises out of a read."""
+    layer = ctx["layer"]
+    base = {"open": True, "name": name, "set": False, "requested": {"left": left, "right": right}}
+    if ctx["layer_nodes"] == 0:
+        return dict(base, reason="this glyph has no outline, so it has no sidebearings to set: use set_glyph_width for its advance width")
+    before, box, contours = _layer_margins(layer, name)
+    if before is None:
+        return dict(base, reason=(f"on a master that is not current the sidebearings are set only on a layer of plain shapes: {box}; "
+                                  "nothing was changed. The person can make that master current in FontLab and ask again"))
+    ink = box[1] - box[0]
+    dx = _round_half_up(float(left) - box[0])
+    width = float(_round_half_up(box[1] + dx + float(right)))
+    dx = float(dx)
+    expect = {"lsb": round(box[0] + dx, 3), "rsb": round(width - box[1] - dx, 3), "advance": width}
+    if width < 0:
+        return dict(base, before=before, reason=f"the width these sidebearings give, {_act_num(width)}, is negative; nothing was changed")
+    shift = None
+    if dx != 0:
+        shift, _built, why = _trymaster_shift(dx)
+        if shift is None:
+            return dict(base, before=before, reason=why + "; nothing was changed")
+    call_error, touched = None, False
+    try:
+        if shift is not None:
+            touched = True
+            layer.applyTransform(shift)
+        if abs(width - before["advance"]) > 0.001:
+            touched = True
+            layer.advanceWidth = width
+    except Exception as exc:
+        call_error = f"{type(exc).__name__}: {exc}"
+    repainted = _repaint_viewport() if touched else False
+    after, why_after, got = _layer_margins(layer, name)
+    result = dict(base, route="layer_transform", before=before, after=after, ink_width=ink, display_refreshed=repainted,
+                  display_note=_DISPLAY_NOTE)
+    if call_error:
+        result["call_error"] = call_error
+    if after is None:
+        result["changed"] = "unknown" if touched else False
+        result["reason"] = f"the margins could not be re-read after the change: {why_after}"
+    else:
+        want = [dict(c, nodes=[dict(n, x=n["x"] + dx) for n in c["nodes"]]) for c in contours]
+        mismatches = _move_compare(got, want)
+        checks = {"lsb_ok": abs(after["lsb"] - expect["lsb"]) < 0.01, "rsb_ok": abs(after["rsb"] - expect["rsb"]) < 0.01,
+                  "advance_ok": abs(after["advance"] - width) < 0.01, "nodes_ok": not mismatches}
+        result["checks"] = checks
+        result["expected_advance"] = width
+        result["changed"] = got != contours or abs(after["advance"] - before["advance"]) > 0.001
+        result["set"] = all(checks.values())
+        if abs(expect["lsb"] - float(left)) > 0.001 or abs(expect["rsb"] - float(right)) > 0.001:
+            result["sidebearings_rounded"] = {"requested": {"left": left, "right": right},
+                                              "written": {"left": expect["lsb"], "right": expect["rsb"]}}
+        if not result["set"]:
+            mismatch = ", ".join(k for k, v in checks.items() if not v)
+            result["reason"] = ("FontLab raised an error; the re-read layer differs from the request: " if call_error
+                                else "the re-read layer does not match the request: ") + mismatch
+    if result["changed"] is not False:
+        _guard_mark(ctx["font"], name, "sidebearings", result, no_mark=None if result["set"] else "the new margins were not confirmed")
+    return result
+
+
 def set_glyph_sidebearings(name, left, right):
     """Move the outline so that LSB = left and RSB = right (modern flGlyph.setSB, identity transform); the advance width becomes
-    LSB + ink + RSB. Refused when there is no modern layer or no outline. Verified by re-reading through the modern getters."""
+    LSB + ink + RSB. Refused when there is no modern layer or no outline. Verified by re-reading through the modern getters.
+    v0.238: on a named master that is not current, _set_sidebearings_layer instead."""
     ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.update({"requested": {"left": left, "right": right}})
         return out
+    if ctx.get("targeted"):                   # v0.238
+        return _set_sidebearings_layer(ctx, name, left, right)
     w, tr = ctx["w"], ctx["tr"]
     base = {"open": True, "name": name, "set": False, "requested": {"left": left, "right": right}}
     if tr is None:
@@ -2570,11 +2743,10 @@ def draw_polygon(name, contours, rounded=None):
     result["changed"] = (after.get("shapes") != 0 or after.get("nodes") != 0)
     if result["changed"]:
         _guard_mark(ctx["font"], name, "draw_polygon", result, no_mark=None if result["drawn"] else "the drawing was not confirmed")
-    if ctx["tr"] is not None:
-        m, _err = _modern_margins_read(w, ctx["tr"])
-        if m is not None:
-            result["margins"] = m
-            result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
+    m = _edit_margins(ctx)                    # v0.239: FontLab's own, of the layer written
+    if m is not None:
+        result["margins"] = m
+        result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
     if not result["drawn"]:
         got = len(found_contours) if contours_ok is not None else "an unreadable number of"
         result["reason"] = (f"after drawing, the layer reads {after.get('shapes')} shape(s), {after.get('nodes')} node(s) and {got} contour(s); "
@@ -2905,11 +3077,10 @@ def draw_path(name, contours, rounded=None, closed_flags=None):
     result["drawn"] = bool(result["checks"]["shapes_ok"] and result["checks"]["nodes_ok"] and nodes_match is True)
     if after.get("shapes") != 0 or after.get("nodes") != 0:
         _guard_mark(ctx["font"], name, "draw_path", result, no_mark=None if result["drawn"] else "the drawing was not confirmed")
-    if ctx["tr"] is not None:
-        m, _err = _modern_margins_read(w, ctx["tr"])
-        if m is not None:
-            result["margins"] = m
-            result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
+    m = _edit_margins(ctx)                    # v0.239: FontLab's own, of the layer written
+    if m is not None:
+        result["margins"] = m
+        result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
     if not result["drawn"]:
         why = (f"after drawing, the layer reads {after.get('shapes')} shape(s) and {after.get('nodes')} node(s); expected 1 and {n}"
                if not (result["checks"]["shapes_ok"] and result["checks"]["nodes_ok"]) else "the layer does not match the request")
@@ -3703,11 +3874,10 @@ def move_nodes(name, moves, rounded=None):
         result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
     if result["changed"] is not False:
         _guard_mark(font, name, "move_nodes", result, no_mark=None)
-    if ctx["tr"] is not None:
-        m, _err = _modern_margins_read(w, ctx["tr"])
-        if m is not None:
-            result["margins"] = m
-            result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
+    m = _edit_margins(ctx)                    # v0.239: FontLab's own, of the layer written
+    if m is not None:
+        result["margins"] = m
+        result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
     return result
 
 
@@ -3884,11 +4054,10 @@ def add_contours(name, expected_contours, contours, rounded=None, closed_flags=N
         result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
     if result["changed"] is not False:
         _guard_mark(font, name, "add_contours", result, no_mark=None)
-    if ctx["tr"] is not None:
-        m, _err = _modern_margins_read(w, ctx["tr"])
-        if m is not None:
-            result["margins"] = m
-            result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
+    m = _edit_margins(ctx)                    # v0.239: FontLab's own, of the layer written
+    if m is not None:
+        result["margins"] = m
+        result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
     return result
 
 
@@ -10898,10 +11067,11 @@ def _tryshape_read(obj, attrs):
 def _tryshape_modern_state(w, by_master=False):
     """(state dict, layer or None) of the MODERN active layer - the layer FontLab's editor draws. v0.224: by_master=True (the outline
     read) takes the current master's layer found by name on a font with several masters (_glyph_layer); writes align the glyph first,
-    so their active layer is that layer already."""
+    so their active layer is that layer already. v0.238: a write to a named master that is not current aligns nothing, so it takes
+    that master's layer found by name too (_targeted)."""
     st = {}
     try:
-        layer = _glyph_layer(w) if by_master else w.activeLayer
+        layer = _glyph_layer(w) if by_master or _targeted() else w.activeLayer
     except Exception as exc:
         st["active_layer"] = f"error: {type(exc).__name__}: {exc}"
         return st, None
@@ -18785,7 +18955,7 @@ def _build_response(status, payload):
             # that refusal (its handler writes str(exc) or "Type: exc"), so a refusal caught elsewhere never relabels another 500
             status, payload = 200, {"target_master_refused": True, "error": _REQUEST_TARGET["refused"]}
         payload = dict(payload)
-        report = _restore_target_layers()
+        report = _target_master_report()
         if report:
             payload.update(report)
         payload.setdefault("master_requested", _REQUEST_TARGET["master"])
@@ -20490,8 +20660,6 @@ def _handle(conn):
         pass
     finally:
         _request_client = _request_launcher = None
-        if _REQUEST_TARGET["restore"] and _REQUEST_TARGET["report"] is None:
-            _restore_target_layers()     # v0.233: a request that ended without a reply still switches back
         _forget_request_font()
         _forget_request_expect()         # v0.227
         _forget_request_target()         # v0.233

@@ -120,7 +120,8 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | on macOS, the asking tools say FontLab's question can stay behind the AI app | — | 0.102 (live on macOS as Mac fork 0.100, `delete_glyph`, 3078) |
 | no legacy display refresh in `create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route (F1 after GUI work, temporary; 0.230 and 0.231 only); the agent's warning about it (0.103 only) | 0.230 (V230 2410–2427: delete and create kept an armed glyph intact, one run each; `set_glyph_unicode` did not) | 0.103 (the warning in the replies, V230) |
 | the legacy display refresh back in those four routes; the Power Brush risk in the root README (also, once per conversation, in chat until server 0.106) | 0.232 (run live 2458 and V232 2490–2503: the three tools with no `display_refresh` field; an armed brush glyph flattened by `create_glyph`, 2501) | 0.104 (the same) |
-| a `master` parameter on ten tools: a named master's layer, switched for the call and back (design d, second build) | 0.233 (run live: MP1–MP3, 2514–2624; the outline read right from 0.236, V236 2638–2649) | 0.105 (run live: MP1–MP3); 0.108 for the outline read (run as a script in V236; inside Claude Code in V108 2650–2657) |
+| a `master` parameter on ten tools: a named master's layer, switched for the call and back until 0.237 (design d, second build) | 0.233 (run live: MP1–MP3, 2514–2624; the outline read right from 0.236, V236 2638–2649) | 0.105 (run live: MP1–MP3); 0.108 for the outline read (run as a script in V236; inside Claude Code in V108 2650–2657) |
+| a write with `master` to a master that is not current makes no layer switch, so FontLab's current master stays | 0.239 (run live: NW 2670–2689, two masters, one run each) | 0.109 (one write run as a script, 2688) |
 | the Power Brush issue told by the root README alone, in calmer words; no notice in chat | — | 0.107 (V107 2633–2637) |
 
 

@@ -4535,40 +4535,38 @@ class _O63:
 _O = _O63(); s63._opener = _O
 _WIDTH63 = {"open": True, "found": True, "name": "mm_a", "set": True, "route": "modern", "before": 600.0, "after": 650.0, "requested": 650,
             "synced_with_fontlab": True, "fontlab_changed_mark": {"called": True, "glyph_has_changes": True},
-            "master_requested": "Regular", "current_master": "Bold", "active_layer_restored": True,
-            "layers_restored": [{"glyph": "mm_a", "active_layer": "Bold"}], "current_master_unchanged": True}
-def run63(tag, fn, version="0.233"):
+            "master_requested": "Regular", "current_master": "Bold", "current_master_unchanged": True}
+def run63(tag, fn, version="0.239"):
     _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {})
     s63._EXPECT_SEEN.clear(); s63._MASTER_SEEN.clear(); s63._FONT_SEEN.update(name=None, key=None, seen=False)
     try:
         r = fn()
-        keys = ("set", "master", "current_master", "master_count", "active_layer_restored", "layers_restored", "current_master_unchanged",
-                "switch_back_error", "master_note")
+        keys = ("set", "master", "current_master", "master_count", "current_master_unchanged", "master_note")
         out = {k: (r[k][:160] if isinstance(r[k], str) else r[k]) for k in keys if k in r}
     except ToolError as e:
         out = ("OutcomeUnknown: " if isinstance(e, s63.OutcomeUnknown) else "ToolError: ") + str(e)[:160]
     print(tag, "->", out, "| requests", _O.reqs, "| target cleared:", s63._TARGET["value"] is None)
 _O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63), h59("Bold", 2))
 run63("63e set_glyph_width, master Regular, Bold current", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"))
-run63("63f the same on listener 0.232: refused before anything is sent", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"), version="0.232")
+run63("63f the same on listener 0.238: refused before anything is sent", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"), version="0.238")
 run63("63g master left out: no header, no version check for it", lambda: s63.set_glyph_width("mm_a", 650))
 run63("63h the current master named", lambda: s63.set_glyph_width("mm_a", 650, master="Bold"))
 _O.replies[("POST", "/glyph/width")] = ({"target_master_refused": True, "master_requested": "Black",
                                          "error": "the font in front has no master named 'Black' (its masters: 'Regular', 'Bold'); nothing was read or changed. Ask the person which master they mean"}, {})
 run63("63i an unknown master: the listener's refusal passed on", lambda: s63.set_glyph_width("mm_a", 650, master="Black"))
-_O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63, active_layer_restored=False, layers_restored=[],
-                                              switch_back_error="mm_a: setActive() on 'Bold' failed (boom). The change itself was made and checked as this reply says, but mm_a still has master 'Regular' as its active layer."), h59("Bold", 2))
-run63("63j a failed switch back is reported, the change still counted", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"))
+_O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63, current_master_unchanged=False,
+                                              current_master_note="FontLab's current master read differently after this write: mm_a: 'Regular' (it was 'Bold')."), h59("Bold", 2))
+run63("63j a moved master is reported, the change still counted", lambda: s63.set_glyph_width("mm_a", 650, master="Regular"))
 _r63j = s63.set_glyph_width("mm_a", 650, master="Regular")
-print("63j the switch-back error is in master_note too:", "setActive() on 'Bold' failed" in _r63j.get("master_note", ""),
-      "| changes counted in this package:", s63._CHANGES["package"])
-s63._MASTER_SEEN.clear(); _O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63, master_requested="Bold", layers_restored=[]), h59("Bold", 2))
+print("63j the listener's note is in master_note, and no 'was not changed' beside it:", "read differently" in _r63j.get("master_note", ""),
+      "was not changed" not in _r63j.get("master_note", ""), "| changes counted in this package:", s63._CHANGES["package"])
+s63._MASTER_SEEN.clear(); _O.replies[("POST", "/glyph/width")] = (dict(_WIDTH63, master_requested="Bold"), h59("Bold", 2))
 _r63m = s63.set_glyph_width("mm_a", 650, master="Bold")
 print("63m first call, the current master named: no 'was None' note:", "was None" not in _r63m.get("master_note", ""), "|", _r63m.get("master_note"))
 run63("63k an empty master: refused before anything is sent", lambda: s63.set_glyph_width("mm_a", 650, master=""))
 print("63l _target_fields, no replies ->", s63._target_fields([], {}),
-      "| two replies, one moved master ->", s63._target_fields([{"active_layer_restored": True, "current_master_unchanged": True},
-                                                               {"active_layer_restored": True, "current_master_unchanged": False, "current_master_note": "moved"}],
+      "| two replies, one moved master ->", s63._target_fields([{"current_master_unchanged": True},
+                                                               {"current_master_unchanged": False, "current_master_note": "moved"}],
                                                               {"master_note": "N."}))
 print("63z versions:", s63.SERVER_VERSION, s63._TARGET_MIN_LISTENER, "| routes the same as the listener's:", sorted(s63._TARGET_ROUTES) == sorted(ns["_TARGET_ROUTES"]))
 
@@ -4594,14 +4592,14 @@ class _O64:
         who = _th64.current_thread().name
         self.reqs.append((who, req.get_method(), path, hdrs.get("x-glyphbridge-target-master"), hdrs.get("x-glyphbridge-request-id")))
         if path == "/version":
-            return _R63(json.dumps({"version": "0.234"}).encode(), {})
+            return _R63(json.dumps({"version": "0.239"}).encode(), {})
         if who == "A" and not self.held:
             self.held = True
             _B64_STARTED.wait(2.0)
             _time64.sleep(0.3)
         body = dict(_WIDTH63, name="mm_a" if who == "A" else "mm_b")
         if who != "A":
-            for k in ("master_requested", "current_master", "active_layer_restored", "layers_restored", "current_master_unchanged"):
+            for k in ("master_requested", "current_master", "current_master_unchanged"):
                 body.pop(k)
         return _R63(json.dumps(body).encode(), h59("Bold", 2))
 def run64(fn_a, fn_b):
@@ -4614,7 +4612,7 @@ def run64(fn_a, fn_b):
             _B64_STARTED.set()
         try:
             r = fn()
-            out[tag] = {k: r[k] for k in ("master", "current_master", "active_layer_restored", "current_master_unchanged") if k in r}
+            out[tag] = {k: r[k] for k in ("master", "current_master", "current_master_unchanged") if k in r}
         except ToolError as e:
             out[tag] = "ToolError: " + str(e)[:150]
     ta = _th64.Thread(target=call, args=("A", fn_a), name="A"); ta.start()

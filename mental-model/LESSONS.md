@@ -178,3 +178,8 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 
 - **Three rounds were spent on an arming recipe that had drifted.** The DL4 plan copied DL3b's arming (the first glyph's tab closed) and put a read and a grid check before the control; in DL4a–DL4a3 no control flattened, so none could judge a candidate. A calibration round with DL2 round 4's recipe flattened at once (2378), and the candidates were then judged in one round each.
   *Lesson:* before testing candidates against an effect, run one calibration round that reproduces the effect with the exact recipe of the run that showed it, and keep every step between the cause and the control out of the round unless it is the variable.
+
+## No-switch build (2026-12-07, NW 2670–2689)
+
+- **A new value put into an old reply field took the old field's meaning.** 0.238 filled `margins` with figures computed from the nodes; the server shows that field as FontLab's own (`fontlab_sidebearings`, `fontlab_sidebearings_current`), so the reply said FontLab confirmed numbers it had never given. The stubs passed; only reading a live reply showed it (2674–2679).
+  *Lesson:* before changing what fills a reply field, read how the other process labels it, and compare a live reply's labels with where each number came from.

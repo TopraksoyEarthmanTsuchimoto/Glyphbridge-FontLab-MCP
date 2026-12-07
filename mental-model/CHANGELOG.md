@@ -4,9 +4,19 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.238 and v0.239 / server v0.109 (2026-12-07): a write with `master` makes no layer switch
+
+Built in autonomous mode after the research NS and the user's "Yes, build it" ([DECISIONS.md](DECISIONS.md), "Refined 2026-12-07 (after V108)"). Stub-tested (3203–3223; server 63–64); deployed and started by `/restart`; run live in NW 2670–2689 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+- A write to a named master that is not current writes to that master's layer found by name, with no `setActive`. The switch-back (`_restore_target_layers`) and its reply fields (`active_layer_restored`, `layers_restored`, `switch_back_error`) are gone; `current_master_unchanged` stays, read from FontLab.
+- `set_glyph_sidebearings` there: one `layer.applyTransform` and one `layer.advanceWidth`, the box from the nodes and the curves' own extremes, in whole units (`sidebearings_rounded`); layers of plain shapes only.
+- A glyph given its layers by such a write keeps FontLab's current master's layer active.
+- 0.239: such a write's `margins` are FontLab's own for that layer (`inkBox()`, advance width). 0.238 sent node-computed ones, which the server showed as `fontlab_sidebearings` (seen live 2674–2679).
+- Server: `master_note` no longer says the current master "was not changed" beside a reading that it moved (MO1, 2668); a `master` parameter needs listener 0.239; a sidebearings failure with an unreadable result says "may have been changed".
+
 ## Listener v0.237 (2026-12-07): research probes for a write with `master` and no layer switch
 
-Built in autonomous mode after the user's choice "Yes, no switch" ([DECISIONS.md](DECISIONS.md), "Refined 2026-12-07 (after V108)"). Research only; no product route changed; server unchanged (0.108). Stub-tested (3180–3183, 3099b); deployed and started by `/restart`; not yet run live.
+Built in autonomous mode after the user's choice "Yes, no switch" ([DECISIONS.md](DECISIONS.md), "Refined 2026-12-07 (after V108)"). Research only; no product route changed; server unchanged (0.108). Stub-tested (3180–3183, 3099b); deployed and started by `/restart`; run live in NS 2658–2667.
 
 - `/debug/trymaster stage=draw`: one rectangle into an EMPTY layer of a master that is not current (`layer.addShape`), no `setActive`.
 - `stage=sb how=layer&box=nodes`: route B with the shift and width from the nodes' box (straight contours only), not `inkBox()`.
