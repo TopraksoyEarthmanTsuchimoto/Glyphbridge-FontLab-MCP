@@ -15,6 +15,10 @@ Notes for Codex only (including Codex and Work mode in ChatGPT Desktop). Everyth
 - Copying the listener to FontLab's Scripts folder writes outside the repository and may be refused by the approval prompt. If it is refused, give the user the copy command as one PowerShell line instead, and say the copy was not made.
 - `Get-FileHash` prints the md5 in capitals; the docs write it in lowercase: `(Get-FileHash -Algorithm MD5 <file>).Hash.ToLower()`.
 
+## Seeing FontLab
+
+- Look at FontLab with `scripts/capture-fontlab.ps1` first and open the PNG with your image-viewing tool. A tool that shows the live screen (desktop control) is a second route: it shows the screen, not the capture, so say which one a reading came from. Whether Codex can view the PNG is not yet tested here; if it cannot, say so.
+
 ## What the user sees
 
 - A shared Codex session shows your messages, not your reasoning. Predictions, the Demo-mode statement and the plan you ask approval for must be written in a message before the call or edit they belong to.

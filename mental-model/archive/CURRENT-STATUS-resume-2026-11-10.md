@@ -223,3 +223,9 @@ Moved word for word from CURRENT-STATUS.md when listener 0.233 / server 0.105 ad
 - | `acdde1051634cceedfabd15063779293` (433,122 bytes) |
 - | PASS at **6462 + 58 + 121 + 2142** lines |
 - next: the build proposal.
+
+## Moved on 2026-12-07, with the 0.107 build
+
+Moved word for word from CURRENT-STATUS.md when server 0.107 removed the Power Brush notice in chat ([CHANGELOG.md](../CHANGELOG.md)).
+
+- Last verified: 2026-12-06 after the build of server 0.106 (on `954647a`): listener and server headers match 0.234 / 0.106; four harnesses PASS at 6540 + 58 + 121 + 2189; the md5s and the identical deployed listener checked;

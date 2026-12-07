@@ -4463,15 +4463,16 @@ print("61z version / MIN_LISTENER_VERSION:", srv.SERVER_VERSION, srv.MIN_LISTENE
 print()
 print("==== 62. v0.104 (listener 0.232): the Power Brush risk notice in three descriptions; no per-reply warning (v0.103's removed) ====")
 _d62 = {n: getattr(srv, n).__doc__ or "" for n in _tools23}
-_facts62 = ("a new glyph with a brush stroke", "is not known yet", "close the font without saving and reopen it")
-print("62a descriptions with the notice:", sorted(n for n, d in _d62.items() if "POWER BRUSH RISK" in d),
+# v0.107: the notice is removed from the descriptions; the root README tells the person alone (its new heading and wording)
+_facts62 = ("brush work in FontLab on another glyph", "are not known yet", "close the font without saving and reopen it")
+print("62a descriptions with the notice (none since v0.107):", sorted(n for n, d in _d62.items() if "POWER BRUSH RISK" in d or "plain outlines" in d),
       "| placeholder left:", sum("REFRESH_WARNING" in d for d in _d62.values()),
       "| the 0.103 warning left:", sum("FONTLAB'S DISPLAY REFRESH" in d or "left out on purpose" in d for d in _d62.values()),
-      "| the facts in all three:", all(f in _d62[n] for f in _facts62 for n in ("create_glyph", "delete_glyph", "set_glyph_unicode")),
       "| per-reply warning gone:", not hasattr(srv, "_GUARD_POWER_BRUSH_INSTRUCTION"))
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "README.md"), encoding="utf-8") as _f62:
     _readme62 = _f62.read()
-print("62h the root README's section, with the same facts:", "**Known risk: Power Brush glyphs.**" in _readme62, all(f in _readme62 for f in _facts62))
+print("62h the root README's section, with its facts:", "**Known issue: Power Brush glyphs.**" in _readme62, all(f in _readme62 for f in _facts62),
+      "| the old heading gone:", "Known risk: Power Brush" not in _readme62)
 _PB62 = {"display_refresh": "skipped", "display_refresh_reason": "power_brush_protection", "display_refresh_note": "n", "guard_checks_ok": True}
 def g62(data, modified):
     r = {"agent_instruction": "X."}
@@ -4671,3 +4672,13 @@ print("64d every tool goes through _with_font or _with_font_master:", len(_tools
       all(re.search(r"return _with_font(_master)?\(", _src64[_src64.index(f"def {n}("):].split("\n@_tool()", 1)[0]) for n in _tools64),
       "| the lock is re-entrant:", type(s64._CALL_LOCK).__name__)
 print("64z versions:", s64.SERVER_VERSION, "| wait limit:", s64._CALL_WAIT_SECONDS, "| under the AI apps' 60 s with a dialog tool:", s64._CALL_WAIT_SECONDS + s64.DIALOG_WAIT_SECONDS <= 60)
+
+print()
+print("==== 65. v0.107: no Power Brush notice in any tool description; the root README tells the person alone ====")
+_d65 = {n: getattr(srv, n).__doc__ or "" for n in _tools23}
+print("65a tools:", len(_d65), "| descriptions with the notice's wording:",
+      sorted(n for n, d in _d65.items() if any(w in d for w in ("POWER BRUSH RISK", "plain outlines", "brush work", "Power Brush note"))),
+      "| placeholder left:", sum("REFRESH_WARNING" in d for d in _d65.values()),
+      "| the constant gone:", not hasattr(srv, "REFRESH_WARNING_NOTE"))
+print("65b the refusal texts that name Power Brush shapes kept:", sorted(n for n, d in _d65.items() if "Power Brush" in d))
+print("65z version:", srv.SERVER_VERSION)

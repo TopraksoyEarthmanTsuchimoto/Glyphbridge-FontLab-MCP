@@ -4,6 +4,22 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.235 (2026-12-07): `/restart`, a restart without the Scripting panel (server unchanged, v0.107)
+
+**Built as proposed and approved** ("Yes. Build v0.235 as described."): agents can load a new listener without the user or desktop control. Run live in R235 2630–2632 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+- GET `/restart` reads and compiles the deployed copy in FontLab's Scripts folder. A file that cannot be read or compiled is refused, and the running listener keeps running. Otherwise the reply (`restarting`, `running`, `to`, `path`) is sent, the listener stops as at `/shutdown`, and the file runs from a single-shot timer, as from the Scripting panel. If its `start()` cannot bind, it is tried again five times, one second apart; then, or after an error while the file runs, the old listener starts again (stub-tested only: not run live).
+- `/restart` is left out of the activity log, like `/shutdown`. No FontLab font call. The first start after FontLab opens still needs the Scripting panel.
+- Tests: only the version number changed in the expected outputs (0.234 → 0.235).
+
+## Server v0.107 (2026-12-07): the root README alone tells of the Power Brush issue (listener unchanged, v0.234)
+
+**Built as proposed and approved** ("Yes. Build v0.107 as described."): the user found the agents' Power Brush notice in chat needlessly alarming for end users. Stub-tested only: not yet run live.
+
+- Server: `REFRESH_WARNING_NOTE` (v0.104), its `REFRESH_WARNING` placeholder in the descriptions of `create_glyph`, `delete_glyph` and `set_glyph_unicode`, and the line that filled it in are removed; a comment says why. No tool asks the agent to raise the issue in chat any more. The descriptions that refuse a glyph holding a Power Brush shape are unchanged.
+- Root README: the section is now "Known issue: Power Brush glyphs", in calmer words with the same facts and unknowns (83 → 80 words).
+- Tests: four stub harnesses PASS at 6540 + 58 + 121 + 2194 lines; the deployed listener copy is identical. Changed as intended: the version lines, and 62a / 62h (no description carries the notice; the README's new heading and facts, the old heading gone). New: server part 65 (no tool description carries the notice's wording, no placeholder, the constant gone; the five descriptions that name Power Brush shapes in their refusals kept).
+
 ## Server v0.106 (2026-12-06): one tool call at a time (listener unchanged, v0.234)
 
 **Built as proposed and approved** ("Yes. Build v0.106 as described."), after the review of MP1 2527 (2026-12-05) found that server 0.105 is not safe for parallel tool calls. Stub-tested only: not yet run live.

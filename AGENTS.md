@@ -28,7 +28,7 @@ Follow [mental-model/HOW-TO-GET-ORGANIZED.md](mental-model/HOW-TO-GET-ORGANIZED.
 
 ## Working agreements
 
-- **Propose first, build after approval.** Code changes are built only after the user answers "Yes. Build vX as described." (or "Yes. Build vX / vY as described."), typed in full; a shortened reply or button does not count. Ask one question at a time.
+- **Propose first, build after approval** (supervised mode, the default). Code changes are built only after the user answers "Yes. Build vX as described." (or "Yes. Build vX / vY as described."), typed in full; a shortened reply or button does not count. Ask one question at a time. After "Autonomous mode on." the agent works without these approvals and stops only for what [mental-model/WORK-MODES.md](mental-model/WORK-MODES.md) lists.
 - **Refusals live in one register:** [mental-model/topics/refusals.md](mental-model/topics/refusals.md). When a build or live test makes a case possible in one tool, read the register and propose lifting that case in every other tool that refuses it, or say why not, in the same proposal.
 - **When correcting a claim, find every copy of it** (reply texts and tool descriptions in the code, and the docs) and correct them all in the same change.
 - **FontLab is the oracle.** Compare with FontLab's own numbers, and always say what was and was NOT tested in real FontLab. Stub tests passing is not the same as working in FontLab.
@@ -45,10 +45,11 @@ Follow [mental-model/HOW-TO-GET-ORGANIZED.md](mental-model/HOW-TO-GET-ORGANIZED.
   - A 0-byte file or a "PASS (0 lines)" is a failure.
 - **After a build:** run the tests and copy the listener to FontLab's Scripts folder. Then tell the user, in the same turn:
   - what changed
-  - the deploy steps (restart the listener, restart the MCP client that runs the server as your agent-specific file says, read `fontlab_status`)
+  - the deploy steps (restart the listener: call `/restart` yourself and read `/version`, [RUNBOOK.md](mental-model/RUNBOOK.md); restart the MCP client that runs the server as your agent-specific file says, read `fontlab_status`)
   - the next live checks
 - Start with `fontlab_status`, not `get_current_font`: it reads the versions first, without touching the font.
-- **FontLab's GUI is the user's:** do not operate its window yourself (clicks, keystrokes, desktop control) unless the user asks. Requests to the user: one GUI action at a time, and say what NOT to touch. PowerShell commands go on single, complete lines, ready to paste.
+- **FontLab's GUI is the user's:** do not operate its window yourself (clicks, keystrokes, desktop control) unless the user asks or autonomous mode is on; the two scripts in the next point need no request. Requests to the user: one GUI action at a time, and say what NOT to touch. PowerShell commands go on single, complete lines, ready to paste.
+- **Seeing and arranging FontLab (Windows only):** [scripts/capture-fontlab.ps1](scripts/capture-fontlab.ps1) takes a screenshot of FontLab with its floating panels and dialogs; [scripts/fontlab-window.ps1](scripts/fontlab-window.ps1) minimizes, restores or maximizes FontLab and moves its panels; usage in [RUNBOOK.md](mental-model/RUNBOOK.md). Take a screenshot without asking whenever what FontLab shows could answer or check something: after a write, before asking the user what they see or to read a panel, when a call hangs or a dialog may be open, and to see which font or glyph is in front. Look at the image yourself and answer from it; ask the user only for what it cannot show. When a panel hides what you need, move it and say which one and where; restore a minimized FontLab when you need to see it. The GUI rounds numbers down and can lag behind an API change, so exact values still come from the tools; a test record says when a reading came from a screenshot. Captures stay out of the repository. If your app cannot view the image, say so.
 - **Git:** the user commits and pushes with GitHub Desktop. Do not commit, push or branch unless asked.
 
 ## Commands

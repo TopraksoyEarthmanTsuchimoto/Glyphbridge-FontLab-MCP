@@ -2,7 +2,7 @@
 
 > Moved from milestone summary v11 (§14 work items, §11) on 2026-11-01, edited only where the chat-era workflow or a personal path no longer applies. The original section numbers are kept, so older cross-references such as "section 8p" still resolve: [MARKDOWN-MAP.md](MARKDOWN-MAP.md) lists which file holds each section. Snapshot: [archive/milestone-summary-v11.md](archive/milestone-summary-v11.md).
 
-### Work items (each is PROPOSED first and built only after "Yes. Build vX as described.")
+### Work items (each is PROPOSED first and built only after "Yes. Build vX as described.", or in autonomous mode, [WORK-MODES.md](WORK-MODES.md))
 
 **P0 - MAKING A NEW FONT USABLE BY AGENTS.**
 1. ~~Live check of the guard~~ DONE (139a / 139b, 142). 
@@ -44,6 +44,8 @@
 2. ~~The client's name~~ in each line since listener 0.105 / server 0.34 (the app's own name, shortened in 0.106). Optional still: the tool name.
 3. Optional: an end-of-package line from `finish_changes`. Needs a decision first: today the save reminder appears once, in the chat only.
 4. ~~The delete dialog named "Claude" and "the current font"~~ BUILT in listener 0.114 (decision of 2026-11-03, [DECISIONS.md](DECISIONS.md)): it names the client the request named, or none, and the font (family and style, file name or "not saved", how many fonts are open). Live-checked in 305 and 308 ([CHANGELOG.md](CHANGELOG.md)).
+
+**P7 - LISTENER AUTO-START (noted 2026-12-07 at the user's request; not designed, not researched).** A listener that starts whenever FontLab runs, so that the first start of each FontLab session needs neither the Scripting panel nor desktop control (a running listener already restarts on `/restart`, listener 0.235). Seen read-only on 2026-12-07: FontLab's install folder has no startup, `sitecustomize.py` or `.pth` file; the user data folder has an empty `Documents\FontLab\FontLab 8\python\3.11\site-packages`. Options discussed: (A) a hook in that folder that runs the deployed listener once FontLab's interface is up; (B) a startup mechanism of FontLab's own, if its documentation names one; (C) desktop control; (D) no auto-start, the server saying plainly that no listener runs. Design question for the user: the listener would then run whenever FontLab runs, open to any program on the PC (127.0.0.1 only); proposed opt-in (one file to add or remove) with an OUTPUT line at each start, and a line in the root README's install guide. Research proposed first, no save stage: FontLab's documentation; a harmless hook that only writes a log file in TEMP (does it run at FontLab's start, can Qt and `fontlab` be imported then), after the user restarts FontLab; then a delayed listener start.
 
 **LAST - TESTS WITH LARGE GLYPHS (more than about 150 nodes): postponed to the very end by the user's decision in v8 (T13).** Evidence in hand: 180 nodes drawn AND read back, 990 nodes drawn, all `verified` (before the sync existed; the auto sync of such glyphs is untested). Remaining, in this order: (1) a request near the 2000-node cap (two contours of 330 and 330 curved points = 1980 nodes; generated and checked by a script first; checklist 42) and a 2001-node refusal; (2) REAL timings with `Measure-Command { Invoke-RestMethod ... }` as ONE validated line (the 5 s timeout is the number of interest, now INCLUDING the sync; positive coordinates only because rule B rounds half UP); (3) the outline route on 1000+ nodes (needs P2.4); (4) a real large glyph (checklist 17); (5) dense small curves against the smooth gate (P2.5).
 

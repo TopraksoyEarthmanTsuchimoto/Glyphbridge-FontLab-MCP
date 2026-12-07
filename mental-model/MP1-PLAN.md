@@ -1,6 +1,6 @@
 # MP1 plan: the `master` parameter, live (listener 0.234 / server 0.105)
 
-The first live run of the second build of design d: ten tools that take a `master` parameter ([CHANGELOG.md](CHANGELOG.md) 0.233 and 0.234; the design: [DECISIONS.md](DECISIONS.md), "Refined 2026-12-05"; facts so far: [topics/masters.md](topics/masters.md) §7, §8). Planned 2026-12-05. **Partly run 2026-12-05–06** (MP1 2514–2527 and 2545; MP2 2550–2561, [LIVE-TESTS.md](LIVE-TESTS.md)): MP2's serial controlled pair showed that a write on the selected glyph moves FontLab's current master to `Bold`, while an unselected glyph stays on `Regular`; stage C stopped at 2561 because a repeated `Bold` outline read returned unverified sidebearing metrics. Steps 2562 onward and Stage D remain unrun. Continue with a targeted read-only check of the master-specific metrics before resuming; do not treat the master parameter as fully live-proven. When it has run, its record goes to [LIVE-TESTS.md](LIVE-TESTS.md), its facts to [topics/masters.md](topics/masters.md) and [WHAT-WORKS.md](WHAT-WORKS.md), and this file to `archive/` with a note of what ran.
+The first live run of the second build of design d: ten tools that take a `master` parameter ([CHANGELOG.md](CHANGELOG.md) 0.233 and 0.234; the design: [DECISIONS.md](DECISIONS.md), "Refined 2026-12-05"; facts so far: [topics/masters.md](topics/masters.md) §7, §8). Planned 2026-12-05. **Partly run 2026-12-05–06** (MP1 2514–2527 and 2545; MP2 2550–2561, [LIVE-TESTS.md](LIVE-TESTS.md)): MP2's serial controlled pair showed that a write on the selected glyph moves FontLab's current master to `Bold`, while an unselected glyph stays on `Regular`; stage C stopped at 2561 because a repeated `Bold` outline read returned unverified sidebearing metrics. Steps 2562 onward and Stage D remain unrun. MO1 (2586–2598) settled the cause of 2561; the rest runs as MP3, below. Do not treat the master parameter as fully live-proven. When MP3 is done, this file goes to `archive/` at once (see the end of MP3).
 
 **Why:** the build is stub-tested only. MP1 checks, on a font with two masters, that a named master that is not FontLab's current one is read and written, that the other master, FontLab's current master and every glyph's active layer stay as they were, and that FontLab shows the same. It also checks `set_glyph_width` on such a master (finding 2 of the 0.233 health check): its route sets the glyph-level `advanceWidth` after switching the active layer, while MR10 proved only the layer-level width route (2467).
 
@@ -140,3 +140,67 @@ The same call, one at a time, on a glyph that is not selected and on the selecte
 2578–2583 are spare.
 
 **What MP2 decides,** besides the outcomes listed for MP1: 2559 settles the watch point on 2527 ([WATCH-POINTS.md](WATCH-POINTS.md)). If the selected glyph moves the master, propose a listener fix (for example, restoring FontLab's master after the switch back, after a names-only check of the call) before the `master` parameter counts as working on a selected glyph; if not, the cause was the parallel calls, which the server lock (server 0.106, proposed) removes.
+
+## MP3: the rest of MP2 (`mr14_`, 2599–2629)
+
+Written 2026-12-07, before MP3 runs. MP2 stopped at 2561; MO1 (2586–2598) then settled why: an outline read on a named master compares that layer's nodes with FontLab's glyph-level values, which follow the active layer ([topics/masters.md](topics/masters.md) §7). MP3 repeats MP2's setup without its controlled pair (settled, 2558–2559), then runs the rest of stage C and stage D. The design of the outline read on a named master waits for MP3 ([CURRENT-STATUS.md](CURRENT-STATUS.md)).
+
+**Rules for MP3** (MP2's rules, except as stated):
+- Listener 0.234 / server 0.106 or newer. **One tool call at a time**, each result read before the next call.
+- **Glyph prefix `mr14_`**: the masters probe accepts only glyph names that start with `mr` ([topics/server-and-endpoints.md](topics/server-and-endpoints.md)).
+- **`mr14_g` is parked: the selected glyph and FontLab's current glyph.** The person selects it at 2605a and clicks nothing else in the grid or in a glyph window until stage D. No tool call names it. Every write with `master` goes to a glyph that is neither selected nor current, since a write to either moved FontLab's master (MP2 2559, MO1 2590c).
+- Glyph roles: `mr14_a` … `mr14_e` the stage C writes, `mr14_f` the width control and the `draw_path` refusal, `mr14_g` parked.
+- **The probe steps 2612c and 2612e** (`/debug/trymaster stage=state`, gated, read only) run only after the user's go-ahead in chat for each call.
+- Squares R and B and the common predictions are MP1's. A read of an outline on `Bold` while `Regular` is the active layer: B's nodes, `unverified`, `computed_from_nodes` 50 / 50 and ink width 400 against FontLab's 100 / 100 and 300, the vertical check held, an `outline_lag_note` (as 2561b and MO1 2592).
+
+### Setup (2599–2606)
+
+| # | Step | Predicted |
+|---|---|---|
+| 2599 | `fontlab_status` | 0.234 / 0.107, reachable, no font open |
+| 2600 | the person: File > New Font; `get_current_font` | "Unnamed Regular", one master `Regular`, one glyph |
+| 2601 | `create_glyph` `mr14_a` … `mr14_g`, one call each | each created, layer `Regular`, marked |
+| 2602 | `draw_polygon` R on each, one call each | `verified`, 1 shape, 4 nodes, advance 0 |
+| 2603 | `set_glyph_width` 500 on each, one call each | 0 → 500, modern route, marked |
+| 2604 | the person: Add Layer `Bold`, as 2521 (a screenshot of the filled dialog before OK) | the title reads "Unnamed: Bold" |
+| 2605a | the person selects `mr14_g` in the grid (one click) and reads the bottom bar | the title stays "Unnamed: Bold"; the bottom bar names `mr14_g` |
+| 2605b | the person clicks the `Regular` row in Layers & Masters | the title reads "Unnamed: Regular" |
+| 2606 | `get_glyph_outline mr14_a` (no master) | R, `verified`; `master` `Regular`, `master_count` 2 |
+
+### Stage C (2607–2616), on glyphs neither selected nor current
+
+| # | Call | Predicted |
+|---|---|---|
+| 2607 | `draw_polygon` B on `mr14_a` … `mr14_e`, `master` `Bold`, one call each, in that order | each `verified` on `Bold`, 50 / 50, width 500, `active_layer_restored` true, `current_master_unchanged` true (as 2560) |
+| 2608 | `get_glyph_outline mr14_a` (no master), then with `master` `Bold` | R on `Regular`, `verified`; then the named-master read above (`unverified`) |
+| 2609 | `set_glyph_width mr14_b` 520, `master` `Bold`; then `get_glyph_width mr14_b` (no master), then with `master` `Bold` | 500 → 520 on `Bold`; 500; 520 (about 90 %: the route worked once, 2545) |
+| 2610 | control: `set_glyph_width mr14_f` 480, no master | 500 → 480 on `Regular`; no master check refusal (about 75 %); the note that another master may follow |
+| 2611 | `set_glyph_sidebearings mr14_c` 60 / 70, `master` `Bold` | `Bold` 60–460, width 530, 60 / 70; `Regular` 100 / 100, width 500 (about 85 %) |
+| 2612a | `get_glyph_outline mr14_d`, `master` `Bold` | the named-master read above; its node at (450,400) named by contour and position |
+| 2612b | `move_nodes mr14_d`, `master` `Bold`: (450,400) → (460,380) | `verified`; computed 50 / 40; FontLab's own values may lag, with the plain note (about 80 %) |
+| 2612c | probe `stage=state`, `name=mr14_d` (after the go-ahead) | `Regular` active, 500, ink box x 100–400; `Bold` 500, its nodes with (460,380), ink box x 50–450, not 50–460: the lag of 2468 (about 60 %) |
+| 2612d | `get_glyph_outline mr14_d`, `master` `Bold` | the moved node; `unverified` as above, `computed_from_nodes` 50 / 40, ink width 410 |
+| 2612e | the probe again (after the go-ahead) | (both outcomes named, not a prediction) `Bold`'s ink box x 50–460 (a read brought it up to date) or still 50–450 |
+| 2613 | `add_contours mr14_e`, `master` `Bold`, `expected_contours` 1: the rectangle (600,600) (650,600) (650,650) (600,650) | `verified`, `Bold` 2 contours, the rectangle last; `Regular` 1 (about 80 %) |
+| 2614 | `draw_path mr14_f`, `master` `Bold`, one closed contour with a curve | refused (`multi_master_refused`), nothing changed, no switch fields; likely wording flaw: `Bold` called "the current master" |
+| 2615 | `set_kerning` [["mr14_a", "mr14_b", -40]], `master` `Bold` | set and verified in `Bold`'s table; `current_master` `Regular` (about 85 %) |
+| 2616 | `get_kerning` [["mr14_a", "mr14_b"]], with `master` `Bold`, then without | −40, `glyph : glyph`; without: 0, source `none` |
+
+### Stage D (2617–2624)
+
+| # | Step | Predicted |
+|---|---|---|
+| 2617 | the person selects `mr14_c`, then `mr14_e` (one click each); the title after each | "Unnamed: Regular" both times |
+| 2618 | the person clicks the `Bold` row in Layers & Masters | "Unnamed: Bold" |
+| 2619 | the person opens `mr14_a` … `mr14_g` one at a time; a screenshot of each, with the bottom bar | `mr14_a` B, 50 / 500 / 50; `mr14_b` 50 / 520 / 70; `mr14_c` 60 / 530 / 70; `mr14_d` one corner moved (the bar may lag); `mr14_e` two contours; `mr14_f` empty, width 480 if FontLab carried `Regular`'s new width over (about 60 %), else 500; `mr14_g` empty, width 500 |
+| 2620 | the person looks at the KERNING panel | `mr14_a` `mr14_b` −40 |
+| 2621 | `get_glyph_width mr14_b` and `get_kerning` [["mr14_a", "mr14_b"]], no master | 520; −40 |
+| 2622 | the person clicks `Regular`; the bottom bar of `mr14_b` and `mr14_c`; the KERNING panel | "Unnamed: Regular"; 100 / 500 / 100 on both; no `mr14_a` `mr14_b` pair |
+| 2623 | `finish_changes` | 32 changes (setup: 7 creates, 7 drawings, 7 widths; stage C: 5 drawings, 2 widths, 1 sidebearing write, 1 node move, 1 added contour, 1 kerning write; the refusal and the probes not counted), `complete`; the bold reminder |
+| 2624 | the person closes the font with its X | FontLab asks to save; Don't Save |
+
+2625–2629 are spare.
+
+**What MP3 decides,** besides MP1's outcomes: 2612c and 2612e show whether a layer's own `inkBox()` can be trusted right after a node move, which the first recorded option of the outline-read design needs; the design is chosen after MP3.
+
+**After MP3** (run in full, or stopped and not to be resumed, the user's call), in that session's end update: the record goes to [LIVE-TESTS.md](LIVE-TESTS.md), its facts to [topics/masters.md](topics/masters.md), [WHAT-WORKS.md](WHAT-WORKS.md) and [topics/refusals.md](topics/refusals.md), and **this file moves to `archive/MP1-PLAN-runs-<date>.md`** with a note of what ran, [MARKDOWN-MAP.md](MARKDOWN-MAP.md) and every link to it updated. It does not stay live for another round; a further round gets a plan file of its own.

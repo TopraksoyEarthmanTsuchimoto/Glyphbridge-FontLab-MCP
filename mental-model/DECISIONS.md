@@ -8,6 +8,15 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ## Principles and working rules
 
+### 2026-12-07: two work modes, supervised and autonomous
+
+- **Supervised mode stays the default. "Autonomous mode on." lets the agent build, write documents and run live tests without approvals until "Supervised mode on." or the session's end; it stops only for serious design questions and the other cases in [WORK-MODES.md](WORK-MODES.md), and reports every choice it made on its own judgment.** *Reason:* the user's request: the approval phrase is right in certain cases, but long stretches of work should pause only for serious design questions. The user kept three defaults: the mode ends with the session, gated probes still stop it, and its own decisions are marked not yet reviewed.
+- **In autonomous mode the agent may also act in FontLab's GUI by desktop control (clicks, keystrokes, menus, FontLab's own dialogs, the listener's restart). It never answers a permission or approval prompt of any app, and stops before a GUI click that saves a font, or that discards unsaved work in a font that is neither empty nor a disposable test font.** *Reason:* the user's request (same day); answering permission prompts is a fixed rule of the agent's that no project setting changes, and the two clicks cannot be undone.
+
+### 2026-12-07: agents see and arrange FontLab through two scripts
+
+- **On Windows an agent takes a screenshot with `scripts/capture-fontlab.ps1` whenever what FontLab shows could be useful, reads the image itself and answers from it before asking the user. It may minimize, restore and maximize FontLab and move its panels with `scripts/fontlab-window.ps1` without asking; clicks and keystrokes inside FontLab still need the user's request. The rule is in [AGENTS.md](../AGENTS.md).** *Reason:* the user's request, so that agents get visual feedback from FontLab without the user's help, and can move a panel that hides something. Not chosen for this: desktop control, which needs an approval each session and takes over the screen; it stays for GUI actions the user asks for.
+
 ### 2026-12-06: one tool call at a time (server 0.106)
 
 - **The server runs one tool call at a time; a call that cannot start within 5 s is refused before anything is sent, saying nothing was read or changed.** *Reason:* the user's approval of the build, after the review of MP1 2527 showed that parallel calls shared the state of the call in progress; 5 s plus a dialog tool's own call stays under the AI apps' 60 s, and the listener serves one request at a time anyway.
@@ -178,11 +187,13 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
-### 2026-12-05: the display refresh is back; the Power Brush risk is told to the person (listener 0.232 / server 0.104)
+### 2026-12-07: the Power Brush issue is told by the root README alone (server 0.107)
+
+- **The root README's "Known issue: Power Brush glyphs" tells the person, in calm words with the same facts and unknowns; no tool asks the agent to raise it in chat.** *Reason:* the user's choice: the notice in chat read as needlessly alarming to end users, and was given in every font, also where it could not apply. *Supersedes* the second bullet of 2026-12-05 (archived).
+
+### 2026-12-05: the display refresh is back; the Power Brush risk is accepted (listener 0.232 / server 0.104)
 
 - **`create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route call `font.update()` again, skipped only while a changed glyph may be unsynced (the guard of 0.87). The Power Brush risk is accepted.** *Reason:* the user's choice, after learning that 0.230 skipped the refresh in every font, not only where there is a risk; the research for a final design (open questions 1, 2, 3 and 5 in the session of 2026-12-05) would take about one to two weeks. *Supersedes* the temporary fix of 2026-12-04 (archived).
-- **The person is told in two places: the root README's "Known risk: Power Brush glyphs", and the agent once per conversation, before the first `create_glyph`, `delete_glyph` or `set_glyph_unicode`, in every font; the same facts in both, without repeating "never saves", which the README and every tool description already say.** *Reason:* the user's choices: the README informs before anyone installs, the chat when it matters; the wording names the tested sequence as an example, since which FontLab step arms a glyph is open, and covers glyphs already drawn with the brush. Not chosen: FontLab's OUTPUT panel.
-
 ### 2026-11-30: a legacy glyph id of 0 (built, Mac fork listener 0.223, in 0.226; run live 3016–3025)
 
 - **When the legacy glyph id reads 0, the modern glyph is accepted by its name alone, built on every use and never stored (design A); with any other id nothing changes.** *Reason:* the user's approval of design A: it needs no FontLab call unseen on macOS, and two fonts cannot share a stored object. Not chosen: design B (stored under font and name), which avoids the extra native references but needs a package-id read never run on a Mac. Evidence: [LIVE-TESTS.md](LIVE-TESTS.md), 3012–3015.

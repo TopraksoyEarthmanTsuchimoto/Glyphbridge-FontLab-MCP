@@ -77,6 +77,7 @@ Which version brought each tool and feature: [WHAT-WORKS.md](WHAT-WORKS.md); wha
 README.md, LICENSE, AGENTS.md, CLAUDE.md, CODEX.md, GEMINI.md, .mcp.json, .gitattributes, .gitignore
 glyphbridge_mcp_server.py, glyphbridge_fontlab_mcp_listener.py   (root: tests read them from here)
 tests/          run_all.py, four stub harnesses, expected_*.txt, README.md
+scripts/        capture-fontlab.ps1, fontlab-window.ps1 (Windows; RUNBOOK.md)
 mental-model/   all other documentation (map: MARKDOWN-MAP.md)
 venv/           local only, ignored by git
 ```

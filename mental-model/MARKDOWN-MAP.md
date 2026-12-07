@@ -6,7 +6,7 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 
 | File | Role | Word budget |
 |---|---:|---:|
-| [AGENTS.md](../AGENTS.md) | rules and working agreements for every agent | 1,500 |
+| [AGENTS.md](../AGENTS.md) | rules and working agreements for every agent | 1,750 |
 | [CLAUDE.md](../CLAUDE.md) | imports AGENTS.md, plus Claude-only notes | 200 |
 | [CODEX.md](../CODEX.md) | Codex-only notes; Codex loads AGENTS.md by itself and reads this file because AGENTS.md says so | 500 |
 | [GEMINI.md](../GEMINI.md) | Antigravity-only notes; Antigravity loads AGENTS.md and this file by itself | 500 |
@@ -14,13 +14,13 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [PROJECT.md](PROJECT.md) | goals, scope, non-goals, design rule | 1,000 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | processes, APIs, verification model, tools, layout | 1,600 |
 | [CURRENT-STATUS.md](CURRENT-STATUS.md) | where the project stands and what comes next | 6,000 |
-| [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 8,500 (active part) |
-| [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,250 |
+| [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 9,500 (active part) |
+| [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,500 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 2,250 |
 
-Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,100; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WHAT-WORKS.md](WHAT-WORKS.md) 5,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 8,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 8,000, `topics/reading.md` 7,250, `topics/kerning.md` 6,750, `topics/geometry.md` 6,750, `topics/server-and-endpoints.md` 8,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
+Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,100; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 600; [WHAT-WORKS.md](WHAT-WORKS.md) 5,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 8,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 8,000, `topics/reading.md` 7,250, `topics/kerning.md` 6,750, `topics/geometry.md` 6,750, `topics/server-and-endpoints.md` 8,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
-**Reference totals:** 25,100 words including the root README, and 24,000 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
+**Reference totals:** 26,600 words including the root README, and 25,500 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
 ## Linked files (read when the task needs them; no budget unless noted)
 
@@ -32,9 +32,10 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [GLOSSARY.md](GLOSSARY.md) | the project's short codes and terms, one line each, with a link to each one's home (budget 600) |
 | [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) | hard rules for FontLab API calls, the proven calls and the legacy calls in use, and dead ends not to retry |
 | [RUNBOOK.md](RUNBOOK.md) | machine setup, restart rules, PowerShell conventions, re-verify steps, ready commands |
+| [WORK-MODES.md](WORK-MODES.md) | supervised and autonomous mode: what an agent does without asking, what stops it (budget 600) |
 | [LIVE-TESTS.md](LIVE-TESTS.md) | the K-series and T-series live tests in full |
 | [ROADMAP.md](ROADMAP.md) | work items P0–P5 and LAST; known limits |
-| [MP1-PLAN.md](MP1-PLAN.md) | the plan of MP1, the first live run of the `master` parameter (listener 0.234 / server 0.105, partly run), and of its repeat MP2, with their predictions; moves to `archive/` when they have run |
+| [MP1-PLAN.md](MP1-PLAN.md) | the plan of MP1, the first live run of the `master` parameter (listener 0.234 / server 0.105, partly run), of its repeat MP2 and of MP3, the rest of MP2 (2599–2629), with their predictions; moves to `archive/` as soon as MP3 is done |
 | [CHANGELOG.md](CHANGELOG.md) | one entry per release of the two scripts |
 | [LESSONS.md](LESSONS.md) | incidents and method lessons |
 | [topics/server-and-endpoints.md](topics/server-and-endpoints.md) | every server tool and listener route, switches, save policy mechanics; finished research probes: [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md) |

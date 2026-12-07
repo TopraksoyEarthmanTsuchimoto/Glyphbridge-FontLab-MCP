@@ -61,6 +61,7 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 
 - **`.notdef`** check (`check_notdef`) and notice: a one-time dialog until listener 0.202; since 0.203 / 0.84 no dialog, and an empty `.notdef` is raised only in a mature font, once, in chat and as one OUTPUT line (SD 1599–1616, one run each: a new font and a font with every letter but none drawn left alone, the notice once a letter was drawn, then silence). Not run: a font without `.notdef`. → [topics/notdef.md](topics/notdef.md)
 - **Self-closing dialogs** (listener 0.203 / server 0.83, SD 1604–1611a, one run each): the Yes/No of `delete_glyph` and `remove_kerning_group` counts down on its No button and closes by itself at 45 s, before the Code tab's 60 s limit, reported as `not_answered_in_time` with nothing changed; No and Yes in time act as before; deleting `.notdef` gets its own warning. → [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2
+- **Listener restart without the GUI** (listener 0.235, R235 2630–2632, one run each): `/restart` ran the deployed file anew and answered again after 22 ms, and refused a file with a syntax error, the old listener left running. Not run: the retries and the fall-back to the old listener, a restart into another version, macOS. → [RUNBOOK.md](RUNBOOK.md)
 - **Activity log** in FontLab's OUTPUT panel: one line per change and one summary of reads, naming the client (`local-agent-mode`) and, once, the program that started the server (`| CLAUDE`); live tests 190, 191, 225–229, 236–242. Stub-tested only: REFUSED / FAILED lines, unsynced or warned results, the `writes` / `off` modes, the flush at `/shutdown`. → [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §4
 
 ## Which version each feature needs
@@ -118,8 +119,9 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | the listener restarts at once on macOS; a failed bind says what applies | 0.226 (live on macOS as Mac fork 0.224, 3050–3052) | — |
 | on macOS, the asking tools say FontLab's question can stay behind the AI app | — | 0.102 (live on macOS as Mac fork 0.100, `delete_glyph`, 3078) |
 | no legacy display refresh in `create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route (F1 after GUI work, temporary; 0.230 and 0.231 only); the agent's warning about it (0.103 only) | 0.230 (V230 2410–2427: delete and create kept an armed glyph intact, one run each; `set_glyph_unicode` did not) | 0.103 (the warning in the replies, V230) |
-| the legacy display refresh back in those four routes; the Power Brush risk in the root README and, once per conversation, in chat | 0.232 (run live 2458 and V232 2490–2503: the three tools with no `display_refresh` field; an armed brush glyph flattened by `create_glyph`, 2501) | 0.104 (the same) |
+| the legacy display refresh back in those four routes; the Power Brush risk in the root README (also, once per conversation, in chat until server 0.106) | 0.232 (run live 2458 and V232 2490–2503: the three tools with no `display_refresh` field; an armed brush glyph flattened by `create_glyph`, 2501) | 0.104 (the same) |
 | a `master` parameter on ten tools: a named master's layer, switched for the call and back (design d, second build) | 0.233 (partly run live: MP1 2514–2527, 2545; MP2 2550–2561) | 0.105 (partly run live: MP1 2514–2527, 2545; MP2 2550–2561) |
+| the Power Brush issue told by the root README alone, in calmer words; no notice in chat | — | 0.107 (stub-tested only) |
 
 
 Releases that add only gated research probes are not listed; every release, and what it changed: [CHANGELOG.md](CHANGELOG.md).

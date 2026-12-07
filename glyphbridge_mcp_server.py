@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.106)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.107)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -44,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.106"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.107"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -59,15 +59,9 @@ DIALOG_PLACE_NOTE = ("On macOS the question can stay behind your AI app: before 
                      f"Dock icon, switch to FontLab and answer within {DIALOG_SECONDS} seconds." if sys.platform == "darwin" else "")
 DIALOG_PLACE_UNANSWERED = (" On macOS the question can stay behind the AI app while FontLab's Dock icon bounces: tell the person that too."
                            if sys.platform == "darwin" else "")
-# v0.104 (listener 0.232, the user's choice of 2026-12-05): FontLab's display refresh is back, and the Power Brush risk is accepted and
-# told to the person once per conversation. Replaces REFRESH_WARNING in the descriptions of create_glyph, delete_glyph and
-# set_glyph_unicode. The same facts stand in the root README.md, section "Known risk: Power Brush glyphs": correct both together.
-REFRESH_WARNING_NOTE = (
-    "POWER BRUSH RISK: before your first call of create_glyph, delete_glyph or set_glyph_unicode in a conversation, tell the person "
-    "once, in plain words: in tests, Glyphbridge turned glyphs drawn with FontLab's Power Brush into plain outlines when it created or "
-    "deleted a glyph or set a Unicode value after work in FontLab on another glyph (a new glyph with a brush stroke); which step in "
-    "FontLab causes it, and whether other Glyphbridge changes do it too, is not known yet; save before using Glyphbridge on such a font, "
-    "and if a glyph is flattened, close the font without saving and reopen it. Do not repeat it after every call.")
+# v0.107 (the user's choice of 2026-12-07): the Power Brush notice of v0.104 (REFRESH_WARNING_NOTE in the descriptions of
+# create_glyph, delete_glyph and set_glyph_unicode) is removed; the root README.md, section "Known issue: Power Brush glyphs",
+# tells the person alone, so that agents do not alarm people in chat.
 # v0.105 (listener 0.233; design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): the master parameter of
 # ten tools. Replaces MASTER_PARAM in their descriptions.
 MASTER_PARAM_NOTE = (
@@ -5756,7 +5750,6 @@ def _tool():
     def decorate(fn: Any) -> Any:
         if fn.__doc__:
             fn.__doc__ = fn.__doc__.replace("SAVE_KEYS", SAVE_SHORTCUT)
-            fn.__doc__ = fn.__doc__.replace("REFRESH_WARNING", REFRESH_WARNING_NOTE)     # v0.103
             fn.__doc__ = fn.__doc__.replace("MASTER_PARAM", MASTER_PARAM_NOTE)          # v0.105
             # v0.102 (Mac fork 0.100): the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
             fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
@@ -6026,8 +6019,6 @@ def create_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     FontLab is called: FontLab silently strips them (non-ASCII letters, spaces,
     # / * : + @ ! $ % & ( ) ~ = were all seen disappearing) and would create a
     glyph under a different name. For the letter e-acute use 'eacute' or 'uni00E9'.
-
-    REFRESH_WARNING
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -6776,8 +6767,6 @@ def set_glyph_unicode(name: str, codepoint: int, ctx: Context | None = None) -> 
     delete_glyph. Success is only reported after re-reading the glyph
     confirms the new mapping actually took effect.
 
-    REFRESH_WARNING
-
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
@@ -6805,8 +6794,6 @@ def delete_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     A deleted glyph cannot be reported to FontLab as changed, so the listener tells FontLab through one surviving glyph, whose content
     does not change: fontlab_changed_mark says what was done and via_glyph names that glyph. save_question_note appears when this was
     not possible (for example when only .notdef is left).
-
-    REFRESH_WARNING
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person

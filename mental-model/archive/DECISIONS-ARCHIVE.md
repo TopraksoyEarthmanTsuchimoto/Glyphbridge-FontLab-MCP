@@ -4,6 +4,7 @@ Superseded decisions, and decisions no longer relevant to current work. Active d
 
 | Date | Decision | Reason | Superseded by |
 |---|---|---|---|
+| 2026-12-05 | How the Power Brush risk is told (listener 0.232 / server 0.104), full text: **The person is told in two places: the root README's "Known risk: Power Brush glyphs", and the agent once per conversation, before the first `create_glyph`, `delete_glyph` or `set_glyph_unicode`, in every font; the same facts in both, without repeating "never saves", which the README and every tool description already say.** | The user's choices: the README informs before anyone installs, the chat when it matters; the wording names the tested sequence as an example, since which FontLab step arms a glyph is open, and covers glyphs already drawn with the brush. Not chosen: FontLab's OUTPUT panel. | Superseded on 2026-12-07 by "the Power Brush issue is told by the root README alone" (server 0.107). Moved here on 2026-12-07. |
 | 2026-12-04 | A temporary F1 fix: no legacy display refresh (listener 0.230 / server 0.103), full text: **`create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route never call `font.update()` (option 1 of three), until a final design after the deferred research.** *Reason:* the user's choice, with no time for the research first; DL4 (2388–2405) and DL3a (2307) kept an armed Power Brush glyph intact without the call; the update guard's skip was already in use. Not chosen: `delete_glyph` alone (option 2), an agent warning with no code change (option 3). **The agent warns the person once per conversation, before the first `create_glyph`, `delete_glyph` or `set_glyph_unicode`, what will definitely happen and what could happen; each reply that changed the font repeats it, also from `set_glyph_width`'s rare legacy route. In every font, not only fonts with Power Brush glyphs; temporary: it goes, or keeps only its grid part, once R-E proves the save question and the final design is built.** *Reason:* the user's requirement with option 1, and choice (a) after a coherence check: the grid may lag and the save question is untested in every font, a brush glyph may be drawn later in the conversation, and detecting one needs a whole-font read. Consistent with "speak only about real issues" (2026-11-21): a possible loss of work, said once, where it matters. `finish_changes` stays the one bold save reminder per package. | As given in each part. | 2026-12-05: the display refresh is back, the risk told in the README and in chat ([DECISIONS.md](../DECISIONS.md)). Moved here on 2026-12-05 |
 | 2026-11-30 | The Mac visit stays on FontLab 8.4.2: **The visit continues with the FontLab 8.4.2 installed on that Mac; results there are recorded with that version.** | The user's choice, after the agent recommended 8.9.5 so that macOS would be the one difference from Windows. A failure there may come from the version. | No longer relevant: the visit ended on 2026-12-03. Moved here on 2026-12-03, at the end of the documents check. |
 | 2026-11-27 | Save tests wait for a later computer, also on the Mac, full text: **The Mac visit ([archive/MAC-SESSION-PLAN-visit-2026-11-30.md](MAC-SESSION-PLAN-visit-2026-11-30.md)) ran macOS-specific tests only. File > Save and save-question tests are put off, although FontLab there can save; they may run on a third computer later.** Reading the save reminder's Cmd+S is not a save test and stays. | the user's choice, to spend the Mac time on macOS questions. | no longer relevant: the Mac visit ended on 2026-12-03 (moved 2026-12-04); this PC is covered by "research on a PC where FontLab cannot save" (2026-11-11) |
@@ -285,6 +286,18 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 ## Budget changes since 2026-11-13
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
+
+### 2026-12-07: AGENTS.md budget 1,500 → 1,750, MARKDOWN-MAP.md budget 1,250 → 1,500
+
+The user's choice, at 1,449 and 1,240 words, right after the work modes were added, which left 51 and 10 words of room; nothing was moved. Both are startup core files, so the reference totals become 26,600 and 25,500.
+
+### 2026-12-07: WORK-MODES.md budget 600 (new file)
+
+The user's approval of the plan that created the file, at 428 words. WORK-MODES.md is not a startup core file, so the reference totals stay 26,100 and 25,000.
+
+### 2026-12-07: DECISIONS.md budget 8,500 → 9,500
+
+The user's choice, at 8,494 words, when the decision of 2026-12-07 (the Power Brush issue told by the root README alone, server 0.107) was to be recorded; nothing was moved. DECISIONS.md is a startup core file, so the reference totals become 26,100 and 25,000.
 
 ### 2026-12-05: WATCH-POINTS.md budget 4,000 → 5,000
 

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.234)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.235)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -9,8 +9,9 @@ Documentation (repository folder mental-model/): version history in CHANGELOG.md
 topics/server-and-endpoints.md, and the FontLab API rules every change must follow in
 FONTLAB-API-RULES.md (several mistakes crash FontLab natively, beyond the reach of try/except).
 
-MANUAL START ONLY: run this file from FontLab's Scripting panel once per FontLab session. It keeps
-listening until FontLab is closed or /shutdown is called.
+MANUAL START: run this file from FontLab's Scripting panel once per FontLab session. It keeps
+listening until FontLab is closed or /shutdown is called. Since v0.235 a running listener restarts itself on /restart:
+it compiles the deployed copy in FontLab's Scripts folder, replies, stops, and runs that file as the Scripting panel would.
 
 Runs entirely on FontLab's main thread: a QTimer polls a non-blocking socket every 25 ms, so every
 fontlab API call happens on the main thread, which is the safe place for it. While a dialog opened
@@ -70,6 +71,10 @@ master check (v0.225) is skipped, and the reply names master_requested and curre
 v0.234 (the health check of 0.233, findings 1 and 3): on a font with several masters no legacy route stands in for the modern one
 (_legacy_stand_in_refused: the outline read's fallback and the legacy width route), since FontLab's older view can show another
 master (MR 2074); and a 500 becomes a named-master refusal only when its error text is that refusal's.
+v0.235: GET /restart, so that an agent can load a new listener without the Scripting panel. The deployed copy is read and
+compiled first; a file that cannot be read or compiled is refused and this listener keeps running. Otherwise the reply is
+sent, this listener stops, and the file runs from a single-shot timer; if its start() cannot bind, it is tried again, then
+the old listener starts again (_restart_prepare, _restart_begin, _restart_run). No FontLab font call.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -111,6 +116,8 @@ Routes (GET unless marked POST):
                                 since v0.217 each total also gives the time of its first and last change, and
                                 current_font_key names the font in front (one read of its package fgId), nothing else of FontLab
     /shutdown, POST /shutdown   stops the listener; FontLab keeps running
+    /restart                    (v0.235) runs the deployed listener file anew: {"restarting": true, "running", "to", "path"}
+                                and then the restart; or {"restarting": false, "error"} with this listener left running
 
   Reading glyphs
     /glyph/outline?name=X[&layer=body|active|strict|glayer][&modern=no]
@@ -400,7 +407,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.234"
+VERSION = "0.235"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -19282,6 +19289,9 @@ def _route(method, full_path, body=b""):
         if path == "/shutdown":
             return _build_response(200, {"status": "shutting down"})
 
+        if path == "/restart":      # v0.235: _handle starts the restart after the reply is sent
+            return _build_response(200, _restart_prepare())
+
         return _build_response(404, {"error": "unknown endpoint", "path": path})
 
     if method == "POST":
@@ -19852,7 +19862,7 @@ _ACT_READS = {"/glyph/outline": "outline", "/glyph/nodes": "nodes", "/glyph/widt
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",
               "/changes": "change log"}
-_ACT_SILENT = ("/health", "/version", "/shutdown")
+_ACT_SILENT = ("/health", "/version", "/shutdown", "/restart")
 
 
 def _now_hms():
@@ -20366,6 +20376,8 @@ def _handle(conn):
         conn.sendall(response)
         if method == "GET" and path == "/shutdown":
             stop()
+        elif method == "GET" and path == "/restart" and _RESTART["code"] is not None:
+            _restart_begin()
     except Exception:
         pass
     finally:
@@ -20411,6 +20423,97 @@ def stop():
     except Exception:
         pass
     print("[glyphbridge] Listener stopped.")
+
+
+# --------------------------------------------------------------------------
+# v0.235: /restart, a new run of the deployed listener file without the Scripting panel. No FontLab font call.
+# --------------------------------------------------------------------------
+_RESTART = {"code": None, "path": None, "to": None, "timer": None, "tries": 0, "ns": None}
+_RESTART_BIND_TRIES = 5     # the new listener's start() is tried this often, one second apart, before the old one starts again
+
+
+def _restart_script_path():
+    """The listener file FontLab runs: FontLab 8's user Scripts folder (RUNBOOK step 3, the default of tests/run_all.py)."""
+    import os
+    import sys as _sys
+    home = os.path.expanduser("~")
+    parts = ((home, "Library", "Application Support", "FontLab", "FontLab 8", "Scripts") if _sys.platform == "darwin"
+             else (home, "Documents", "FontLab", "FontLab 8", "Scripts"))
+    return os.path.join(*(parts + ("glyphbridge_fontlab_mcp_listener.py",)))
+
+
+def _restart_prepare():
+    """GET /restart: reads and compiles the deployed file. On success the reply says restarting, and _handle starts the restart
+    once the reply is sent; on any failure nothing is stopped and the reply says why. Never raises."""
+    import re
+    _RESTART["code"] = None
+    path = _restart_script_path()
+    result = {"running": VERSION, "path": path}
+    try:
+        with open(path, "rb") as f:
+            src = f.read().decode("utf-8")
+    except Exception as exc:
+        result.update(restarting=False, error=f"could not read the listener file, so this listener keeps running: "
+                                              f"{type(exc).__name__}: {exc}")
+        return result
+    try:
+        code = compile(src, path, "exec")
+    except Exception as exc:
+        result.update(restarting=False, error=f"the listener file does not compile, so this listener keeps running: "
+                                              f"{type(exc).__name__}: {exc}")
+        return result
+    found = re.search(r'^VERSION = "([^"]*)"', src, re.M)
+    _RESTART.update(code=code, path=path, to=found.group(1) if found else None)
+    result.update(restarting=True, to=_RESTART["to"],
+                  note="this reply is sent first; then this listener stops and the file runs as from the Scripting panel. "
+                       "Read /version to see the new listener answer.")
+    return result
+
+
+def _restart_begin():
+    """After the /restart reply is sent: stop this listener, then run the file from a single-shot timer, outside the request."""
+    print(f"[glyphbridge] Restarting: v{VERSION} stops, v{_RESTART['to'] or '?'} starts from {_RESTART['path']}")
+    stop()
+    _RESTART.update(tries=0, ns=None)
+    timer = QtCore.QTimer()
+    timer.setSingleShot(True)
+    timer.setInterval(0)
+    timer.connect("timeout()", _restart_run)
+    _RESTART["timer"] = timer      # kept: the timer must outlive its own timeout
+    timer.start()
+
+
+def _restart_run():
+    """Runs the compiled file (it ends with start()), or tries its start() again while the port is not free; after
+    _RESTART_BIND_TRIES failed tries, or an error while the file runs, the old listener starts again."""
+    ns = _RESTART["ns"]
+    try:
+        if ns is None:
+            ns = {"__name__": "__main__", "__file__": _RESTART["path"]}
+            _RESTART["ns"] = ns
+            code, _RESTART["code"] = _RESTART["code"], None
+            exec(code, ns)
+        else:
+            ns["start"]()
+    except Exception as exc:
+        print(f"[glyphbridge] Restart failed while the new file ran: {type(exc).__name__}: {exc}")
+        _restart_fall_back()
+        return
+    if ns.get("_sock") is not None:
+        return                       # the new listener runs and has printed its own start lines
+    if _RESTART["tries"] < _RESTART_BIND_TRIES:
+        _RESTART["tries"] += 1
+        print(f"[glyphbridge] Restart: the new listener could not bind yet; trying again in 1 s "
+              f"({_RESTART['tries']} of {_RESTART_BIND_TRIES})")
+        _RESTART["timer"].setInterval(1000)
+        _RESTART["timer"].start()
+        return
+    _restart_fall_back()
+
+
+def _restart_fall_back():
+    print(f"[glyphbridge] Restart failed: v{VERSION} starts again")
+    start()
 
 
 def start():
