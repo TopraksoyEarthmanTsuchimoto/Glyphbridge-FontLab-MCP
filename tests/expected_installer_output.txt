@@ -1,5 +1,5 @@
 == 1. version and entries
-header version equals INSTALLER_VERSION: True 1.0
+header version equals INSTALLER_VERSION: True 1.0.1
 rows: ['claude', 'chatgpt', 'antigravity', 'grok', 'cursor']
 win entry: {"command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"], "cwd": "C:\\Users\\someone\\Glyphbridge"}
 win cursor entry: {"type": "stdio", "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]}

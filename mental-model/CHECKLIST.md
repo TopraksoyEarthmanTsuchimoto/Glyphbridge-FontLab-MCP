@@ -34,7 +34,7 @@ Reading: none open, the K-series is done ([LIVE-TESTS.md](LIVE-TESTS.md)).
 | 62 | Modern glyph creation without `font.update()` | TODO, low priority (T6) |
 | 22 | Layer-name derivation when glyphs disagree, or when none has a layer | stub-only |
 | 91 | Start the listener automatically every time FontLab starts (P7) | PARTLY: research live 2805–2814; the build (listener 0.244 / server 0.113) run live 2815–2820 (on and off from the Scripts menu, a FontLab start, `/restart`, a start by hand); the tool 2821–2826. Open: a FontLab start after the tool turned it on, macOS |
-| 92 | Installer v1.0 (P8) | PARTLY: stub-tested; on Windows a dry run, a run on copies of the configs and a real refusal of a running app (INS 2827–2830). Open: GitHub's Download ZIP (R4), a fresh venv and `pip install`, a write to a live config (Grok Build), macOS, a first install on a clean account |
+| 92 | Installer v1.0 (P8) | PARTLY: stub-tested; on Windows a dry run, a run on copies of the configs a real refusal of a running app, GitHub's ZIP and a fresh venv from it (INS 2827–2832). Open: a write to a live config (Grok Build), macOS, a first install on a clean account |
 
 ## Reading gaps
 

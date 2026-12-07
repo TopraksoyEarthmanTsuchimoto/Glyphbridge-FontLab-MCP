@@ -19,7 +19,7 @@ License: [LICENSE](LICENSE).
 
 ## Requirements
 
-Make sure you have these installed on your computer. Glyphbridge needs all of these to be ready:
+Make sure you have these installed on your computer before installing Glyphbridge. Glyphbridge needs all of these to be ready:
 - FontLab 8
 - Python 3.14 or newer (3.15 tested)
 - An AI app that can start a local (stdio) MCP server. Tested: Claude Desktop, ChatGPT Desktop, Antigravity
@@ -31,7 +31,7 @@ Make sure you have these installed on your computer. Glyphbridge needs all of th
 **Option 2:** use the installer:
 
 1. Download this repository with the green "< > Code" button > Download ZIP, and unzip it, for example to `Documents\GitHub\Glyphbridge-FontLab-MCP`.
-2. If you have never started FontLab 8, start it once and quit it.
+2. If FontLab 8 must have a history of at least one run: if it is newly installed and has never been run, you must start it and quit it so that the necessary things get created.
 3. Fully quit your AI apps (**including their tray icons**).
 4. Open PowerShell in that folder and run `py install.py`. It sets up the server's Python, copies the two FontLab files and asks Yes/No for each AI app it finds. It keeps a backup of every file it changes. `py install.py --dry-run` only shows what it would do.
 5. Start your AI app again.

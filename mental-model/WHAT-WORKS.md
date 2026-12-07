@@ -127,7 +127,7 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | sidebearings right after a node move, plain shapes; other shapes and quadratic outlines can still fail, a repeat sets it ([topics/geometry.md](topics/geometry.md) §8c) | 0.242 (live, 2773–2783; the failure's sentence 0.243, live 2801) | 0.112 (live, V112 2788–2802) |
 | the Power Brush issue told by the root README alone, in calmer words; no notice in chat | — | 0.107 (V107 2633–2637) |
 | the listener starts automatically every time FontLab starts (Scripts-menu file; the tool `set_listener_starts_with_fontlab`) | 0.244 (live, 2816–2826) | 0.113 (live, 2821–2826) |
-| the installer `install.py` (installer 1.0, ROADMAP P8): finds each AI app's config, leaves apps already set up unchanged, refuses a running app; no real write yet (INS 2827–2830, Windows) | — | — |
+| the installer `install.py` (installer 1.0, ROADMAP P8): finds each AI app's config, leaves apps already set up unchanged, refuses a running app, makes a fresh venv; GitHub's ZIP holds only the runtime files; no real write yet (INS 2827–2832, Windows) | — | — |
 
 
 Releases that add only gated research probes are not listed; every release, and what it changed: [CHANGELOG.md](CHANGELOG.md).

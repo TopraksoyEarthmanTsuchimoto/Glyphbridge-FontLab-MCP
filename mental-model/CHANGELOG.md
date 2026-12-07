@@ -4,6 +4,10 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Installer v1.0.1 (2026-12-08): output in the right order
+
+Built after the user's "Yes. Build installer v1.0.1 as described." Found in INS 2832: in a pipe Python held back the installer's own lines while pip wrote at once, so pip's lines came before the header. `main()` now sets the output to send each line at once (`sys.stdout.reconfigure(line_buffering=True)`, skipped where the output cannot be reconfigured). Tests: five harnesses PASS at 6669 + 58 + 121 + 2238 + 314 lines; changed only the installer's version line. Run live: INS 2833 (the order as predicted). The listener and the server are unchanged.
+
 ## Installer v1.0 (2026-12-08): one script sets Glyphbridge up
 
 Built after the user's "Yes. Build installer v1 as described." (ROADMAP P8; research R1–R3 the same day; [DECISIONS.md](DECISIONS.md), 2026-12-08). The listener and the server are unchanged. Stub-tested; run on this PC as a dry run and on copies of the configs (INS 2827–2830, the last a real refusal of a running Cursor; [LIVE-TESTS.md](LIVE-TESTS.md)); a real write to a live config, macOS, and Grok are not run yet.

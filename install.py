@@ -1,6 +1,6 @@
 """
-Glyphbridge-FontLab-MCP  -  installer (v1.0)
-=============================================
+Glyphbridge-FontLab-MCP  -  installer (v1.0.1)
+===============================================
 Sets up Glyphbridge on this computer (Windows or macOS) in one run:
 
   Windows:  py install.py              macOS:  python3 install.py
@@ -38,7 +38,7 @@ import shutil
 import subprocess
 import sys
 
-INSTALLER_VERSION = "1.0"   # keep identical to the header line "installer (vX.Y)" (a test compares them)
+INSTALLER_VERSION = "1.0.1"   # keep identical to the header line "installer (vX.Y.Z)" (a test compares them)
 MIN_PYTHON = (3, 14)
 MCP_REQUIREMENT = "mcp==2.2.0"
 MCP_VERSION = "2.2.0"
@@ -495,6 +495,11 @@ def venv_mcp_version(python):
 
 
 def main(argv=None):
+    # Send each line at once, also into a pipe: otherwise pip's output (a child process) comes before ours (2832)
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError, OSError):
+        pass
     argv = sys.argv[1:] if argv is None else argv
     dry = "--dry-run" in argv
     home = None
