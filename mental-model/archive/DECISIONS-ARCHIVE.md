@@ -287,6 +287,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-08: CHECKLIST.md budget 2,250 → 2,500, mental-model/README.md budget 700 → 750
+
+The user's request, at 2,230 and 697 words, when the live checks of the listener's automatic start (2815–2820) were recorded: CHECKLIST.md's row 91 left under 20 words of room, and the developer README's status paragraph took a clause on the automatic start (the alternatives offered: moving that paragraph's Mac sentence to the archive, or leaving the clause until the tool's live check). Nothing was moved. Both are startup core files, so the reference totals become 27,150 and 25,900.
+
 ### 2026-12-07: the root README.md budget 1,200 → 1,250
 
 The user's choice, at 1,166 words, when the list of what an agent can do was brought up to date and the several-masters limit got its full list of refused tools, bringing it to 1,213; the alternative, leaving out the sentence on naming a master and tightening approved wording, was declined. The reference totals become 26,850 and 25,600.

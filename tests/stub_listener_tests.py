@@ -13796,3 +13796,210 @@ for _m236, _u236 in _mm_mods:
     _m236.Update = _u236
 ns["_forget_request_font"]()
 c, d = call("/version"); print("3164 version:", d)
+
+print()
+print("==== v0.244: the listener can start automatically every time FontLab starts (P7; research 2805-2814) ====")
+import io as _io244, contextlib as _ctx244, tempfile as _tmp244, shutil as _sh244
+NL = chr(10)
+# --- the start mode: the block passes _GLYPHBRIDGE_START_MODE; anything else is a start from the Scripting panel
+print("3224 start mode, this harness's copy  :", ns["_STARTED_BY"], "| output route:", ns["_OUTPUT"]["route"])
+ns244 = {"_GLYPHBRIDGE_START_MODE": "fontlab_start"}; exec(compile(src, "l", "exec"), ns244)
+nsx = {"_GLYPHBRIDGE_START_MODE": "something else"}; exec(compile(src, "l", "exec"), nsx)
+print("3224a started together with FontLab     :", ns244["_STARTED_BY"], "| output route:", ns244["_OUTPUT"]["route"], "| another value ->", nsx["_STARTED_BY"])
+print("3224b start lines:", ns["_START_LINE"]["scripting_panel"], "|", ns244["_START_LINE"]["fontlab_start"])
+# --- the OUTPUT panel's text box, faked: widgets with PythonQt's properties (objectName, document) and methods (className, parentWidget)
+class W244:
+    def __init__(self, cls, name, parent=None):
+        self._cls, self.objectName, self._parent, self.document = cls, name, parent, None
+    def className(self): return self._cls
+    def parentWidget(self): return self._parent
+    def toPlainText(self): return self.document.text if self.document is not None else ""
+class Doc244:
+    def __init__(self): self.text = ""
+class Cur244:
+    End = 11
+    def __init__(self, doc): self.doc = doc; Q244["cursors"] += 1
+    def movePosition(self, where): Q244["moves"].append(where)
+    def atBlockStart(self): return self.doc.text == "" or self.doc.text.endswith(NL)
+    def insertText(self, text): self.doc.text += text
+class App244:
+    @staticmethod
+    def allWidgets():
+        Q244["scans"] += 1
+        return list(Q244["widgets"])
+Q244 = {"widgets": [], "scans": 0, "cursors": 0, "moves": []}
+def box244(name="textOutput", panel="OutputPanel", cls="QTextBrowser"):
+    p = W244(panel, panel); b = W244(cls, name, W244("YBaseWidget", "widget", p)); b.document = Doc244(); return b
+_qg244 = {k: getattr(qg, k, None) for k in ("QApplication", "QTextCursor")}
+qg.QApplication, qg.QTextCursor = App244, Cur244
+def say244(n, text):
+    out = _io244.StringIO()
+    with _ctx244.redirect_stdout(out):
+        n["_say"](text)
+    return out.getvalue()
+b1 = box244(); other = W244("QTextBrowser", "textOutput", W244("ScriptPanel", "x")); Q244["widgets"] = [W244("QLabel", "a"), other, b1]
+print("3225 scripting panel: printed:", repr(say244(ns, "[glyphbridge] hello")), "| box untouched:", repr(b1.document.text), "| scans:", Q244["scans"])
+printed = say244(ns244, "[glyphbridge] line 1: plain <b>bold?</b> & a<b c>d &amp; e")
+print("3226 together with FontLab: printed:", repr(printed), "| box:", repr(b1.document.text), "| route:", ns244["_OUTPUT"]["route"], "| scans:", Q244["scans"])
+b1.document.text += "FontLab's own output without a line ending"
+say244(ns244, "[glyphbridge] line 2")
+print("3226a after FontLab's own text: lines:", b1.document.text.split(NL), "| scans (box found once):", Q244["scans"], "| moved to End:", set(Q244["moves"]) == {11})
+class Gone244(W244):
+    @property
+    def objectName(self): raise RuntimeError("underlying C++ object has been deleted")
+    @objectName.setter
+    def objectName(self, v): pass
+ns244["_OUTPUT"]["box"] = Gone244("QTextBrowser", "x")
+say244(ns244, "[glyphbridge] line 3")
+print("3226b stored box gone -> found again: last line:", b1.document.text.split(NL)[-2], "| scans:", Q244["scans"], "| stored is b1:", ns244["_OUTPUT"]["box"] is b1)
+Q244["widgets"] = [W244("QLabel", "a")]; ns244["_OUTPUT"]["box"] = None
+printed = say244(ns244, "[glyphbridge] line 4")
+print("3226c no box -> printed:", repr(printed), "| route:", ns244["_OUTPUT"]["route"])
+b2, b3 = box244(), box244(); Q244["widgets"] = [b2, b3]
+printed = say244(ns244, "[glyphbridge] line 5")
+print("3226d two boxes -> printed:", repr(printed), "| neither written:", b2.document.text == b3.document.text == "")
+Q244["widgets"] = [box244(panel="ScriptingPanel")]
+print("3226e a textOutput box in another panel -> printed:", repr(say244(ns244, "[glyphbridge] line 6")))
+class BadCur244(Cur244):
+    def insertText(self, text): raise RuntimeError("boom")
+Q244["widgets"] = [b1]; ns244["_OUTPUT"]["box"] = None; qg.QTextCursor = BadCur244
+print("3226f the write fails -> printed:", repr(say244(ns244, "[glyphbridge] line 7")), "| route:", ns244["_OUTPUT"]["route"][:5]); qg.QTextCursor = Cur244
+say244(ns244, "[glyphbridge] line 8")
+print("3226g route after a good write again:", ns244["_OUTPUT"]["route"])
+# --- /health
+def call244(n, method, path, body=None):
+    r = n["_route"](method, path, json.dumps(body).encode() if body is not None else b""); h, _, b = r.partition(b"\r\n\r\n")
+    return h.split(b"\r\n")[0].decode()[9:12], json.loads(b)
+print("3227 /health:", call244(ns, "GET", "/health")[1], "|", call244(ns244, "GET", "/health")[1])
+# --- /restart keeps the start mode
+for _n244, _t244 in ((ns, "3228 scripting panel"), (ns244, "3228a together with FontLab")):
+    _n244["_RESTART"].update(code=compile("CAPTURED = _GLYPHBRIDGE_START_MODE" + NL + "_sock = 1", "r", "exec"), path="p", ns=None, tries=0)
+    _n244["_restart_run"]()
+    print(_t244, "-> the new run's start mode:", _n244["_RESTART"]["ns"]["CAPTURED"])
+# --- GET / POST /listener/starts-with-fontlab, with the Scripts-menu file copied into a temporary Scripts folder
+_tmp = _tmp244.mkdtemp(); _scripts = os.path.join(_tmp, "Scripts"); os.makedirs(_scripts); _data = os.path.join(_tmp, "Local")
+_toggle_name = ns["STARTS_WITH_FONTLAB_SCRIPT"]
+class SP244:
+    GenericDataLocation = 8
+    @staticmethod
+    def writableLocation(k): return _data if k == 8 else "?"
+_qc_sp = getattr(qc, "QStandardPaths", None); qc.QStandardPaths = SP244
+_rsp = ns["_restart_script_path"]; ns["_restart_script_path"] = lambda: os.path.join(_scripts, "glyphbridge_fontlab_mcp_listener.py")
+_ask = ns["_ask_yes_no"]; A244 = {"answer": "yes", "asked": []}
+def _fake_ask(title, text, seconds, outcome):
+    A244["asked"].append((title, text, seconds, outcome))
+    a = A244["answer"]
+    return {"answer": a, "seconds": seconds} if a != "not_shown" else {"answer": "not_shown", "seconds": seconds, "error": "the dialog could not be set up"}
+ns["_ask_yes_no"] = _fake_ask
+def clean244(d):
+    return {k: (v.replace(_tmp, "TMP") if isinstance(v, str) else v) for k, v in d.items() if k not in ("dialog",)}
+def g244(t):
+    c, d = call244(ns, "GET", "/listener/starts-with-fontlab"); print(t, c, clean244(d))
+def p244(t, body, answer="yes"):
+    A244["answer"] = answer; A244["asked"] = []
+    out = _io244.StringIO()
+    with _ctx244.redirect_stdout(out):
+        c, d = call244(ns, "POST", "/listener/starts-with-fontlab", body)
+    print(t, c, clean244(d), "| asked:", len(A244["asked"]), "| OUTPUT:", repr(out.getvalue().replace(_tmp, "TMP")))
+    return d
+g244("3229 no Scripts-menu file         :")
+_sh244.copy(_find(_toggle_name), os.path.join(_scripts, _toggle_name))
+g244("3229a no startupScript.py         :")
+_ss = os.path.join(_data, "FontLab", "FontLab 8", "startupScript.py"); os.makedirs(os.path.dirname(_ss))
+_orig = ("import fontlab, fontgate, PythonQt, FL" + NL + "from fontlab import AllFonts, CurrentFont" + NL + "from FL import *" + NL).encode()
+open(_ss, "wb").write(_orig)
+g244("3229b FontLab's own file          :")
+p244("3230 turn on, No                  :", {"on": True}, "no")
+p244("3230a turn on, no answer          :", {"on": True}, "not_answered")
+p244("3230b turn on, unclear            :", {"on": True}, "unclear")
+p244("3230c turn on, no dialog          :", {"on": True}, "not_shown")
+print("3230d file unchanged after the four:", open(_ss, "rb").read() == _orig, "| backup made:", os.path.exists(_ss + ".glyphbridge-backup"))
+d = p244("3231 turn on, Yes                 :", {"on": True})
+_q = A244["asked"][0]
+print("3231a question:", _q[0], "|", _q[2], _q[3], "| text names the file, the address, 'no manual start', the client:",
+      _ss in _q[1], "127.0.0.1:8765" in _q[1], "No manual start" in _q[1], _q[1].startswith("A request through Glyphbridge"))
+_now = open(_ss, "rb").read().decode()
+print("3231b file: starts with FontLab's lines:", _now.startswith(_orig.decode()), "| block lines:", _now.count("Glyphbridge"),
+      "| parses:", bool(compile(_now, "s", "exec")), "| backup equals the original:", open(_ss + ".glyphbridge-backup", "rb").read() == _orig)
+p244("3232 turn on again                :", {"on": True})
+g244("3232a reads on                    :")
+p244("3233 turn off, No                 :", {"on": False}, "no")
+p244("3233a turn off, Yes               :", {"on": False})
+print("3233b file equals the original again:", open(_ss, "rb").read() == _orig)
+p244("3233c turn off again              :", {"on": False})
+open(_ss, "wb").write(_orig.replace(b"\n", b"\r\n"))
+p244("3234 CRLF file, turn on           :", {"on": True}); p244("3234a CRLF file, turn off          :", {"on": False})
+print("3234b CRLF round trip identical:", open(_ss, "rb").read() == _orig.replace(b"\n", b"\r\n"))
+open(_ss, "wb").write(b"print('someone else')" + NL.encode())
+p244("3235 not FontLab's file           :", {"on": True})
+_beg = ns["_starts_with_fontlab_code"]()[0]["BLOCK_BEGIN"]
+open(_ss, "wb").write(_orig + (_beg + NL).encode())
+p244("3235a damaged block               :", {"on": False})
+open(_ss, "wb").write(_orig + (NL.join(ns["_starts_with_fontlab_code"]()[0]["BLOCK_LINES"] * 2) + NL).encode())
+p244("3235b two whole blocks            :", {"on": False})
+_blk = ns["_starts_with_fontlab_code"]()[0]["BLOCK_LINES"]
+open(_ss, "wb").write(_orig + NL.join([_blk[0], "# an older block", _blk[-1], ""]).encode())
+g244("3236 an outdated block            :")
+p244("3236a turn on replaces it         :", {"on": True})
+print("3236b block now current:", ns["starts_with_fontlab_read"]().get("block_current"))
+open(_ss, "wb").write(_orig)
+for _b244, _t244 in (({}, "3237 no 'on'          "), ({"on": "yes"}, "3237a 'on' not a bool"), ({"on": True, "x": 1}, "3237b extra key       "),
+                     ({"on": True, "dialog_seconds": "x"}, "3237c bad seconds     ")):
+    c, d = call244(ns, "POST", "/listener/starts-with-fontlab", _b244); print(_t244, "->", c, d.get("error"))
+d = p244("3237d 999 seconds asked         :", {"on": True, "dialog_seconds": 999})
+print("3237e seconds kept within 10-50 ->", A244["asked"][-1][2] if A244["asked"] else None)
+open(_ss, "wb").write(_orig)
+open(os.path.join(_scripts, _toggle_name), "w", encoding="utf-8").write("x = 1" + NL)
+g244("3238 a Scripts-menu file without the code:")
+open(os.path.join(_scripts, _toggle_name), "w", encoding="utf-8").write("def (" + NL)
+g244("3238a a Scripts-menu file that does not compile:")
+_sh244.copy(_find(_toggle_name), os.path.join(_scripts, _toggle_name))
+# --- the Scripts-menu file itself: the block, run once per FontLab session; the menu action
+_tc = ns["_starts_with_fontlab_code"]()[0]
+_fired = []; _qtimer = getattr(qc, "QTimer", None); qc.QTimer = types.SimpleNamespace(singleShot=lambda ms, fn: _fired.append((ms, fn)))
+import builtins as _bi244
+_had = getattr(_bi244, "_glyphbridge_started_with_fontlab", None)
+if hasattr(_bi244, "_glyphbridge_started_with_fontlab"): delattr(_bi244, "_glyphbridge_started_with_fontlab")
+_g1, _g2 = {}, {}
+exec(compile(NL.join(_tc["BLOCK_LINES"]), "block", "exec"), _g1); exec(compile(NL.join(_tc["BLOCK_LINES"]), "block", "exec"), _g2)
+print("3239 the block: timers after two runs:", [ms for ms, _ in _fired], "| marker set:", getattr(_bi244, "_glyphbridge_started_with_fontlab", None),
+      "| names it leaves:", sorted(k for k in _g1 if not k.startswith("__")))
+_lp = os.path.join(os.path.expanduser("~"), "Documents", "FontLab", "FontLab 8", "Scripts", "glyphbridge_fontlab_mcp_listener.py")
+print("3239a its listener path is the one /restart uses:", _rsp() == _lp, "| starts it as __main__ with the mode:",
+      "'__name__': '__main__'" in NL.join(_tc["BLOCK_LINES"]) and "'_GLYPHBRIDGE_START_MODE': 'fontlab_start'" in NL.join(_tc["BLOCK_LINES"]))
+_os244 = os.path.expanduser; os.path.expanduser = lambda p: p.replace("~", _tmp)
+Q244["widgets"] = [b1]; b1.document.text = ""
+_fired[0][1]()
+os.path.expanduser = _os244
+print("3239b the listener file is missing -> OUTPUT box:", repr(b1.document.text.replace(_tmp.replace(chr(92), chr(92) * 2), "TMP").replace(_tmp, "TMP")))
+delattr(_bi244, "_glyphbridge_started_with_fontlab")
+if _had is not None: _bi244._glyphbridge_started_with_fontlab = _had
+if _qtimer is None: del qc.QTimer
+else: qc.QTimer = _qtimer
+on, text = _tc["toggle"](); print("3240 menu toggle on an off file ->", on, "|", text.replace(_tmp, "TMP").split(NL)[0])
+on, text = _tc["toggle"](); print("3240a again ->", on, "|", text.replace(_tmp, "TMP").split(NL)[0], "| original back:", open(_ss, "rb").read() == _orig)
+open(_ss, "wb").write(b"print(1)" + NL.encode())
+on, text = _tc["toggle"](); print("3240b on a foreign file ->", text.replace(_tmp, "TMP"))
+SP244.writableLocation = staticmethod(lambda k: "")
+print("3240c no data folder ->", _tc["startup_script_path"]())
+# --- static scans
+_src244 = src[src.index("# v0.244: \"start the listener automatically every time FontLab starts\""):src.index("def delete_glyph(")]
+_say244 = src[src.index("# v0.244: the listener's lines in FontLab's OUTPUT panel"):src.index("# Read operations")]
+_fontcalls244 = r"\bfl\.\w+|\bfontlab\.\w+|CurrentFont|\bfont\.update\(|\bUpdate\(|\.save\w*\(|\.close\w*\("
+print("3241 static scan: font calls in the new code:", _re83.findall(_fontcalls244, _src244 + _say244),
+      "| print() outside _say:", [l.strip() for l in src.splitlines() if "print(" in l and not l.strip().startswith("#") and "def _act_print" not in l
+                                   and "_act_print(" not in l and l.strip() != "print(text)"],
+      "| routes documented:", src.count("/listener/starts-with-fontlab  ") >= 1 and "POST /listener/starts-with-fontlab" in src,
+      "| dispatched GET and POST:", src.count("if path == STARTS_WITH_FONTLAB_ROUTE:"), "| silent in the activity log:", "STARTS_WITH_FONTLAB_ROUTE)" in src)
+_tsrc = open(_find(_toggle_name), encoding="utf-8").read()
+print("3241a the Scripts-menu file: no font call:", _re83.findall(_fontcalls244, _tsrc),
+      "| menu action only as __main__:", "if __name__ == \"__main__\":" in _tsrc, "| one block:", _tsrc.count("BLOCK_LINES = ["))
+# restore
+ns["_restart_script_path"], ns["_ask_yes_no"] = _rsp, _ask
+if _qc_sp is None: del qc.QStandardPaths
+else: qc.QStandardPaths = _qc_sp
+for _k, _v in _qg244.items():
+    if _v is None: delattr(qg, _k)
+    else: setattr(qg, _k, _v)
+_sh244.rmtree(_tmp, ignore_errors=True)
+c, d = call("/version"); print("3242 version:", d)

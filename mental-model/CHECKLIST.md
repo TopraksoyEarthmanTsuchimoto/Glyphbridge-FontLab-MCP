@@ -33,6 +33,7 @@ Reading: none open, the K-series is done ([LIVE-TESTS.md](LIVE-TESTS.md)).
 | 63 | Several fonts open: which one the tools address | PARTLY: with two fonts every tool but `move_nodes` follows the font in front, and every reply names it; a new font's first glyph gets its layer beside another font since 0.150 (evidence and the list: [topics/fonts-and-sync.md](topics/fonts-and-sync.md)). Open: two unsaved fonts with the same name (322–324, 832–835; the change reports tell them apart since server 0.97, FC 1945–1951, but a switch between them is not noticed); with three fonts, `draw_path`, the later tools but `create_font`, `get_kerning` and the reads other than `list_glyphs` and `get_glyph_width` (317–331); a switch during one call; `construct_named&mark=yes` beside two fonts marked only the new font (914) |
 | 62 | Modern glyph creation without `font.update()` | TODO, low priority (T6) |
 | 22 | Layer-name derivation when glyphs disagree, or when none has a layer | stub-only |
+| 91 | Start the listener automatically every time FontLab starts (P7) | PARTLY: research live 2805–2814; the build (listener 0.244 / server 0.113) run live 2815–2820 (on and off from the Scripts menu, a FontLab start, `/restart`, a start by hand). Open: the tool, macOS |
 
 ## Reading gaps
 

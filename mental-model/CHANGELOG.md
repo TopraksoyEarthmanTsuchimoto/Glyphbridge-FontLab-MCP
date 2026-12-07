@@ -4,6 +4,15 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.244 / server v0.113 (2026-12-07): the listener can start automatically every time FontLab starts
+
+Built after the user's "Yes. Build v0.244 / v0.113 as described." (ROADMAP P7; research 2805–2814; [DECISIONS.md](DECISIONS.md), 2026-12-07). Stub-tested; deployed and started by `/restart`; run live in V244 2815–2820, except the tool ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+- New Scripts-menu file "Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py": the block for FontLab's `startupScript.py` and the code that finds, reads and changes that file (a backup first, the line endings kept, a re-read after). Run from the Scripts menu it flips the setting and shows the new state.
+- Listener: `_STARTED_BY` (`fontlab_start` or `scripting_panel`), kept through `/restart`; one helper `_say` in place of every `print`: a listener started together with FontLab writes plain text into the OUTPUT panel's text box, else prints; the start line says how it started; `/health` adds `started_by` and `output_route`; GET and POST `/listener/starts-with-fontlab`, the change after a self-closing Yes/No in FontLab.
+- Server: the tool `set_listener_starts_with_fontlab` (30 tools); `fontlab_status` adds `listener_starts_with_fontlab`, `listener_started_by`, `listener_output_route`.
+- Tests: four harnesses PASS at 6669 + 58 + 121 + 2238 lines. New: listener 3224–3242, server 67a–67t. Mutation run: 22 of 22 caught, after a case with two whole blocks was added and one wrong pattern fixed. Found by the tests during the build: the box writer used `atBlockStart()`, never run in FontLab (now `toPlainText()`, as 2811–2814); mixed slashes in the startup script's path; clashing case numbers.
+
 ## Listener v0.243 (2026-12-07): a clearer sidebearing error
 
 Wording only: the sentence added when `setSB` changes a glyph but the re-read margins differ now reads "This can happen right after nodes are edited, because FontLab still measures the old outline. In testing, repeating the same call then set the requested values". The user's request. Stub-tested (308); deployed and started by `/restart`; the sentence was seen live in V112 2801 ([LIVE-TESTS.md](LIVE-TESTS.md)).

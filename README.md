@@ -10,12 +10,12 @@ License: [LICENSE](LICENSE).
 
 - **Edit > Undo does not take back a change made through Glyphbridge**, except an expanded transformation. To undo a change, ask the agent to change it back, or close the font without saving.
 - **Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
-- **Fonts with several masters:** some tools are not available yet: removing contours, placing and removing components, expanding transformations, reading sidebearings, removing kerning, class kerning, and reading, renaming and removing kerning groups.
+- **Fonts with several masters:** some tools are not available yet: drawing paths into a glyph that already has a layer, removing contours, placing and removing components, expanding transformations, reading sidebearings, removing kerning, class kerning, and reading, renaming and removing kerning groups.
 - **Closing without saving:** FontLab usually asks whether to save; however there may be occasions where it could skip.
 - **Components:** glyphs that use an edited glyph as a component may not follow the change until that glyph is edited in FontLab.
-- **Kerning:** only the current master's kerning is read and written; feature (GPOS) kerning is not. With several fonts open, kerning needs a font saved to a file.
+- **Kerning:** kerning is read and written in the current master, or in a master the agent names (between two glyphs only); feature (GPOS) kerning is not. With several fonts open, kerning needs a font saved to a file.
 - **Several fonts open:** the tools work on the font whose window is in front. Keep it in front while the agent works.
-- **Installation** is by hand, and the listener must be started again each time FontLab starts.
+- **Installation** is by hand. The listener must be started each time FontLab starts, unless you turn on its automatic start (below).
 
 ## Requirements
 
@@ -36,7 +36,7 @@ Make sure you have these installed on your computer. Glyphbridge needs all of th
    py -m venv venv
    .\venv\Scripts\python.exe -m pip install mcp==2.2.0
    ```
-3. Copy `glyphbridge_fontlab_mcp_listener.py` to `Documents\FontLab\FontLab 8\Scripts\`.
+3. Copy `glyphbridge_fontlab_mcp_listener.py` and `Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py` to `Documents\FontLab\FontLab 8\Scripts\`.
 4. Register the server in your AI app, with your own folder path, as described for your app below.
 5. Fully quit your AI app (**including its tray icon**) and start it again.
 
@@ -93,13 +93,15 @@ Please report what works with other apps.
 
 FontLab 8 has no Linux version and would need Wine. This setup is not supported or tested.
 
-## Do not forget to start the listener: necessary in every session!
+## Start the listener: by hand, or automatically
 
 1. Start FontLab with or without a font.
 2. Open the **Scripting** panel, open `glyphbridge_fontlab_mcp_listener.py` and run it. The Output panel shows the listener's version.
 3. In your AI app, ask for example: *"Check the FontLab connection"* or *"What is the kerning between A and V?"*
 
-The listener has to be started again every time FontLab starts. It only accepts connections from your own computer (`127.0.0.1:8765`).
+**No manual start:** choose **Scripts > Glyphbridge - start listener automatically every time FontLab starts (toggle on-off)** once. From the next FontLab start the listener starts automatically; choose it again to turn this off. Or ask your AI agent, and confirm in FontLab.
+
+The listener only accepts connections from your own computer (`127.0.0.1:8765`).
 
 ## Trouble?
 

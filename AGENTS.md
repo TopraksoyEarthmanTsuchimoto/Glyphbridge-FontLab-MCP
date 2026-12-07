@@ -43,7 +43,7 @@ Follow [mental-model/HOW-TO-GET-ORGANIZED.md](mental-model/HOW-TO-GET-ORGANIZED.
   - Bump `VERSION` (listener) or `SERVER_VERSION` (server) together with the header line.
   - Compute the new file content completely before writing it.
   - A 0-byte file or a "PASS (0 lines)" is a failure.
-- **After a build:** run the tests and copy the listener to FontLab's Scripts folder. Then tell the user, in the same turn:
+- **After a build:** run the tests and copy the listener (and the Scripts-menu file, when it changed) to FontLab's Scripts folder. Then tell the user, in the same turn:
   - what changed
   - the deploy steps (restart the listener: call `/restart` yourself and read `/version`, [RUNBOOK.md](mental-model/RUNBOOK.md); restart the MCP client that runs the server as your agent-specific file says, read `fontlab_status`)
   - the next live checks

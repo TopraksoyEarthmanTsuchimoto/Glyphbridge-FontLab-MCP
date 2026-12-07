@@ -12,11 +12,11 @@ glyphbridge_fontlab_mcp_listener.py   inside FontLab 8 (embedded Python 3.11.3 i
 FontLab 8
 ```
 
-1. **Listener** (`glyphbridge_fontlab_mcp_listener.py`, `VERSION` in the file). After FontLab opens it is started from FontLab's Scripting panel; once running, it restarts itself on `/restart` (0.235) and stops on `/shutdown` ([RUNBOOK.md](RUNBOOK.md)). It reports **raw FontLab facts only** and does not speak MCP.
+1. **Listener** (`glyphbridge_fontlab_mcp_listener.py`, `VERSION` in the file). After FontLab opens it is started from FontLab's Scripting panel, or by itself 3 s after FontLab starts when its automatic start is on (0.244); once running, it restarts itself on `/restart` (0.235) and stops on `/shutdown` ([RUNBOOK.md](RUNBOOK.md)). It reports **raw FontLab facts only** and does not speak MCP.
    - FontLab gives background threads no CPU while it idles, so a `QTimer` polls a non-blocking socket every 25 ms on the main thread. Every `fontlab` call therefore runs on FontLab's main thread, and a long request keeps FontLab busy.
    - It imports `QMessageBox` from `PythonQt.QtGui`, falling back to `PythonQt.QtWidgets`.
    - While a FontLab dialog it opened is waiting for a click, nothing else is served, and other calls time out (live-verified).
-   - It prints one short line per change, and a summary of reads, in FontLab's OUTPUT panel, built only from each request and its reply, naming the client that sent it and, once per new client, the program that started the server: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §4.
+   - It prints one short line per change, and a summary of reads, in FontLab's OUTPUT panel (written straight into its text box when started by itself, 0.244), built only from each request and its reply, naming the client that sent it and, once per new client, the program that started the server: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §4.
 2. **Server** (`glyphbridge_mcp_server.py`, `SERVER_VERSION` in the file). A normal MCP server, launched over stdio by the AI app. It **never imports `fontlab`**. All interpretation lives here: curve rebuild, transform maths, verification, name rules, Unicode instructions, save-policy bookkeeping, and the `agent_instruction` texts.
    - `MIN_LISTENER_VERSION` is `(0, 82)`. Newer tools check the listener version they need before sending anything.
    - Request timeout: 5 s by default, longer for kerning reads and for dialogs that wait for a click.
@@ -63,6 +63,7 @@ Every write is reported as successful only after a re-read agrees. Drawings are 
 | components | `add_component` (one component or a `components` list, underscore names refused in a list; into an empty glyph, or beside what it holds through a temporary layer; the target needs exactly one layer, the active one; the width written back), `remove_component` | POST `/glyph/component`, POST `/glyph/component/remove` | [reading](topics/reading.md) |
 | kerning | `get_kerning`, `set_kerning`, `get_kerning_groups`, `remove_kerning`; class sides `@name` in both writes; `rename_kerning_group`, `remove_kerning_group` (a Yes/No in FontLab) | GET/POST `/kerning/pairs`, POST `/kerning/set`, GET/POST `/kerning/groups`, POST `/kerning/remove`, POST `/kerning/group/rename`, POST `/kerning/group/remove`; `@name` sides on both (the current master's table of the font in front; with several fonts open, matched by path) | [kerning](topics/kerning.md) |
 | transforms | `expand_transformation` (preview first, the person's yes in chat; the recursive change mark) | POST `/glyph/expand` | [transforms-and-undo](topics/transforms-and-undo.md) |
+| listener start | `set_listener_starts_with_fontlab` (a Yes/No in FontLab; the same setting as a Scripts-menu file) | GET/POST `/listener/starts-with-fontlab` | [server-and-endpoints](topics/server-and-endpoints.md) |
 | save policy | `finish_changes` | POST `/changes` (the change log, read only; also for `fontlab_status`) | [server-and-endpoints](topics/server-and-endpoints.md) §2 |
 | listener control | none | `/restart`, `/shutdown` | [RUNBOOK](RUNBOOK.md), [server-and-endpoints](topics/server-and-endpoints.md) |
 | research | none | `/debug/...` probes, gated by `go=yes` where they change anything; also `/glyph/nodes` and `/font/nonempty`, which no tool calls | [server-and-endpoints](topics/server-and-endpoints.md) §3 |
@@ -80,6 +81,7 @@ Which version brought each tool and feature: [WHAT-WORKS.md](WHAT-WORKS.md); wha
 ```
 README.md, LICENSE, AGENTS.md, CLAUDE.md, CODEX.md, GEMINI.md, .mcp.json, .gitattributes, .gitignore
 glyphbridge_mcp_server.py, glyphbridge_fontlab_mcp_listener.py   (root: tests read them from here)
+Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py   (Scripts-menu file, 0.244)
 tests/          run_all.py, four stub harnesses, expected_*.txt, README.md
 scripts/        capture-fontlab.ps1, fontlab-window.ps1 (Windows; RUNBOOK.md)
 mental-model/   all other documentation (map: MARKDOWN-MAP.md)

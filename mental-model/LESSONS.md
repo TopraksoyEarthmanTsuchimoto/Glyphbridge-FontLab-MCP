@@ -211,3 +211,10 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* before rewording a heading or label in the root README, search the tests and the code for it.
 - **A claim in chat had no evidence.** During V112 the agent wrote that the server had run four calls one at a time; nothing in the replies showed it, and the claim was withdrawn.
   *Lesson:* report only what a reply or record shows.
+
+## Research hooks in FontLab (2026-12-07 to 2026-12-08)
+
+- **Two probe runs were lost to a reading mistake.** In 2810 and the first try of 2812 the probe called Qt properties (`objectName`, `document`) as methods; PythonQt gives them as plain values, so each run failed in the probe before testing anything, and FontLab had to be restarted again.
+  *Lesson:* read Qt members through a helper that calls only what is callable, and run a probe's own reads against a stub before asking for a restart.
+- **An untried call went into product code.** The OUTPUT box writer of listener 0.244 was first built with `QTextCursor.atBlockStart()`, never run in FontLab, while `toPlainText()` had worked live in 2811–2814; the stub tests caught it before deployment.
+  *Lesson:* in product code, prefer the call a live run used over a neater one that has not run in FontLab.

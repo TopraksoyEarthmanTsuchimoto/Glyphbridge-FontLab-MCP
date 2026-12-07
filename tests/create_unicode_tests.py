@@ -4711,3 +4711,68 @@ srv._TARGET["name"] = _saved66
 _src66 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 print("66h both kerning replies go through the helper:", _src66.count('reply["agent_instruction"] = _named_master_wording(instruction)'))
 print("66z version:", srv.SERVER_VERSION)
+
+print()
+print("==== 67. v0.113 (listener 0.244): set_listener_starts_with_fontlab and the status fields (faked listener replies) ====")
+_save67 = (srv._call_listener, srv._call_listener_post)
+K67 = {"version": "0.244", "reply": None, "get": {}, "posts": []}
+def _k67_get(path):
+    if path == "/version":
+        return {"version": K67["version"]}
+    r = K67["get"].get(path)
+    if isinstance(r, Exception): raise r
+    if r is None: raise AssertionError("unexpected GET " + path)
+    return r
+def _k67_post(path, payload, timeout=0):
+    K67["posts"].append((path, payload, timeout))
+    r = K67["reply"]
+    if isinstance(r, Exception): raise r
+    return r
+srv._call_listener, srv._call_listener_post = _k67_get, _k67_post
+def k67(on, reply=None, version="0.244"):
+    K67["reply"] = reply; K67["version"] = version; K67["posts"] = []
+    srv._reset_change_tracking()
+    try:
+        return srv.set_starts_with_fontlab(on)
+    except srv.ToolError as e:
+        return "ToolError: " + str(e)
+def r67(**extra):
+    base = {"started_by": "scripting_panel", "output_route": "print", "state": "on", "path": "C:/x/startupScript.py", "requested": "on",
+            "changed": True, "state_before": "off", "backup": "C:/x/startupScript.py.glyphbridge-backup", "block_current": True}
+    base.update(extra); return base
+_r = k67(True, r67())
+print("67a turned on   ->", {k: _r[k] for k in ("listener_starts_with_fontlab", "changed", "state_before", "path", "backup", "listener_started_by")})
+print("    sent:", K67["posts"][0][0], K67["posts"][0][1], "| timeout", K67["posts"][0][2] == srv.DIALOG_WAIT_SECONDS,
+      "| instruction names the menu, the address, 'no manual start':", all(w in _r["agent_instruction"] for w in (srv._STARTS_SCRIPT_MENU, "127.0.0.1:8765", "no manual start")),
+      "| counted as a change:", srv._CHANGES["package"], "| font_modified in reply:", "font_modified" in _r)
+_r = k67(False, r67(requested="off", state="off", state_before="on"))
+print("67b turned off  ->", _r["listener_starts_with_fontlab"], _r["changed"], "| instruction says Scripting panel:", "Scripting panel" in _r["agent_instruction"])
+_r = k67(True, r67(changed=False, state_before="on", backup=None, note="it was already on: nothing was asked or changed"))
+print("67c already on  ->", _r["changed"], "| backup key:", "backup" in _r, "|", _r["agent_instruction"])
+print("67d No          ->", k67(True, r67(changed=False, state="off", user_declined=True, reason="...", backup=None)))
+print("67e no answer   ->", k67(True, r67(changed=False, state="off", not_answered=True, dialog={"answer": "not_answered", "seconds": 45}, backup=None)))
+print("67f no dialog   ->", k67(True, r67(changed=False, state="off", dialog_error="RuntimeError: boom", backup=None)))
+print("67g refused     ->", k67(True, r67(changed=False, state="unknown", error="the file does not start with FontLab's own first line", backup=None)))
+print("67h write wrong ->", k67(True, r67(state="unknown", error="writing the file failed (OSError: denied); the backup holds the file as it was")))
+print("67i mismatch    ->", k67(True, r67(requested="off")))
+print("67j reads wrong ->", k67(True, r67(state="off")))
+print("67k on not bool ->", k67("yes", r67()), "| sent:", K67["posts"])
+print("67l old listener->", k67(True, r67(), version="0.243"), "| sent:", K67["posts"])
+print("67m timed out   ->", k67(True, srv.OutcomeUnknown("The FontLab listener did not answer in time.")))
+# fontlab_status's fields
+for _t67, _h67, _v67, _g67 in (("67n 0.244, on     ", {"status": "ok", "started_by": "fontlab_start", "output_route": "panel"}, (0, 244), {"state": "on", "path": "p"}),
+                               ("67o 0.244, unknown", {"status": "ok", "started_by": "scripting_panel", "output_route": "print"}, (0, 244),
+                                {"state": "unknown", "reason": "the file 'Glyphbridge - ...py' is not in FontLab's Scripts folder"}),
+                               ("67p 0.244, GET fails", {"status": "ok", "started_by": "scripting_panel", "output_route": "print"}, (0, 244), srv.ToolError("boom")),
+                               ("67q 0.243        ", {"status": "ok"}, (0, 243), None),
+                               ("67r version unknown", {"status": "ok"}, None, None)):
+    K67["get"]["/listener/starts-with-fontlab"] = _g67
+    print(_t67, "->", srv._starts_with_fontlab_status(_h67, _v67))
+_d67 = srv.set_listener_starts_with_fontlab.__doc__
+print("67s description: placeholder left:", "DIALOG_PLACE" in _d67, "| names the menu entry:", "toggle on-off" in _d67, "| asks before:", "only when the person asks" in _d67,
+      "| needs 0.244:", "v0.244" in _d67, "| no finish_changes:", "do not call finish_changes" in _d67,
+      "| fontlab_status describes the fields:", "listener_starts_with_fontlab" in srv.fontlab_status.__doc__ and "listener_started_by" in srv.fontlab_status.__doc__)
+_tools67 = _re19.findall(r"@_tool\(\)\ndef (\w+)\(", open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
+print("67t tools:", len(_tools67), "| the new one registered:", "set_listener_starts_with_fontlab" in _tools67)
+srv._call_listener, srv._call_listener_post = _save67
+print("67z version:", srv.SERVER_VERSION)

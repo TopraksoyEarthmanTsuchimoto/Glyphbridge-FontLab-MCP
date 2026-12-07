@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.243)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.244)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -10,7 +10,9 @@ topics/server-and-endpoints.md, and the FontLab API rules every change must foll
 FONTLAB-API-RULES.md (several mistakes crash FontLab natively, beyond the reach of try/except).
 
 MANUAL START: run this file from FontLab's Scripting panel once per FontLab session. It keeps
-listening until FontLab is closed or /shutdown is called. Since v0.235 a running listener restarts itself on /restart:
+listening until FontLab is closed or /shutdown is called. Since v0.244 it can instead start automatically every time FontLab
+starts: the Scripts-menu file "Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py" (or
+the tool set_listener_starts_with_fontlab) adds a block to FontLab's startupScript.py that runs this file 3 s after FontLab starts. Since v0.235 a running listener restarts itself on /restart:
 it compiles the deployed copy in FontLab's Scripts folder, replies, stops, and runs that file as the Scripting panel would.
 
 Runs entirely on FontLab's main thread: a QTimer polls a non-blocking socket every 25 ms, so every
@@ -84,6 +86,11 @@ layer.advanceWidth, with the box from the nodes and the curves' own extremes (pl
 reply re-reads FontLab's current master (_target_master_report). A call that names no master, or the current one, is as before.
 v0.239 (live 2674-2679): such a write's "margins" are FontLab's own figures for that layer (its inkBox() and advance width), as
 every reply means by them; 0.238 sent the node-computed ones, which the server then showed as FontLab's.
+v0.244 (P7; research 2805-2814): the listener can start automatically every time FontLab starts (see MANUAL START). A listener
+started that way (_STARTED_BY "fontlab_start", kept through /restart) writes its OUTPUT lines straight into the OUTPUT panel's
+text box, since FontLab shows nothing printed before the first Run in its Scripting panel (_say); one started from the Scripting
+panel prints, as before. /health also gives started_by and output_route; /listener/starts-with-fontlab reads the setting, and
+its POST turns it on or off after a Yes in FontLab, through the Scripts-menu file's code.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -103,7 +110,7 @@ choice of 2026-12-05, the risk accepted; the server tells the person): _SKIP_LEG
 Routes (GET unless marked POST):
 
   Status and font
-    /health                     {"status": "ok"}
+    /health                     {"status": "ok", "started_by", "output_route"} (the last two since v0.244)
     /version                    {"version": VERSION}
     /font/current               live info about the current font; since v0.118 also the names FontLab keeps in the
                                 font package (package_names: psn ffn tfn tsn sgn), when the package is matched to the font
@@ -127,6 +134,12 @@ Routes (GET unless marked POST):
     /shutdown, POST /shutdown   stops the listener; FontLab keeps running
     /restart                    (v0.235) runs the deployed listener file anew: {"restarting": true, "running", "to", "path"}
                                 and then the restart; or {"restarting": false, "error"} with this listener left running
+    /listener/starts-with-fontlab  (v0.244) {"state": "on" | "off" | "unknown", "path"?, "reason"?, "block_current"?, "started_by",
+                                "output_route"}: whether FontLab's startupScript.py holds the Glyphbridge block. Reads that file only
+    POST /listener/starts-with-fontlab  {"on": true | false, "dialog_seconds"?} (v0.244): after ONE self-closing Yes/No in FontLab,
+                                adds or removes the block (a backup first, then re-read): "changed", "state_before", "state", "backup";
+                                already as asked -> nothing asked; refusals as the delete dialog ("user_declined", "not_answered").
+                                Never touches a font; not counted as a change
 
   Reading glyphs
     /glyph/outline?name=X[&layer=body|active|strict|glayer][&modern=no]
@@ -420,8 +433,15 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.243"
+VERSION = "0.244"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
+# v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
+# (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
+# /restart passes the mode on (_restart_run); any other run is a start from the Scripting panel. globals() is the namespace this
+# file runs in, so a start by hand after a /shutdown is "scripting_panel" again.
+_STARTED_BY = "fontlab_start" if globals().get("_GLYPHBRIDGE_START_MODE") == "fontlab_start" else "scripting_panel"
+STARTS_WITH_FONTLAB_SCRIPT = "Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py"
+STARTS_WITH_FONTLAB_ROUTE = "/listener/starts-with-fontlab"     # GET reads the setting, POST changes it (v0.244)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
 
@@ -431,6 +451,89 @@ _connection_announced = False
 _request_client = None  # the cleaned X-Glyphbridge-Client name of the request being served (v0.105)
 _request_launcher = None  # the X-Glyphbridge-Launcher value of the request being served, as shown (v0.109, v0.110)
 _announced_clients = set()  # (client, launcher) pairs already named in this listener run (v0.109)
+
+
+# --------------------------------------------------------------------------
+# v0.244: the listener's lines in FontLab's OUTPUT panel
+# --------------------------------------------------------------------------
+# Started from the Scripting panel: print(), as always. Started together with FontLab: FontLab shows nothing printed until the first
+# Run in its Scripting panel (research 2808, 2809), so each line is written as plain text straight into the OUTPUT panel's text box
+# (QTextBrowser 'textOutput' inside 'OutputPanel', 2810b-2814): through a QTextCursor at the end, so '<' and '&' stay as typed and
+# FontLab's next output starts on a new line (2812). The box is found once and checked by its name before each write (closing the
+# panel keeps its box, 2814); found again when the check fails; print() when there is not exactly one. PythonQt gives Qt properties
+# (objectName, document) as plain values and methods as callables, so both are read through _qt_get.
+_OUTPUT = {"box": None, "route": "print" if _STARTED_BY != "fontlab_start" else "panel (no line written yet)"}
+_START_LINE = {"fontlab_start": "[glyphbridge] Listener started automatically with FontLab - no manual start needed (turn off: Scripts > "
+                                "Glyphbridge - start listener automatically every time FontLab starts)",
+               "scripting_panel": "[glyphbridge] Listener started from the Scripting panel"}
+
+
+def _qt_get(obj, name):
+    value = getattr(obj, name)
+    return value() if callable(value) else value
+
+
+def _output_box():
+    """The OUTPUT panel's text box, or None when there is not exactly one. Reads names only."""
+    box = _OUTPUT["box"]
+    if box is not None:
+        try:
+            if _qt_get(box, "objectName") == "textOutput":
+                return box
+        except Exception:
+            pass
+        _OUTPUT["box"] = None
+    from PythonQt import QtGui as _qtgui
+    found = []
+    for widget in list(_qtgui.QApplication.allWidgets()):
+        try:
+            if _qt_get(widget, "className") != "QTextBrowser" or _qt_get(widget, "objectName") != "textOutput":
+                continue
+            parent = widget.parentWidget()
+            for _ in range(4):
+                if parent is None:
+                    break
+                if _qt_get(parent, "className") == "OutputPanel":
+                    found.append(widget)
+                    break
+                parent = parent.parentWidget()
+        except Exception:
+            continue
+    if len(found) == 1:
+        _OUTPUT["box"] = found[0]
+        return found[0]
+    return None
+
+
+def _panel_write(text):
+    """One plain-text line at the end of the OUTPUT panel's text box; False when it could not be written."""
+    try:
+        box = _output_box()
+        if box is None:
+            return False
+        from PythonQt import QtGui as _qtgui
+        cursor = _qtgui.QTextCursor(_qt_get(box, "document"))
+        cursor.movePosition(_qtgui.QTextCursor.End)
+        current = box.toPlainText()        # the calls used live in 2811-2814
+        if current and not current.endswith("\n"):     # FontLab's own last output may not end with a line ending (2811)
+            cursor.insertText("\n")
+        cursor.insertText(text + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def _say(text):
+    """v0.244 - one line for FontLab's OUTPUT panel (see _OUTPUT). Never raises."""
+    if _STARTED_BY == "fontlab_start":
+        if _panel_write(text):
+            _OUTPUT["route"] = "panel"
+            return
+        _OUTPUT["route"] = "print (the OUTPUT panel's text box was not found, so lines may not show before a Run in the Scripting panel)"
+    try:
+        print(text)
+    except Exception:
+        pass
 
 
 # --------------------------------------------------------------------------
@@ -1653,6 +1756,114 @@ def _dialog_refusal(dialog, what):
         return {"user_declined": True, "reason": f"the {what} was not approved in FontLab (No, or no answer in time: which one could not be read)"}
     return {"dialog_error": str(dialog.get("error") or "the dialog could not be shown"),
             "reason": f"no dialog could be shown, so nothing was {'deleted' if what == 'deletion' else 'removed'}"}
+
+
+# --------------------------------------------------------------------------
+# v0.244: "start the listener automatically every time FontLab starts" (P7; research 2805-2814, DECISIONS 2026-12-07)
+# --------------------------------------------------------------------------
+# One mechanism with three ways in: the Scripts-menu file STARTS_WITH_FONTLAB_SCRIPT (run by the person), these routes (the tool
+# set_listener_starts_with_fontlab, after a Yes in FontLab), and editing FontLab's startupScript.py by hand. The block and the code
+# that finds, reads and changes startupScript.py live only in that file; the routes load it from FontLab's Scripts folder (next to
+# this listener) as a module, without running its menu action. Nothing here touches a font, and nothing is counted as a change.
+
+def _starts_with_fontlab_code():
+    """(namespace, None) or (None, reason): the Scripts-menu file, loaded with a module name, so its toggle does not run."""
+    import os
+    folder = os.path.dirname(_restart_script_path())
+    path = os.path.join(folder, STARTS_WITH_FONTLAB_SCRIPT)
+    try:
+        with open(path, "rb") as f:
+            src = f.read().decode("utf-8")
+    except FileNotFoundError:
+        return None, (f"the file {STARTS_WITH_FONTLAB_SCRIPT!r} is not in FontLab's Scripts folder ({folder}); copy it there from the "
+                      "Glyphbridge folder, next to the listener")
+    except Exception as exc:
+        return None, f"the file {STARTS_WITH_FONTLAB_SCRIPT!r} could not be read ({type(exc).__name__}: {exc})"
+    ns = {"__name__": "glyphbridge_starts_with_fontlab", "__file__": path}
+    try:
+        exec(compile(src, path, "exec"), ns)
+    except Exception as exc:
+        return None, f"the file {STARTS_WITH_FONTLAB_SCRIPT!r} could not be loaded ({type(exc).__name__}: {exc})"
+    missing = [n for n in ("startup_script_path", "read_state", "set_state") if not callable(ns.get(n))]
+    if missing:
+        return None, f"the file {STARTS_WITH_FONTLAB_SCRIPT!r} lacks {', '.join(missing)}: copy the current one from the Glyphbridge folder"
+    return ns, None
+
+
+def starts_with_fontlab_read():
+    """GET /listener/starts-with-fontlab: {"state": "on" | "off" | "unknown", "path"?, "reason"?, "block_current"?, "started_by",
+    "output_route"}. Reads FontLab's startupScript.py only."""
+    out = {"started_by": _STARTED_BY, "output_route": _OUTPUT["route"]}
+    code, why = _starts_with_fontlab_code()
+    if code is None:
+        out.update(state="unknown", reason=why)
+        return out
+    path, why = code["startup_script_path"]()
+    if path is None:
+        out.update(state="unknown", reason=why)
+        return out
+    state = code["read_state"](path)
+    out.update(state=state.get("state", "unknown"), path=path)
+    for key in ("reason", "block_current"):
+        if key in state:
+            out[key] = state[key]
+    return out
+
+
+def _starts_with_fontlab_text(on, path):
+    """The Yes/No question, built from this request's facts (DECISIONS 2026-11-03): the client name as sent, the file's path."""
+    who = f"{_request_client} (via Glyphbridge) asks" if _request_client else "A request through Glyphbridge asks"
+    if on:
+        return (f"{who} to turn ON: start the Glyphbridge listener automatically every time FontLab starts.\n\n"
+                f"No manual start will be needed. While FontLab runs, programs on this computer can then reach the listener at "
+                f"{HOST}:{PORT}.\n\nThis adds a marked block at the end of FontLab's startup script:\n{path}\n"
+                "A backup of the file is kept next to it.\n\nAllow this change?")
+    return (f"{who} to turn OFF: start the Glyphbridge listener automatically every time FontLab starts.\n\n"
+            "From the next FontLab start, the listener is started by hand from the Scripting panel again.\n\n"
+            f"This removes the Glyphbridge block from FontLab's startup script:\n{path}\n"
+            "A backup of the file is kept next to it.\n\nAllow this change?")
+
+
+def starts_with_fontlab_set(on, seconds=_DIALOG_SECONDS_DEFAULT):
+    """POST /listener/starts-with-fontlab {"on"}: the state is read first; unknown -> refused; already as asked -> nothing asked or
+    changed; otherwise ONE self-closing Yes/No in FontLab (default No), then the change through the Scripts-menu file's set_state,
+    which keeps a backup and re-reads the file. The change takes effect at the next FontLab start; this listener keeps running."""
+    want = "on" if on else "off"
+    out = starts_with_fontlab_read()
+    out.update(requested=want, changed=False)
+    if out["state"] == "unknown":
+        out["error"] = out.pop("reason", None) or "the state could not be read"
+        return out
+    if out["state"] == want and (not on or out.get("block_current", True)):
+        out["note"] = f"it was already {want}: nothing was asked or changed"
+        return out
+    dialog = _ask_yes_no("Glyphbridge: Start the listener with FontLab", _starts_with_fontlab_text(on, out["path"]), seconds, "changed")
+    out["dialog"] = dialog
+    answer = dialog.get("answer")
+    if answer != "yes":
+        if answer == "no":
+            out.update(user_declined=True, reason="the change was not approved in FontLab (answered No)")
+        elif answer == "not_answered":
+            out.update(not_answered=True, reason=f"nobody answered in FontLab within {dialog.get('seconds')} s; the question closed by itself")
+        elif answer == "unclear":
+            out.update(user_declined=True, reason="the change was not approved in FontLab (No, or no answer in time: which one could not be read)")
+        else:
+            out.update(dialog_error=str(dialog.get("error") or "the dialog could not be shown"), reason="no dialog could be shown, so nothing was changed")
+        return out
+    code, why = _starts_with_fontlab_code()
+    if code is None:
+        out["error"] = why
+        return out
+    result = code["set_state"](out["path"], on)
+    out["state_before"] = out["state"]
+    out.update(state=result.get("state", "unknown"), changed=result.get("changed") is True)
+    for key in ("backup", "error"):
+        if result.get(key):
+            out[key] = result[key]
+    if out["changed"]:
+        _say(f"[glyphbridge] Start the listener automatically every time FontLab starts: turned {want.upper()} ({out['path']}); "
+             "this takes effect at the next FontLab start")
+    return out
 
 
 def delete_glyph(name, seconds=_DIALOG_SECONDS_DEFAULT):
@@ -9993,7 +10204,7 @@ def debug_mark_switch(on, go):
                           f"{'tell' if want else 'no longer tell'} FontLab that the font changed. Add &go=yes to run it."), "mark_changed": before}
     _MARK_CHANGED = want
     if want != before:
-        print(f"[glyphbridge] the changed mark is now {'ON' if want else 'OFF'}: verified writes "
+        _say(f"[glyphbridge] the changed mark is now {'ON' if want else 'OFF'}: verified writes "
               f"{'are' if want else 'are NOT'} marked as changes in FontLab until it is switched again or the listener restarts.")
     return {"mark_changed_before": before, "mark_changed": _MARK_CHANGED,
             "note": "for this listener run only; a listener restart switches the changed mark on again"}
@@ -19043,8 +19254,9 @@ def _route(method, full_path, body=b""):
                 if _request_launcher:  # v0.109: the program that started the server; this pair needs no line of its own
                     who += f" | {_request_launcher}"
                     _announced_clients.add((_request_client, _request_launcher))
-                print(f"[glyphbridge] Connected at {ts} - first request (GET /health) from {who}.")
-            return _build_response(200, {"status": "ok"})
+                _say(f"[glyphbridge] Connected at {ts} - first request (GET /health) from {who}.")
+            # v0.244: how this listener was started and where its OUTPUT lines go (_say)
+            return _build_response(200, {"status": "ok", "started_by": _STARTED_BY, "output_route": _OUTPUT["route"]})
 
         if path == "/version":
             return _build_response(200, {"version": VERSION})
@@ -19620,9 +19832,31 @@ def _route(method, full_path, body=b""):
         if path == "/restart":      # v0.235: _handle starts the restart after the reply is sent
             return _build_response(200, _restart_prepare())
 
+        if path == STARTS_WITH_FONTLAB_ROUTE:     # v0.244: reads the setting; changes nothing
+            try:
+                return _build_response(200, starts_with_fontlab_read())
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         return _build_response(404, {"error": "unknown endpoint", "path": path})
 
     if method == "POST":
+        if path == STARTS_WITH_FONTLAB_ROUTE:     # v0.244: turns the setting on or off after a Yes in FontLab
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return _build_response(400, {"error": "request body was not valid JSON"})
+            if not isinstance(payload, dict) or set(payload) - {"on", "dialog_seconds"} or not isinstance(payload.get("on"), bool):
+                return _build_response(400, {"error": 'the body must be a JSON object with "on" (true or false) and optionally '
+                                                      '"dialog_seconds", and nothing else'})
+            seconds, problem = _dialog_seconds(payload.get("dialog_seconds"))
+            if problem:
+                return _build_response(400, {"error": problem})
+            try:
+                return _build_response(200, starts_with_fontlab_set(payload["on"], seconds))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/kerning/pairs":
             try:
                 payload = json.loads(body.decode("utf-8")) if body else {}
@@ -20190,7 +20424,7 @@ _ACT_READS = {"/glyph/outline": "outline", "/glyph/nodes": "nodes", "/glyph/widt
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",
               "/changes": "change log"}
-_ACT_SILENT = ("/health", "/version", "/shutdown", "/restart")
+_ACT_SILENT = ("/health", "/version", "/shutdown", "/restart", STARTS_WITH_FONTLAB_ROUTE)   # v0.244: its change prints its own line
 
 
 def _now_hms():
@@ -20203,7 +20437,7 @@ def _clock():
 
 def _act_print(text):
     who = f"[{_ACT['client']} > Glyphbridge]" if _ACT["client"] else "[Glyphbridge]"
-    print(f"{who} {_now_hms()} {text}")
+    _say(f"{who} {_now_hms()} {text}")
 
 
 def _act_client(raw):
@@ -20241,7 +20475,7 @@ def _act_announce(client, launcher):
         return
     _announced_clients.add((client, launcher))
     _act_flush()
-    print(f"[glyphbridge] {client} | {launcher}" if client else f"[glyphbridge] {launcher}")
+    _say(f"[glyphbridge] {client} | {launcher}" if client else f"[glyphbridge] {launcher}")
 
 
 def _act_dialog_seconds(reply):
@@ -20748,7 +20982,7 @@ def stop():
         _act_flush()  # the summaries still pending
     except Exception:
         pass
-    print("[glyphbridge] Listener stopped.")
+    _say("[glyphbridge] Listener stopped.")
 
 
 # --------------------------------------------------------------------------
@@ -20798,7 +21032,7 @@ def _restart_prepare():
 
 def _restart_begin():
     """After the /restart reply is sent: stop this listener, then run the file from a single-shot timer, outside the request."""
-    print(f"[glyphbridge] Restarting: v{VERSION} stops, v{_RESTART['to'] or '?'} starts from {_RESTART['path']}")
+    _say(f"[glyphbridge] Restarting: v{VERSION} stops, v{_RESTART['to'] or '?'} starts from {_RESTART['path']}")
     stop()
     _RESTART.update(tries=0, ns=None)
     timer = QtCore.QTimer()
@@ -20815,21 +21049,23 @@ def _restart_run():
     ns = _RESTART["ns"]
     try:
         if ns is None:
-            ns = {"__name__": "__main__", "__file__": _RESTART["path"]}
+            # v0.244: the new run keeps this run's start mode, so a listener started together with FontLab still writes its lines
+            # into the OUTPUT panel's text box
+            ns = {"__name__": "__main__", "__file__": _RESTART["path"], "_GLYPHBRIDGE_START_MODE": _STARTED_BY}
             _RESTART["ns"] = ns
             code, _RESTART["code"] = _RESTART["code"], None
             exec(code, ns)
         else:
             ns["start"]()
     except Exception as exc:
-        print(f"[glyphbridge] Restart failed while the new file ran: {type(exc).__name__}: {exc}")
+        _say(f"[glyphbridge] Restart failed while the new file ran: {type(exc).__name__}: {exc}")
         _restart_fall_back()
         return
     if ns.get("_sock") is not None:
         return                       # the new listener runs and has printed its own start lines
     if _RESTART["tries"] < _RESTART_BIND_TRIES:
         _RESTART["tries"] += 1
-        print(f"[glyphbridge] Restart: the new listener could not bind yet; trying again in 1 s "
+        _say(f"[glyphbridge] Restart: the new listener could not bind yet; trying again in 1 s "
               f"({_RESTART['tries']} of {_RESTART_BIND_TRIES})")
         _RESTART["timer"].setInterval(1000)
         _RESTART["timer"].start()
@@ -20838,7 +21074,7 @@ def _restart_run():
 
 
 def _restart_fall_back():
-    print(f"[glyphbridge] Restart failed: v{VERSION} starts again")
+    _say(f"[glyphbridge] Restart failed: v{VERSION} starts again")
     start()
 
 
@@ -20846,7 +21082,7 @@ def start():
     global _sock, _timer, _connection_announced
 
     if _sock is not None:
-        print(f"[glyphbridge] Listener already running on http://{HOST}:{PORT}")
+        _say(f"[glyphbridge] Listener already running on http://{HOST}:{PORT}")
         return
 
     import sys as _sys
@@ -20860,7 +21096,7 @@ def start():
         s.listen(8)
         s.setblocking(False)
     except OSError as exc:
-        print(f"[glyphbridge] Could not bind {HOST}:{PORT} -> {exc}")
+        _say(f"[glyphbridge] Could not bind {HOST}:{PORT} -> {exc}")
         try:                        # v0.226 (Mac fork 0.224): ONE connection that sends nothing, to tell the two cases apart
             c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             try:
@@ -20871,13 +21107,13 @@ def start():
         except Exception:
             answered = None         # not checked: never reported as "nothing answered"
         if answered:
-            print("[glyphbridge] Something is already listening on this port, usually an earlier listener, which keeps running. "
+            _say("[glyphbridge] Something is already listening on this port, usually an earlier listener, which keeps running. "
                   "FontLab need not be reopened. To load a new version, stop that listener first (/shutdown), then run the script again.")
         elif answered is None:
-            print(f"[glyphbridge] Could not check whether anything is listening on this port. Open http://{HOST}:{PORT}/version: if it "
+            _say(f"[glyphbridge] Could not check whether anything is listening on this port. Open http://{HOST}:{PORT}/version: if it "
                   "answers, an earlier listener is still running; if not, wait about a minute and run the script again.")
         else:
-            print("[glyphbridge] Nothing answered on this port, but it is not free yet. Wait about a minute and run the script again. "
+            _say("[glyphbridge] Nothing answered on this port, but it is not free yet. Wait about a minute and run the script again. "
                   "If it still fails, close and reopen FontLab.")
         return
 
@@ -20889,9 +21125,10 @@ def start():
     _timer.connect("timeout()", _poll)
     _timer.start()
 
-    print(f"[glyphbridge] glyphbridge_fontlab_mcp_listener.py v{VERSION}")
-    print(f"[glyphbridge] Listener started on http://{HOST}:{PORT} (main-thread polling)")
-    print("[glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.")
+    _say(f"[glyphbridge] glyphbridge_fontlab_mcp_listener.py v{VERSION}")
+    _say(f"[glyphbridge] Listener started on http://{HOST}:{PORT} (main-thread polling)")
+    _say(_START_LINE[_STARTED_BY])      # v0.244: how it was started, in words
+    _say("[glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.")
 
 
 start()

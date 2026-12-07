@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.112)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.113)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -44,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.112"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.113"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -829,7 +829,78 @@ def check_status() -> dict:
                                f"anything is unsaved now. Glyphbridge never saves: the person saves with the File menu or {SAVE_SHORTCUT}.")
     if listener is not None and listener >= _CHANGE_LOG_MIN_LISTENER:
         result.update(_changes_by_font())
+    result.update(_starts_with_fontlab_status(health, listener))     # v0.113
     return result
+
+
+_STARTS_MIN_LISTENER = (0, 244)      # v0.113: the listener's /listener/starts-with-fontlab and /health started_by
+_STARTS_SCRIPT_MENU = "Scripts > Glyphbridge - start listener automatically every time FontLab starts (toggle on-off)"
+
+
+def _starts_with_fontlab_status(health: dict, listener: tuple | None) -> dict:
+    """v0.113 - fontlab_status's three fields about starting the listener with FontLab (listener 0.244). Reads only."""
+    if listener is None or listener < _STARTS_MIN_LISTENER:
+        unknown = ("unknown (the listener's version could not be read)" if listener is None
+                   else "unknown (needs listener v0.244 or newer)")
+        return {"listener_started_by": unknown, "listener_output_route": unknown, "listener_starts_with_fontlab": unknown}
+    out = {"listener_started_by": health.get("started_by") or "unknown",
+           "listener_output_route": health.get("output_route") or "unknown"}
+    try:
+        state = _call_listener("/listener/starts-with-fontlab")
+        value = state.get("state")
+    except Exception as exc:          # a status read never fails because of this field
+        out["listener_starts_with_fontlab"] = f"unknown (the listener did not answer: {str(exc)[:200]})"
+        return out
+    out["listener_starts_with_fontlab"] = value if value in ("on", "off") else "unknown"
+    if value not in ("on", "off") and state.get("reason"):
+        out["listener_starts_with_fontlab_note"] = str(state["reason"])[:400]
+    return out
+
+
+def set_starts_with_fontlab(on: Any) -> dict:
+    """v0.113 - set_listener_starts_with_fontlab: POST /listener/starts-with-fontlab (listener 0.244). Not a font change."""
+    if not isinstance(on, bool):
+        raise ToolError("on must be true (turn on) or false (turn off). Nothing was changed.")
+    _require_listener(_STARTS_MIN_LISTENER, "set_listener_starts_with_fontlab")
+    want = "on" if on else "off"
+    data = _call_listener_post("/listener/starts-with-fontlab", {"on": on, "dialog_seconds": DIALOG_SECONDS}, timeout=DIALOG_WAIT_SECONDS)
+    if data.get("requested") != want:
+        raise ToolError("The listener's answer did not match the request, so whether the setting changed is not known. Call fontlab_status "
+                        "and read listener_starts_with_fontlab before doing anything else.")
+    if data.get("user_declined") is True:
+        raise ToolError(f"Turning {want} 'start the listener automatically every time FontLab starts' was not approved in FontLab. A person "
+                        "needs to click Yes on the question for this to proceed - this is expected behavior, not an error. Nothing was changed.")
+    if data.get("not_answered") is True:
+        raise _not_answered_error(f"The setting was NOT turned {want}", data.get("dialog"))
+    if data.get("dialog_error"):
+        raise ToolError(f"The setting was NOT turned {want}: no question could be shown in FontLab ({str(data['dialog_error'])[:300]}). "
+                        "Nothing was changed.")
+    if data.get("error"):
+        detail = str(data["error"])[:600].rstrip(" .")
+        if data.get("changed") is True or data.get("backup"):
+            raise ToolError(f"Changing FontLab's startup script went wrong: {detail}. Tell the person, with the file's path "
+                            f"({data.get('path')}) and the backup ({data.get('backup')}); do not try again on your own.")
+        raise ToolError(f"The setting was NOT turned {want}: {detail}." + ("" if _says_nothing_changed(detail) else " Nothing was changed."))
+    state = data.get("state")
+    reply = {"listener_starts_with_fontlab": state, "changed": data.get("changed") is True,
+             "state_before": data.get("state_before", state), "path": data.get("path"),
+             "listener_started_by": data.get("started_by")}
+    if data.get("backup"):
+        reply["backup"] = data["backup"]
+    if state != want:
+        raise ToolError(f"FontLab's startup script reads {state} after the change, not {want}. Tell the person, with the file's path "
+                        f"({data.get('path')}) and the backup ({data.get('backup')}); do not try again on your own.")
+    if not reply["changed"]:
+        reply["agent_instruction"] = (f"It was already {want}: nothing was asked or changed. Tell the person so in one sentence.")
+    elif on:
+        reply["agent_instruction"] = ("Tell the person in one or two sentences: from the next FontLab start the listener starts automatically "
+                                      "every time FontLab starts, so no manual start is needed; while FontLab runs, programs on this computer "
+                                      "can reach it (127.0.0.1:8765 only); to turn it off they can ask you or use "
+                                      f"{_STARTS_SCRIPT_MENU}. The listener running now is not affected.")
+    else:
+        reply["agent_instruction"] = ("Tell the person in one sentence: from the next FontLab start they start the listener themselves from the "
+                                      "Scripting panel again, as before; the listener running now keeps running until FontLab closes.")
+    return reply
 
 
 _SAME_NAME_NOTE = ("Several fonts with the same name have changes recorded (two unsaved fonts are both called Unnamed, for example): "
@@ -5833,6 +5904,10 @@ def fontlab_status(ctx: Context | None = None) -> dict[str, Any]:
     and "unknown" when its record could not be read (not zero); changes_by_font_note says which.
     When several fonts have the same name, their rows carry same_name, first_change and last_change, and in_front marks the
     font whose window is in front (listener 0.217 or newer); a row not in front may belong to a font closed since.
+    With listener 0.244 or newer: listener_starts_with_fontlab says whether the listener starts automatically every time FontLab
+    starts ("on", "off", or "unknown" with listener_starts_with_fontlab_note giving the reason; see set_listener_starts_with_fontlab),
+    listener_started_by how the running listener was started ("fontlab_start" or "scripting_panel"), and listener_output_route
+    where its lines in FontLab's OUTPUT panel go ("panel" or "print").
     """
     _note_client(ctx)
     return _with_font(check_status)
@@ -6875,6 +6950,35 @@ def delete_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     """
     _note_client(ctx)
     return _with_font(delete_existing_glyph, name)
+
+
+@_tool()
+def set_listener_starts_with_fontlab(on: bool, ctx: Context | None = None) -> dict[str, Any]:
+    """Turn ON or OFF: start the Glyphbridge listener automatically every time FontLab starts, so no manual start is needed.
+
+    Use it only when the person asks for it (for example "start the listener automatically" or "turn that off"); never offer it
+    unasked and never turn it on by yourself. Before the call, tell the person in one sentence what it means: when it is on, the
+    listener starts by itself 3 seconds after FontLab starts, and while FontLab runs, programs on this computer can reach it
+    (127.0.0.1:8765 only, never the network); and that a Yes/No question will appear in FontLab.
+
+    DIALOG_PLACE
+
+    on is true to turn it on, false to turn it off. The listener reads FontLab's own startup script (startupScript.py) first; when
+    the setting is already as asked, nothing is asked or changed. Otherwise it shows a Yes/No question inside FontLab (default No)
+    and changes the file only if a person clicks Yes there. The question closes by itself after 45 seconds, counted as no answer,
+    so the call takes at most about a minute; then the reply says not_answered_in_time and nothing was changed: ask the person
+    before trying again. Turning on adds a marked block at the end of startupScript.py; turning off removes it; FontLab's own lines
+    stay, and a backup of the file is kept next to it (the reply's backup). A file that does not look like FontLab's own, or holds a
+    damaged block, is refused with the reason and not changed. The change takes effect at the next FontLab start; the listener
+    running now keeps running either way. The same setting can be changed without an agent from FontLab's Scripts menu
+    ("Glyphbridge - start listener automatically every time FontLab starts (toggle on-off)"). fontlab_status reports the setting
+    (listener_starts_with_fontlab) and how the running listener was started (listener_started_by).
+
+    This changes no font and is not counted as a change: do not call finish_changes for it. Needs listener v0.244, and the
+    Scripts-menu file above in FontLab's Scripts folder next to the listener.
+    """
+    _note_client(ctx)
+    return _with_font(set_starts_with_fontlab, on)
 
 
 @_tool()

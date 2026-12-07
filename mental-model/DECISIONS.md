@@ -8,6 +8,13 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ## Principles and working rules
 
+### 2026-12-07: the listener can start automatically every time FontLab starts (listener 0.244 / server 0.113)
+
+- **Opt-in, off until turned on: a marked block in FontLab's own `startupScript.py` starts the deployed listener 3 s after FontLab starts, once per FontLab session.** *Reason:* the user's request (ROADMAP P7); research 2805–2814 found this file to be FontLab's own startup mechanism.
+- **One mechanism, three ways in: the Scripts-menu file "Glyphbridge - start listener automatically every time FontLab starts (toggle on-off)", the tool `set_listener_starts_with_fontlab`, which asks Yes/No in FontLab before it changes the file, and editing by hand.** *Reason:* the user's words: people want to install it differently, most with the fewest clicks; a tool is the only way every agent can reach.
+- **Only a listener started that way writes its OUTPUT lines straight into the panel's text box; one started by hand prints, as before. The mode is stated in words in the start line and in `/health`, and passed on through `/restart`.** *Reason:* the user's choice; nothing printed shows before the first Run (2808, 2809), and the hand-started route stays proven. Not chosen: switching routes at the first Run (state to get wrong), one route for every listener.
+- **The names say what it does ("automatically every time FontLab starts", "no manual start needed").** *Reason:* the user's choice over "auto-start".
+
 ### 2026-12-07: two work modes, supervised and autonomous
 
 - **Supervised mode stays the default. "Autonomous mode on." lets the agent work without approvals, in FontLab's GUI too, until "Supervised mode on." or the session's end. What it does without asking, what stops it and how its own choices are marked: [WORK-MODES.md](WORK-MODES.md).** *Reason:* the user's requests: the approval phrase is right in certain cases, but long stretches of work should pause only for serious design questions. The user kept three defaults: the mode ends with the session, gated probes still stop it, and its own decisions are marked not yet reviewed. It never answers a permission prompt (a fixed rule of the agent's that no project setting changes) and stops before a click that saves a font or discards real unsaved work, which cannot be undone.
