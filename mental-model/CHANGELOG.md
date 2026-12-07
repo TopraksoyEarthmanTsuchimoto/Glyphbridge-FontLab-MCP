@@ -4,9 +4,17 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.237 (2026-12-07): research probes for a write with `master` and no layer switch
+
+Built in autonomous mode after the user's choice "Yes, no switch" ([DECISIONS.md](DECISIONS.md), "Refined 2026-12-07 (after V108)"). Research only; no product route changed; server unchanged (0.108). Stub-tested (3180–3183, 3099b); deployed and started by `/restart`; not yet run live.
+
+- `/debug/trymaster stage=draw`: one rectangle into an EMPTY layer of a master that is not current (`layer.addShape`), no `setActive`.
+- `stage=sb how=layer&box=nodes`: route B with the shift and width from the nodes' box (straight contours only), not `inkBox()`.
+- `stage=width` gives `current_master_after` and `current_master_unchanged`; every layer stage gives `sidebearings_from_nodes_after`.
+
 ## Listener v0.236 / server v0.108 (2026-12-07): the outline read on a layer that is not active
 
-**Built after the user chose option A** ("Yes, build A", in autonomous mode), after MO1 and MP3. Run live in V236 2638–2649 ([LIVE-TESTS.md](LIVE-TESTS.md)), the server's code run as a script, not inside an AI app.
+**Built after the user chose option A** ("Yes, build A", in autonomous mode), after MO1 and MP3. Run live in V236 2638–2649 ([LIVE-TESTS.md](LIVE-TESTS.md)), the server's code run as a script, not inside an AI app; inside Claude Code in V108 2650–2657.
 
 - Listener: on a font with several masters, when the layer read is not the glyph's active layer (or that cannot be told), `get_glyph_outline`'s reply carries `layer_metrics`, that layer's own `advanceWidth` (or why it could not be read).
 - Server: with `layer_metrics`, the glyph's margins (another master's) are replaced by the layer's own, from `layer.inkBox()` and that width; without both, no horizontal values are given. The reply says so in `margins_source` and `checked_against`.

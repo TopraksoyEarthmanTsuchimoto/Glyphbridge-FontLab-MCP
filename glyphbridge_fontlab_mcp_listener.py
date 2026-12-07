@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.236)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.237)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -75,6 +75,9 @@ v0.235: GET /restart, so that an agent can load a new listener without the Scrip
 compiled first; a file that cannot be read or compiled is refused and this listener keeps running. Otherwise the reply is
 sent, this listener stops, and the file runs from a single-shot timer; if its start() cannot bind, it is tried again, then
 the old listener starts again (_restart_prepare, _restart_begin, _restart_run). No FontLab font call.
+v0.237: research probe only: /debug/trymaster stage=draw (a rectangle into an EMPTY layer of a master that is not current,
+without a layer switch), stage=sb how=layer&box=nodes (route B with the box from the nodes, not inkBox), and the current
+master after stage=width (a write with master, no switch: DECISIONS 2026-12-07).
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -321,7 +324,9 @@ Routes (GET unless marked POST):
                           notify), ONE w.findLayer(master).setActive() (v0.223); glyph names mr... only; exactly one font
                           open; 10 per stage and listener run (v0.222); v0.231: stage=movenode|addcontour|sb[&mark=yes]: ONE
                           write on the layer of a master that is NOT current (a node move, a rectangle contour, or the
-                          sidebearings by how=active|layer), then ONE fontlab.Update; every master read before and after
+                          sidebearings by how=active|layer), then ONE fontlab.Update; every master read before and after;
+                          v0.237: stage=draw (ONE rectangle shape into an EMPTY such layer, layer.addShape) and
+                          how=layer&box=nodes (the shift and width from the nodes' box, straight contours only)
     /debug/trycomponent   stage=glyphcomponents|shapedata&target=cpp...&source=cpp...&dx=DX&dy=DY: ONE placement of the source glyph
                           (one plain shape) in the target (an existing layer, at most one plain shape) at offset (dx, dy), elements
                           and outlines before and after; exactly one font open, 6 per listener run (v0.155, P2.7 research);
@@ -407,7 +412,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.236"
+VERSION = "0.237"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -6224,7 +6229,15 @@ def debug_try_history(name, shape, go):
 #       called before on a layer (only shape.applyTransform, XT), then ONE M.advanceWidth = L + ink width + R; the shift is a QTransform
 #       from QTransform.translate, used only when its matrix reads exactly (1, 0, 0, 1, dx, 0); the reply says whether the layer's own
 #       transform or the element's changed instead of the nodes
-#   &mark=yes (any of the three): ONE notifyChangesApplied(title, <glyph>, False) after the sync (_mark_font_changed)
+#   v0.237, for a write with master and NO layer switch (DECISIONS.md 2026-12-07):
+#   stage=draw&name=G&master=M&x0=&y0=&x1=&y1=                  a rectangle built and checked DETACHED as addcontour builds, then
+#       flShape(), shape.shapeData.addContour(contour) and ONE M.addShape(shape), as draw_polygon draws; M must hold NO shape
+#   stage=sb&...&how=layer&box=nodes                             route B with the shift and width from the box of M's nodes read
+#       before (straight contours only: every node On), not from M.inkBox(), which lags after a node edit (MR10 2473); the
+#       check after uses the nodes' box as well. box=ink (the default) is v0.231's route B unchanged
+#   stage=width now also gives current_master_after and current_master_unchanged; every layer stage gives
+#       sidebearings_from_nodes_after (the box of the nodes read after, with the layer's advanceWidth)
+#   &mark=yes (any of the layer stages): ONE notifyChangesApplied(title, <glyph>, False) after the sync (_mark_font_changed)
 # The reply has every master's state before and after (outline up to _TRYMASTER_OUTLINE_MAX nodes, width, ink box, computed
 # sidebearings, elements and their matrices, the layer's own transform), the active layer of the first mr... glyphs, pkg.master
 # after, a rebuilt wrapper's state, and the verdicts other_masters_unchanged, active_layer_unchanged, current_master_unchanged,
@@ -6235,10 +6248,10 @@ def debug_try_history(name, shape, go):
 # --------------------------------------------------------------------------
 
 _TRYMASTER_MAX = 10
-_TRYMASTER_STAGES = ("state", "width", "kern", "addlayer", "setmaster", "setactive", "movenode", "addcontour", "sb")
+_TRYMASTER_STAGES = ("state", "width", "kern", "addlayer", "setmaster", "setactive", "movenode", "addcontour", "sb", "draw")
 _TRYMASTER = {s: 0 for s in _TRYMASTER_STAGES}
 _TRYMASTER_GLYPHS_MAX = 5
-_TRYMASTER_LAYER_STAGES = ("movenode", "addcontour", "sb")     # v0.231: one write on the layer of a master that is not current
+_TRYMASTER_LAYER_STAGES = ("movenode", "addcontour", "sb", "draw")     # v0.231 (draw v0.237): one write on the layer of a master that is not current
 _TRYMASTER_GLYPH_STAGES = ("state", "width", "addlayer", "setactive") + _TRYMASTER_LAYER_STAGES
 _TRYMASTER_OUTLINE_MAX = 40     # v0.231: nodes listed per layer; a target layer with more is refused
 _TRYMASTER_COORD_MIN, _TRYMASTER_COORD_MAX = -2000, 4000     # v0.231: rectangle corners and sidebearings, whole units
@@ -6388,10 +6401,11 @@ def _trymaster_layer_name(layer):
     return str(v) if err is None and isinstance(v, str) else {"error": err or f"not a name: {type(v).__name__}"}
 
 
-def _trymaster_target(w, master, current):
+def _trymaster_target(w, master, current, empty=False):
     """v0.231: (layer, shape, None) for ONE write on the layer of `master`, which must NOT be FontLab's current master nor the glyph's
     active layer, and must hold exactly one plain shape with an identity transform and at most _TRYMASTER_OUTLINE_MAX nodes; or
-    (None, None, sentence). Read only. Never raises."""
+    (None, None, sentence). v0.237: with empty=True the layer must hold NO shape and no node instead: (layer, None, None).
+    Read only. Never raises."""
     if not isinstance(current, str):
         return None, None, "FontLab's current master could not be read"
     if master == current:
@@ -6410,6 +6424,13 @@ def _trymaster_target(w, master, current):
     tel = _trycomp_elements(layer)
     if isinstance(tel, dict):
         return None, None, f"the layer's elements could not be read ({tel['error']})"
+    if empty:     # v0.237: stage=draw
+        if len(tel) != 0:
+            return None, None, f"the layer holds {len(tel)} shape(s); stage=draw draws only into a layer holding no shape"
+        n, err = _tl_call(lambda: _call0(layer, "nodesCount"))
+        if err is not None or n != 0 or isinstance(n, bool):
+            return None, None, f"the layer's node count reads {n!r}{' (' + err + ')' if err else ''}, not 0; nothing is drawn"
+        return layer, None, None
     if len(tel) != 1:
         return None, None, f"the layer holds {len(tel)} shape(s); these stages edit a layer holding exactly one plain shape"
     e = tel[0]
@@ -6475,11 +6496,46 @@ def _trymaster_sb_active(w, layer, master, left, right, tr):
     return rep, True
 
 
-def _trymaster_sb_layer(layer, m_before, left, right):
+def _trymaster_nodes_box(snap):
+    """v0.237: ({"left", "right", "bottom", "top", "width"}, None) from the nodes of one master snapshot's listed outline, or (None,
+    reason). Straight contours only: a box from the nodes is the ink box only when every node is On. Pure, no FontLab call."""
+    contours = ((snap or {}).get("outline") or {}).get("contours")
+    if not isinstance(contours, list):
+        return None, "the layer's outline was not listed"
+    nodes = [n for c in contours for n in (c.get("nodes") or [])]
+    if not nodes:
+        return None, "the layer holds no node"
+    if any(n.get("kind") != "On" for n in nodes):
+        return None, "the layer holds a curve point; a box from the nodes is the ink box for straight contours only"
+    xs, ys = [float(n["x"]) for n in nodes], [float(n["y"]) for n in nodes]
+    return {"left": min(xs), "right": max(xs), "bottom": min(ys), "top": max(ys), "width": max(xs) - min(xs)}, None
+
+
+def _trymaster_sb_from_nodes(snap):
+    """v0.237: {"lsb", "rsb"} from the nodes' box and the snapshot's advance width, or {"error"}. Pure."""
+    box, why = _trymaster_nodes_box(snap)
+    adv = (snap or {}).get("advance_width")
+    if box is None:
+        return {"error": why}
+    if isinstance(adv, bool) or not isinstance(adv, (int, float)):
+        return {"error": "the layer's advance width was not read"}
+    return {"lsb": round(box["left"], 3), "rsb": round(float(adv) - box["right"], 3)}
+
+
+def _trymaster_sb_layer(layer, m_before, left, right, box="ink"):
     """v0.231, route B: ONE layer.applyTransform(<a shift by left - ink left>), then ONE layer.advanceWidth = left + ink width + right;
-    the width only after the transform went through. (report, touched). Never raises."""
+    the width only after the transform went through. v0.237: box="nodes" takes left and width from the nodes read before, not from
+    inkBox(). (report, touched). Never raises."""
     rep = {"call": "layer.applyTransform with a shift by (dx, 0), then layer.advanceWidth = left + ink width + right"}
-    ink = m_before.get("ink_box")
+    if box == "nodes":
+        ink, why = _trymaster_nodes_box(m_before)
+        rep["box_source"] = "nodes"
+        if ink is None:
+            rep["error"] = why + "; nothing was changed"
+            return rep, False
+    else:
+        ink = m_before.get("ink_box")
+        rep["box_source"] = "inkBox"
     if not isinstance(ink, dict) or "error" in ink or not all(isinstance(ink.get(k), (int, float)) for k in ("left", "width")):
         rep["error"] = "the layer's ink box could not be read before the change (an empty layer has none); nothing was changed"
         return rep, False
@@ -6514,7 +6570,7 @@ def _trymaster_layer_write(stage, base, args, font, glyph, w, name, master, mast
     before = _trymaster_full(w, masters)
     out["state_before"] = before
     out["active_layers_before"] = _trymaster_actives(font, picked)
-    layer, shape, why = _trymaster_target(w, master, current)
+    layer, shape, why = _trymaster_target(w, master, current, empty=(stage == "draw"))
     if layer is None:
         out["error"] = why + "; nothing was changed"
         return out
@@ -6567,10 +6623,25 @@ def _trymaster_layer_write(stage, base, args, font, glyph, w, name, master, mast
             sd = shape.shapeData
             step, touched = "shape.shapeData.addContour(contour)", True
             sd.addContour(built)
+        elif stage == "draw":     # v0.237: as draw_polygon draws, on the named layer, with no layer switch
+            out["call"] = "flShape(), shape.shapeData.addContour(contour), then findLayer(master).addShape(shape)"
+            pts = [_tryedit_point(args["x0"], args["y0"]), _tryedit_point(args["x1"], args["y0"]),
+                   _tryedit_point(args["x1"], args["y1"]), _tryedit_point(args["x0"], args["y1"])]
+            built, why = _tryedit_build(mod, qp, pts, "rectangle")
+            if built is None:
+                out["error"] = why + "; nothing was changed"
+                return out
+            want.append(_tryedit_new_contour(pts))
+            step = "flShape()"
+            new_shape = mod.flShape()
+            step = "new_shape.shapeData.addContour(contour)"
+            new_shape.shapeData.addContour(built)
+            step, touched = "layer.addShape(new_shape)", True
+            layer.addShape(new_shape)
         elif args["how"] == "active":
             rep, touched = _trymaster_sb_active(w, layer, master, args["left"], args["right"], tr)
         else:
-            rep, touched = _trymaster_sb_layer(layer, m_before, args["left"], args["right"])
+            rep, touched = _trymaster_sb_layer(layer, m_before, args["left"], args["right"], args.get("box") or "ink")
         if stage == "sb":
             for k, v in rep.items():
                 out[k] = v
@@ -6601,12 +6672,13 @@ def _trymaster_layer_write(stage, base, args, font, glyph, w, name, master, mast
     out["active_layer_unchanged"] = before.get("active_layer") == after.get("active_layer")
     out["current_master_unchanged"] = out["current_master_after"] == current
     got = (m_after.get("outline") or {}).get("contours")
+    out["sidebearings_from_nodes_after"] = _trymaster_sb_from_nodes(m_after)     # v0.237
     if stage == "sb":
-        sb = m_after.get("sidebearings_computed")
+        sb = out["sidebearings_from_nodes_after"] if args.get("box") == "nodes" else m_after.get("sidebearings_computed")
         out["sidebearings_asked"] = {"lsb": args["left"], "rsb": args["right"]}
         out["sidebearings_after"] = sb
         mism = []
-        if not (isinstance(sb, dict) and abs(sb["lsb"] - args["left"]) <= _TRYMASTER_SB_TOLERANCE
+        if not (isinstance(sb, dict) and "lsb" in sb and abs(sb["lsb"] - args["left"]) <= _TRYMASTER_SB_TOLERANCE
                 and abs(sb["rsb"] - args["right"]) <= _TRYMASTER_SB_TOLERANCE):
             mism.append(f"the layer's computed sidebearings read {sb!r}, asked {args['left']} / {args['right']}")
         if not isinstance(got, list):
@@ -6634,7 +6706,7 @@ def _trymaster_layer_write(stage, base, args, font, glyph, w, name, master, mast
 
 
 def debug_try_master(stage, name, master, value, a, b, notify, go, contour=None, node=None, dx=None, dy=None, x0=None, y0=None,
-                     x1=None, y1=None, how=None, left=None, right=None, mark=None):
+                     x1=None, y1=None, how=None, left=None, right=None, mark=None, box=None):
     """v0.222 (stage setactive v0.223; movenode, addcontour, sb v0.231): masters addressed by name. See the section comment. Never
     raises out of the route's try."""
     import sys as _sys
@@ -6666,7 +6738,7 @@ def debug_try_master(stage, name, master, value, a, b, notify, go, contour=None,
                 args[label] = v
             if args["dx"] == 0 and args["dy"] == 0:
                 return {"error": "dx and dy are both 0: nothing would change"}
-        elif stage == "addcontour":
+        elif stage in ("addcontour", "draw"):     # v0.237: draw takes the same rectangle
             for label, raw in (("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)):
                 v, err = _tryedit_int(raw, label, _TRYMASTER_COORD_MIN, _TRYMASTER_COORD_MAX)
                 if err is not None:
@@ -6678,6 +6750,9 @@ def debug_try_master(stage, name, master, value, a, b, notify, go, contour=None,
             if how not in ("active", "layer"):
                 return {"error": 'how must be "active" (setActive, setSB, setActive back) or "layer" (applyTransform and advanceWidth)'}
             args["how"] = how
+            if box not in (None, "", "ink", "nodes") or (box == "nodes" and how != "layer"):
+                return {"error": 'box must be "ink" (the default) or "nodes", and "nodes" only with how=layer'}
+            args["box"] = box or "ink"
             for label, raw in (("left", left), ("right", right)):
                 v, err = _tryedit_int(raw, label, _TRYMASTER_COORD_MIN, _TRYMASTER_COORD_MAX)
                 if err is not None:
@@ -6696,7 +6771,8 @@ def debug_try_master(stage, name, master, value, a, b, notify, go, contour=None,
                 "movenode": "moves ONE node on the layer of a master that is not current (findLayer(master)), then ONE fontlab.Update(glyph)",
                 "addcontour": "adds ONE rectangle contour to the only shape of the layer of a master that is not current, then ONE fontlab.Update(glyph)",
                 "sb": ("sets the sidebearings of the layer of a master that is not current: how=active by ONE setActive(), ONE setSB and ONE "
-                       "setActive() back; how=layer by ONE layer.applyTransform(shift) and ONE layer.advanceWidth; then ONE fontlab.Update(glyph)")}[stage]
+                       "setActive() back; how=layer by ONE layer.applyTransform(shift) and ONE layer.advanceWidth; then ONE fontlab.Update(glyph)"),
+                "draw": "draws ONE rectangle into the EMPTY layer of a master that is not current (layer.addShape), then ONE fontlab.Update(glyph)"}[stage]
         if args.get("mark"):
             what += ", then ONE changed mark (mark=yes)"
         return {"error": f"stage={stage} {what}. Add &go=yes to run it.", "calls_so_far": dict(_TRYMASTER), "max_calls": _TRYMASTER_MAX}
@@ -6725,10 +6801,11 @@ def debug_try_master(stage, name, master, value, a, b, notify, go, contour=None,
         if w is None:
             return {"open": True, "error": why, "calls_so_far": dict(_TRYMASTER)}
     qp = tr = None
-    if stage == "addcontour":     # v0.231: what the detached build needs, before the stage is counted
+    if stage in ("addcontour", "draw"):     # v0.231 (draw v0.237): what the detached build needs, before the stage is counted
         qp = getattr(QtCore, "QPointF", None)
-        if qp is None or getattr(mod, "flContour", None) is None:
-            return {"open": True, "error": "QtCore.QPointF or fontlab.flContour is missing; nothing was called", "calls_so_far": dict(_TRYMASTER)}
+        if qp is None or getattr(mod, "flContour", None) is None or (stage == "draw" and getattr(mod, "flShape", None) is None):
+            needed = "QtCore.QPointF, fontlab.flContour or fontlab.flShape" if stage == "draw" else "QtCore.QPointF or fontlab.flContour"
+            return {"open": True, "error": needed + " is missing; nothing was called", "calls_so_far": dict(_TRYMASTER)}
     if stage == "sb":
         tr, src = _trymetrics_transform()
         if tr is None:
@@ -6777,6 +6854,9 @@ def debug_try_master(stage, name, master, value, a, b, notify, go, contour=None,
         else:
             out["update"] = {"called": False, "reason": "the fontlab module has no Update function"}
         out["state_after"] = _trymaster_state(w, masters)
+        cm, err = _pkg_get(pkg, "master")     # v0.237: a write with master and no layer switch
+        out["current_master_after"] = cm if isinstance(cm, str) else {"error": err or f"not a name: {type(cm).__name__}"}
+        out["current_master_unchanged"] = out["current_master_after"] == current
         return out
     if stage == "kern":
         kerning_of = getattr(pkg, "kerning", None)
@@ -19139,7 +19219,7 @@ def _route(method, full_path, body=b""):
                                                              (query.get("a") or [""])[0], (query.get("b") or [""])[0],
                                                              (query.get("notify") or [None])[0], (query.get("go") or [""])[0],
                                                              *[(query.get(k) or [None])[0] for k in ("contour", "node", "dx", "dy", "x0", "y0",
-                                                                                                     "x1", "y1", "how", "left", "right", "mark")]))
+                                                                                                     "x1", "y1", "how", "left", "right", "mark", "box")]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

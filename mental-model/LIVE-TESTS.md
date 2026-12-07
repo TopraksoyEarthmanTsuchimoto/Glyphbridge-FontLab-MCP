@@ -3073,7 +3073,26 @@ Reading (one run each): on Windows, minimizing FontLab does not slow the listene
 
 `finish_changes`: 8 changes, `incomplete` because the listener had restarted; the font closed with Don't Save (FontLab asked).
 
-**Reading:** the outline read of a master that is not active is confirmed against that layer's own values, and stays `unverified` after a node move, one run each, straight contours. **Not run:** 0.108 inside an AI app; a read without `master` on a glyph out of step with the current master (stub-tested); components, curves, an element transform.
+**Reading:** the outline read of a master that is not active is confirmed against that layer's own values, and stays `unverified` after a node move, one run each, straight contours. **Not run:** 0.108 inside an AI app (run in V108, below); a read without `master` on a glyph out of step with the current master (stub-tested); components, curves, an element transform.
+
+### 2650–2657 V108: server 0.108 inside an AI app (2026-12-07; listener 0.236 / server 0.108, loaded by a new Claude Code session; FontLab 8.9.5 in Demo mode, autonomous mode; a new font from `create_font`, two masters; the GUI steps by the agent's desktop control; no File > Save stage, nothing saved)
+
+**Predictions:** stated in chat before the run, from V236.
+
+| # | Call or step | Predicted | Result |
+|---|---|---|---|
+| 2650 | `create_font` | Unnamed, one master `Regular`, Encoding None | Held (Encoding None in a screenshot) |
+| 2651 | `create_glyph` `mv_a`, `mv_g` | a `Regular` layer each | Held |
+| 2652 | `draw_polygon` R (100,0)–(400,400) on `mv_a`; width 500 | `verified`, 100 / 100 | Held (`draw_polygon` verified, width 0 → 500) |
+| 2653 | Add Layer: `Bold`, All glyphs, Add font master, Fill unticked (agent, desktop control) | title "Unnamed: Bold" | Held |
+| 2654 | `mv_g` selected, `Regular` clicked in Layers & Masters (agent) | title shows `Regular` | Held ("Unnamed: Regular") |
+| 2655 | `draw_polygon` B (50,0)–(450,400) on `mv_a`, `master` `Bold` | `verified`, 50 / 50, 500, `current_master` `Regular` | Held: also ink 400, `current_master_unchanged` true, `active_layer_restored` true |
+| 2656 | `get_glyph_outline mv_a`, `master` `Bold`, through the session's server | `verified`, 50 / 50, 500, ink 400, `margins_source`, `current_master` `Regular` | Held: `checked_against` "the layer read" |
+| 2657 | control: the same read, no master | `verified`, 100 / 100, no `margins_source` | Held (`master` `Regular`) |
+
+`finish_changes`: 6 changes, `complete`. The font was left open, unsaved; it holds nothing to keep.
+
+**Reading:** server 0.108 gives the same outline reads inside Claude Code as it gave as a script in V236 (2644, 2645), one run, straight contours. The OUTPUT panel named the client `local-agent-mode` with the launcher `CLAUDE`.
 
 ### MC series: the Mac visit (2026-11-30, a Mac with Apple Silicon, listener 0.222 / server 0.99, through Claude Desktop; no font open, nothing written; plan: [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md))
 

@@ -12707,6 +12707,7 @@ class MRLayer2(MRLayer):
     def getContours(self): return list(self._contours)
     def inkBox(self):
         MR["calls"].append(("inkBox", self._g, self._name))
+        if MR["cfg"].get("ink_stale"): return MRRect(50, 450, 0, 400)     # v0.237: FontLab's box lagging after a node edit (MR10 2473)
         xs = [p[0] for c in self._contours for p in c._pts]; ys = [p[1] for c in self._contours for p in c._pts]
         return MRRect(min(xs), max(xs), min(ys), max(ys))
     @property
@@ -12717,6 +12718,17 @@ class MRLayer2(MRLayer):
         if MR["cfg"].get("apply_sets_layer"): self._lm[4] += t.dx(); return
         for c in self._contours:
             for p in c._pts: p[0] += t.dx(); p[1] += t.dy()
+    def addShape(self, s):     # v0.237: stage=draw
+        MR["calls"].append(("addShape", self._g, self._name, len(s._new)))
+        if MR["cfg"].get("addshape_raises"): raise RuntimeError("addShape boom")
+        for c in s._new: c._lay = self; self._contours.append(c)
+        self._nshapes += 1
+class MRNewShapeData:
+    def __init__(self, s): self._s = s
+    def addContour(self, c): MR["calls"].append(("addContour", "detached", "new shape", len(c._pts))); self._s._new.append(c)
+class MRNewShape:
+    def __init__(self): self._new = []
+    shapeData = property(lambda self: MRNewShapeData(self))
 def _mr_setsb(self, l, r, move_guidelines, all_layers, tr):
     MR["calls"].append(("setSB", self._n, l, r, move_guidelines, all_layers))
     if MR["cfg"].get("setsb_raises"): raise RuntimeError("setSB boom")
@@ -12768,7 +12780,7 @@ def mr2c(tag, q, keys=(), writes=True):
     c, d = call(_MRQ + q)
     shown = {k: d.get(k) for k in keys}
     w = [x for x in MR["calls"] if x[0] in ("node.x=", "node.y=", "addContour", "setActive", "setSB", "applyTransform", "advanceWidth=", "Update",
-                                            "notifyChangesApplied", "translate")]
+                                            "notifyChangesApplied", "translate", "addShape")]
     print(tag, ":", c, shown, ("| writes " + str(w)) if writes else "")
     return c, d
 _QBASE = "stage=movenode&name=mr_e&master=Bold&contour=0&node=2&dx=10&dy=-20"
@@ -12845,6 +12857,47 @@ for _m in _tf_mods:
 mr2c("3179b no QTransform: not counted  ", _SBA, keys=("error", "calls_so_far"), writes=False)
 for _m, _v in _fmq:
     if _v is not None: _m.QTransform = _v
+# v0.237: stage=draw (no layer switch), route B with box=nodes, the current master after stage=width
+_mr3_saved = [(m, getattr(m, "flShape", None)) for m in _tf_mods]
+def mr3_setup(**cfg):
+    mr2_setup(**cfg)
+    MR["glyphs"]["mr_m"] = {"active": "Regular", "layers": {"Regular": MRLayer2("mr_m", "Regular", 500.0, [_MR_SQ(100, 0, 400, 300)]),
+                                                           "Bold": MRLayer2("mr_m", "Bold", 500.0, [], nshapes=0)}}
+    for _m in _tf_mods:
+        _m.flShape = MRNewShape
+_DRQ = "stage=draw&name=mr_m&master=Bold&x0=50&y0=0&x1=450&y1=400"
+mr3_setup(); mr2c("3180 draw no go: nothing runs      ", _DRQ, keys=("error",))
+print("      nothing called:", MR["calls"] == [], "| counted:", any(ns["_TRYMASTER"].values()))
+mr3_setup(); mr2c("3180a draw x0 not less than x1     ", _DRQ.replace("x0=50", "x0=450") + "&go=yes", keys=("error",), writes=False)
+mr3_setup(); mr2c("3180b draw into a layer with a shape", _DRQ.replace("mr_m", "mr_e") + "&go=yes", keys=("error", "update"))
+mr3_setup(); mr2c("3180c draw into the current master ", _DRQ.replace("master=Bold", "master=Regular") + "&go=yes", keys=("error", "update"))
+mr3_setup(); _c, _d = mr2c("3181 draw mr_m Bold 50..450 x 0..400", _DRQ + "&go=yes", keys=("call", "update", "sidebearings_from_nodes_after") + _MR2V)
+print("3181a Bold before / after:", mr2_bold(_d, "state_before")["outline"], mr2_bold(_d)["outline"], "| Regular unchanged:", mr2_reg_unchanged(_d),
+      "| active layers after:", _d.get("active_layers_after"), "| current after:", _d.get("current_master_after"),
+      "| setActive called:", any(x[0] == "setActive" for x in MR["calls"]))
+mr3_setup(addshape_raises=True); mr2c("3181b addShape raises             ", _DRQ + "&go=yes", keys=("error", "update", "changed_as_expected"))
+mr3_setup(build_fails=True); mr2c("3181c the detached build fails    ", _DRQ + "&go=yes", keys=("error", "update"))
+mr3_setup()
+for _m in _tf_mods:
+    if hasattr(_m, "flShape"): delattr(_m, "flShape")
+mr2c("3181d no flShape: not counted     ", _DRQ + "&go=yes", keys=("error", "calls_so_far"), writes=False)
+mr3_setup(); MR["glyphs"]["mr_e"]["layers"]["Bold"]._contours[0]._pts[2] = [460.0, 380.0]
+_SBN = "stage=sb&name=mr_e&master=Bold&how=layer&left=60&right=70&go=yes"
+MR["cfg"]["ink_stale"] = True
+_c, _d = mr2c("3182 sb box=nodes, ink box stale  ", _SBN + "&box=nodes", keys=("box_source", "shift_dx", "width_asked", "sidebearings_after") + _MR2V)
+print("3182a Bold after:", mr2_bold(_d)["outline"], mr2_bold(_d)["width"])
+mr3_setup(); MR["glyphs"]["mr_e"]["layers"]["Bold"]._contours[0]._pts[2] = [460.0, 380.0]; MR["cfg"]["ink_stale"] = True
+_c, _d = mr2c("3182b the same with box=ink        ", _SBN, keys=("box_source", "shift_dx", "width_asked", "sidebearings_after", "sidebearings_from_nodes_after", "mismatches"))
+mr3_setup(); mr2c("3182c box=nodes with how=active   ", _SBN.replace("how=layer", "how=active") + "&box=nodes", keys=("error",), writes=False)
+mr3_setup(); mr2c("3182d box=bogus                   ", _SBN + "&box=bogus", keys=("error",), writes=False)
+print("3182e a curve point refuses the nodes' box:", ns["_trymaster_nodes_box"]({"outline": {"contours": [{"nodes": [{"x": 0, "y": 0, "kind": "On"}, {"x": 5, "y": 5, "kind": "Curve"}]}]}}),
+      "| no outline:", ns["_trymaster_nodes_box"]({}), "| no width:", ns["_trymaster_sb_from_nodes"]({"outline": {"contours": [{"nodes": [{"x": 1, "y": 0, "kind": "On"}]}]}}))
+mr3_setup(); _c, _d = mr2c("3183 width mr_e Bold 520          ", "stage=width&name=mr_e&master=Bold&value=520&go=yes",
+                           keys=("call", "current_master_after", "current_master_unchanged"))
+for _m, _v in _mr3_saved:
+    if _v is None:
+        if hasattr(_m, "flShape"): delattr(_m, "flShape")
+    else: _m.flShape = _v
 for _m, _a, _v in _mr2_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)
@@ -12873,6 +12926,10 @@ print("3099a static scan: forbidden call syntax:", _re83.findall(r"\.(?:update|s
       len(_re83.findall(r"\blayer\.applyTransform\(", _mr_code)), "| marks:", _mr_code.count("_mark_font_changed("),
       "| route registered once:", src.count('path == "/debug/trymaster"') == 1, "| in the module docstring:", "/debug/trymaster" in src[:src.index('"""', 3)],
       "stage=movenode|addcontour|sb" in src[:src.index('"""', 3)], "| max", ns["_TRYMASTER_MAX"], "| version", ns["VERSION"])
+_mr_lw = _mr_src[_mr_src.index("def _trymaster_layer_write("):_mr_src.index("def debug_try_master(")]
+_mr_draw = _mr_lw[_mr_lw.index('elif stage == "draw":'):_mr_lw.index('elif args["how"] == "active":')]
+print("3099b v0.237 static scan: addShape calls:", len(_re83.findall(r"\blayer\.addShape\(", _mr_code)), "| in the draw branch:", len(_re83.findall(r"^\s+layer\.addShape\(", _mr_draw, _re83.M)),
+      "| setActive in the draw branch:", "setActive" in _mr_draw, "| stage=draw in the module docstring:", "stage=draw" in src[:src.index('"""', 3)])
 for _m, _a, _v in _mr_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)
