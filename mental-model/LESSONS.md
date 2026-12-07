@@ -204,3 +204,10 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* count line endings in the file's bytes with Python before a script rewrites a file, and keep what is there.
 - **The expected test output was updated while the printed diff was cut off;** the full files were compared with a backup only afterwards.
   *Lesson:* when a diff is truncated, compare the whole output before `--update`, not after.
+
+## Documents and V112 (2026-12-07)
+
+- **A README label change broke a stub test.** Moving the Power Brush paragraph and dropping "Known issue:" failed test 62h, which looks for that label; the server code and DECISIONS.md also name it.
+  *Lesson:* before rewording a heading or label in the root README, search the tests and the code for it.
+- **A claim in chat had no evidence.** During V112 the agent wrote that the server had run four calls one at a time; nothing in the replies showed it, and the claim was withdrawn.
+  *Lesson:* report only what a reply or record shows.

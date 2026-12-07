@@ -204,7 +204,7 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-12-07: the Power Brush issue is told by the root README alone (server 0.107)
 
-- **The root README's "Known issue: Power Brush glyphs" tells the person, in calm words with the same facts and unknowns; no tool asks the agent to raise it in chat.** *Reason:* the user's choice: the notice in chat read as needlessly alarming to end users, and was given in every font, also where it could not apply. *Supersedes* the second bullet of 2026-12-05 (archived).
+- **The root README's "Known issue: Power Brush glyphs" (since 2026-12-07 an item of its "Known limits" section) tells the person, in calm words with the same facts and unknowns; no tool asks the agent to raise it in chat.** *Reason:* the user's choice: the notice in chat read as needlessly alarming to end users, and was given in every font, also where it could not apply. *Supersedes* the second bullet of 2026-12-05 (archived).
 
 ### 2026-12-05: the display refresh is back; the Power Brush risk is accepted (listener 0.232 / server 0.104)
 
@@ -321,6 +321,10 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **There are no hard limits, but there is a threshold at 250 pairs.** Above it the agent must warn the person, say how many pairs and why, and ask. Only after a yes may it repeat the call with `confirmed_large_read=true`. *Reason:* the user's words: "Let there be no hard limits and let there be a threshold at 250."
 
 ## Repository and documents
+
+### 2026-12-07: the root README speaks to end users only
+
+- **The root README holds only what concerns the person using Glyphbridge: what it can do, a "Known limits" section, installation and starting the listener. How it was tested (Demo mode, FontLab versions), tool names and developer steps (the macOS link for Claude Code's `.mcp.json`) stay in the developer documents.** *Reason:* the user's choice on 2026-12-07, which removed six such statements; the details remain in [RUNBOOK.md](RUNBOOK.md), [topics/refusals.md](topics/refusals.md) and [WHAT-WORKS.md](WHAT-WORKS.md).
 
 ### 2026-12-03: a shared file name is written with its path in link text
 
