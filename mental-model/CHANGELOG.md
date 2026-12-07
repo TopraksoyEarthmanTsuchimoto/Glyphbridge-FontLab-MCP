@@ -4,6 +4,14 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.240 and v0.241 / server v0.110 (2026-12-07): anchors and guides follow a sidebearing change
+
+0.240 built after the user's "Yes, build and run" (the probe); 0.241 and server 0.110, the fix, were the agent's choice in autonomous mode, kept by the user ("Yes, keep it"). Stub-tested (290–297, 303); deployed and started by `/restart`; run live in AN2 2731–2741 ([LIVE-TESTS.md](LIVE-TESTS.md)). Server 0.110 was not loaded by an AI app yet.
+
+- 0.240, research: `/debug/trymetrics&guides=yes` passes True as `setSB`'s third argument (`move_guidelines`); one font open, 4 calls per run.
+- 0.241: `set_glyph_sidebearings` passes True there, so anchors and the glyph's own guides move with the outline and font guides stay. Until then they were left behind on the current master (AN 2724–2729).
+- Server: the tool description says so, in place of "as when a person drags the sidebearing lines".
+
 ## Listener v0.238 and v0.239 / server v0.109 (2026-12-07): a write with `master` makes no layer switch
 
 Built in autonomous mode after the research NS and the user's "Yes, build it" ([DECISIONS.md](DECISIONS.md), "Refined 2026-12-07 (after V108)"). Stub-tested (3203–3223; server 63–64); deployed and started by `/restart`; run live in NW 2670–2689 ([LIVE-TESTS.md](LIVE-TESTS.md)).

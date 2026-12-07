@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.239)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.241)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -254,7 +254,8 @@ Routes (GET unless marked POST):
   Gated debug probes (their changing stages refuse without go=yes; see the comment above each function)
     /debug/buildglyph     constructs a modern flGlyph wrapper and reads it
     /debug/trylayer       modern layer state; one layer-creation call on an empty glyph
-    /debug/trymetrics     width and sidebearing experiments (glyph names starting with "tri")
+    /debug/trymetrics     width and sidebearing experiments (glyph names starting with "tri"); v0.240: guides=yes passes True as
+                          setSB's third argument (move_guidelines), with one font open and a cap per run
     /debug/tryadvancewidth   names-only check, then one gated flGlyph.advanceWidth read (glyph names starting with "tri")
     /debug/trydialogtimeout  how=slot|python&seconds=3..50&go=yes: UI only, no font call: ONE test Yes/No dialog (default No)
                           with a single-shot QTimer owned by it, connected to the dialog's reject() slot (slot) or to a Python
@@ -418,7 +419,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.239"
+VERSION = "0.241"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 
 _REASONS = {200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error"}
@@ -2626,7 +2627,9 @@ def _set_sidebearings_layer(ctx, name, left, right):
 def set_glyph_sidebearings(name, left, right):
     """Move the outline so that LSB = left and RSB = right (modern flGlyph.setSB, identity transform); the advance width becomes
     LSB + ink + RSB. Refused when there is no modern layer or no outline. Verified by re-reading through the modern getters.
-    v0.238: on a named master that is not current, _set_sidebearings_layer instead."""
+    v0.238: on a named master that is not current, _set_sidebearings_layer instead.
+    v0.241: setSB's third argument (move_guidelines) is True, so the anchors and the glyph's own guides move with the outline,
+    as when a sidebearing is typed in FontLab; a font guide stays (AN 2724-2738). Until 0.240 they were left behind."""
     ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
@@ -2648,7 +2651,7 @@ def set_glyph_sidebearings(name, left, right):
         return dict(base, before=before, reason=f"the outline width read as negative ({ink}): nothing was changed")
     call_error, returned = None, None
     try:
-        returned = repr(w.setSB(float(left), float(right), False, False, tr))
+        returned = repr(w.setSB(float(left), float(right), True, False, tr))
     except Exception as exc:
         call_error = f"{type(exc).__name__}: {exc}"
     repainted = _repaint_viewport()
@@ -12592,7 +12595,30 @@ def _trymetrics_target(glyph, w, target):
         return None, f"{type(exc).__name__}: {exc}"
 
 
-def debug_try_metrics(name, go, stage, what, route, value, value2, update="default", notify="no", target="", member="", members="", arg=""):
+# v0.240: setSB's third argument has only ever been passed as False (AN 2724-2729 showed anchors left behind). guides=yes passes
+# True: a new argument form, so it is gated as FONTLAB-API-RULES asks (go=yes, exactly one font, a cap counted before the call).
+_TRYMETRICS_GUIDES = {"calls": 0}
+_TRYMETRICS_GUIDES_MAX = 4
+
+
+def _trymetrics_guides_gate(w, tr):
+    """None when setSB with move_guidelines True may be called now, else the reason. Counts nothing."""
+    import sys as _sys
+    try:
+        count = (_sys.modules.get("fontlab") or fl).CountFonts()
+    except Exception as exc:
+        return f"guides=yes needs exactly one open font, and CountFonts() failed: {type(exc).__name__}: {exc}"
+    if type(count) is not int or count != 1:
+        return f"guides=yes needs exactly one open font; CountFonts() gave {count!r}"
+    if w is None or tr is None:
+        return "guides=yes needs a modern wrapper and a QTransform"
+    if _TRYMETRICS_GUIDES["calls"] >= _TRYMETRICS_GUIDES_MAX:
+        return f"guides=yes was already called {_TRYMETRICS_GUIDES_MAX} times in this listener run"
+    return None
+
+
+def debug_try_metrics(name, go, stage, what, route, value, value2, update="default", notify="no", target="", member="", members="", arg="",
+                      guides="no"):
     """EXPERIMENT (WRITES only for stage=set with go=yes). Only glyph names starting with "tri" are accepted."""
     if not str(name).startswith("tri"):
         return {"error": "refused: this probe only accepts disposable glyphs whose name starts with 'tri'."}
@@ -12629,6 +12655,10 @@ def debug_try_metrics(name, go, stage, what, route, value, value2, update="defau
         return {"error": f"unknown what {what!r}: use what=width, lsb, rsb or sb"}
     if route not in ("legacy", "modern"):
         return {"error": f"unknown route {route!r}: use route=legacy or route=modern"}
+    if guides not in ("no", "yes"):
+        return {"error": f"unknown guides {guides!r}: use guides=no or guides=yes"}
+    if guides == "yes" and (stage, what, route) != ("set", "sb", "modern"):
+        return {"error": "guides=yes exists only for stage=set&what=sb&route=modern (setSB)"}
     nums = []
     if stage == "refresh" and go != "yes":
         return {"error": "refused: stage=refresh asks FontLab to recalculate sidebearings. Repeat with &go=yes (disposable test font only)."}
@@ -12792,6 +12822,15 @@ def debug_try_metrics(name, go, stage, what, route, value, value2, update="defau
     result["route"] = route
     result["what"] = what
     legacy_attr, modern_name = _TRYMETRICS_WHAT[what]
+    if guides == "yes":
+        why = _trymetrics_guides_gate(w, tr) if len(nums) > 1 else "what=sb needs &value=<left>&value2=<right>"
+        if why:
+            result["error"] = why
+        else:
+            _TRYMETRICS_GUIDES["calls"] += 1
+        result["calls_so_far"], result["max_calls"] = _TRYMETRICS_GUIDES["calls"], _TRYMETRICS_GUIDES_MAX
+        if why:
+            return result
     try:
         if route == "legacy":
             calls.append(f"glyph.{legacy_attr} = {nums[0]}")
@@ -12812,7 +12851,8 @@ def debug_try_metrics(name, go, stage, what, route, value, value2, update="defau
                 else:
                     if len(nums) < 2:
                         raise RuntimeError("what=sb needs &value=<left>&value2=<right>")
-                    label, fn_args = f"flGlyph.setSB({nums[0]}, {nums[1]}, False, False, tr)", (nums[0], nums[1], False, False, tr)
+                    mg = guides == "yes"
+                    label, fn_args = f"flGlyph.setSB({nums[0]}, {nums[1]}, {mg}, False, tr)", (nums[0], nums[1], mg, False, tr)
                 calls.append(label)
                 result["returned"] = repr(getattr(w, modern_name)(*fn_args))
     except Exception as exc:
@@ -19157,13 +19197,13 @@ def _route(method, full_path, body=b""):
         if path == "/debug/trymetrics":
             names = query.get("name")
             if not names or not names[0].strip():
-                return _build_response(400, {"error": "provide ?name=tri...&stage=names|doc|read|set|refresh|poke[&go=yes&what=width|lsb|rsb|sb&route=legacy|modern&value=N&update=none|flglyph|glyph|both&notify=no|yes&target=glyph|layer|shape|workspace|legacy&member=NAME&members=a,b&arg=auto|yes|no]"})
+                return _build_response(400, {"error": "provide ?name=tri...&stage=names|doc|read|set|refresh|poke[&go=yes&what=width|lsb|rsb|sb&route=legacy|modern&value=N&update=none|flglyph|glyph|both&notify=no|yes&target=glyph|layer|shape|workspace|legacy&member=NAME&members=a,b&arg=auto|yes|no&guides=no|yes]"})
             def _q(key, default=""):
                 return (query.get(key) or [default])[0]
             try:
                 return _build_response(200, debug_try_metrics(names[0].strip(), _q("go"), _q("stage", "read"), _q("what", "width"),
                                                              _q("route", "legacy"), _q("value"), _q("value2"), _q("update", "default"), _q("notify", "no"),
-                                                             _q("target"), _q("member"), _q("members"), _q("arg")))
+                                                             _q("target"), _q("member"), _q("members"), _q("arg"), _q("guides", "no")))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

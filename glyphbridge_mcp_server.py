@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.109)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.110)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -44,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.109"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.110"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -6355,8 +6355,9 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     """Set the left and right sidebearing of one glyph, in font units, in the font currently open in FontLab 8.
 
     The OUTLINE is moved (its shape is unchanged) so that the left sidebearing equals `left` and the right one equals `right`;
-    the advance width then becomes left + ink width + right, exactly as when a person drags the sidebearing lines in
-    FontLab. `right` defaults to `left`, which gives equal sidebearings. Negative values are allowed (they pull the next
+    the advance width then becomes left + ink width + right, as when a person types a sidebearing in FontLab. The glyph's
+    anchors and its own guides move with the outline; font guides stay (listener 0.241 or newer: an older one left anchors and
+    guides behind on the current master). Anchors and guides are not re-read. `right` defaults to `left`, which gives equal sidebearings. Negative values are allowed (they pull the next
     glyph closer). Example: an outline 500 units wide with left 88 and right 77 gets an advance width of 665.
     Use set_glyph_width instead when only the advance width must change and the outline must stay where it is.
     Refused, with nothing changed: a glyph without an outline (an empty glyph has no sidebearings: draw it first with

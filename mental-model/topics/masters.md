@@ -98,6 +98,7 @@ From NS 2658–2669 ([LIVE-TESTS.md](../LIVE-TESTS.md)), listener 0.237, one run
 From NW 2670–2689 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, two masters. Since 0.238 a write with `master` naming a master that is not current writes to that layer by name; §7 describes the switch of 0.233–0.237.
 - **FontLab's current master stayed** through a drawing, a width, a node move, an added contour and sidebearings on a selected glyph and a control, and through a width on a glyph current but not selected (MO1's case, 2687).
 - **FontLab's own bottom bar matched** the tools' sidebearings and widths on `Bold` for four glyphs, with a straight, a curved and an open contour (2686): a curve counts by its own extreme, not its control points, and **an open contour counts in FontLab's sidebearings**.
+- **Anchors and the layer's guides move on this route too** (AN 2725, AN2 2740, one run each): on a master that was not current, `layer.applyTransform` moved the anchor and that layer's guide with the outline; a font guide stayed ([geometry.md](geometry.md) §8c).
 - **The width of a new glyph's layers was 0** (2670), as MM2 2164; NS read 500 on glyphs set up otherwise.
 
 ## 12. `set_glyph_unicode` and `delete_glyph` on two masters (DU)

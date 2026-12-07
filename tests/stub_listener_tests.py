@@ -981,6 +981,27 @@ c,d=pk2("name=tri&stage=poke&go=yes&target=legacy&member=modified"); print("286 
 c,d=pk2("name=tri&stage=read"); print("287 read has is_changed:",d["state_before"]["is_changed"])
 
 
+# ================= v0.240: trymetrics guides=yes, setSB with move_guidelines True =================
+_gd_had, _gd_old = hasattr(_fm, "CountFonts"), getattr(_fm, "CountFonts", None)
+_GD = "name=tri&stage=set&go=yes&what=sb&value=40&value2=60&route=modern"
+_fm.CountFonts = lambda: 1
+ns["_TRYMETRICS_GUIDES"]["calls"] = 0
+c,d,g=tmx(_GD); print("290 sb, guides not given:",d["calls"][0],"| MM",MM["calls"][0],"| cap fields","max_calls" in d)
+c,d,g=tmx(_GD+"&guides=yes"); print("291 guides=yes      :",d["calls"][0],"| MM",MM["calls"][0],"| counted",d["calls_so_far"],"of",d["max_calls"])
+c,d,g=tmx(_GD.replace("&go=yes","")+"&guides=yes"); print("292 guides without go:",d["error"][:40],"| MM",MM["calls"])
+c,d,g=tmx(_GD+"&guides=maybe"); print("293 bad guides      :",d["error"],"| MM",MM["calls"])
+c,d,g=tmx("name=tri&stage=set&go=yes&what=width&value=600&route=modern&guides=yes"); print("294 guides on width :",d["error"],"| MM",MM["calls"])
+_fm.CountFonts = lambda: 2
+c,d,g=tmx(_GD+"&guides=yes"); print("295 two fonts open  :",d["error"],"| counted",d["calls_so_far"],"| MM",MM["calls"])
+_fm.CountFonts = lambda: 1
+ns["_TRYMETRICS_GUIDES"]["calls"] = ns["_TRYMETRICS_GUIDES_MAX"]
+c,d,g=tmx(_GD+"&guides=yes"); print("296 cap reached     :",d["error"],"| MM",MM["calls"])
+ns["_TRYMETRICS_GUIDES"]["calls"] = 0
+c,d,g=tmx(_GD.replace("&value2=60","")+"&guides=yes"); print("297 guides, one value:",d["error"],"| counted",d["calls_so_far"],"| MM",MM["calls"])
+if _gd_had: _fm.CountFonts = _gd_old
+else: del _fm.CountFonts
+
+
 # ================= v0.68: REAL TOOLS - GET/POST /glyph/sidebearings, POST /glyph/width on the modern route =================
 def sbpost(path, payload):
     r = ns["_route"]("POST", path, json.dumps(payload).encode()); h, _, b = r.partition(b"\r\n\r\n")

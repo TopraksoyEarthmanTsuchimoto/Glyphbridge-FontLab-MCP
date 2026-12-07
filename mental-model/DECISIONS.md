@@ -191,6 +191,10 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-07: anchors and glyph guides follow a sidebearing change (listener 0.241 / server 0.110)
+
+- **`set_glyph_sidebearings` moves the glyph's anchors and own guides with the outline, as a value typed into FontLab's sidebearing box does; font guides stay. No option to leave them behind, and no new reply field: the description says they are not re-read.** The agent's choice, autonomous mode, confirmed by the user on 2026-12-07. *Reason:* FontLab is the oracle (AN 2727, AN2 2737); leaving anchors behind misplaces attached accents. The user had approved the test probe, not this fix.
+
 ### 2026-12-07: the Power Brush issue is told by the root README alone (server 0.107)
 
 - **The root README's "Known issue: Power Brush glyphs" tells the person, in calm words with the same facts and unknowns; no tool asks the agent to raise it in chat.** *Reason:* the user's choice: the notice in chat read as needlessly alarming to end users, and was given in every font, also where it could not apply. *Supersedes* the second bullet of 2026-12-05 (archived).

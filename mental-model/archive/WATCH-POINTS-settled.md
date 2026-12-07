@@ -59,3 +59,5 @@ Watch points that were settled or dropped, one line each, in the order they were
 - 2026-11-03: "Arial on this PC" (4651 glyphs, kerning unchanged) moved to [topics/kerning.md](../topics/kerning.md): a recorded difference, not an open question.
 
 - 2026-11-03: "`get_kerning` needs exactly one open font" moved out: it is a known limit ([ROADMAP.md](../ROADMAP.md) P0.5, [topics/kerning.md](../topics/kerning.md)), not an open observation; lifted for saved fonts in listener 0.112 / server 0.37 (265–268).
+- Anchors under route B (2026-12-07): settled by AN 2725, the route moves them ([topics/masters.md](../topics/masters.md) §11); what stays open is in the entry on anchors and guides.
+- Anchors and guides under `setSB` (2026-12-07): settled by AN2 2734–2739, the third argument moves them ([topics/geometry.md](../topics/geometry.md) §8c); fixed in listener 0.241.
