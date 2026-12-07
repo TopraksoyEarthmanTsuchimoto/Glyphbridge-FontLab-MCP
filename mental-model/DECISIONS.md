@@ -8,6 +8,10 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ## Principles and working rules
 
+### 2026-12-06: one tool call at a time (server 0.106)
+
+- **The server runs one tool call at a time; a call that cannot start within 5 s is refused before anything is sent, saying nothing was read or changed.** *Reason:* the user's approval of the build, after the review of MP1 2527 showed that parallel calls shared the state of the call in progress; 5 s plus a dialog tool's own call stays under the AI apps' 60 s, and the listener serves one request at a time anyway.
+
 ### 2026-11-30: restarting the listener on macOS (Mac fork listener 0.224, in 0.226; run live 3050–3052)
 
 - **On macOS only, the listener allows its port to be reused (`SO_REUSEADDR`) before binding. A failed bind makes one connection to the port, sending nothing, and says which case it is; if that check itself fails, it says so.** *Reason:* the user's approval, after 3016 and 3038 showed advice to reopen FontLab, which would lose unsaved work. Not on Windows, where the same option could let two listeners share the port (general behaviour, not tested here). Not chosen: changing the messages only and keeping the wait.

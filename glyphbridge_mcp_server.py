@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.105)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.106)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -30,6 +30,7 @@ import math
 import os
 import re
 import sys
+import threading
 import urllib.error
 import urllib.request
 import uuid
@@ -43,7 +44,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.105"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.106"   # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -153,17 +154,39 @@ def _clean_master_param(master: Any) -> str | None:
     return master
 
 
+# v0.106: one tool call at a time. The MCP library runs each tool call in a worker thread of its own, and the state of the call in
+# progress (_TARGET, _TARGET_REPLIES, _FONT_CALLS, _MASTER_CALLS, _EXPECT, _CHANGE_LOG["pending_id"]) is module-level, so two calls
+# at once could lose a master header, take each other's replies or send each other's request ID (MP1 2527, review of 2026-12-05).
+# _with_font_master and _with_font hold this lock for the whole call. A call that cannot get it within _CALL_WAIT_SECONDS is refused
+# before anything is sent: 5 s of waiting plus a dialog tool's own call (about 46 s) stays under the shortest AI-app limit (60 s).
+_CALL_LOCK = threading.RLock()
+_CALL_WAIT_SECONDS = 5.0
+_CALL_BUSY = ("Another Glyphbridge tool call was still running in this server after {s:g} s, so this call was not sent to FontLab; "
+              "nothing was read or changed. Make tool calls one at a time and repeat this one.")
+
+
+def _acquire_call_lock() -> None:
+    """Take _CALL_LOCK for one tool call, or refuse the call (ToolError) when another call still holds it after _CALL_WAIT_SECONDS."""
+    if not _CALL_LOCK.acquire(timeout=_CALL_WAIT_SECONDS):
+        raise ToolError(_CALL_BUSY.format(s=_CALL_WAIT_SECONDS))
+
+
 def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
-    """v0.105: _with_font for the ten tools with a master parameter. With no master named the call is exactly as before."""
+    """v0.105: _with_font for the ten tools with a master parameter. With no master named the call is exactly as before.
+    v0.106: the whole call, the version check and _TARGET included, holds _CALL_LOCK."""
     name = _clean_master_param(master)
     if name is None:
         return _with_font(fn, *args)
-    _require_listener(_TARGET_MIN_LISTENER, "The master parameter")
-    _TARGET.update(value=quote(name, safe=""), name=name)
+    _acquire_call_lock()
     try:
-        return _with_font(fn, *args)
+        _require_listener(_TARGET_MIN_LISTENER, "The master parameter")
+        _TARGET.update(value=quote(name, safe=""), name=name)
+        try:
+            return _with_font(fn, *args)
+        finally:
+            _TARGET.update(value=None, name=None)
     finally:
-        _TARGET.update(value=None, name=None)
+        _CALL_LOCK.release()
 
 
 # ---- launcher names (v0.35): the FILE NAME of the program that started this server process (two levels in v0.35,
@@ -664,7 +687,17 @@ def _font_fields(calls: list, result: Any) -> dict:
 
 def _with_font(fn: Any, *args: Any) -> Any:
     """Run one tool's work and add the font fields to its reply. A refusal (an exception) still updates the remembered font, and a
-    ToolError carries the font_note at the end of its message (the same exception object, so its class is kept)."""
+    ToolError carries the font_note at the end of its message (the same exception object, so its class is kept).
+    v0.106: the whole call holds _CALL_LOCK (re-entrant: _with_font_master already holds it when it calls this)."""
+    _acquire_call_lock()
+    try:
+        return _with_font_locked(fn, *args)
+    finally:
+        _CALL_LOCK.release()
+
+
+def _with_font_locked(fn: Any, *args: Any) -> Any:
+    """The body of _with_font, run while _CALL_LOCK is held."""
     _FONT_CALLS.clear()
     _MASTER_CALLS.clear()
     _TARGET_REPLIES.clear()                        # v0.105

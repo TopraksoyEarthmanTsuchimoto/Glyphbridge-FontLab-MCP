@@ -80,7 +80,7 @@ The first live run of the second build of design d: ten tools that take a `maste
 Written 2026-12-05, after the partial run and its review, before MP2 runs. It repeats the setup of stages A and B (their checks held in MP1), then a controlled pair for 2527, then the rest of stage C and stage D.
 
 **Rules added for MP2:**
-- **One tool call at a time.** Never several calls in one batch or in parallel: server 0.105 shares its per-call state between calls, so calls made at the same time can lose their master header or mix up their replies (the review of 2527, [CURRENT-STATUS.md](CURRENT-STATUS.md)). Each result is read before the next call.
+- **One tool call at a time.** Never several calls in one batch or in parallel: server 0.105 shares its per-call state between calls, so calls made at the same time can lose their master header or mix up their replies (the review of 2527, [CURRENT-STATUS.md](CURRENT-STATUS.md)); server 0.106 runs them one after another, but a test still changes one thing per call. Each result is read before the next call.
 - **Glyph `mp2_h` is the selected glyph.** The person selects it before clicking `Regular` (2556a) and selects nothing else until stage D. No write except 2559 names it.
 - Squares R and B, the common predictions and the other rules are those of MP1 above. Glyph roles: `mp2_a` … `mp2_e` the stage C writes, `mp2_f` the width control and the `draw_path` refusal, `mp2_g` the pair's glyph that is not selected, `mp2_h` the selected one.
 

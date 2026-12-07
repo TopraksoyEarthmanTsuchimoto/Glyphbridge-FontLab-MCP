@@ -26,6 +26,11 @@ Tool names as Claude sees them: [CLAUDE.md](../../CLAUDE.md). After a server upd
 - A timeout raises the "listener did not answer" error. Its wording (since 0.83): FontLab is probably busy or frozen, since Glyphbridge's own dialogs
   close by themselves within 45 s; and for a requested change, check the font's state before repeating it.
   While a dialog is open the listener serves nothing else, so every other tool call times out after 5 s (live-verified with `/health`).
+- **One tool call at a time (server 0.106, stub-tested only):** the MCP library runs each tool call in a worker thread of its own, so calls
+  made at once ran together and shared the state of the call in progress (the named master, the replies' font and master fields, the
+  request ID). `_with_font` and `_with_font_master` now hold one re-entrant lock (`_CALL_LOCK`) for the whole call. A call that cannot get
+  it within `_CALL_WAIT_SECONDS` (5) is refused before anything is sent, saying nothing was read or changed and to make calls one at a
+  time: 5 s plus a dialog tool's own call stays under the AI apps' 60 s. The listener serves one request at a time anyway.
 - **macOS (2026-11-30, MC 3026–3033, FontLab 8.4.2, one run each, [LIVE-TESTS.md](../LIVE-TESTS.md)):** with the AI app in front, the Yes/No
   question did not come to the front; FontLab's Dock icon bounced and the person switched to FontLab. Yes, No and the 45 s close gave the
   expected replies; since server 0.102 (Mac fork 0.100, run live for `delete_glyph`, 3078; the other two stub-tested only) the three asking tools' descriptions and the unanswered reply say

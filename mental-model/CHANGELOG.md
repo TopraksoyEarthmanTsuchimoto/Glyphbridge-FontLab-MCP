@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.106 (2026-12-06): one tool call at a time (listener unchanged, v0.234)
+
+**Built as proposed and approved** ("Yes. Build v0.106 as described."), after the review of MP1 2527 (2026-12-05) found that server 0.105 is not safe for parallel tool calls. Stub-tested only: not yet run live.
+
+- Server: the MCP library runs each tool call in a worker thread of its own (`anyio.to_thread.run_sync`, mcp 2.2.0), while the state of the call in progress is module-level (`_TARGET`, `_TARGET_REPLIES`, `_FONT_CALLS`, `_MASTER_CALLS`, `_EXPECT`, `_CHANGE_LOG["pending_id"]`). `_with_font` and `_with_font_master` now hold one re-entrant lock, `_CALL_LOCK`, for the whole call (`_with_font_master` from its version check on, before it sets `_TARGET`; the body of `_with_font` moved to `_with_font_locked`). A call that cannot get the lock within `_CALL_WAIT_SECONDS` (5) is refused with a `ToolError` before any request is sent (`_CALL_BUSY`: nothing was read or changed; make tool calls one at a time). All 29 tools go through one of the two wrappers.
+- Tests: four stub harnesses PASS at 6540 + 58 + 121 + 2189 lines; the deployed listener copy is identical. New: server part 64 (a fresh server module against a fake opener, two threads: a call naming a master and one without, the second held off until the first has finished, each with its own header and reply fields (64a); two parallel writes with one request ID each (64c); the lock held elsewhere past the wait limit refuses a write, a write with a master and a read before any request (64b); every tool through a wrapper (64d); the wait limit plus a dialog tool's wait within 60 s (64z)). Changed as intended: the version lines. Mutation run, the lock removed in a throwaway copy: 64a, 64b and 64c fail, the rest unchanged. Not covered by a test: a lock taken in `_with_font` only, without `_with_font_master` (64a starts the call that names a master first).
+
 ## Listener v0.234 (2026-12-05): no legacy stand-in on several masters (server unchanged, v0.105)
 
 **Built as proposed and approved** ("Yes. Build v0.234 as described."), after the health check of the 0.233 build (findings 1 and 3). Stub-tested only: not yet run live.

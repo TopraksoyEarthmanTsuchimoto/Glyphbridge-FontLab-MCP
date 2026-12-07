@@ -4570,3 +4570,104 @@ print("63l _target_fields, no replies ->", s63._target_fields([], {}),
                                                                {"active_layer_restored": True, "current_master_unchanged": False, "current_master_note": "moved"}],
                                                               {"master_note": "N."}))
 print("63z versions:", s63.SERVER_VERSION, s63._TARGET_MIN_LISTENER, "| routes the same as the listener's:", sorted(s63._TARGET_ROUTES) == sorted(ns["_TARGET_ROUTES"]))
+
+print()
+print("==== 64. v0.106: one tool call at a time (the MCP library runs each call in a thread of its own) ====")
+# A fresh copy of the server module, its real request functions against a fake opener. Thread A names master Bold; its first write
+# waits until thread B has started its own call, then gives B 0.3 s to slip in. With the lock B waits; without it, B's requests would
+# carry A's master header and request ID, and the replies would be mixed up.
+import threading as _th64
+import time as _time64
+_spec64 = importlib.util.spec_from_file_location("srv64", find("glyphbridge_mcp_server.py"))
+s64 = importlib.util.module_from_spec(_spec64); _spec64.loader.exec_module(s64)
+s64.DIALOG_PLACE_UNANSWERED = ""
+s64._read_change_log = lambda ids: (None, "not asked in this test part")
+s64._changes_by_font = lambda: {}
+_B64_STARTED = _th64.Event()
+class _O64:
+    held_default = False                          # 64c holds thread A in _client_headers instead
+    def __init__(self): self.reqs, self.held = [], _O64.held_default
+    def open(self, req, timeout=None):
+        path = req.full_url[len(s64.BASE_URL):].split("?")[0]
+        hdrs = {k.lower(): v for k, v in req.header_items()}
+        who = _th64.current_thread().name
+        self.reqs.append((who, req.get_method(), path, hdrs.get("x-glyphbridge-target-master"), hdrs.get("x-glyphbridge-request-id")))
+        if path == "/version":
+            return _R63(json.dumps({"version": "0.234"}).encode(), {})
+        if who == "A" and not self.held:
+            self.held = True
+            _B64_STARTED.wait(2.0)
+            _time64.sleep(0.3)
+        body = dict(_WIDTH63, name="mm_a" if who == "A" else "mm_b")
+        if who != "A":
+            for k in ("master_requested", "current_master", "active_layer_restored", "layers_restored", "current_master_unchanged"):
+                body.pop(k)
+        return _R63(json.dumps(body).encode(), h59("Bold", 2))
+def run64(fn_a, fn_b):
+    _O64i = _O64(); s64._opener = _O64i
+    s64._EXPECT_SEEN.clear(); s64._MASTER_SEEN.clear(); s64._FONT_SEEN.update(name=None, key=None, seen=False)
+    _B64_STARTED.clear()
+    out = {}
+    def call(tag, fn):
+        if tag == "B":
+            _B64_STARTED.set()
+        try:
+            r = fn()
+            out[tag] = {k: r[k] for k in ("master", "current_master", "active_layer_restored", "current_master_unchanged") if k in r}
+        except ToolError as e:
+            out[tag] = "ToolError: " + str(e)[:150]
+    ta = _th64.Thread(target=call, args=("A", fn_a), name="A"); ta.start()
+    _time64.sleep(0.1)
+    tb = _th64.Thread(target=call, args=("B", fn_b), name="B"); tb.start()
+    ta.join(10); tb.join(10)
+    return _O64i, out
+_o64, _out64 = run64(lambda: s64.set_glyph_width("mm_a", 650, master="Regular"), lambda: s64.set_glyph_width("mm_b", 700))
+_who64 = [r[0] for r in _o64.reqs]
+print("64a requests in order:", [(r[0], r[1], r[2], r[3]) for r in _o64.reqs])
+print("64a one call's requests all before the other's:", _who64 == sorted(_who64, key=lambda w: _who64.index(w)),
+      "| B's requests carry no master:", all(r[3] is None for r in _o64.reqs if r[0] == "B"))
+print("64a A's reply:", _out64.get("A"))
+print("64a B's reply:", _out64.get("B"))
+print("64a target cleared after both:", s64._TARGET["value"] is None, "| lock free:", s64._CALL_LOCK.acquire(timeout=0) and (s64._CALL_LOCK.release() or True))
+# 64c: A is held between taking its request ID and building its headers, where B's write would replace that ID without the lock.
+_hdr64 = s64._client_headers
+_hdr64_held = []
+def _client_headers64():
+    if _th64.current_thread().name == "A" and not _hdr64_held:
+        _hdr64_held.append(1); _B64_STARTED.wait(2.0); _time64.sleep(0.3)
+    return _hdr64()
+s64._client_headers = _client_headers64
+_O64.held_default = True
+_o64c, _out64c = run64(lambda: s64.set_glyph_width("mm_a", 650), lambda: s64.set_glyph_width("mm_b", 700))
+s64._client_headers = _hdr64
+_ids64 = {}
+for _w, _m, _p, _t, _rid in _o64c.reqs:
+    if _m == "POST":
+        _ids64.setdefault(_w, []).append(_rid)
+print("64c two parallel writes, one request ID each, all different:", sorted((w, len(v)) for w, v in _ids64.items()),
+      len({x for v in _ids64.values() for x in v}) == sum(len(v) for v in _ids64.values()) and None not in {x for v in _ids64.values() for x in v},
+      "| both answered:", sorted(_out64c))
+# 64b: the lock held elsewhere past the wait limit: the call is refused before any request.
+_o64b = _O64(); s64._opener = _o64b
+s64._CALL_WAIT_SECONDS = 0.2
+_hold64 = _th64.Event(); _done64 = _th64.Event()
+def _holder64():
+    with s64._CALL_LOCK:
+        _hold64.set(); _done64.wait(5)
+_th64.Thread(target=_holder64).start(); _hold64.wait(2)
+for _tag64, _fn64 in (("without a master", lambda: s64.set_glyph_width("mm_a", 650)), ("with a master", lambda: s64.set_glyph_width("mm_a", 650, master="Bold")),
+                      ("a read", lambda: s64.get_glyph_width("mm_a"))):
+    try:
+        _fn64(); _r64b = "no refusal"
+    except ToolError as e:
+        _r64b = ("OutcomeUnknown: " if isinstance(e, s64.OutcomeUnknown) else "ToolError: ") + str(e)
+    print("64b lock held elsewhere,", _tag64, "->", _r64b, "| requests sent:", len(_o64b.reqs))
+_done64.set()
+s64._CALL_WAIT_SECONDS = 5.0
+print("64b the refusal says nothing changed (so no second sentence is added):", s64._says_nothing_changed(s64._CALL_BUSY))
+_src64 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
+_tools64 = [m.group(1) for m in re.finditer(r"@_tool\(\)\ndef (\w+)\(", _src64)]
+print("64d every tool goes through _with_font or _with_font_master:", len(_tools64),
+      all(re.search(r"return _with_font(_master)?\(", _src64[_src64.index(f"def {n}("):].split("\n@_tool()", 1)[0]) for n in _tools64),
+      "| the lock is re-entrant:", type(s64._CALL_LOCK).__name__)
+print("64z versions:", s64.SERVER_VERSION, "| wait limit:", s64._CALL_WAIT_SECONDS, "| under the AI apps' 60 s with a dialog tool:", s64._CALL_WAIT_SECONDS + s64.DIALOG_WAIT_SECONDS <= 60)
