@@ -20,12 +20,13 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 
 Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,750; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 600; [WHAT-WORKS.md](WHAT-WORKS.md) 6,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 8,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 8,000, `topics/reading.md` 7,250, `topics/kerning.md` 6,750, `topics/geometry.md` 6,750, `topics/server-and-endpoints.md` 8,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
-**Reference totals:** 29,850 words including the root README, and 28,100 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
+**Reference totals:** 30,100 words including the root README, and 28,100 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
 ## Linked files (read when the task needs them; no budget unless noted)
 
 | File | Role |
 |---|---|
+| [icons/LOGO.md](../icons/LOGO.md) | the current logo artwork and brand color (budget 250) |
 | [WHAT-WORKS.md](WHAT-WORKS.md) | what is live-proven and which version each feature needs; read on the trigger in AGENTS.md (budget 6,750) |
 | [HOW-TO-GET-ORGANIZED.md](HOW-TO-GET-ORGANIZED.md) | the workflow guide this repository follows |
 | [WATCH-POINTS.md](WATCH-POINTS.md) | what was seen but is not yet explained or settled, and how an entry is settled or dropped (budget 5,000) |

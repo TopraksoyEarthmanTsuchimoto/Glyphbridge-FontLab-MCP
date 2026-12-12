@@ -298,6 +298,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-13: `icons/LOGO.md` budget 250
+
+The user's approval of v1, for a concise description of the logo artwork and its color. The linked file raises the overall reference total from 29,850 to 30,100 words; the startup core total stays 28,100. Nothing was moved.
+
 ### 2026-12-12: DECISIONS.md budget 9,500 → 11,000, the root README.md budget 1,500 → 1,750, mental-model/README.md budget 750 → 1,000
 
 The user's request ("Raise the budget of DECISIONS.md and set it to 11000. Set root README budget to 1750. Set mental-model/README.md budget to 1000."), after the report of `measure_pair_spacing` named all three as tight, at 9,492, 1,460 and 725 words. Nothing was moved for it (earlier the same day one DECISIONS.md entry, 2026-11-20 on whole-unit widths, had been moved to this file to stay within 9,500). DECISIONS.md and mental-model/README.md are startup core files, so the reference totals become 29,850 and 28,100.

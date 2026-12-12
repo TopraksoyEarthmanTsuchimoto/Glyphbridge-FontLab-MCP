@@ -4,7 +4,7 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 **Budget changes are not recorded here** (the user's choice of 2026-11-20, unlike HOW-TO-GET-ORGANIZED.md): each one, with its date and reason, goes to "Budget history" in [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md); current values are in [MARKDOWN-MAP.md](MARKDOWN-MAP.md). *Reason:* a budget's history is not an active decision, and its rules are in [AGENTS.md](../AGENTS.md).
 
-**Themes:** [Principles and working rules](#principles-and-working-rules) · [Talking to the person](#talking-to-the-person) · [Fonts](#fonts) · [Glyphs](#glyphs) · [Kerning](#kerning) · [Repository and documents](#repository-and-documents)
+**Themes:** [Principles and working rules](#principles-and-working-rules) · [Talking to the person](#talking-to-the-person) · [Fonts](#fonts) · [Glyphs](#glyphs) · [Kerning](#kerning) · [Visual identity](#visual-identity) · [Repository and documents](#repository-and-documents)
 
 ## Principles and working rules
 
@@ -360,6 +360,12 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 - **Read only the pairs a task needs, never the whole kerning table or font.** *Reason:* token cost.
 - **There are no hard limits, but there is a threshold at 250 pairs.** Above it the agent must warn the person, say how many pairs and why, and ask. Only after a yes may it repeat the call with `confirmed_large_read=true`. *Reason:* the user's words: "Let there be no hard limits and let there be a threshold at 250."
+
+## Visual identity
+
+### 2026-12-13: Glyphbridge visual identity
+
+- **Use deep teal `#146B68` as the primary brand color and document the current mark in [icons/LOGO.md](../icons/LOGO.md).** *Reason:* the color expresses Glyphbridge’s reliable connection between AI agents and FontLab, and its focus on verified results; the existing logo uses teal side panels around its black-and-white `gb` mark.
 
 ## Repository and documents
 
