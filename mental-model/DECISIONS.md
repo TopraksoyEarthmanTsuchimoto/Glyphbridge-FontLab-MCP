@@ -266,9 +266,7 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-11-20: whole-unit widths in `set_glyph_width` (listener 0.197 / server 0.80)
 
-- **A requested width is rounded to the nearest whole unit, a half rounding up (rule B), and the reply says so** (`width_rounded`). *Reason:* the user's choice (B) over refusing a fraction as `set_kerning` does: FontLab's own width field rounds a typed 437.5 to 438 (AW2 1456), while `advanceWidth = 437.5` through the API left FontLab's two views apart (AW 1449).
-- **A width that moved, but not to the request, is reported as changed, counted and marked; "NOT changed" only when the width did not move.** *Reason:* the design rule ([PROJECT.md](PROJECT.md)); the reply of 1449 was false.
-- **FontLab's OUTPUT line does not show the rounding; only the chat reply (`width_rounded`) does.** *Reason:* the user's choice (2026-11-20, after AW3 1462): the server rounds before the listener sees the value, and showing it there would need a server change, which was not wanted.
+Moved on 2026-12-12 to keep this file within its budget, still in force: a requested width is rounded to a whole unit, a half up, and the reply says so; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
 
 ### 2026-11-15: `move_nodes`, the first edit tool (listener 0.153–0.154 / server 0.63–0.65)
 
@@ -290,6 +288,34 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 - *Reason for all:* the user's answers, one question at a time.
 
 ## Kerning
+
+### 2026-12-12: a kerning scan, the design (not built; research R2 2864–2874, R2w 2875)
+
+- **The first job is inspecting existing kerning: a scan flags pairs whose kerning disagrees with the designer's own look-alike pairs.** *Reason:* the user's choice (A) over learned values for named pairs (B) and kerning a font not yet kerned (C); R1 supports A best, and C has nothing to learn from.
+- **Two lists, possibly missed and possibly inconsistent; each flag shows its look-alike pairs with their values and the value they suggest.** *Reason:* the user's choice; the person judges the evidence, not only the verdict.
+- **The agent names the glyphs, A–Z and a–z by default; a set too large for one call is refused, saying how large a set fits.** *Reason:* the user's choice; R2 measured reading at 0.035–0.09 s per glyph and the scan itself under 0.1 s.
+- **A scan reads without asking; its reply holds at most 50 flags per list, strongest first, with each list's total; more only after the person's yes.** *Reason:* the user's choice; the reads never reach the chat, so the token cost behind the 250-pair rule (2026-10-27) lies in the reply. This changes goal 3 and a non-goal of [PROJECT.md](PROJECT.md) for scans.
+- **Classes: each flag gives the value's source and both glyphs' classes and suggests a glyph : glyph value; where a class applies, the reply says the write creates an exception and that changing the class may be the better fix.** *Reason:* the user's choice; adding a glyph to a class is a write no tool does yet.
+- **Only kerned look-alikes are evidence, with agreement among them: an unkerned pair is flagged when a look-alike with nearly the same sides is kerned; a kerned pair is compared only with kerned look-alikes.** *Reason:* the user's choice after R2, replacing the same day's per-flag agreement over all look-alikes: unkerned look-alikes outvoted deliberate kerning in every font (Arial's `A:V −152` flagged for removal), and FontLab cannot tell a deliberate 0 from a forgotten pair; a wrong "add" flag costs the person a glance, a wrong "remove" flag their trust or the font.
+- **Collisions are a third list: pairs whose outlines clash at the current kerning, found from FontLab's outlines; a suggestion that would make a clash is marked; a clash the person marks as intended is not raised again for that font.** *Reason:* the user's choice and words: detecting glyph clashes is one of the agent's primary goals, and a collision may be intentional (R4: Gabriola's `T:R`, and its swash `Q` under `j` and `f`).
+- **Every flag comes with a picture: the pair in a short line of context, at its current and its suggested kerning, drawn from FontLab's outlines.** *Reason:* the user's choice; a designer judges by eye, and Gabriola's flags could not be judged from their numbers (R3). R4 drew such lines with Python's standard library in under 0.1 s; whether a tool's picture shows in the chat is open (a research build).
+- Open: how many look-alikes a flag needs (R3: two or more drop the accented copies of kerned pairs, and the person judged all 22 of Arial's flags at one right); the inconsistent list's low power; "kerned" as any value other than 0; a tool of its own or a mode of `measure_pair_spacing`. Facts: [topics/spacing.md](topics/spacing.md) §7.
+
+### 2026-12-12: the person's kerning principles (design input for the kerning tools)
+
+- **Kerning aims at a reading experience like calm, smooth water. The designer respects each glyph's perceived presence and its center of gravity (from surface area, emphasis or visual activity) and keeps that center even and consistent; collisions and unusual spacing may be intentional. Values are precise whole units (8, 9, 11, 12), never rounded to tens. A designer judges by eye, by intuition and instinct, not from numbers alone.** *Reason:* the user's words; the kerning tools are to become powerful and useful for typeface designers, and these are the measures they serve.
+- **Agents may learn from many fonts to improve kerning judgment, as research; values learnt from fonts whose licences are not checked do not ship with Glyphbridge.** *Reason:* the user's note; licences of commercial fonts may forbid shipping what is derived from them (the agent's caution, not contradicted).
+
+### 2026-12-12: the direction for kerning work; suggestions only with the person's permission
+
+- **AI agents are to take on the tedious kerning work between every possible glyph pair, inspect existing kerning and comment on it, and catch kerning a tired human inspector missed; their suggestions are to be consistent with the decisions human designers made; the aim is the most beautiful font possible.** *Reason:* the user's words. This reaches beyond goal 3 of [PROJECT.md](PROJECT.md) (only the pairs the task needs) and its non-goal on large reads; changing them is the user's choice, proposed after the design. First research: R1 ([topics/spacing.md](topics/spacing.md) §6).
+- **A tool may make suggestions, a judgment labelled as computed rather than FontLab's own; an agent applies one only after the person's permission.** *Reason:* the user's choice, which settles the conflict with the design rule that a reply says only what FontLab confirms.
+
+### 2026-12-12: measuring pairs and suggesting kerning, `measure_pair_spacing` (server 0.114–0.116)
+
+- **A read-only tool computes a pair's horizontal gaps from FontLab's outlines, sidebearings and kerning, and suggests a kerning value.** *Reason:* the user's choices, one question at a time: a suggestion (C, "as powerful as possible"); every 1 unit plus every node and curve-extreme height, the smallest gap to 0.01, rows every 2 % of the em (A); white space limited to a depth, where both glyphs have ink (A); the depth a share of the em, its default from a benchmark (A); the target from named reference pairs, the pair's own glyphs as a stated fallback (A).
+- **Allowed on several masters from the start, an exception to decision B** (the user's choice A): it reads only through two routes run live on two masters. It lifts nothing for `get_glyph_sidebearings` or `get_kerning_groups`, whose own routes have not run there.
+- **The default depth is 12.5 % of the em** (server 0.116). *Reason:* the user's choice, after Arial with its unkerned pairs (2851) and R1, where 12.5 % beat 15 % in every font; it replaced 0.115's 15 %, the agent's choice in autonomous mode, chosen on Arial's kerned pairs only (2849). Details: [topics/spacing.md](topics/spacing.md).
 
 ### 2026-12-05: kerning on fonts with several masters is in scope
 
@@ -369,10 +395,10 @@ A root file beside CLAUDE.md and CODEX.md, named in AGENTS.md's startup line. *R
 
 A root file beside CLAUDE.md, named in AGENTS.md's startup line. *Reason:* Codex loads only one instruction file per folder (AGENTS.md here) and has no import syntax, per its documentation; named CODEX.md after the agent, not the app. Rules for every agent stay in AGENTS.md.
 
-### 2026-11-19 and 2026-11-20: exceptions to the rule against personal data
+### 2026-11-19, 2026-11-20 and 2026-12-12: exceptions to the rule against personal data
 
 Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Merged and condensed on 2026-11-24").
-The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has two exceptions: **the author's name as the copyright holder in the LICENSE file** (2026-11-19), and **the repository's own GitHub address**, which contains the owner's account name, where install instructions or links need it, today the root README (2026-11-20). Nothing else personal goes there or anywhere else (no e-mail address, user name or path). *Reason:* a license needs a named copyright holder (the user's choice before adding LICENSE); a public repository cannot be installed or linked without its address.
+The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has three exceptions: **the author's name as the copyright holder in the LICENSE file** (2026-11-19), **the repository's own GitHub address**, which contains the owner's account name, where install instructions or links need it, today the root README (2026-11-20), and **web addresses on the author's own domain in the LICENSE file** (identity, contact, installation and donation pages; 2026-12-12). Nothing else personal goes there or anywhere else (no e-mail address, user name or path). *Reason:* a license needs a named copyright holder (the user's choice before adding LICENSE); a public repository cannot be installed or linked without its address; a licence copy in a downloaded archive is never updated, so its addresses must be ones the author can repoint (the user filled them on 2026-12-12).
 
 ### 2026-11-19: Glyphbridge Community Source-Available License
 

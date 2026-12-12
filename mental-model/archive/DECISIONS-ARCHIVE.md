@@ -275,6 +275,17 @@ Moved from [DECISIONS.md](../DECISIONS.md) to keep it within its budget (the use
 - **`draw_path`'s input; new contours last, in order; 2,000 nodes counted over the whole glyph.** *Reason:* the cap protects the request time.
 - *Reason for all:* the user's answers, one question at a time.
 
+## Moved on 2026-12-12 (budget), still in force
+
+The entry below was moved from [DECISIONS.md](../DECISIONS.md) to keep it within its budget; it is not superseded, and a short pointer stays there. Links adjusted to this folder.
+
+### 2026-11-20: whole-unit widths in `set_glyph_width` (listener 0.197 / server 0.80)
+
+- **A requested width is rounded to the nearest whole unit, a half rounding up (rule B), and the reply says so** (`width_rounded`). *Reason:* the user's choice (B) over refusing a fraction as `set_kerning` does: FontLab's own width field rounds a typed 437.5 to 438 (AW2 1456), while `advanceWidth = 437.5` through the API left FontLab's two views apart (AW 1449).
+- **A width that moved, but not to the request, is reported as changed, counted and marked; "NOT changed" only when the width did not move.** *Reason:* the design rule ([PROJECT.md](../PROJECT.md)); the reply of 1449 was false.
+- **FontLab's OUTPUT line does not show the rounding; only the chat reply (`width_rounded`) does.** *Reason:* the user's choice (2026-11-20, after AW3 1462): the server rounds before the listener sees the value, and showing it there would need a server change, which was not wanted.
+
+
 ## Budget history (moved from MARKDOWN-MAP on 2026-11-17)
 
 The budget history as MARKDOWN-MAP.md held it, moved unchanged except for the link paths. Later changes: [DECISIONS.md](../DECISIONS.md) until 2026-11-20; since then the section "Budget changes since 2026-11-13" at the end of this file.
@@ -286,6 +297,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 ## Budget changes since 2026-11-13
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
+
+### 2026-12-12: DECISIONS.md budget 9,500 → 11,000, the root README.md budget 1,500 → 1,750, mental-model/README.md budget 750 → 1,000
+
+The user's request ("Raise the budget of DECISIONS.md and set it to 11000. Set root README budget to 1750. Set mental-model/README.md budget to 1000."), after the report of `measure_pair_spacing` named all three as tight, at 9,492, 1,460 and 725 words. Nothing was moved for it (earlier the same day one DECISIONS.md entry, 2026-11-20 on whole-unit widths, had been moved to this file to stay within 9,500). DECISIONS.md and mental-model/README.md are startup core files, so the reference totals become 29,850 and 28,100.
 
 ### 2026-12-08: the root README.md budget 1,250 → 1,500
 

@@ -311,3 +311,16 @@ Last verified: 2026-12-07 after the build of listener 0.241 / server 0.110 (anch
 Moved unchanged except for the link paths.
 
 - The "Last verified" line replaced on 2026-12-08 after installer v1.0: Last verified: 2026-12-08 against commit `d5ea039` (listener 0.244 / server 0.113): headers and md5 match the table; four harnesses PASS at 6669 + 58 + 121 + 2238; the deployed listener and Scripts-menu file identical; the listener running 0.244, started by hand, the automatic start off. P7 2805–2814 and V244 2815–2820 ran in the session before, V113 2821–2826 after the commit ([LIVE-TESTS.md](../LIVE-TESTS.md)). The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).
+
+## Moved on 2026-12-12, at the session's start
+
+Moved unchanged except for the link paths.
+
+- The "Last verified" line replaced on 2026-12-12: Last verified: 2026-12-08 after installer v1.0, on the working tree after commit `07a3f67`, the installer not yet committed (listener 0.244 / server 0.113 / installer 1.0.1): headers and md5 match the table; five harnesses PASS at 6669 + 58 + 121 + 2238 + 314; the deployed listener and Scripts-menu file identical; INS 2827–2830 ran on this PC. The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).
+
+## Moved on 2026-12-12, after PS
+
+Moved unchanged except for the link paths.
+
+- The "Last verified" line replaced on 2026-12-12 after PS: Last verified: 2026-12-12 on commit `7ec54d3` (listener 0.244 / server 0.113 / installer 1.0.1): headers and md5 match the table; five harnesses PASS at 6669 + 58 + 121 + 2238 + 314; the deployed listener and Scripts-menu file identical; INS 2827–2833 ran on this PC. The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).
+- The "Last verified" line replaced on 2026-12-12 after V116: Last verified: 2026-12-12 on the working tree after commit `7ec54d3`, the builds not yet committed (listener 0.244 / server 0.115 / installer 1.0.1): headers and md5 match the table; five harnesses PASS at 6669 + 113 + 121 + 2238 + 314; the deployed listener and Scripts-menu file identical; PS 2834–2851 ran on this PC (server 0.114 through Claude Code, 0.115 as a script). The Mac fork (listener 0.223–0.224, server 0.100) ran on a Mac on 2026-11-30. Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](CURRENT-STATUS-resume-2026-11-10.md).

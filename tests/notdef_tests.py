@@ -230,7 +230,7 @@ setfont([nd(layers=0)]); c, d = lget("/glyph/outline?name=.notdef&layer=strict")
 print("3c  zero layers, route=strict ->", c, "| node_count:", d.get("node_count"), "| layer_name:", d.get("layer_name"), "(the always-empty placeholder)")
 
 # ---------------------------------------------------------------- server with the SDK stubbed ----
-for modname in ("mcp", "mcp.server", "mcp.server.mcpserver", "mcp.server.mcpserver.exceptions"):
+for modname in ("mcp", "mcp.server", "mcp.server.mcpserver", "mcp.server.mcpserver.exceptions", "mcp.types"):
     sys.modules[modname] = types.ModuleType(modname)
 class ToolError(Exception): pass
 class MCPServer:
@@ -238,6 +238,8 @@ class MCPServer:
     def tool(self): return lambda f: f
 sys.modules["mcp.server"].MCPServer = MCPServer
 sys.modules["mcp.server.mcpserver"].Context = type("Context", (), {})  # server v0.34
+sys.modules["mcp.server.mcpserver"].Image = type("Image", (), {})  # server v0.117 (render_glyph_line)
+sys.modules["mcp.types"].TextContent = type("TextContent", (), {})  # server v0.117
 sys.modules["mcp.server.mcpserver.exceptions"].ToolError = ToolError
 spec = importlib.util.spec_from_file_location("srv", find("glyphbridge_mcp_server.py"))
 srv = importlib.util.module_from_spec(spec); spec.loader.exec_module(srv)

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.113)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.117)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -29,22 +29,25 @@ import logging
 import math
 import os
 import re
+import struct     # v0.117: the PNG of render_glyph_line
 import sys
 import threading
 import urllib.error
 import urllib.request
 import uuid
+import zlib       # v0.117: the PNG of render_glyph_line
 from urllib.parse import quote, unquote
 from typing import Any
 
 from mcp.server import MCPServer
-from mcp.server.mcpserver import Context
+from mcp.server.mcpserver import Context, Image   # v0.117: Image, the picture render_glyph_line returns
+from mcp.types import TextContent                  # v0.117: the text part beside that picture
 from mcp.server.mcpserver.exceptions import ToolError
 
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.113"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.117"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -63,7 +66,8 @@ DIALOG_PLACE_UNANSWERED = (" On macOS the question can stay behind the AI app wh
 # create_glyph, delete_glyph and set_glyph_unicode) is removed; the root README.md, section "Known issue: Power Brush glyphs",
 # tells the person alone, so that agents do not alarm people in chat.
 # v0.105 (listener 0.233; design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): the master parameter of
-# ten tools. Replaces MASTER_PARAM in their descriptions.
+# ten tools (eleven since v0.114: measure_pair_spacing, a read through two of their routes; twelve since v0.117: render_glyph_line,
+# a read through three). Replaces MASTER_PARAM in their descriptions.
 MASTER_PARAM_NOTE = (
     "master (optional): the name of the font master to use, for a font with several masters. Leave it out unless the person names a "
     "master: then FontLab's current master is used, as always. With a master named, the call works on that master's layer; for a "
@@ -119,7 +123,7 @@ def _client_headers() -> dict:
 
 
 # v0.105 (listener 0.233): the master a tool call names goes in X-Glyphbridge-Target-Master, quoted, and only to the listener routes of
-# the ten tools that take it (the listener's _TARGET_ROUTES): inside one tool call the server also asks other routes (/version, the
+# the tools that take it (ten; v0.114 adds measure_pair_spacing, which uses two of these routes; v0.117 render_glyph_line, three) (the listener's _TARGET_ROUTES): inside one tool call the server also asks other routes (/version, the
 # automatic .notdef check), which refuse a named master.
 _TARGET = {"value": None, "name": None}        # set by _with_font_master for one tool call
 _TARGET_MIN_LISTENER = (0, 239)
@@ -167,7 +171,7 @@ def _acquire_call_lock() -> None:
 
 
 def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
-    """v0.105: _with_font for the ten tools with a master parameter. With no master named the call is exactly as before.
+    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117). With no master named the call is exactly as before.
     v0.106: the whole call, the version check and _TARGET included, holds _CALL_LOCK."""
     name = _clean_master_param(master)
     if name is None:
@@ -5802,11 +5806,22 @@ def _stale_legacy_check(clean: str, data: dict, result: dict, mc: Any) -> None:
 
 
 def read_glyph_outline(name: str) -> dict:
+    return _read_glyph_outline_with_reply(name)[1]
+
+
+def _read_glyph_outline_with_reply(name: str) -> tuple:
+    """v0.114: read_glyph_outline, returning (the listener's reply, the result). measure_pair_spacing needs the reply too: on the
+    legacy route it tells whether the glyph holds components, whose ink that route does not return."""
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
         raise ToolError("Glyph name must not be empty.")
     modern_off = os.environ.get("GLYPHBRIDGE_MODERN", "1") == "0"
     data = _call_listener(f"/glyph/outline?name={quote(clean)}" + ("&modern=no" if modern_off else ""))
+    return data, _outline_from_reply(clean, data, modern_off)
+
+
+def _outline_from_reply(clean: str, data: dict, modern_off: bool) -> dict:
+    """The body of read_glyph_outline after the listener answered (moved unchanged in v0.114)."""
     if not data.get("open"):
         raise ToolError(NO_FONT)
     if not data.get("found"):
@@ -5865,6 +5880,881 @@ def read_glyph_outline(name: str) -> dict:
                                "glyph, FontLab may now flatten it at its next refresh (the next create, delete or Unicode change); "
                                "do not save the font before checking it.")
     return result
+
+
+# --------------------------------------------------------------------------
+# measure_pair_spacing (v0.114; the user's design of 2026-12-12)
+# --------------------------------------------------------------------------
+# Computed by the server from the replies the outline read and get_kerning already give; the listener is unchanged and no new
+# FontLab call is made. A pair is measured horizontally at each height: the left glyph's white space there (advance width minus its
+# rightmost ink), plus the kerning, plus the right glyph's white space (its leftmost ink). The choices (DECISIONS.md, 2026-12-12):
+# a suggestion (C); every 1 unit plus every node and curve-extreme height, the smallest gap refined to 0.01, rows every 2 % of the
+# UPM (A); depth-limited white space where both glyphs have ink (A); the depth a share of the UPM (A); the target from named
+# reference pairs, the pair's own glyphs against themselves as a stated fallback (A); allowed on several masters (A).
+_MEASURE_MAX_PAIRS = 50          # more measured pairs need the person's approval (confirmed_large_read)
+_MEASURE_MAX_ROWS = 500          # more profile rows in one reply need it too; without it the rows are left out, the summaries kept
+_MEASURE_MAX_REFERENCES = 10
+_MEASURE_DEPTH_SHARE = 0.125     # v0.116 (the user's choice): the default depth, 12.5 % of the UPM. Arial with its unkerned pairs (2851): held-out
+                                 # 54.5 against 65.0 at 15 %; R1 (2852-2861): better than 15 % in Arial, Candara and Gabriola (49.8 / 67.1,
+                                 # 42.4 / 61.0, 104.6 / 119.5). v0.115 had 15 %, chosen on Arial's kerned pairs only (2849)
+_MEASURE_STEP_SHARE = 0.02       # the default step of the reported rows: 2 % of the UPM
+_MEASURE_CHECK_TOLERANCE = MARGIN_TOLERANCE   # the profile's extremes against FontLab's sidebearings, as the outline read checks them
+_MEASURE_MAX_HEIGHT = 50000      # font units: a taller glyph is not sliced
+_MEASURE_SOLVE_STEPS = 60        # safeguarded Newton steps for one crossing (usually fewer than 6)
+_MEASURE_FLAT = 2.0              # font units: the longest straight piece when curves are flattened for closest_distance
+_MEASURE_REFINE = 0.01           # font units: the smallest gap's height is refined to this
+_MEASURE_EPS = 1e-9
+
+
+def _round_half_away(value: float) -> int:
+    """A whole unit, halves away from zero, as FontLab stores kerning (live 567-569). Python's round() rounds halves to even."""
+    return int(math.copysign(math.floor(abs(value) + 0.5), value))
+
+
+def _mp_point(pc, t: float) -> tuple:
+    """The point at parameter t of a piece ('L', p0, p1), ('C', p0, c1, c2, p1) or ('Q', p0, c, p1)."""
+    kind = pc[0]
+    if kind == "L":
+        (x0, y0), (x1, y1) = pc[1], pc[2]
+        return x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+    u = 1.0 - t
+    if kind == "C":
+        _, p0, c1, c2, p1 = pc
+        a, b, c, d = u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t
+        return a * p0[0] + b * c1[0] + c * c2[0] + d * p1[0], a * p0[1] + b * c1[1] + c * c2[1] + d * p1[1]
+    _, p0, c, p1 = pc
+    a, b, d = u * u, 2 * u * t, t * t
+    return a * p0[0] + b * c[0] + d * p1[0], a * p0[1] + b * c[1] + d * p1[1]
+
+
+def _mp_y_dy(pc, t: float) -> tuple:
+    """y and dy/dt of a piece at parameter t."""
+    kind = pc[0]
+    if kind == "L":
+        y0, y1 = pc[1][1], pc[2][1]
+        return y0 + (y1 - y0) * t, y1 - y0
+    u = 1.0 - t
+    if kind == "C":
+        p0, c1, c2, p1 = pc[1][1], pc[2][1], pc[3][1], pc[4][1]
+        return (u * u * u * p0 + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * p1,
+                3 * (u * u * (c1 - p0) + 2 * u * t * (c2 - c1) + t * t * (p1 - c2)))
+    p0, c, p1 = pc[1][1], pc[2][1], pc[3][1]
+    return u * u * p0 + 2 * u * t * c + t * t * p1, 2 * (u * (c - p0) + t * (p1 - c))
+
+
+def _mp_axis_roots(pc, axis: int) -> list:
+    """The parameters t in (0, 1) where a piece turns along one axis (0 = x, 1 = y), that is where its extremes on that axis lie."""
+    kind = pc[0]
+    if kind == "L":
+        return []
+    if kind == "Q":
+        p0, c, p1 = pc[1][axis], pc[2][axis], pc[3][axis]
+        den = p0 - 2 * c + p1
+        roots = [] if abs(den) < 1e-12 else [(p0 - c) / den]
+    else:
+        p0, c1, c2, p1 = (pc[i][axis] for i in range(1, 5))
+        a, b, c = c1 - p0, c2 - c1, p1 - c2
+        qa, qb, qc = a - 2 * b + c, 2 * (b - a), a
+        if abs(qa) < 1e-12:
+            roots = [] if abs(qb) < 1e-12 else [-qc / qb]
+        else:
+            disc = qb * qb - 4 * qa * qc
+            roots = [] if disc < 0 else [(-qb + math.sqrt(disc)) / (2 * qa), (-qb - math.sqrt(disc)) / (2 * qa)]
+    return sorted(t for t in roots if 1e-9 < t < 1 - 1e-9)
+
+
+def _mp_sub_xs(sub, y: float) -> list:
+    """The x of every point where one piece of a contour, monotonic in y between t0 and t1, meets the height y (exact: a line is
+    interpolated, a curve solved by safeguarded Newton steps). A flat piece at that height gives its ends and its x-extremes."""
+    pc, t0, t1, y0, y1, xroots = sub
+    if abs(y1 - y0) < 1e-12:
+        if abs(y - y0) > _MEASURE_EPS:
+            return []
+        return [_mp_point(pc, t)[0] for t in [t0, t1] + [r for r in xroots if t0 < r < t1]]
+    up = y1 > y0
+    if y < min(y0, y1) - _MEASURE_EPS or y > max(y0, y1) + _MEASURE_EPS:
+        return []
+    a, b = t0, t1
+    t = min(max(t0 + (t1 - t0) * (y - y0) / (y1 - y0), t0), t1)
+    for _ in range(_MEASURE_SOLVE_STEPS):
+        yt, dy = _mp_y_dy(pc, t)
+        diff = yt - y
+        if abs(diff) <= 1e-10:
+            break
+        if (diff < 0) == up:
+            a = t
+        else:
+            b = t
+        if b - a < 1e-15:
+            break
+        nt = t - diff / dy if dy else None
+        t = nt if nt is not None and a < nt < b else (a + b) / 2
+    return [_mp_point(pc, t)[0]]
+
+
+def _mp_glyph_pieces(data: dict, result: dict) -> tuple:
+    """(pieces of the closed contours, open contours left out, None), or (None, 0, why it cannot be measured). Coordinates are the
+    result's own x / y: FontLab's view on the routes that apply the element transform."""
+    comp = data.get("component_count")
+    comp_n = comp if isinstance(comp, int) and not isinstance(comp, bool) else None
+    if result.get("empty"):
+        if comp_n:
+            return None, 0, f"it holds only component(s) ({comp_n}), and the read route used for it returns no component ink"
+        return None, 0, "it has no outline (no contours), so there is no ink to measure"
+    modern = result.get("source") == "modern layer"
+    if not modern and comp_n != 0:
+        why = f"it holds {comp_n} component(s)" if comp_n else "whether it holds components could not be read"
+        return None, 0, (f"{why}, and FontLab's older read route used for this glyph returns only its own contours, not a component's "
+                         "ink, so a gap would be measured on part of the glyph")
+    pieces, open_count = [], 0
+    for c in result.get("contours") or []:
+        if modern:
+            closed, nodes = c.get("closed"), c.get("node_list")
+            if closed is False:
+                open_count += 1
+                continue
+            if closed is not True or not isinstance(nodes, list) or not nodes:
+                return None, 0, f"contour {c.get('index')} could not be read for measuring"
+            parsed = _contour_pieces([{"x": float(n["x"]), "y": float(n["y"]), "on": n.get("kind") == "On", "curve": n.get("kind") == "Curve"}
+                                      for n in nodes], True)
+            if parsed is None:
+                return None, 0, f"contour {c.get('index')} has curve points that could not be told apart (mixed or malformed)"
+            pieces.extend(parsed[1])
+        else:
+            if c.get("reconstruction_error"):
+                return None, 0, f"contour {c.get('index')} could not be rebuilt ({c['reconstruction_error']})"
+            try:
+                nodes = [dict(n, x=float(n["x"]), y=float(n["y"])) for n in c.get("nodes") or []]
+                for st, offs, en in _contour_segments(nodes):
+                    pieces.extend(_segment_pieces(st, offs, en))
+            except (ValueError, KeyError, TypeError) as exc:
+                return None, 0, f"contour {c.get('index')} could not be rebuilt ({exc})"
+    if not pieces:
+        return None, open_count, ("it has only open contours, which have no ink, so there is nothing to measure" if open_count
+                                  else "it has no outline (no contours), so there is no ink to measure")
+    return pieces, open_count, None
+
+
+def _mp_fontlab_margins(result: dict) -> tuple:
+    """(FontLab's left sidebearing, right sidebearing) as the outline result reports them, or (None, None)."""
+    if result.get("source") == "modern layer":
+        left, right = result.get("left"), result.get("right")
+    else:
+        mc = (result.get("verification") or {}).get("margin_check") or {}
+        left, right = mc.get("fontlab_left_margin"), mc.get("fontlab_right_margin")
+    if all(_num(v) and math.isfinite(v) for v in (left, right)):
+        return float(left), float(right)
+    return None, None
+
+
+def _mp_slice(g: dict, y: float):
+    """(leftmost x, rightmost x) of a glyph's ink at the height y, or None where it has no ink there."""
+    yi = round(y)
+    if abs(y - yi) <= _MEASURE_EPS and yi in g["rows"]:
+        return g["rows"][yi]
+    if y < g["bottom"] - _MEASURE_EPS or y > g["top"] + _MEASURE_EPS:
+        return None
+    lo = hi = None
+    for sub in g["subs"]:
+        for x in _mp_sub_xs(sub, y):
+            lo = x if lo is None or x < lo else lo
+            hi = x if hi is None or x > hi else hi
+    return None if lo is None else (lo, hi)
+
+
+def _mp_build_glyph(name: str, data: dict, result: dict) -> dict:
+    """One glyph's profile: its ink at every whole-unit height and the exact heights of its nodes and curve extremes, checked against
+    FontLab's sidebearings. {"name", "error"} when it cannot be measured."""
+    pieces, open_count, why = _mp_glyph_pieces(data, result)
+    if why:
+        return {"name": name, "error": why}
+    adv = result.get("advance_width")
+    if not (_num(adv) and math.isfinite(adv)):
+        return {"name": name, "error": "its advance width could not be read, so its white space cannot be measured"}
+    subs, special, xs, ys = [], set(), [], []
+    leftmost = rightmost = None
+    for pc in pieces:
+        xroots = _mp_axis_roots(pc, 0)
+        for p in [pc[1], pc[-1]] + [_mp_point(pc, t) for t in xroots]:
+            xs.append(p[0])
+            special.add(p[1])
+            if leftmost is None or p[0] < leftmost[0]:
+                leftmost = p
+            if rightmost is None or p[0] > rightmost[0]:
+                rightmost = p
+        cuts = [0.0] + _mp_axis_roots(pc, 1) + [1.0]
+        for t0, t1 in zip(cuts, cuts[1:]):
+            y0, y1 = _mp_point(pc, t0)[1], _mp_point(pc, t1)[1]
+            subs.append((pc, t0, t1, y0, y1, xroots))
+            ys.extend((y0, y1))
+            special.update((y0, y1))
+    bottom, top = min(ys), max(ys)
+    if top - bottom > _MEASURE_MAX_HEIGHT:
+        return {"name": name, "error": f"it is more than {_MEASURE_MAX_HEIGHT} units tall, which this tool does not slice"}
+    g = {"name": name, "advance": float(adv), "left": min(xs), "right": max(xs), "bottom": bottom, "top": top, "pieces": pieces,
+         "subs": subs, "special": sorted(special), "leftmost": leftmost, "rightmost": rightmost, "open_count": open_count,
+         "rows": {y: None for y in range(math.ceil(bottom - _MEASURE_EPS), math.floor(top + _MEASURE_EPS) + 1)}}
+    for sub in subs:
+        for y in range(math.ceil(min(sub[3], sub[4]) - _MEASURE_EPS), math.floor(max(sub[3], sub[4]) + _MEASURE_EPS) + 1):
+            for x in _mp_sub_xs(sub, y):
+                cur = g["rows"].get(y)
+                g["rows"][y] = (x, x) if cur is None else (min(cur[0], x), max(cur[1], x))
+    # the profile check: its extremes over every sliced height must reproduce FontLab's own sidebearings
+    sliced = [s for s in list(g["rows"].values()) + [_mp_slice(g, y) for y in g["special"]] if s is not None]
+    prof_left, prof_right = min(s[0] for s in sliced), max(s[1] for s in sliced)
+    fl_left, fl_right = _mp_fontlab_margins(result)
+    reasons = []
+    v = result.get("verification") if isinstance(result.get("verification"), dict) else {}
+    status = v.get("status")
+    if status != "verified":
+        detail = v.get("reason") if isinstance(v.get("reason"), str) and v.get("reason") else (
+            "FontLab's element transform was estimated from its box, not read" if status == "calibrated" else "")
+        reasons.append(f"{name}: its outline read is '{status}'" + (f" ({detail})" if detail else ""))
+    check = {"profile_left": _tidy_number(round(prof_left, 3)), "profile_right": _tidy_number(round(g["advance"] - prof_right, 3)),
+             "fontlab_left": _tidy_number(fl_left) if fl_left is not None else None,
+             "fontlab_right": _tidy_number(fl_right) if fl_right is not None else None}
+    if fl_left is None:
+        check["agrees"] = None
+        reasons.append(f"{name}: FontLab's sidebearings could not be read, so its profile could not be checked against them")
+    else:
+        check["agrees"] = (abs(prof_left - fl_left) <= _MEASURE_CHECK_TOLERANCE
+                           and abs((g["advance"] - prof_right) - fl_right) <= _MEASURE_CHECK_TOLERANCE)
+        if not check["agrees"]:
+            reasons.append(f"{name}: its profile does not reproduce FontLab's sidebearings (left {check['profile_left']} against FontLab's "
+                           f"{check['fontlab_left']}, right {check['profile_right']} against FontLab's {check['fontlab_right']})")
+    g.update(check=check, reasons=reasons, verified=not reasons)
+    return g
+
+
+def _mp_pair(gl: dict, gr: dict, depth: float):
+    """The measurement of one pair with no kerning (add the kerning to every gap), or None when the glyphs share no height."""
+    lo, hi = max(gl["bottom"], gr["bottom"]), min(gl["top"], gr["top"])
+    if lo > hi + _MEASURE_EPS:
+        return None
+    hi = max(lo, hi)
+    adv, rsb, lsb = gl["advance"], gl["advance"] - gl["right"], gr["left"]
+
+    def raw(y):
+        a, b = _mp_slice(gl, y), _mp_slice(gr, y)
+        return None if a is None or b is None else (adv - a[1]) + b[0]
+
+    def limited(y):
+        a, b = _mp_slice(gl, y), _mp_slice(gr, y)
+        wl = depth if a is None else min(gl["right"] - a[1], depth)
+        wr = depth if b is None else min(b[0] - gr["left"], depth)
+        return rsb + wl + lsb + wr
+
+    uniform = list(range(math.ceil(lo - _MEASURE_EPS), math.floor(hi + _MEASURE_EPS) + 1)) or [(lo + hi) / 2]
+    heights = sorted(set(uniform) | {lo, hi} | {y for y in gl["special"] + gr["special"] if lo - _MEASURE_EPS <= y <= hi + _MEASURE_EPS})
+    vals = [(y, raw(y)) for y in heights]
+    inked = [i for i, (_y, val) in enumerate(vals) if val is not None]
+    smallest = None
+    if inked:
+        i = min(inked, key=lambda j: vals[j][1])
+        best_y, best = vals[i]
+        y_from, y_to = vals[max(i - 1, 0)][0], vals[min(i + 1, len(vals) - 1)][0]
+        for j in range(int((y_to - y_from) / _MEASURE_REFINE) + 1):
+            y = y_from + j * _MEASURE_REFINE
+            val = raw(y)
+            if val is not None and val < best:
+                best_y, best = y, val
+        smallest = (best, best_y)
+    raws = [r for r in (raw(y) for y in uniform) if r is not None]
+    return {"lo": lo, "hi": hi, "smallest": smallest, "mean_raw": sum(raws) / len(raws) if raws else None,
+            "mean_limited": sum(limited(y) for y in uniform) / len(uniform), "raw": raw, "limited": limited}
+
+
+def _mp_segments(g: dict) -> list:
+    """The glyph's closed contours as short straight pieces (curves flattened, at most _MEASURE_FLAT units each), with their boxes."""
+    if "segs" not in g:
+        segs = []
+        for pc in g["pieces"]:
+            if pc[0] == "L":
+                pts = [pc[1], pc[2]]
+            else:
+                ctrl = pc[1:]
+                n = max(4, int(math.ceil(sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(ctrl, ctrl[1:])) / _MEASURE_FLAT)))
+                pts = [_mp_point(pc, i / n) for i in range(n + 1)]
+            for a, b in zip(pts, pts[1:]):
+                segs.append((a, b, min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])))
+        g["segs"] = segs
+    return g["segs"]
+
+
+def _mp_point_seg(p, a, b) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    den = dx * dx + dy * dy
+    t = 0.0 if den == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / den))
+    return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+
+
+def _mp_seg_seg(p, q, r, s) -> float:
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    if cross(r, s, p) * cross(r, s, q) < 0 and cross(p, q, r) * cross(p, q, s) < 0:
+        return 0.0
+    return min(_mp_point_seg(p, r, s), _mp_point_seg(q, r, s), _mp_point_seg(r, p, q), _mp_point_seg(s, p, q))
+
+
+def _mp_closest(gl: dict, gr: dict, shift: float, bound: float) -> float:
+    """The shortest distance in any direction between the left glyph and the right glyph placed at x + shift. bound is a distance
+    between two points of the outlines already known, so only pieces within it of the other glyph are compared."""
+    best = bound
+    rl, rr = gr["left"] + shift, gr["right"] + shift
+    lsegs = [s for s in _mp_segments(gl) if s[3] >= rl - best and s[5] >= gr["bottom"] - best and s[4] <= gr["top"] + best]
+    rsegs = [((a[0] + shift, a[1]), (b[0] + shift, b[1]), x0 + shift, x1 + shift, y0, y1) for a, b, x0, x1, y0, y1 in _mp_segments(gr)
+             if x0 + shift <= gl["right"] + best and y1 >= gl["bottom"] - best and y0 <= gl["top"] + best]
+    for p, q, ax0, ax1, ay0, ay1 in lsegs:
+        for r, s, bx0, bx1, by0, by1 in rsegs:
+            gx, gy = max(bx0 - ax1, ax0 - bx1, 0.0), max(by0 - ay1, ay0 - by1, 0.0)
+            if gx >= best or gy >= best or math.hypot(gx, gy) >= best:
+                continue
+            best = min(best, _mp_seg_seg(p, q, r, s))
+            if best == 0.0:
+                return 0.0
+    return best
+
+
+def _mp_distance(gl: dict, gr: dict, m: dict, k: float) -> float:
+    shift = gl["advance"] + k
+    (lx, ly), (rx, ry) = gl["rightmost"], gr["leftmost"]
+    bound = math.hypot(rx + shift - lx, ry - ly)
+    if m["smallest"] is not None:
+        bound = min(bound, abs(m["smallest"][0] + k))
+    return _mp_closest(gl, gr, shift, bound + 1e-9)
+
+
+def _mp_r(value: float, places: int = 2):
+    return _tidy_number(round(value, places))
+
+
+_MEASURE_INSTRUCTION = (
+    "These numbers are COMPUTED by Glyphbridge from FontLab's outlines, advance widths, sidebearings and kerning; FontLab itself does not "
+    "measure gaps, so say 'computed from FontLab's values', never 'measured by FontLab'. A gap is horizontal, in font units, at one height "
+    "where both glyphs have ink: the left glyph's white space there (advance width minus its rightmost ink), plus the kerning, plus the "
+    "right glyph's white space (its leftmost ink); a negative gap means the glyphs reach past each other at that height. "
+    "mean_limited_gap counts each glyph's white space only up to depth behind its outermost ink, so a deep open side (under a T's bar, the "
+    "open side of an L) counts only that far, and a height where a glyph has no ink counts the full depth. suggested_kerning is the "
+    "whole-unit kerning that brings mean_limited_gap to the target, the mean limited gap of the reference pairs at their own kerning "
+    "(target.source says when the pair's own glyphs against themselves were used because no references were given; then say so). It is a "
+    "starting point for the designer, not a verdict: report it with the target, its references and the depth, and apply it "
+    "with set_kerning only after the person's permission. The default depth, 12.5 % of the em, was chosen on three fonts (Arial, "
+    "Candara, Gabriola); there the suggestions were about 2.5 % of the em from the designers' kerning, and in most pairs the designer "
+    "had left unkerned they suggested kerning anyway (of the pairs they said needed kerning, the designer had kerned only 2-16 %): say "
+    "so when the default was used, and tell the person when you report a suggestion for a pair that has no kerning. collides true means the suggestion leaves no horizontal gap at some "
+    "height; collision_limit is the most negative whole value that still leaves one. closest_distance is the shortest distance in any "
+    "direction between the two outlines, from curves turned into short straight pieces (about 0.1 unit accurate). status 'verified' "
+    "means every outline involved, the references' included, was verified against FontLab and its profile reproduced FontLab's "
+    "sidebearings; otherwise the numbers are shown but not confirmed, unverified_reasons says why, and no suggestion is given. A pair "
+    "with an error was not measured: report its reason, never a gap of 0. On an italic or slanted font horizontal slices do not follow "
+    "a slanted sidebearing, so the check can fail there for that reason.")
+
+
+def measure_pairs(pairs: Any = None, text: Any = None, references: Any = None, depth: Any = None, step: Any = None,
+                  profile: Any = None, confirmed_large_read: Any = None) -> dict:
+    """measure_pair_spacing (v0.114). Reads only: two kerning reads at most and one outline read per glyph."""
+    for label, value in (("profile", profile), ("confirmed_large_read", confirmed_large_read)):
+        if value is not None and not isinstance(value, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was read.")
+    if (pairs is None) == (text is None):
+        raise ToolError("Give exactly one of pairs (a list of [left, right] glyph names, optionally [left, right, kerning]) or text "
+                        "(a short string). Nothing was read.")
+    whatif: dict = {}
+    if pairs is not None:
+        if not isinstance(pairs, (list, tuple)) or not pairs:
+            raise ToolError("pairs must be a list of at least one [left, right] glyph-name pair. Nothing was read.")
+        names = []
+        for i, p in enumerate(pairs):
+            if isinstance(p, (list, tuple)) and len(p) == 3:
+                val = p[2]
+                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val != int(val):
+                    raise ToolError(f"pair {i + 1}: the third item, a 'what if' kerning value, must be a whole number of font units "
+                                    f"(got {val!r}). Nothing was read.")
+                whatif[i] = int(val)
+                p = list(p[:2])
+            names.append(p)
+        measured = _kern_pair_names(names)
+        count = len(measured)
+    else:
+        clean_text = _kern_text(text)
+        count = len(clean_text) - 1
+    refs = None
+    if references is not None:
+        try:
+            refs = _kern_pair_names(references)
+        except ToolError as exc:
+            raise ToolError(f"references: {str(exc).replace('pairs must', 'references must')} Nothing was read.") from None
+        if len(refs) > _MEASURE_MAX_REFERENCES:
+            raise ToolError(f"references may hold at most {_MEASURE_MAX_REFERENCES} pairs (got {len(refs)}). Nothing was read.")
+    for label, value in (("depth", depth), ("step", step)):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 1):
+            raise ToolError(f"{label} must be a number of font units of at least 1 (or left out). Nothing was read.")
+    if count > _MEASURE_MAX_PAIRS and confirmed_large_read is not True:
+        raise ToolError(
+            f"This request would measure {count} pairs, more than the {_MEASURE_MAX_PAIRS}-pair threshold, and nothing was read. Do NOT "
+            "repeat the call yet. Each pair reads two outlines and a large reply costs many tokens: tell the person how many pairs you want "
+            "to measure and why, and ask whether they approve. Only after they have said yes, call measure_pair_spacing again with the same "
+            "arguments and confirmed_large_read=true. Never set that flag without the person's approval.")
+
+    kern = (read_kerning(pairs=[list(p) for p in measured], confirmed_large_read=confirmed_large_read) if pairs is not None
+            else read_kerning(text=clean_text, confirmed_large_read=confirmed_large_read))
+    entries = kern["results"]
+    if refs is not None:
+        needed = list(refs)
+    else:
+        needed = []
+        for e in entries:
+            for nm in (e.get("left"), e.get("right")):
+                if "error" not in e and isinstance(nm, str) and (nm, nm) not in needed:
+                    needed.append((nm, nm))
+    kmap = {}
+    if needed:
+        ref_kern = read_kerning(pairs=[list(p) for p in needed], confirmed_large_read=confirmed_large_read)
+        kmap = {p: e for p, e in zip(needed, ref_kern["results"])}
+    upm = kern.get("units_per_em")
+    if (depth is None or step is None) and not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so the default depth and step cannot be set: give depth and step "
+                        "in font units. Nothing was changed.")
+    depth_used = float(depth) if depth is not None else float(max(1, _round_half_away(_MEASURE_DEPTH_SHARE * upm)))
+    step_used = float(step) if step is not None else float(max(1, _round_half_away(_MEASURE_STEP_SHARE * upm)))
+
+    glyphs: dict = {}
+
+    def glyph(name):
+        if name not in glyphs:
+            try:
+                data, result = _read_glyph_outline_with_reply(name)
+                glyphs[name] = _mp_build_glyph(name, data, result)
+            except ToolError as exc:
+                if str(exc) == NO_FONT:
+                    raise
+                glyphs[name] = {"name": name, "error": f"its outline could not be read: {exc}"}
+            except (TypeError, ValueError, KeyError, IndexError, ZeroDivisionError) as exc:
+                glyphs[name] = {"name": name, "error": f"its outline could not be measured (malformed data: {type(exc).__name__})"}
+        return glyphs[name]
+
+    def reference(a, b):
+        """(the reference's row, its glyphs' unverified reasons) or (None, why it gives no target)."""
+        e = kmap.get((a, b))
+        if e is None or "error" in e:
+            return None, f"the kerning of the reference {a}:{b} could not be read" + (f" ({e['error']})" if e and e.get("error") else "")
+        ga, gb = glyph(a), glyph(b)
+        for g in (ga, gb):
+            if "error" in g:
+                return None, f"the reference {a}:{b} cannot be measured: {g['name']}: {g['error']}"
+        m = _mp_pair(ga, gb, depth_used)
+        if m is None:
+            return None, f"the glyphs of the reference {a}:{b} share no height"
+        row = {"pair": [a, b], "kerning": e["value"], "mean_limited_gap": _mp_r(m["mean_limited"] + e["value"])}
+        return (row, ga["reasons"] + [r for r in gb["reasons"] if gb is not ga]), None
+
+    shared_target = None
+    if refs is not None:
+        rows, reasons, why = [], [], None
+        for a, b in refs:
+            got, why = reference(a, b)
+            if got is None:
+                break
+            rows.append(got[0])
+            reasons.extend(got[1])
+        shared_target = (None, why) if why else (rows, reasons)
+
+    out, total_rows = [], 0
+    for i, e in enumerate(entries):
+        entry: dict = {"left": e.get("left"), "right": e.get("right")}
+        if e.get("chars"):
+            entry["chars"] = e["chars"]
+        if "error" in e:
+            entry["error"] = f"not measured: {e['error']}"
+            out.append(entry)
+            continue
+        current = {"value": e["value"], "source": e["source"]}
+        current.update({key: e[key] for key in _KERN_SOURCE_CLASSES[e["source"]] if key in e})
+        k = whatif.get(i, e["value"])
+        entry["kerning_used"] = k
+        entry["kerning_source"] = "what if (nothing written)" if i in whatif else e["source"]
+        entry["current_kerning"] = current
+        gl, gr = glyph(e["left"]), glyph(e["right"])
+        bad = [g for g in (gl, gr) if "error" in g]
+        if bad:
+            entry["error"] = "not measurable: " + "; ".join(f"{g['name']}: {g['error']}" for g in bad)
+            out.append(entry)
+            continue
+        m = _mp_pair(gl, gr, depth_used)
+        if m is None:
+            entry["error"] = ("not measurable: the two glyphs share no height (one lies wholly above the other), so there is no "
+                              "horizontal gap")
+            out.append(entry)
+            continue
+        reasons = list(gl["reasons"]) + ([r for r in gr["reasons"]] if gr is not gl else [])
+        entry["measured_heights"] = [_mp_r(m["lo"]), _mp_r(m["hi"])]
+        if m["smallest"] is not None:
+            entry["smallest_gap"] = {"gap": _mp_r(m["smallest"][0] + k), "y": _mp_r(m["smallest"][1])}
+            entry["mean_gap"] = _mp_r(m["mean_raw"] + k)
+        else:
+            entry["smallest_gap"] = None
+            entry["smallest_gap_note"] = "no height in the measured range has ink of both glyphs, so there is no raw gap"
+        entry["mean_limited_gap"] = _mp_r(m["mean_limited"] + k)
+        if refs is not None:
+            rows, ref_reasons = shared_target if shared_target[0] is not None else (None, None)
+            target_why = None if rows is not None else shared_target[1]
+            source = "references"
+        else:
+            rows, ref_reasons, target_why, source = [], [], None, "self-pairs (fallback: no references were given)"
+            for a in dict.fromkeys((e["left"], e["right"])):
+                got, why = reference(a, a)
+                if got is None:
+                    rows, target_why = None, why
+                    break
+                rows.append(got[0])
+                ref_reasons.extend(got[1])
+        if rows is not None:
+            target = sum(r["mean_limited_gap"] for r in rows) / len(rows)
+            entry["target"] = {"mean_limited_gap": _mp_r(target), "source": source, "references": rows}
+            reasons += [r for r in ref_reasons if r not in reasons]
+        else:
+            entry["target"] = {"mean_limited_gap": None, "source": source, "why_none": target_why}
+        entry["status"] = "unverified" if reasons else "verified"
+        if reasons:
+            entry["unverified_reasons"] = reasons
+        if rows is not None and not reasons:
+            s = _round_half_away(target - m["mean_limited"])
+            entry["suggested_kerning"] = s
+            entry["change_from_current"] = s - e["value"]
+            if _num(upm) and abs(s) > upm:
+                entry["suggestion_beyond_upm"] = True
+            if m["smallest"] is not None:
+                entry["collides"] = m["smallest"][0] + s <= 0
+                entry["collision_limit"] = math.floor(-m["smallest"][0]) + 1
+            else:
+                entry["collides"] = False
+        else:
+            entry["suggested_kerning"] = None
+            entry["suggestion_withheld"] = ("the measurement is unverified (see unverified_reasons)" if reasons
+                                            else f"no target: {target_why}")
+        entry["closest_distance"] = _mp_r(_mp_distance(gl, gr, m, k), 1)
+        if entry.get("suggested_kerning") is not None and entry["suggested_kerning"] != k:
+            entry["closest_distance_at_suggestion"] = _mp_r(_mp_distance(gl, gr, m, entry["suggested_kerning"]), 1)
+        at_s = entry.get("closest_distance_at_suggestion", entry["closest_distance"])
+        if entry.get("collides") and isinstance(at_s, (int, float)) and at_s > 0.05:
+            entry["collision_note"] = ("the right glyph reaches into the left glyph's open side at some height without touching it "
+                                       "(closest_distance_at_suggestion is above 0)")
+        left_out = [g["name"] for g in (gl, gr) if g["open_count"]]
+        if left_out:
+            entry["open_contours_left_out"] = sorted(set(left_out))
+        if profile is not False:
+            rows_out, first = [], math.ceil((m["lo"] - _MEASURE_EPS) / step_used)
+            for j in range(first, math.floor((m["hi"] + _MEASURE_EPS) / step_used) + 1):
+                y = j * step_used
+                r = m["raw"](y)
+                rows_out.append({"y": _mp_r(y), "gap": "no ink" if r is None else _mp_r(r + k, 1), "limited_gap": _mp_r(m["limited"](y) + k, 1)})
+            entry["profile"] = rows_out
+            total_rows += len(rows_out)
+        out.append(entry)
+
+    # one call, one font and one master: every reply the call used must name the same ones
+    fonts = list(_FONT_CALLS)
+    if any(not _same_font((n, key), (fonts[0][0], fonts[0][1])) for n, key, _c in fonts[1:]):
+        raise ToolError("The font in front changed while the pairs were being measured, so the readings came from different fonts and "
+                        "were not combined. Nothing was changed: bring the right font to the front and repeat the call.")
+    if len({(c["master"], c["count"]) for c in _MASTER_CALLS}) > 1:
+        raise ToolError("FontLab's current master changed while the pairs were being measured, so the readings may come from different "
+                        "masters and were not combined. Nothing was changed: repeat the call.")
+    reply: dict = {"mode": "pairs" if pairs is not None else "text", "count": len(out),
+                   "units_per_em": _tidy_number(upm) if _num(upm) else None, "depth": _tidy_number(depth_used),
+                   "depth_source": ("given" if depth is not None else
+                                    f"default: {_MEASURE_DEPTH_SHARE:.1%} of the em, chosen on Arial, Candara and Gabriola, a starting value"),
+                   "step": _tidy_number(step_used), "results": out}
+    instruction = _MEASURE_INSTRUCTION
+    if total_rows > _MEASURE_MAX_ROWS and confirmed_large_read is not True:
+        for entry in out:
+            entry.pop("profile", None)
+        reply["profile_left_out"] = (f"The profiles would add {total_rows} rows, more than {_MEASURE_MAX_ROWS}, so they were left out; the "
+                                     "summaries are complete. To see them, ask the person first (many tokens), then repeat with "
+                                     "confirmed_large_read=true, or use a larger step or fewer pairs.")
+    mc = kern.get("master_count")
+    if isinstance(mc, int) and mc > 1:
+        instruction += f" This font has {mc} masters: this tool read one (master names it): say which when you report."
+    reply["agent_instruction"] = _named_master_wording(instruction)
+    return reply
+
+
+# --------------------------------------------------------------------------
+# render_glyph_line (v0.117, a research build; DECISIONS.md 2026-12-12: a picture with every flag of the kerning scan)
+# --------------------------------------------------------------------------
+# Draws a line of glyphs into a PNG from the replies the outline read, the width read and get_kerning already give: the listener is
+# unchanged and no new FontLab call is made. The rasteriser is R4's (2883-2884), Python's standard library only: curves flattened,
+# the nonzero rule, 4 x 4 samples a pixel, grey levels. It is Glyphbridge's drawing, not FontLab's rendering (no hinting).
+_RENDER_MAX_GLYPHS = 60          # glyphs in one call, line breaks not counted; more are refused before anything is read
+_RENDER_MAX_WIDTH = 2000         # pixels; a wider picture is refused after the reads (its width needs the advance widths)
+_RENDER_HEIGHT_DEFAULT = 140     # pixels per line
+_RENDER_HEIGHT_MIN, _RENDER_HEIGHT_MAX = 40, 400
+_RENDER_LINE_EMS = 1.35          # line height in ems; the baseline sits 1 em below the top of each line
+_RENDER_MARGIN_EMS = 0.12        # white margin left and right
+_RENDER_SAMPLES = 4              # samples a pixel, each way
+_RENDER_CURVE_STEPS = 16         # straight pieces per curve piece
+_RENDER_GAP_EMS = 0.5            # the gap left for a glyph whose advance width could not be read
+_RENDER_BREAK = "|"
+_RENDER_INSTRUCTION = (
+    "The picture is DRAWN by Glyphbridge from FontLab's outlines, advance widths and kerning (no hinting), not rendered by FontLab: say "
+    "'drawn from FontLab's outlines', never 'FontLab shows'. Show the picture to the person. Name every glyph in not_drawn (it left an "
+    "empty gap) and every glyph whose read is unverified. A 'what if' kerning was drawn only: nothing was written. This is a research "
+    "build: ask the person whether the picture appeared in the chat, and report their answer.")
+
+
+def _render_png(rows: list, height: int, upm: float) -> tuple:
+    """(png bytes, width, height) of rows of placed glyphs: each row a list of (x offset in font units, pieces). White ground, black ink."""
+    S = _RENDER_SAMPLES
+    scale = height / (_RENDER_LINE_EMS * upm)
+    margin = _RENDER_MARGIN_EMS * upm
+    edges, right = [], 0.0
+    for li, (placed, end) in enumerate(rows):
+        top = li * _RENDER_LINE_EMS * upm + upm                    # the baseline of this row, in font units from the picture's top
+        right = max(right, end)
+        for x0, pieces in placed:
+            for pc in pieces:
+                steps = 1 if pc[0] == "L" else _RENDER_CURVE_STEPS
+                pts = [_mp_point(pc, j / steps) for j in range(steps + 1)]
+                for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+                    ax, ay = (margin + x0 + xa) * scale * S, (top - ya) * scale * S
+                    bx, by = (margin + x0 + xb) * scale * S, (top - yb) * scale * S
+                    if ay != by:
+                        edges.append((ax, ay, bx, by, 1 if by > ay else -1))
+    width = max(1, int(math.ceil((right + 2 * margin) * scale)))
+    total = height * len(rows)
+    ws = width * S
+    cover = [bytearray(width) for _ in range(total)]
+    edges.sort(key=lambda e: min(e[1], e[3]))
+    active: list = []
+    k = 0
+    for ys in range(total * S):
+        yc = ys + 0.5
+        while k < len(edges) and min(edges[k][1], edges[k][3]) <= yc:
+            active.append(edges[k])
+            k += 1
+        active = [e for e in active if max(e[1], e[3]) > yc]
+        cross = sorted((ax + (yc - ay) * (bx - ax) / (by - ay), w) for ax, ay, bx, by, w in active if min(ay, by) <= yc < max(ay, by))
+        row = cover[ys // S]
+        wind = 0
+        for i, (x, w) in enumerate(cross):
+            wind += w
+            if wind == 0 or i + 1 == len(cross):
+                continue
+            a = max(0, int(math.ceil(x - 0.5)))
+            b = min(ws, int(math.ceil(cross[i + 1][0] - 0.5)))
+            if b <= a:
+                continue
+            pa, pb = a // S, (b - 1) // S
+            if pa == pb:
+                row[pa] += b - a
+            else:
+                row[pa] += S - a % S
+                for p in range(pa + 1, pb):
+                    row[p] += S
+                row[pb] += (b - 1) % S + 1
+    full = S * S
+    raw = b"".join(b"\x00" + bytes(255 - min(255, c * 255 // full) for c in r) for r in cover)
+
+    def chunk(tag: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body) & 0xffffffff)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, total, 8, 0, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    return png, width, total
+
+
+def _picture_reply(reply: dict) -> list:
+    """v0.117: a render_line reply (font fields added by _with_font) as the tool's content: its text part, then the picture."""
+    png = reply.pop("_png")
+    return [TextContent(type="text", text=json.dumps(reply, ensure_ascii=False, indent=2)), Image(data=png, format="png")]
+
+
+def render_line(text: Any = None, glyphs: Any = None, kerning: Any = None, height: Any = None) -> dict:
+    """render_glyph_line (v0.117). Reads only: one kerning read per line in text mode (one in all for glyphs), one outline read per glyph,
+    a width read for a glyph whose outline read gives no advance width. The PNG travels in the reply's "_png" key."""
+    if (text is None) == (glyphs is None):
+        raise ToolError("Give exactly one of text (characters, '|' between lines) or glyphs (a list of glyph names, '|' as an item between "
+                        "lines). Nothing was read.")
+    if height is not None and (isinstance(height, bool) or not isinstance(height, int)
+                               or not _RENDER_HEIGHT_MIN <= height <= _RENDER_HEIGHT_MAX):
+        raise ToolError(f"height must be a whole number of pixels from {_RENDER_HEIGHT_MIN} to {_RENDER_HEIGHT_MAX} (or left out). "
+                        "Nothing was read.")
+    px = height if height is not None else _RENDER_HEIGHT_DEFAULT
+    if text is not None:
+        if not isinstance(text, str):
+            raise ToolError("text must be a string. Nothing was read.")
+        lines_in = text.split(_RENDER_BREAK)
+        for i, line in enumerate(lines_in):
+            try:
+                _kern_text(line)
+            except ToolError as exc:
+                raise ToolError(f"line {i + 1} of text: {exc} (The bar character '|' starts a new line in text; to draw the bar "
+                                "glyph, give its name in glyphs.) Nothing was read.") from None
+        count = sum(len(line) for line in lines_in)
+    else:
+        if not isinstance(glyphs, (list, tuple)) or not glyphs:
+            raise ToolError("glyphs must be a list of glyph names, with '|' as an item between lines. Nothing was read.")
+        lines_in, cur = [], []
+        for i, n in enumerate(glyphs):
+            if n == _RENDER_BREAK:
+                lines_in.append(cur)
+                cur = []
+            elif isinstance(n, str) and _KERN_NAME_RE.match(n.strip() or "!"):
+                cur.append(n.strip())
+            else:
+                raise ToolError(f"glyphs item {i + 1} must be a glyph name of 1 to 63 characters from A-Z a-z 0-9 . _ - or '|' "
+                                f"(got {n!r}). Nothing was read.")
+        lines_in.append(cur)
+        if any(not line for line in lines_in):
+            raise ToolError("glyphs: every line needs at least one glyph name (check for a '|' at the start, at the end or twice). "
+                            "Nothing was read.")
+        count = sum(len(line) for line in lines_in)
+    if count > _RENDER_MAX_GLYPHS:
+        raise ToolError(f"This request would draw {count} glyphs, more than {_RENDER_MAX_GLYPHS} in one call. Nothing was read: draw "
+                        "fewer glyphs per call.")
+    whatif: dict = {}
+    if kerning is not None:
+        if not isinstance(kerning, (list, tuple)):
+            raise ToolError("kerning must be a list of [left, right, value] 'what if' values. Nothing was read.")
+        for i, item in enumerate(kerning):
+            ok = isinstance(item, (list, tuple)) and len(item) == 3
+            val = item[2] if ok else None
+            if (not ok or not all(isinstance(n, str) and _KERN_NAME_RE.match(n.strip() or "!") for n in item[:2])
+                    or isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val != int(val)):
+                raise ToolError(f"kerning item {i + 1} must be [left, right, value]: two glyph names and a whole number of font units "
+                                f"(got {item!r}). Nothing was read.")
+            whatif[(item[0].strip(), item[1].strip())] = int(val)
+
+    # the kerning of each neighbouring pair: it also tells, in text mode, which glyph each character is
+    upm = None
+    lines: list = []                       # per line: [glyph name or None, ...] and the kerning entries between them
+    if text is not None:
+        for line in lines_in:
+            kern = read_kerning(text=line)
+            upm = kern.get("units_per_em", upm)
+            entries = kern["results"]
+            names = [e.get("left") if isinstance(e.get("left"), str) else None for e in entries]
+            last = entries[-1].get("right")
+            names.append(last if isinstance(last, str) else None)
+            why = {}
+            for j, e in enumerate(entries):
+                if "error" in e:
+                    for idx, key in ((j, "left"), (j + 1, "right")):
+                        if not isinstance(e.get(key), str):
+                            why.setdefault(idx, e["error"])
+            lines.append({"chars": line, "names": names, "entries": entries, "why": why})
+    else:
+        pairs = [[a, b] for line in lines_in for a, b in zip(line, line[1:])]
+        entries_all = []
+        if pairs:
+            kern = read_kerning(pairs=pairs)
+            upm = kern.get("units_per_em")
+            entries_all = kern["results"]
+        k = 0
+        for line in lines_in:
+            n = len(line) - 1
+            lines.append({"names": list(line), "entries": entries_all[k:k + n], "why": {}})
+            k += n
+    glyph_cache: dict = {}
+
+    def glyph(name):
+        if name not in glyph_cache:
+            g: dict = {"name": name}
+            try:
+                data, result = _read_glyph_outline_with_reply(name)
+                adv = result.get("advance_width")
+                if not (_num(adv) and math.isfinite(adv)):
+                    adv = read_glyph_width(name).get("width")
+                g["advance"] = float(adv) if _num(adv) and math.isfinite(adv) else None
+                pieces, _open, why = _mp_glyph_pieces(data, result)
+                v = result.get("verification") if isinstance(result.get("verification"), dict) else {}
+                g["status"] = v.get("status") if isinstance(v.get("status"), str) else "unknown"
+                g["pieces"] = pieces or []
+                if why and not (result.get("empty") and not data.get("component_count")):
+                    g["why"] = why                   # an empty glyph without components (a space) is drawn as its white space
+                if _open:
+                    g["open_contours_left_out"] = _open
+            except ToolError as exc:
+                if str(exc) == NO_FONT:
+                    raise
+                g.update(advance=None, pieces=[], status="not read", why=f"its outline could not be read: {exc}")
+            except (TypeError, ValueError, KeyError, IndexError, ZeroDivisionError) as exc:
+                g.update(advance=None, pieces=[], status="not read", why=f"its outline could not be drawn (malformed data: {type(exc).__name__})")
+            glyph_cache[name] = g
+        return glyph_cache[name]
+
+    if not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so the picture cannot be scaled. Nothing was changed.")
+    rows, pair_out, not_drawn, used_whatif = [], [], [], set()
+    for li, line in enumerate(lines):
+        x, placed = 0.0, []
+        for j, name in enumerate(line["names"]):
+            if name is None:
+                g = {"name": None, "advance": None, "pieces": [], "status": "not read",
+                     "why": line["why"].get(j, "no glyph could be found for this character")}
+            else:
+                g = glyph(name)
+            if g["pieces"]:
+                placed.append((x, g["pieces"]))
+            if g.get("why"):
+                item = {"line": li + 1, "position": j + 1, "glyph": name, "why": g["why"]}
+                if "chars" in line:
+                    item["char"] = line["chars"][j]
+                not_drawn.append(item)
+            x += g["advance"] if g["advance"] is not None else _RENDER_GAP_EMS * upm
+            if j < len(line["entries"]):
+                e = line["entries"][j]
+                a, b = line["names"][j], line["names"][j + 1]
+                entry: dict = {"line": li + 1, "left": a, "right": b}
+                if (a, b) in whatif:
+                    k = whatif[(a, b)]
+                    used_whatif.add((a, b))
+                    entry.update(kerning_used=k, kerning_source="what if (nothing written)")
+                    if "error" not in e:
+                        entry["current_kerning"] = e["value"]
+                elif "error" in e:
+                    k = 0
+                    entry.update(kerning_used=0, kerning_note=f"drawn without kerning: it could not be read ({e['error']})")
+                else:
+                    k = e["value"]
+                    entry.update(kerning_used=k, kerning_source=e["source"])
+                x += k
+                pair_out.append(entry)
+        rows.append((placed, x))
+
+    fonts = list(_FONT_CALLS)
+    if any(not _same_font((n, key), (fonts[0][0], fonts[0][1])) for n, key, _c in fonts[1:]):
+        raise ToolError("The font in front changed while the line was being read, so the readings came from different fonts and were not "
+                        "drawn. Nothing was changed: bring the right font to the front and repeat the call.")
+    if len({(c["master"], c["count"]) for c in _MASTER_CALLS}) > 1:
+        raise ToolError("FontLab's current master changed while the line was being read, so the readings may come from different masters "
+                        "and were not drawn. Nothing was changed: repeat the call.")
+    width_px = int(math.ceil((max(r[1] for r in rows) + 2 * _RENDER_MARGIN_EMS * upm) * px / (_RENDER_LINE_EMS * upm)))
+    if width_px > _RENDER_MAX_WIDTH:
+        raise ToolError(f"The picture would be {width_px} pixels wide, more than {_RENDER_MAX_WIDTH}. The glyphs were read, nothing was "
+                        "drawn or changed: use a smaller height, fewer glyphs per line, or more lines.")
+    png, w, h = _render_png(rows, px, float(upm))
+    drawn = [g for g in glyph_cache.values() if not g.get("why") and g["pieces"]]
+    reply: dict = {"lines": [line.get("chars", " ".join(n or "?" for n in line["names"])) for line in lines],
+                   "units_per_em": _tidy_number(upm), "picture": {"width_px": w, "height_px": h, "format": "PNG", "line_height_px": px},
+                   "glyphs": {g["name"]: g["status"] for g in glyph_cache.values()}, "pairs": pair_out}
+    unverified = sorted(g["name"] for g in drawn if g["status"] != "verified")
+    if unverified:
+        reply["drawn_from_unverified_reads"] = unverified
+    if not_drawn:
+        reply["not_drawn"] = not_drawn
+    unused = [f"{a}:{b}" for a, b in whatif if (a, b) not in used_whatif]
+    if unused:
+        reply["what_if_not_in_line"] = unused
+    left_out = sorted(g["name"] for g in glyph_cache.values() if g.get("open_contours_left_out"))
+    if left_out:
+        reply["open_contours_left_out"] = left_out
+    instruction = _RENDER_INSTRUCTION
+    mc = next((c["count"] for c in reversed(_MASTER_CALLS) if isinstance(c.get("count"), int)), None)
+    if isinstance(mc, int) and mc > 1:
+        instruction += f" This font has {mc} masters: this picture shows one (master names it): say which when you report."
+    reply["agent_instruction"] = _named_master_wording(instruction)
+    reply["_png"] = png
+    return reply
 
 
 # --------------------------------------------------------------------------
@@ -6269,6 +7159,84 @@ def get_kerning(pairs: list[list[str]] | None = None, text: str | None = None, c
     """
     _note_client(ctx)
     return _with_font_master(master, read_kerning, pairs, text, confirmed_large_read)
+
+
+@_tool()
+def measure_pair_spacing(pairs: list[list[Any]] | None = None, text: str | None = None, references: list[list[str]] | None = None,
+                         depth: float | None = None, step: float | None = None, profile: bool | None = None,
+                         confirmed_large_read: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Measure the white space between glyph pairs of the font open in FontLab 8 and suggest a kerning value. Reading only: nothing is
+    written. Apply a suggestion with set_kerning only after the person's permission. The numbers are COMPUTED by Glyphbridge from FontLab's outlines, advance widths, sidebearings and kerning (the same reads as
+    get_glyph_outline and get_kerning); FontLab itself does not measure gaps.
+
+    Give exactly one of: pairs, a list of [left, right] glyph names such as [["T", "o"], ["A", "V"]], where a pair may carry a third
+    item, a 'what if' kerning value in whole font units ([["T", "o", -80]]): it is measured as if that value were set, and nothing is
+    written; or text, a string whose neighbouring characters are the pairs (as in get_kerning). More than 50 pairs in one call are refused
+    until the PERSON has approved it: say how many and why, ask, and only after their yes repeat with confirmed_large_read=true. Never set
+    that flag on your own.
+
+    references: up to 10 spacing reference pairs the font is already spaced by, such as [["n", "n"], ["o", "o"]] for lowercase,
+    [["H", "H"], ["O", "O"]] for capitals or [["H", "o"]] for a mixed pair. Without references the pair's own glyphs against themselves
+    are used (for T:o, T:T and o:o), and the reply says so.
+
+    How it measures: each glyph is sliced at every whole font unit of its height and at the exact height of every node and curve
+    extreme; lines and curves are cut exactly. Open contours have no ink and are left out, with a note. The pair is measured over the
+    heights where both glyphs have ink (measured_heights). A raw gap at one height is the left glyph's white space there (advance width
+    minus its rightmost ink) plus the kerning plus the right glyph's white space (its leftmost ink). smallest_gap gives the smallest raw
+    gap and its height, refined to 0.01 units; mean_gap the mean over whole-unit heights. mean_limited_gap counts each glyph's white
+    space only up to depth behind its outermost ink, so a deep open side (under a T's bar, the open side of an L) counts only that far; a
+    height where a glyph has no ink counts the full depth. depth (font units) defaults to 12.5 % of the em, chosen on three fonts (Arial, Candara, Gabriola), where the
+    suggestions were about 2.5 % of the em from the designers' kerning and suggested kerning for most pairs the designer had left
+    unkerned.
+
+    suggested_kerning: the whole-unit kerning (halves away from zero, as FontLab stores kerning) that brings mean_limited_gap to the
+    target, the mean limited gap of the references at their own kerning; change_from_current says how far that is from the current
+    value; suggestion_beyond_upm flags one set_kerning would refuse. collides true means the suggestion leaves no horizontal gap at some
+    height, and collision_limit is the most negative whole value that still leaves one. closest_distance (and
+    closest_distance_at_suggestion) is the shortest distance in any direction between the two outlines, about 0.1 unit accurate.
+
+    profile (default true): rows at every step font units (default 2 % of the em) of the measured heights, with the raw gap ('no ink'
+    where a glyph has none) and the depth-limited gap. More than 500 rows in one reply are left out unless confirmed_large_read is true;
+    the summaries are always complete.
+
+    status 'verified' needs every outline involved (the references' too) to be verified by the outline read and its profile to
+    reproduce FontLab's own left and right sidebearings; otherwise the numbers are shown as unverified, unverified_reasons says why, and
+    no suggestion is given. A pair FontLab's read cannot support is not measured and says why, never a gap of 0: a composite glyph on
+    FontLab's older read route (it returns no component ink), an empty glyph, two glyphs that share no height. Every read of one call
+    must come from the same font and master, otherwise the call is refused. With several fonts open, an unsaved font in front is refused
+    as in get_kerning. Horizontal slices do not follow a slanted sidebearing, so on an italic font the check can fail for that reason.
+    On a font with two masters it has run live, on the current master and on a named one.
+
+    MASTER_PARAM
+    """
+    _note_client(ctx)
+    return _with_font_master(master, measure_pairs, pairs, text, references, depth, step, profile, confirmed_large_read)
+
+
+@_tool()
+def render_glyph_line(text: str | None = None, glyphs: list[str] | None = None, kerning: list[list[Any]] | None = None,
+                      height: int | None = None, master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Draw a line of glyphs of the font open in FontLab 8 as a picture (PNG), at their current kerning or at 'what if' values, so that
+    the person can judge spacing and kerning by eye, see where glyphs clash, and compare before and after. Reading only: nothing is
+    written. The picture is DRAWN by Glyphbridge from FontLab's outlines, advance widths and kerning (the same reads as
+    get_glyph_outline and get_kerning, no hinting); it is not FontLab's own rendering.
+
+    Give exactly one of: text, characters as in get_kerning ("ARTRN", "HOTOH"), where '|' starts a new line ("TdTo|TqTo"; to draw the
+    bar glyph itself, use glyphs); or glyphs, a list of glyph names, with "|" as an item between lines (["T", "d", "|", "T", "o"]).
+    At most 60 glyphs per call. kerning (optional): 'what if' values [[left, right, value], ...] in whole font units, drawn as if set,
+    for every place the pair occurs; nothing is written; the reply gives the current value beside each one. height (optional): pixels per
+    line, 40 to 400, default 140. A picture wider than 2000 pixels is refused after the reads: use a smaller height or shorter lines.
+
+    The reply is the picture and a text part: each pair's kerning_used and its source, each glyph's read status, not_drawn (glyphs
+    left as an empty gap of their advance width, with the reason: a composite on FontLab's older read route, which returns no component
+    ink; a character or name with no glyph), and drawn_from_unverified_reads. Open contours have no ink and are not drawn. Every read
+    of one call must come from the same font and master, otherwise the call is refused. With several fonts open, an unsaved font in
+    front is refused as in get_kerning.
+
+    MASTER_PARAM
+    """
+    _note_client(ctx)
+    return _picture_reply(_with_font_master(master, render_line, text, glyphs, kerning, height))
 
 
 @_tool()

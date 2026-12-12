@@ -130,7 +130,7 @@ print("1h  no font open                       ->", lpost("/glyph/create", {"name
 CUR["font"] = Font(); print("1i  /version                           ->", lget("/version")[1])
 
 # ---------------------------------------------------------------- server with the SDK stubbed ----
-for modname in ("mcp", "mcp.server", "mcp.server.mcpserver", "mcp.server.mcpserver.exceptions"):
+for modname in ("mcp", "mcp.server", "mcp.server.mcpserver", "mcp.server.mcpserver.exceptions", "mcp.types"):
     sys.modules[modname] = types.ModuleType(modname)
 class ToolError(Exception): pass
 class MCPServer:
@@ -138,6 +138,8 @@ class MCPServer:
     def tool(self): return lambda f: f
 sys.modules["mcp.server"].MCPServer = MCPServer
 sys.modules["mcp.server.mcpserver"].Context = type("Context", (), {})  # server v0.34
+sys.modules["mcp.server.mcpserver"].Image = type("Image", (), {})  # server v0.117 (render_glyph_line)
+sys.modules["mcp.types"].TextContent = type("TextContent", (), {})  # server v0.117
 sys.modules["mcp.server.mcpserver.exceptions"].ToolError = ToolError
 spec = importlib.util.spec_from_file_location("srv", find("glyphbridge_mcp_server.py"))
 srv = importlib.util.module_from_spec(spec); spec.loader.exec_module(srv)
@@ -1577,8 +1579,9 @@ print("22q finish_changes makes no listener call: no font fields:", [k for k in 
 _src22 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 _tools22 = _re19.findall(r"@_tool\(\)\ndef (\w+)\((?:.|\n)*?\n    return (.*)\n", _src22)
 print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if not ret.startswith("_with_font(")
-                                                                  and not ret.startswith("_with_font_master(master, ")],    # v0.105: it calls _with_font
-      "| through _with_font_master:", sum(ret.startswith("_with_font_master(master, ") for _n, ret in _tools22),
+                                                                  and not ret.startswith(("_with_font_master(master, ",     # v0.105: it calls _with_font
+                                                                                          "_picture_reply(_with_font_master(master, "))],  # v0.117
+      "| through _with_font_master:", sum(ret.startswith(("_with_font_master(master, ", "_picture_reply(_with_font_master(master, ")) for _n, ret in _tools22),
       "| _with_font_master ends in _with_font:", _src22[_src22.index("def _with_font_master("):].split("\ndef ", 1)[0].count("return _with_font(fn, *args)"))
 print("22s headers read inside _do_request    :", "_note_font_headers(getattr(resp, \"headers\", None))" in _src22[_src22.index("def _do_request("):_src22.index("def _call_listener(")])
 # v0.39: a ToolError carries the font_note (test 277: a failed first call after a window switch hid the switch).

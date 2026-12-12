@@ -114,3 +114,7 @@ From MM4 2747–2771 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener
 - **Cubic outlines:** node moves, an added cubic contour, sidebearings with `master` and outline reads were `verified` on each master, with FontLab's current master unmoved by the named writes.
 - **Components:** each master's component names that master's source layer, and a sidebearing change of the source on `Bold` moved the composite on `Bold` only. `add_contours` beside a component worked on both masters; a node move on a component's contour was refused, and so was `set_glyph_sidebearings` with `master` on a layer holding a component.
 - **Not a master matter, found here:** `set_glyph_sidebearings` right after a node move ([geometry.md](geometry.md) §8c).
+
+## 14. Measuring pairs on two masters (PS)
+
+From PS 2843–2846 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, server 0.114, listener 0.244; `Bold` added with Add Layer, not filled. `measure_pair_spacing` read the current master `Bold`, and with `master` `Regular` it read `Regular` while FontLab's current master stayed `Bold`; the values matched the predictions on both ([spacing.md](spacing.md)). Seen again: the new master already held the widths of `Regular` (2844; FontLab carries a width over, MM3 2198).

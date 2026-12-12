@@ -4,6 +4,38 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.117 (2026-12-12): `render_glyph_line`, a picture of a line of glyphs (a research build)
+
+Built after the user's "Yes. Build v0.117 as described.", for the design of 2026-12-12 (a picture with every flag of the kerning scan; [DECISIONS.md](DECISIONS.md)) and research R4 2880–2884. Server only; the listener stays 0.244. Stub-tested, and checked against the real MCP SDK (32 tools; no output schema; a text block and an `image/png` block); not yet run live.
+
+- New tool `render_glyph_line` (32 tools): `text` (characters, `|` between lines) or `glyphs` (names, `"|"` between lines), at most 60 glyphs; `kerning`, 'what if' values drawn only; `height` 40–400 px a line, default 140; `master`. It reads each glyph's outline (the width read for a glyph whose outline read gives no advance width, such as `space`) and the kerning of each neighbouring pair, and draws a PNG with R4's rasteriser (standard library only: curves flattened, the nonzero rule, 4 × 4 samples a pixel). The reply is a text part (each pair's `kerning_used` and source, each glyph's read status, `not_drawn` with the reason, `drawn_from_unverified_reads`, `what_if_not_in_line`) and the picture. A glyph that cannot be drawn leaves the gap of its advance width (half an em when unknown); more than 60 glyphs is refused before any read, a picture wider than 2,000 pixels after the reads. One font and one master per call, as in `measure_pair_spacing`. Its `agent_instruction` asks the agent to say "drawn from FontLab's outlines" and, as a research build, to ask the person whether the picture appeared.
+- Imports `Image` (`mcp.server.mcpserver`), `TextContent` (`mcp.types`), `struct` and `zlib`. The three harnesses that stub the SDK stub the two names.
+- Tests: five harnesses PASS at 6669 + 153 + 121 + 2238 + 314 lines. New: server_analysis r1–r9 (pixels at positions worked out by hand, both picture widths, a 'what if' value, a composite on the older route and a name with no glyph left as gaps, an empty glyph drawn as white space, text mode, both limits, every refusal before a read, a change of font, the tool's two content parts and the master header on every read). create_unicode 22r also accepts a tool that returns through `_picture_reply(_with_font_master(...))`.
+
+## Server v0.116 (2026-12-12): the default depth 12.5 %
+
+Built after the user's "Yes. Build v0.116 as described.", the user's choice after 2851 and R1 (2852–2861). Stub-tested; run live as a script in V116 2862 ([LIVE-TESTS.md](LIVE-TESTS.md)), on Gabriola rather than the proposed Arial, because FontLab was minimized with Gabriola in front.
+
+- `measure_pair_spacing`: the default depth is 12.5 % of the em (was 15 %); `depth_source` shows one decimal ("12.5%"); the description and `agent_instruction` say it was chosen on Arial, Candara and Gabriola, and warn that suggestions tend to kern pairs the designer left unkerned.
+- The user's rule on suggestions ([DECISIONS.md](DECISIONS.md), 2026-12-12): the description and `agent_instruction` say to apply a suggestion with `set_kerning` only after the person's permission.
+- Tests: five harnesses PASS at 6669 + 117 + 121 + 2238 + 314 lines (server m16 new). Mutation run: 26 of 26 caught (two new: the share, the one-decimal format).
+
+## Server v0.115 (2026-12-12): the default depth chosen on Arial
+
+Built in autonomous mode, after the benchmark of 2849, by the method of the user's design (the default depth comes from a benchmark). Run live as a script in 2850 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+- `measure_pair_spacing`: the default depth is 15 % of the em (was 10 %), chosen on Arial; its description, `depth_source` and `agent_instruction` say so, with the average distance from the designer's kerning (54 units in 2048).
+- The sentence that the tool had not yet run on a font with several masters is gone from its description and replies (run live 2845, 2846).
+- Tests: five harnesses PASS at 6669 + 113 + 121 + 2238 + 314 lines (server m0 new; the hand-worked cases keep a 10 % depth). Mutation run: 24 of 24 caught.
+
+## Server v0.114 (2026-12-12): `measure_pair_spacing`
+
+Built after the user's "Yes. Build v0.114 as described." (the design of 2026-12-12, five choices, one question at a time). Server only; the listener stays 0.244. Stub-tested; `--check` could not reach a listener (FontLab not running) at the build; run live afterwards in PS 2834–2849 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+- New tool `measure_pair_spacing` (31 tools): it reads the pairs' kerning (and the references'), and each glyph's outline once, and computes the horizontal gap at every whole-unit height and at every node and curve-extreme height where both glyphs have ink; the smallest gap refined to 0.01; a depth-limited mean gap (depth 10 % of the UPM by default); a suggested kerning that matches the mean of named reference pairs (the pair's own glyphs against themselves as a stated fallback), rounded halves away from zero; a collision check and the shortest distance in any direction; profile rows every 2 % of the UPM. Each glyph's profile must reproduce FontLab's sidebearings; no suggestion unless every outline involved is `verified`. Refused or not measured, never a 0: a composite on the legacy route, an empty glyph, no shared height, a font or master that changes during the call. `master` reaches both reads.
+- `read_glyph_outline` split into a fetch and `_outline_from_reply` (unchanged behaviour), so the tool also sees the listener's reply.
+- Tests: five harnesses PASS at 6669 + 112 + 121 + 2238 + 314 lines. New: server_analysis m1–m15 (rectangles and a T beside a ring with hand-worked predictions, a slanted stem against a circle, quadratic outlines on both routes, every refusal and limit). Mutation run: 24 of 24 caught, after the first run found two guards untested (no-ink heights, the refinement of the smallest gap). Timed apart from the tests: 50 pairs of 100 glyphs with 384 nodes each, 5.4 s in the server.
+
 ## Installer v1.0.1 (2026-12-08): output in the right order
 
 Built after the user's "Yes. Build installer v1.0.1 as described." Found in INS 2832: in a pipe Python held back the installer's own lines while pip wrote at once, so pip's lines came before the header. `main()` now sets the output to send each line at once (`sys.stdout.reconfigure(line_buffering=True)`, skipped where the output cannot be reconfigured). Tests: five harnesses PASS at 6669 + 58 + 121 + 2238 + 314 lines; changed only the installer's version line. Run live: INS 2833 (the order as predicted). The listener and the server are unchanged.

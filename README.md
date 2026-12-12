@@ -2,7 +2,7 @@
 
 Lets AI agents read and edit fonts open in **FontLab 8** through the Model Context Protocol (MCP). Two parts work together: a **listener** that runs inside FontLab, and an **MCP server** that your AI app starts.
 
-What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values, kerning pairs and kerning groups; create and delete glyphs; set widths, sidebearings and codepoints; set and remove kerning between two glyphs or kerning classes; rename and remove kerning groups; draw straight and cubic outlines, closed or open; move nodes and add or remove contours in an existing outline; place and remove components; expand element transformations; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
+What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values, kerning pairs and kerning groups; create and delete glyphs; set widths, sidebearings and codepoints; set and remove kerning between two glyphs or kerning classes; rename and remove kerning groups; measure the white space between two glyphs and get a suggested kerning value; draw straight and cubic outlines, closed or open; move nodes and add or remove contours in an existing outline; place and remove components; expand element transformations; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
 
 License: [LICENSE](LICENSE).
 

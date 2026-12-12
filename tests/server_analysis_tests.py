@@ -21,7 +21,14 @@ class MCPServer:
     def tool(self): return lambda f: f
 m2.MCPServer=MCPServer
 m3.Context=type("Context",(),{})  # server v0.34 imports it for the tools' ctx parameter
-sys.modules.update({"mcp":m1,"mcp.server":m2,"mcp.server.mcpserver":m3,"mcp.server.mcpserver.exceptions":m4})
+class Image:  # server v0.117: render_glyph_line returns the SDK's Image beside a TextContent
+    def __init__(self, path=None, data=None, format=None): self.path, self.data, self.format = path, data, format
+m3.Image=Image
+m5=types.ModuleType("mcp.types")
+class TextContent:
+    def __init__(self, type=None, text=None): self.type, self.text = type, text
+m5.TextContent=TextContent
+sys.modules.update({"mcp":m1,"mcp.server":m2,"mcp.server.mcpserver":m3,"mcp.server.mcpserver.exceptions":m4,"mcp.types":m5})
 import importlib.util
 spec=importlib.util.spec_from_file_location("srv",_find("glyphbridge_mcp_server.py")); srv=importlib.util.module_from_spec(spec); spec.loader.exec_module(srv)
 
@@ -239,3 +246,380 @@ r=srv.analyze_outline(d); print("6h no FontLab bbox:",r["verification"]["status"
 # 7. matrix descriptions
 for mx in ((1,0,0,1,0,0),(0.9514648914337158,0,0,0.9686431884765625,15,24),(1,0,0.17632697522640228,1,0,0),(-1,0,0,1,466,0),(math.cos(0.5),math.sin(0.5),-math.sin(0.5),math.cos(0.5),0,0)):
     print("7",srv._describe_matrix(mx))
+
+# ======================= v0.114: measure_pair_spacing (faked listener replies) =======================
+print("\n==== v0.114 measure_pair_spacing ====")
+print("m0 default depth share:", srv._MEASURE_DEPTH_SHARE, "| the hand predictions below use 10 %")
+_SHARE0 = srv._MEASURE_DEPTH_SHARE
+srv._MEASURE_DEPTH_SHARE = 0.10
+KAPPA = 0.5522847498
+
+def rect_nodes(x0, y0, x1, y1):
+    return [(x0, y0, "Move", False), (x1, y0, "On", False), (x1, y1, "On", False), (x0, y1, "On", False)]
+
+def circle_nodes(cx, cy, r):
+    k = KAPPA * r
+    return [(cx + r, cy, "Move", True), (cx + r, cy + k, "Curve", False), (cx + k, cy + r, "Curve", False), (cx, cy + r, "On", True),
+            (cx - k, cy + r, "Curve", False), (cx - r, cy + k, "Curve", False), (cx - r, cy, "On", True),
+            (cx - r, cy - k, "Curve", False), (cx - k, cy - r, "Curve", False), (cx, cy - r, "On", True),
+            (cx + k, cy - r, "Curve", False), (cx + r, cy - k, "Curve", False)]
+
+def legacy(name, nodes, width, comp=0, left_off=0.0):
+    """A legacy-route outline reply whose FontLab box and margins agree with its nodes (left_off breaks the left margin)."""
+    xs = [n[0] for n in nodes]; ys = [n[1] for n in nodes]
+    box = bb(min(xs), max(xs), min(ys), max(ys))
+    return mk(name, nodes, box, {"left": min(xs) + left_off, "right": width - max(xs), "width": float(width)}, comp)
+
+def modern(name, contours, width, comp=0):
+    """A modern-first reply (listener 0.120+): contours as (closed, [(x, y, kind)]) with kind On / Curve."""
+    mcs, on = [], []
+    for ci, (closed, pts) in enumerate(contours):
+        mcs.append({"index": ci, "closed": closed, "clockwise": True,
+                    "nodes": [{"x": float(x), "y": float(y), "isOn": k == "On", "isCurve": k == "Curve", "smooth": False} for x, y, k in pts]})
+        on += [(x, y) for x, y, k in pts]
+    xs = [p[0] for p in on]
+    return {"open": True, "found": True, "name": name, "source": "modern", "component_count": comp,
+            "modern_outline": {"available": True, "contours": mcs, "node_count": len(on),
+                               "margins": {"lsb": min(xs), "rsb": width - max(xs), "advance": float(width)}}}
+
+GLYPHS = {
+    "ha": legacy("ha", rect_nodes(50, 0, 250, 700), 300),                 # lsb 50, rsb 50
+    "hb": legacy("hb", rect_nodes(60, 0, 260, 700), 320),                 # lsb 60, rsb 60
+    "hc": legacy("hc", rect_nodes(60.5, 0, 260.5, 700), 321),             # lsb 60.5: ha:hc = 110.5
+    "T": legacy("T", rect_nodes(0, 640, 600, 700) + rect_nodes(270, 0, 330, 640), 600),
+    "o": legacy("o", circle_nodes(300, 260, 260) + circle_nodes(300, 260, 180), 600),
+    "comp": legacy("comp", rect_nodes(50, 0, 250, 700), 300, comp=1),
+    "empty": mk("empty", [], bb(0, 0, 0, 0), {"left": 0, "right": 0, "width": 500.0}),
+    "off": legacy("off", rect_nodes(50, 0, 250, 700), 300, left_off=5.0),
+    "far": legacy("far", rect_nodes(1500, 0, 1600, 700), 4000),           # self-pair gap 3900
+    "zz": legacy("zz", rect_nodes(-20, 0, 320, 700), 300),                # sidebearings -20 / -20
+    "lp": legacy("lp", rect_nodes(0, 0, 60, 500) + rect_nodes(250, 0, 300, 500), 300),
+    "dot": legacy("dot", rect_nodes(0, 200, 50, 250), 50),
+    "neg": legacy("neg", rect_nodes(-85, 0, 385, 700), 300),             # sidebearings -85 / -85: limited self gap -170
+    "quote": legacy("quote", rect_nodes(50, 600, 100, 700), 150),
+    "period": legacy("period", rect_nodes(50, 0, 100, 100), 150),
+    "mo": modern("mo", [(True, [(40, 0, "On"), (560, 0, "On"), (560, 520, "On"), (40, 520, "On")]),
+                        (False, [(100, 100, "On"), (200, 300, "On")])], 600, comp=1),
+}
+KERN = {("T", "o"): (-80, "glyph : class", {"right_class": "o_cls"})}
+CHARS = {"T": "T", "o": "o", "a": "ha", "b": "hb"}
+LOG = []
+srv._require_listener = lambda *a, **k: None
+
+def _kern_entry(a, b):
+    v, s, extra = KERN.get((a, b), (0, "none", {}))
+    if a not in GLYPHS or b not in GLYPHS:
+        return {"left": a, "right": b, "error": f"no glyph named '{a if a not in GLYPHS else b}'"}
+    return dict({"left": a, "right": b, "value": v, "source": s}, **extra)
+
+def fake_get(path):
+    LOG.append(("GET", path, srv._target_headers("GET", path)))
+    if path.startswith("/glyph/outline?name="):
+        name = srv.unquote(path.split("=", 1)[1].split("&")[0])
+        if name not in GLYPHS:
+            return {"open": True, "found": False}
+        return copy.deepcopy(GLYPHS[name])
+    raise AssertionError("unexpected GET " + path)
+
+def fake_post(path, payload, timeout=None):
+    LOG.append(("POST", path, srv._target_headers("POST", path)))
+    assert path == "/kerning/pairs", path
+    if "pairs" in payload:
+        res = [_kern_entry(a, b) for a, b in payload["pairs"]]
+    else:
+        t = payload["text"]
+        res = []
+        for c1, c2 in zip(t, t[1:]):
+            if c1 not in CHARS or c2 not in CHARS:
+                res.append({"left": CHARS.get(c1), "right": CHARS.get(c2), "chars": c1 + c2, "error": "a character has no glyph"})
+            else:
+                res.append(dict(_kern_entry(CHARS[c1], CHARS[c2]), chars=c1 + c2))
+    return {"open": True, "results": res, "units_per_em": 1000, "master": "Regular", "master_count": 1, "table_size": len(KERN)}
+
+srv._call_listener = fake_get
+srv._call_listener_post = fake_post
+
+def run(**kw):
+    srv._FONT_CALLS.clear(); srv._MASTER_CALLS.clear(); LOG.clear()
+    try:
+        return srv.measure_pairs(**kw)
+    except ToolError as e:
+        return "ToolError: " + str(e)
+
+def short(r, keys=("kerning_used", "kerning_source", "measured_heights", "smallest_gap", "mean_gap", "mean_limited_gap", "status",
+                   "suggested_kerning", "change_from_current", "collides", "collision_limit", "closest_distance",
+                   "closest_distance_at_suggestion", "error")):
+    return {k: r[k] for k in keys if k in r}
+
+# 1. two rectangles: every gap by hand
+r = run(pairs=[["ha", "hb"]], references=[["ha", "ha"]])
+e = r["results"][0]
+print("m1 rectangles:", short(e))
+print("   predicted : gap 50 + 0 + 60 = 110 at every height, limited 110, target ha:ha 100 -> suggestion -10, closest 110 (then 100)")
+print("   target    :", e["target"], "| depth", r["depth"], r["depth_source"][:30], "| step", r["step"], "| rows", len(e["profile"]), e["profile"][:2])
+print("   reads     :", [(m, p.split("?")[0]) for m, p, h in LOG])
+r = run(pairs=[["ha", "hb"]])
+print("m1b self-pair fallback:", r["results"][0]["target"]["source"], "| target", r["results"][0]["target"]["mean_limited_gap"], "(ha:ha 100, hb:hb 120) | suggestion", r["results"][0]["suggested_kerning"])
+
+# 2. what if
+r = run(pairs=[["ha", "hb", -30]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+print("m2 what if -30:", short(e), "| current:", e["current_kerning"], "| profile left out:", "profile" not in e)
+
+# 3. T and o: the depth limit (independent check: the exact circle)
+r = run(pairs=[["T", "o"]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+def x_left_o(y):
+    return 300 - math.sqrt(max(0.0, 260 ** 2 - (y - 260) ** 2))
+D = 100.0
+mean_lim0 = sum(0 + min(600 - 330, D) + 40 + min(x_left_o(y) - 40, D) for y in range(0, 521)) / 521
+print("m3 T:o       :", short(e))
+print("   predicted : heights 0..520, smallest raw 270 + 40 - 80 = 230 at y 260, mean limited with no kerning (exact circle) %.2f, "
+      "so with -80: %.2f; suggestion 100 - %.2f = %d" % (mean_lim0, mean_lim0 - 80, mean_lim0, srv._round_half_away(100 - mean_lim0)))
+print("   current   :", e["current_kerning"], "| checks:", srv._mp_build_glyph("o", GLYPHS["o"], srv.analyze_outline(copy.deepcopy(GLYPHS["o"])))["check"])
+
+# 4. cases that cannot be measured, never a 0
+for pair in (["ha", "comp"], ["ha", "empty"], ["ha", "nosuch"], ["quote", "period"]):
+    r = run(pairs=[pair], references=[["ha", "ha"]], profile=False)
+    print("m4", pair, "->", r["results"][0].get("error"), "| has a gap:", "smallest_gap" in r["results"][0])
+
+# 5. unverified: no suggestion
+r = run(pairs=[["off", "hb"]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+print("m5 unverified:", e["status"], "| suggestion", e["suggested_kerning"], "|", e.get("suggestion_withheld"), "|", e["unverified_reasons"][0][:90])
+r = run(pairs=[["ha", "hb"]], references=[["off", "off"]], profile=False)
+e = r["results"][0]
+print("m5b unverified reference:", e["status"], "| suggestion", e["suggested_kerning"], "|", e["unverified_reasons"][0][:60])
+r = run(pairs=[["ha", "hb"]], references=[["comp", "comp"]], profile=False)
+print("m5c unmeasurable reference:", r["results"][0]["target"], "|", r["results"][0]["suggestion_withheld"][:60])
+_tol = srv._MEASURE_CHECK_TOLERANCE; srv._MEASURE_CHECK_TOLERANCE = -1.0
+r = run(pairs=[["ha", "hb"]], references=[["ha", "ha"]], profile=False)
+print("m5d profile check failing:", r["results"][0]["status"], "|", r["results"][0]["unverified_reasons"][0][:110])
+srv._MEASURE_CHECK_TOLERANCE = _tol
+
+# 6. the modern route: a component is read in place, an open contour is left out
+r = run(pairs=[["ha", "mo"]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+print("m6 modern     :", short(e), "| open contours left out:", e.get("open_contours_left_out"))
+
+# 7. rounding halves away from zero; beyond the UPM; a collision; reaching in without touching
+print("m7 _round_half_away:", [srv._round_half_away(v) for v in (2.5, -2.5, 0.5, -0.5, 1.4, -1.6, 10.5, -10.5)], "| Python round:", [round(v) for v in (2.5, -2.5, -10.5)])
+r = run(pairs=[["ha", "hc"]], references=[["ha", "ha"]], profile=False)
+print("m7b half unit:", short(r["results"][0]), "(100 - 110.5 = -10.5 -> -11)")
+r = run(pairs=[["ha", "hb"]], references=[["far", "far"]], profile=False)
+print("m7c beyond the UPM:", r["results"][0]["suggested_kerning"], r["results"][0].get("suggestion_beyond_upm"))
+r = run(pairs=[["ha", "hb"]], references=[["zz", "zz"]], profile=False)
+print("m7d collision :", short(r["results"][0]), "| note:", r["results"][0].get("collision_note"))
+r = run(pairs=[["lp", "dot"]], references=[["neg", "neg"]], profile=False)
+print("m7e reaches in:", short(r["results"][0]), "| note:", r["results"][0].get("collision_note"))
+
+# 8. text mode, and a character without a glyph
+r = run(text="Tox", references=[["ha", "ha"]], profile=False)
+print("m8 text:", r["mode"], [(x.get("chars"), x.get("left"), x.get("right"), x.get("suggested_kerning"), x.get("error")) for x in r["results"]])
+
+# 9. limits: 50 pairs, 500 rows
+r = run(pairs=[["ha", "hb"]] * 51)
+print("m9 51 pairs:", str(r)[:120], "| requests sent:", len(LOG))
+r = run(pairs=[["ha", "hb"]] * 51, confirmed_large_read=True, profile=False)
+print("m9b approved:", r["count"] if isinstance(r, dict) else r)
+r = run(pairs=[["T", "o"]], references=[["ha", "ha"]], step=1)
+print("m9c 521 rows:", "profile" in r["results"][0], "|", r.get("profile_left_out", "")[:60])
+r = run(pairs=[["T", "o"]], references=[["ha", "ha"]], step=1, confirmed_large_read=True)
+print("m9d approved rows:", len(r["results"][0]["profile"]), "| summaries kept:", r["results"][0]["suggested_kerning"])
+
+# 10. refusals before anything is read
+for kw in ({"pairs": [["ha", "hb"]], "text": "ab"}, {}, {"pairs": [["ha", "hb", 1.5]]}, {"pairs": [["ha", "hb", True]]},
+           {"pairs": [["ha", "hb"]], "references": [["ha", "ha"]] * 11}, {"pairs": [["ha", "hb"]], "depth": 0},
+           {"pairs": [["ha", "hb"]], "step": float("inf")}, {"pairs": [["ha", "hb"]], "profile": "yes"},
+           {"pairs": [["ha", "hb"]], "references": [["ha"]]}):
+    r = run(**kw)
+    print("m10", kw, "->", r[:110], "| requests:", len(LOG))
+
+# 11. one call, one font and one master
+_orig_get = srv._call_listener
+def get_switching(path):
+    srv._FONT_CALLS.append(("Font A" if not srv._FONT_CALLS else "Font B", None, 2))
+    return fake_get(path)
+srv._call_listener = get_switching
+print("m11 font changed:", run(pairs=[["ha", "hb"]], references=[["ha", "ha"]])[:80])
+def get_master(path):
+    srv._MASTER_CALLS.append({"master": "Regular" if not srv._MASTER_CALLS else "Bold", "count": 2})
+    return fake_get(path)
+srv._call_listener = get_master
+print("m11b master changed:", run(pairs=[["ha", "hb"]], references=[["ha", "ha"]])[:80])
+srv._call_listener = _orig_get
+
+# 12. the tool: master reaches both reads; the description
+LOG.clear()
+r = srv.measure_pair_spacing(pairs=[["ha", "hb"]], references=[["ha", "ha"]], profile=False, master="Bold")
+print("m12 master named: suggestion", r["results"][0]["suggested_kerning"], "| headers:", sorted(set((m, p.split("?")[0], h.get("X-Glyphbridge-Target-Master")) for m, p, h in LOG)))
+import inspect as _inspect
+_sig = _inspect.signature(srv.measure_pair_spacing)
+print("m12b master default None:", _sig.parameters["master"].default is None, "| note in the description:", srv.MASTER_PARAM_NOTE in srv.measure_pair_spacing.__doc__,
+      "| first statement _note_client:", "_note_client(ctx)" in _inspect.getsource(srv.measure_pair_spacing).split('"""')[2].strip().split("\n")[0])
+print("m12c one master: no several-masters sentence:", "not yet been run live" not in r["agent_instruction"], "| server", srv.SERVER_VERSION)
+_post = srv._call_listener_post
+srv._call_listener_post = lambda p, pl, timeout=None: dict(fake_post(p, pl, timeout), master_count=2)
+r = run(pairs=[["ha", "hb"]], references=[["ha", "ha"]], profile=False)
+print("m12d two masters:", "This font has 2 masters: this tool read one (master names it)" in r["agent_instruction"], "| no claim it never ran there:", "not yet been run live" not in r["agent_instruction"])
+srv._call_listener_post = _post
+print("m12e nothing written: only GET outline and POST /kerning/pairs:", all(p.startswith("/glyph/outline") or p == "/kerning/pairs" for _m, p, _h in LOG))
+
+# 13. a height with no ink inside the measured range counts the full depth (an i-like glyph: stem 0..400, dot 500..600)
+GLYPHS["ii"] = legacy("ii", rect_nodes(100, 0, 160, 400) + rect_nodes(100, 500, 160, 600), 260)
+r = run(pairs=[["ii", "hb"]], references=[["ha", "ha"]], step=20)
+e = r["results"][0]
+print("m13 no-ink rows:", short(e, ("measured_heights", "smallest_gap", "mean_gap", "mean_limited_gap", "suggested_kerning")),
+      "| row 440:", [x for x in e["profile"] if x["y"] == 440])
+print("    predicted : rsb 100 + lsb 60 = 160 where both have ink; 99 heights (401..499) add the full depth 100: 160 + 9900 / 601 = %.2f" % (160 + 9900 / 601))
+
+# 14. the smallest gap lies between whole-unit heights: a slanted stem against a circle (independent: the exact circle, sampled finely)
+GLYPHS["sl"] = legacy("sl", [(0, 0, "Move", False), (100, 0, "On", False), (400, 520, "On", False), (300, 520, "On", False)], 450)
+r = run(pairs=[["sl", "o"]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+best = min((450 - (100 + 300 * (j / 1000) / 520) + x_left_o(j / 1000), j / 1000) for j in range(0, 520001))
+print("m14 refined   :", e["smallest_gap"], "| exact circle: gap %.2f at y %.2f (a cubic circle is not exact: the gap agrees within 0.1, the height within 0.5 at this flat minimum)" % best)
+
+# 15. quadratic outlines (TrueType): a quadratic "circle" (on-curve points at the four extremes, off-curve points at the box's
+# corners) through a legacy reply (Off nodes) and through a modern reply (neither isOn nor isCurve); and a quadratic arch whose top
+# extreme lies inside a segment (t = 0.5), on the modern route. By hand, on the left quarter from (cx, cy + r) via (cx - r, cy + r) to
+# (cx - r, cy): y = cy + r (1 - t^2), x = cx - r t (2 - t).
+def qcircle(cx, cy, r):
+    return [(cx + r, cy, "Move", True), (cx + r, cy + r, "Off", False), (cx, cy + r, "On", True), (cx - r, cy + r, "Off", False),
+            (cx - r, cy, "On", True), (cx - r, cy - r, "Off", False), (cx, cy - r, "On", True), (cx + r, cy - r, "Off", False)]
+GLYPHS["qo"] = legacy("qo", qcircle(300, 260, 260), 600)
+GLYPHS["mqo"] = modern("mqo", [(True, [(x, y, "On" if k in ("Move", "On") else "Off") for x, y, k, _s in qcircle(300, 260, 260)])], 600)
+GLYPHS["dome"] = modern("dome", [(True, [(100, 0, "On"), (500, 0, "On"), (500, 300, "On"), (300, 700, "Off"), (100, 300, "On")])], 600)
+def x_left_q(y):
+    t = math.sqrt(1 - abs(y - 260) / 260)
+    return 300 - 260 * t * (2 - t)
+q_mean0 = sum(50 + 0 + 40 + min(x_left_q(y) - 40, 100.0) for y in range(0, 521)) / 521
+for nm in ("qo", "mqo"):
+    r = run(pairs=[["ha", nm]], references=[["ha", "ha"]], step=65)
+    e = r["results"][0]
+    print("m15", nm, ":", short(e, ("measured_heights", "smallest_gap", "mean_limited_gap", "status", "suggested_kerning")),
+          "| row 455:", [x for x in e["profile"] if x["y"] == 455])
+print("    predicted : smallest 50 + 40 = 90 at y 260; row 455: t 0.5, x 300 - 195 = 105, gap 155; mean limited %.2f; suggestion %d"
+      % (q_mean0, srv._round_half_away(100 - q_mean0)))
+r = run(pairs=[["dome", "ha"]], references=[["ha", "ha"]], step=50)
+e = r["results"][0]
+print("m15 dome:", short(e, ("measured_heights", "smallest_gap", "status")), "| rows 300, 450, 500:", [x for x in e["profile"] if x["y"] in (300, 450, 500)])
+print("    predicted : heights 0..500 (the arch's top, inside the segment); row 300: 600 - 500 + 50 = 150; row 450: t 0.25, x 400, gap 250; "
+      "row 500: x 300, gap 350")
+
+# 16. v0.116: the default depth 12.5 % (the user's choice after 2851 and R1); its wording; the permission rule (DECISIONS 2026-12-12)
+srv._MEASURE_DEPTH_SHARE = _SHARE0
+r = run(pairs=[["ha", "hb"]], references=[["ha", "ha"]], profile=False)
+print("m16 default share:", _SHARE0, "| UPM 1000: depth", r["depth"], "|", r["depth_source"])
+_post16 = srv._call_listener_post
+srv._call_listener_post = lambda p, pl, timeout=None: dict(fake_post(p, pl, timeout), units_per_em=2048)
+r2 = run(pairs=[["ha", "hb"]], references=[["ha", "ha"]], profile=False)
+srv._call_listener_post = _post16
+print("m16b UPM 2048: depth", r2["depth"], "| step", r2["step"])
+ins = r["agent_instruction"]
+print("m16c instruction: permission sentence:", "apply it with set_kerning only after the person's permission" in ins,
+      "| unkerned-pairs warning:", "pairs the designer had left unkerned" in ins, "| no '54 units':", "54 units" not in ins,
+      "| names 12.5 %:", "12.5 % of the em" in ins)
+print("m16d description: permission sentence:", "only after the person's permission" in srv.measure_pair_spacing.__doc__,
+      "| 12.5 %:", "defaults to 12.5 % of the em" in srv.measure_pair_spacing.__doc__, "| server", srv.SERVER_VERSION)
+
+# ======================= v0.117: render_glyph_line (faked listener replies, the same fonts as above) =======================
+print("\n==== v0.117 render_glyph_line ====")
+import zlib as _zlib, hashlib as _hashlib
+def png_pixels(png):
+    """(width, height, rows of grey values) of the 8-bit grey PNG the server writes (filter 0 on every row)."""
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    pos, idat = 8, b""
+    while pos < len(png):
+        n = int.from_bytes(png[pos:pos + 4], "big"); tag = png[pos + 4:pos + 8]
+        if tag == b"IDAT": idat += png[pos + 8:pos + 8 + n]
+        pos += 12 + n
+    raw = _zlib.decompress(idat)
+    return w, h, [raw[1 + y * (w + 1): (y + 1) * (w + 1)] for y in range(h)]
+_get17 = srv._call_listener
+def fake_get17(path):
+    if path.startswith("/glyph/width?name="):
+        LOG.append(("GET", path, srv._target_headers("GET", path)))
+        name = srv.unquote(path.split("=", 1)[1])
+        return {"open": True, "found": name in GLYPHS, "width": GLYPHS.get(name, {}).get("margins", {}).get("width")}
+    return fake_get(path)
+srv._call_listener = fake_get17
+def rrun(**kw):
+    srv._FONT_CALLS.clear(); srv._MASTER_CALLS.clear(); LOG.clear()
+    try:
+        return srv.render_line(**kw)
+    except ToolError as e:
+        return "ToolError: " + str(e)
+def rshort(r):
+    return {k: r[k] for k in ("lines", "picture", "glyphs", "pairs", "not_drawn", "drawn_from_unverified_reads", "what_if_not_in_line") if k in r}
+
+# 1. two lines of rectangles and T:o; pixels by hand: scale 100 / 1350 per unit, margin 120 units; line 1 baseline at y 74.07 px,
+# ha x 170..370 units -> 12.6..27.4 px, hb at 300 + 60..260 -> 35.6..50.4 px, both 0..700 high -> rows 22.2..74.1
+r = rrun(glyphs=["ha", "hb", "|", "T", "o"], height=100)
+w, h, px = png_pixels(r["_png"])
+print("r1 summary:", rshort(r))
+print("   png", w, "x", h, "| md5", _hashlib.md5(r["_png"]).hexdigest(), "| reads:", [(m, p.split("?")[0]) for m, p, _h in LOG])
+print("   pixels row 50: x5", px[50][5], "(white 255) | x20", px[50][20], "(ink 0) | x30", px[50][30], "(white) | x43", px[50][43], "(ink) | x55", px[50][55], "(white)")
+print("   predicted : width from the longer line, T:o 600 + 600 - 80 = 1120 units + margins 240 -> ceil(1360 / 13.5) = 101 (line 1 needs 64); height 2 x 100 = 200")
+print("   pixel row 10 (above the rectangles, line 1):", px[10][20], "| row 150 (line 2, T stem at 120 + 270..330 units -> 28.9..33.3 px):", px[150][31], px[150][26])
+
+# 2. what if: hb moves 40 units left (2.96 px): x 34 is ink now, current value given
+r = rrun(glyphs=["ha", "hb"], kerning=[["ha", "hb", -40], ["x", "y", 5]], height=100)
+w, h, px = png_pixels(r["_png"])
+print("r2 what if:", r["pairs"], "| not in line:", r.get("what_if_not_in_line"), "| x34 row 50:", px[50][34], "(ink) | x52:", px[50][52], "(white)")
+
+# 3. what cannot be drawn: a composite on the older route, a name with no glyph; their gaps; an empty glyph drawn as white space
+r = rrun(glyphs=["ha", "comp", "nosuch", "empty", "hb"], height=100)
+print("r3 not drawn:", r["not_drawn"])
+print("   pairs:", [(p["left"], p["right"], p["kerning_used"], p.get("kerning_note", p.get("kerning_source"))[:40]) for p in r["pairs"]])
+print("   glyphs:", r["glyphs"], "| unverified list:", r.get("drawn_from_unverified_reads"), "| width", r["picture"]["width_px"],
+      "| predicted ceil((300 + 300 + 500 + 500 + 320 + 240) / 13.5) =", math.ceil((300 + 300 + 500 + 500 + 320 + 240) / 13.5))
+print("   reads:", [(m, p.split("?")[0]) for m, p, _h in LOG])
+
+# 4. text mode: characters mapped by the kerning read; '|' starts a line; a character without a glyph
+r = rrun(text="To|ab", height=60)
+print("r4 text:", r["lines"], [(p["line"], p["left"], p["right"], p["kerning_used"]) for p in r["pairs"]], r["picture"])
+r = rrun(text="Tx", height=60)
+print("r4b no glyph for x:", r.get("not_drawn"), "| pairs:", r["pairs"])
+
+# 5. unverified read drawn and named; open contours left out; the modern route
+r = rrun(glyphs=["off", "mo"], height=60)
+print("r5 unverified / modern:", r["glyphs"], "| unverified list:", r.get("drawn_from_unverified_reads"), "| open contours:", r.get("open_contours_left_out"))
+
+# 6. limits: 61 glyphs before any read; a picture wider than 2000 px after the reads
+r = rrun(glyphs=["ha"] * 61)
+print("r6 61 glyphs:", r[:110], "| requests:", len(LOG))
+r = rrun(glyphs=["far", "far"], height=400)
+print("r6b too wide:", r[:120], "| reads were made:", len(LOG) > 0)
+
+# 7. refusals before anything is read
+for kw in ({"glyphs": ["ha"], "text": "ab"}, {}, {"glyphs": ["ha"], "height": 30}, {"glyphs": ["ha"], "height": True},
+           {"glyphs": ["ha"], "height": 100.0}, {"glyphs": ["|", "ha"]}, {"glyphs": ["ha", 5]}, {"glyphs": []},
+           {"glyphs": ["ha"], "kerning": [["ha", "hb", 1.5]]}, {"glyphs": ["ha"], "kerning": [["ha", "hb"]]}, {"text": "a"},
+           {"text": "ab|c"}, {"text": 5}):
+    r = rrun(**kw)
+    print("r7", kw, "->", r[:100], "| requests:", len(LOG))
+
+# 8. one call, one font and one master
+def get_switching17(path):
+    srv._FONT_CALLS.append(("Font A" if not srv._FONT_CALLS else "Font B", None, 2))
+    return fake_get17(path)
+srv._call_listener = get_switching17
+print("r8 font changed:", rrun(glyphs=["ha", "hb"])[:80])
+srv._call_listener = fake_get17
+
+# 9. the tool: text part and picture; the master reaches every read; the description
+LOG.clear()
+c = srv.render_glyph_line(glyphs=["ha", "hb"], height=100, master="Bold")
+print("r9 content:", [type(x).__name__ for x in c], "| text type", c[0].type, "| image format", c[1].format, "| png bytes", c[1].data[:8] == b"\x89PNG\r\n\x1a\n",
+      "| no _png in text:", "_png" not in c[0].text, "| font fields:", [k for k in json.loads(c[0].text) if k.startswith("font") or k.startswith("master")])
+print("   headers:", sorted(set((m, p.split("?")[0], h.get("X-Glyphbridge-Target-Master")) for m, p, h in LOG)))
+_sig17 = _inspect.signature(srv.render_glyph_line)
+print("r9b master default None:", _sig17.parameters["master"].default is None, "| note in the description:", srv.MASTER_PARAM_NOTE in srv.render_glyph_line.__doc__,
+      "| first statement _note_client:", "_note_client(ctx)" in _inspect.getsource(srv.render_glyph_line).split('"""')[2].strip().split("\n")[0],
+      "| return annotation:", _sig17.return_annotation)
+print("r9c instruction: drawn not rendered:", "DRAWN by Glyphbridge" in json.loads(c[0].text)["agent_instruction"],
+      "| research question:", "ask the person whether the picture appeared in the chat" in json.loads(c[0].text)["agent_instruction"])
+print("r9d nothing written: only GET outline, GET width and POST /kerning/pairs:", all(p.startswith(("/glyph/outline", "/glyph/width")) or p == "/kerning/pairs" for _m, p, _h in LOG))
+srv._call_listener = _get17

@@ -3363,6 +3363,134 @@ Each prediction was written in chat before its run. Claude Desktop, ChatGPT Desk
 
 Reading: on this PC the installer finds each app's config, leaves set-up apps unchanged, sees which apps run, and changes copies only as answered. and refuses a running app in a real run (2830); GitHub's ZIP holds only the six runtime files (2831), and a first run from it makes the venv and installs `mcp` (2832). Not run: a write to a live app's config (every app set up here reports unchanged, so a real run here writes nothing), a missing Scripts folder, the Administrator refusal, Grok Build itself, macOS.
 
+### 2834–2851 PS: `measure_pair_spacing` live (2026-12-12; listener 0.244, server 0.114 through Claude Code, 0.115 as a script; FontLab 8.9.5 Demo mode; no File > Save stage; nothing saved)
+
+The listener was started from the Scripting panel by the user (a second start reported the port in use and left the first running). The test font "Unnamed" was made by `create_font`; its Encoding read None in a capture, so it was not changed. Glyph prefix `ps1_`: `ps1_ha` a rectangle (50,0)–(250,700), width 300; `ps1_hb` (60,0)–(260,700), width 320; `ps1_T` a bar (0,640)–(600,700) and a stem (270,0)–(330,640), width 600; `ps1_o` a ring, outer circle radius 260 and inner 180 around (300, 260), cubic, control points rounded to whole units, width 600. Each prediction was written in chat before its call, except 2834, 2847 and 2848, which had none; the predicted gaps came from the agent's own sampling of the exact curves, not from the server's code. Arial was opened read-only (`:/Arial: Normal`) for 2847–2850 and changed in nothing; it was left open.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2834 | `fontlab_status` in this Claude Code session, resumed after the person fully restarted Claude Desktop | (no prediction) | server 0.114, listener 0.244 `scripting_panel`, `listener_starts_with_fontlab` on, no font open: a resumed session loaded the changed server ([WATCH-POINTS.md](WATCH-POINTS.md)) |
+| 2835 | `create_font` | "Unnamed Regular", 1000 UPM, one master, one font open; Encoding None | Held (Encoding from a capture) |
+| 2836 | `create_glyph`, `draw_polygon` / `draw_path`, `set_glyph_width` for the four glyphs | each `verified`; sidebearings 50/50, 60/60, 0/0, 40/40 | Held; the ring `nodes_match` |
+| 2837 | `measure_pair_spacing` `ps1_ha : ps1_hb`, reference `ps1_ha : ps1_ha` | gap 110 at every height, limited 110, target 100, suggestion −10, closest 110 (100 at −10), `verified` | Held |
+| 2838 | `set_kerning` `ps1_T : ps1_o` −80 | none → −80 `glyph : glyph` | Held; the KERNING panel listed it |
+| 2839 | `ps1_T : ps1_o`, reference `ps1_ha : ps1_ha`, profile every 20 | heights 0–520; smallest 230 at y 260; mean 285.97; limited 104.99; suggestion −85; closest 178.9, 176.4 at −85; rows y 0 490, 20 389.5, 260 230, 520 490 | Held, every value |
+| 2840 | the same, "what if" −150 | used −150, current −80; smallest 160; mean 215.97; limited 34.99; suggestion −85; closest 148.4 | Held |
+| 2841 | the same, no references | self-pairs: T:T 182.6, o:o 169.98, target 176.29, suggestion −9 | Held |
+| 2842 | `get_kerning` `ps1_T : ps1_o`; `ps1_ha : .notdef` | −80 (nothing written by 2840); `.notdef` not measurable, no gap | Held |
+| 2843 | desktop control (full screen, approved by the person): Layers & Masters **+**, Add Layer `Bold`, All glyphs, Add font master, Skip, not filled | title "Unnamed: Bold"; `Bold` empty; KERNING still −80 | Held (screenshot) |
+| 2844 | on `Bold`: `draw_polygon` `ps1_ha` (40,0)–(260,700), `ps1_hb` (50,0)–(270,700); widths 300, 320 | the first write refused once (`master_unconfirmed`), then `verified` | Held. Not predicted: `Bold` already had the widths 300 and 320 (copied from `Regular`), so the width writes changed nothing |
+| 2845 | `ps1_ha : ps1_hb` on the current master `Bold` | gap 90, limited 90, target 80, suggestion −10; `master` `Bold`, two masters | Held |
+| 2846 | the same with `master` `Regular` | the values of 2837; `current_master` `Bold`, unchanged | Held |
+| 2847 | desktop control: File > Open > Installed Fonts, Arial Normal | none stated beforehand | Arial in front, two fonts open |
+| 2848 | `get_kerning`, 48 Arial pairs | — (read for the benchmark) | 32 pairs kerned by the designer (14 capital, 18 capital–lowercase), 16 none |
+| 2849 | script (server 0.114): the 32 kerned pairs, references `HH HO OO` (capitals) and `Hn Ho` (capital–lowercase), depth 5 to 30 % of the em; tuned on half, judged on the other half | every pair `verified`; suggestions negative; best depth 10–20 %; held-out mean error under about 60 | Held, except: at 10 % and below some suggestions were not negative. Best tuning depth 15 % (tuning error 55.4); held-out error 53.7 there, 62.9 at 10 %, 48.2 at 12.5 %. Off most: L:T, L:Y, L:y, T:y, T:r, T:u (too tight), A:V, V:A (too loose) |
+| 2850 | script, server 0.115: Arial T:o, references `Hn Ho`, default depth | depth 307, the new `depth_source`, suggestion −188, `verified` | Held |
+| 2851 | script, server 0.115: 2849 again with 8 pairs Arial leaves unkerned (P:a, F:a, r:a, v:a, y:a, y:o, f:o, r:o; lowercase references `nn no oo`), split into both halves; depths 5 to 25 % | at 15 % most unkerned pairs suggested negative, 60–120 units from 0 on average; best tuning depth still 12.5–15 % | Held: 8 of 8 negative at 15 %, 102.1 from 0. Best tuning depth 12.5 % (61.9; 15 %: 63.1); held-out 54.5 there, 65.0 at 15 %. Kerned pairs 54.8 at 12.5 %, 54.5 at 15 %; unkerned pairs 71.9 and 102.1 (10 %: 51.1, 6 of 8 negative) |
+
+**Reading:** the tool's gaps, means, suggestions and distances matched independent predictions exactly on straight and cubic outlines (one run each), on two masters, current and named, and on Arial's quadratic outlines (all `verified`). The suggestion is a rough starting point: on Arial it was about 54 units in 2048 from the designer's kerning on average, and it kerned every pair the designer left unkerned (2851), so 2849's choice of 15 % rested on kerned pairs only; with unkerned pairs counted, 12.5 % did better. The self-pair fallback is loose for a glyph with open sides (2841: −9 against −85 with a reference).
+
+### 2852–2861 R1: learning kerning from the designer's own pairs (2026-12-12; listener 0.244, server 0.114 code run as a script, read-only; FontLab 8.9.5 Demo mode; no File > Save stage; nothing changed)
+
+Research for the user's direction of 2026-12-12 ([DECISIONS.md](DECISIONS.md)): can a pair's kerning be predicted from the decisions a designer already made in the same font? The user allowed reads above the 250-pair limit for this session and asked the agent to open the fonts by desktop control (full screen, the person approved the prompt). A scratch script (not committed) used the server's own read and profile code: the kerning of all 2,704 pairs among A–Z and a–z, and the 52 outlines. Four predictors, each judged on a held-out half (a fixed random 50/50 split): (a) the tool's method at 12.5 % and 15 % depth, references `HH HO OO`, `Hn Ho`, `nH oH`, `nn no oo` by case; (b) depth, a no-kerning band and a target per case fitted on the tuning half; (c1) the weighted kerning of the five tuning pairs whose depth-limited gap profiles are closest; (c2) the same by profile shape, the neighbours' kerned mean gap as the target. "Needs kerning": at least 1 % of the em. Each prediction was written in chat before its run. A control in every run: the script's fast mean against the tool's `_mp_pair` on five pairs, 0.0000 units each time.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2852 | R1 on Arial (2048 UPM), a dry run | 5–10 % of letter pairs kerned; all letters `verified`; c1 or c2 at least 30 % below (a) | 55 kerned (2 %): **wrong**. `verified` held. Held-out mean error (a) 12.5 % 49.8, 15 % 67.1; (b) 6.6; c1 3.0; c2 21.5; 0 everywhere 1.9. Precision (a) 0.02 |
+| 2853 | desktop control: Installed Fonts, Georgia Normal | Georgia in front, three fonts | Held |
+| 2854 | R1 on Georgia | several thousand entries; 15–30 % of letter pairs kerned | 5,784 entries, **0** letter pairs kerned: wrong |
+| 2855 | `get_kerning` `A : T.c2c`, `A : V`, `T : o` (`T.c2c` misread from a small screenshot) | −41, then 0 and 0 | `T.c2c`: no such glyph; 0 and 0 |
+| 2856 | `get_kerning_groups`, glyphs `A T V o`, group `T.c2c` | `T`, `V` in right groups | **wrong**: no kerning group at all in Georgia |
+| 2857 | a zoom of the KERNING panel showed `T.c2sc`, `V.c2sc`; `get_kerning` `A : T.c2sc`, `A : V.c2sc` | −41, −61, `glyph : glyph` | Held: the reads are right; Georgia's table kerns capitals against small caps only |
+| 2858 | desktop control: Candara Normal | Candara in front, four fonts | Held |
+| 2859 | R1 on Candara (2048 UPM) | about 19,000 entries; 15–35 % kerned; c best | 15,428 entries; 115 kerned (4 %): **wrong**. (a) 12.5 % 42.4, 15 % 61.0; (b) 4.1; c1 2.1 (kerned 21.1, precision 0.55, recall 0.62); c2 13.3; 0 everywhere 2.1 |
+| 2860 | desktop control: Gabriola Regular | Gabriola in front, five fonts | Held |
+| 2861 | R1 on Gabriola (4096 UPM) | tens of thousands of entries, class kerning; 10–40 % kerned; c1 best | Held: 66,426 entries; 622 kerned (23 %). (a) 12.5 % 104.6, 15 % 119.5 (precision 0.16, 0.15); (b) 90.1; **c1 9.2** (kerned 26.6, unkerned 4.1, precision 0.79, recall 0.71); c2 26.6; 0 everywhere 16.7 |
+
+Timing: 2,704 pairs read in 0.07–0.15 s, 52 outlines read and profiled in 1.7–1.8 s; the four predictors about 25 s in plain Python. **Reading:** learning from the designer's look-alike pairs (c1) beat the fixed-depth method in every font, most clearly where the designer kerned densely (Gabriola); the fixed method's weakness is false kerning (precision 0.02–0.16), and 12.5 % beat 15 % in every font. One run per font, letters only.
+
+### 2862 V116: server 0.116 as a script (2026-12-12; listener 0.244; Gabriola in front, five fonts open, all unchanged; read-only; no File > Save stage)
+
+Run on Gabriola, not on Arial as proposed, because FontLab was minimized with Gabriola in front. The expected suggestion came first from this session's server 0.114 with the depth given by hand (512): −90, limited mean 348.7 (its reply still had 0.114's wording).
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2862 | script, server 0.116: `measure_pair_spacing` T:o, references `Hn Ho`, default depth | depth 512; `depth_source` "default: 12.5% of the em, chosen on Arial, Candara and Gabriola, a starting value"; suggestion −90, limited mean 348.7, `verified`; the permission sentence and the unkerned-pairs warning, no "54 units" | Held |
+
+### 2863: a resumed session after a full restart of Claude Desktop (2026-12-12; listener 0.244, server 0.116; Gabriola in front, five fonts open, unchanged; read-only)
+
+The person fully restarted Claude Desktop after the 0.116 build; this Claude Code session was resumed. `fontlab_status` read server 0.116, while the `measure_pair_spacing` description loaded in the session was still 0.114's ("defaults to 10 % of the em … not yet tuned").
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2863 | `measure_pair_spacing` Gabriola T:o, references `Hn Ho`, default depth, through this session | if the call runs on 0.116: depth 512, the 0.116 `depth_source`, suggestion −90, `verified`, the permission sentence | Held |
+
+**Reading (one run):** a resumed session gets new tools (2834), keeps the old descriptions of changed tools (2863, as 1178 for a schema), and its calls run the new code.
+
+### 2864–2874 R2: a kerning scan (2026-12-12; listener 0.244, server 0.116 code run as a script, read-only; FontLab 8.9.5 Demo mode; five fonts open, all unchanged; no File > Save stage)
+
+Research for the scan's design ([DECISIONS.md](DECISIONS.md), 2026-12-12; facts: [topics/spacing.md](topics/spacing.md) §7). The person allowed reads above 250 pairs by script for this research. A scratch script (not committed) read each font once through the server's own code (outlines with the profile check, the kerning of every pair with its source) and saved it; a second script ran the tests on that copy only: 10 % of the pairs kerned by at least 1 % of the em hidden (value 0) for list (i), or shifted by 3 % of the em for list (ii), three random samples each, at agreement 0.6, 0.8 and 1.0, with classmates counted separately and once ("dedupe"). Unless a test says otherwise: look-alikes by side, unkerned look-alikes counted as 0. The person brought Candara (2868) and Arial (2870) to the front; a capture-script screenshot confirmed each. Predictions were stated in chat before each call.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2864 | read Gabriola's 52 letters | all `verified`; 2,704 pairs, 0 errors, 622 non-zero; most from classes; under 5 s | Held: all 622 from class : class entries; 2.0 s |
+| 2865 | scan, Gabriola | (i) finds ≥ 60 % of the hidden pairs at 0.6 and 0.8; class-sourced found more often than glyph-sourced; ≤ 50 untouched (i) flags at 0.8 with dedupe; (ii) finds ≥ 50 % of the shifted values; dedupe changes flag counts by < 20 %; one scan < 5 s; R1's pair engine > 60 s | (i) 0.59–0.60 at 0.6, **0.43–0.46 at 0.8: wrong**; class against glyph not testable (all class); 2 untouched (i) flags, held; (ii) 0.67–0.74 at 0.6, 0.58 and 0.48 at 0.8: held but for 0.8 with dedupe; dedupe (i) 17 to 9, 9 to 2: **wrong**; 0.01 s, held; pair engine about 17 s: **wrong**. Strongest (ii) flags: `P:A −250`, `F:A −230`, `Y:t −140`, `T:U −100`, each suggesting 0 from lowercase look-alikes |
+| 2866 | 2865 with a penalty for heights where only one side has ink | `P:A`, `F:A`, `Y:t`, `T:U` leave (ii); ≤ 6 untouched (ii) flags at 0.8 with dedupe; (i) at 0.8 above 0.46 | three left, `T:U` stayed: partly held; 6: held; 0.32–0.36: **wrong** |
+| 2867 | 2865 with R1's whole-pair profiles (20 nearest pairs) | (i) at 0.8 above 0.46; ≤ 11 untouched (ii) flags; neighbours < 30 s | 0.43–0.44: **wrong**; 10: held; 16.7 s: held. `T:A −270` flagged from `a:Y`, `n:Y` |
+| 2868 | read Candara's 52 letters | all `verified`; 115 non-zero; glyph and class sources; under 5 s | 115, all `verified`, 1.8 s; **wrong**: all from glyph : glyph entries |
+| 2869 | scan, Candara, without and with the ink penalty | (i) ≤ 0.5 at 0.6; ≤ 10 untouched flags per list at 0.8 with dedupe; class above glyph | 0.70 and 0.65: **wrong**; 0 and 2: held; not testable. (ii): `f:A −41`, `F:A −41`, `L:y −49`, suggesting 0 |
+| 2870 | read Arial's 52 letters | all `verified`; 55 non-zero; glyph and class sources; under 5 s | Held: 47 glyph : glyph, 8 glyph : class; 1.9 s |
+| 2871 | scan, Arial letters | ≤ 10 untouched flags per list at 0.8 with dedupe; (i) ≤ 0.6 at 0.6 | (i) 1, **(ii) 13: wrong**; 0.02: held. (ii): `Y:p`, `P:A`, `T:w`, `Y:v` suggesting 0 |
+| 2872 | read Arial's letters and the Latin-1 accented letters | about 114 glyphs, all `verified`; about 13,000 pairs; under 15 s | **wrong**: 8 left out `unverified` (`Igrave`, `Iacute`, `Icircumflex`, `Idieresis` and lowercase: the nodes' box does not match the modern left sidebearing and ink width); 106 measured, 11,236 pairs, 4.0 s. No accented pair kerned |
+| 2873 | scan, Arial with Latin-1 | `Aacute:V` flagged in (i); one scan < 1 s | **wrong**: not flagged; `A:V −152`, `A:T`, `A:Y`, `T:A`, `V:A`, `P:A` flagged in (ii) suggesting 0, outvoted by unkerned accented copies; 0.03 s: held |
+| 2874 | 2865–2873's data, only kerned look-alikes as evidence: (i) an unkerned pair against kerned look-alikes within 1 % of the em in side distance; (ii) a kerned pair against its 5 nearest kerned look-alikes | `A:V`, `T:A`, `P:A`, `Y:p` leave (ii) in Arial, `T:A`, `P:A` in Gabriola; `Aacute:V`, `Aacute:T`, `L:Yacute` flagged in (i); Arial (i) at 0.8 above 0.30 | Held; held (each −152); 0.23: **wrong**. (i) at 0.8: Gabriola 0.55, Candara 0.47; untouched (i) flags 22, 0, 22, 183 (Gabriola, Candara, Arial, Arial Latin-1), (ii) 0–1; (ii) found 10–58 % of the shifted values |
+
+Timing: reading 1.8–4.0 s per font; a scan of 2,704 pairs 0.01 s, of 11,236 pairs 0.03–0.06 s. **Reading:** counting unkerned look-alikes as 0 produced false "remove the designer's kerning" flags in every font, strongest first; counting only kerned look-alikes removed them, at the cost of list (ii)'s power. One run per font; letters, and Arial's Latin-1.
+
+### 2875 R2w: the same engine on Gabriola's whole base set, a parallel session (2026-12-12, about 19:38–19:42; listener 0.244, server 0.116 code as a script, read-only; Gabriola in front, five fonts open, unchanged; no File > Save stage)
+
+Run by a second Claude Code session in this repository, unknown to this one until its reads showed in FontLab's OUTPUT panel; recorded here from its handoff and its saved output (not committed). Its predictions were stated in its own chat before the run, per its handoff; this session did not see them. Method: the 854 glyphs without "." or "_" in the name; side look-alikes as in R2, unkerned counted as 0; prediction from a random half (seed 20261212); "needs kerning" from 1 % of the em; high confidence: spread ≤ 41 and nearest distance ≤ the median (7.6).
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2875 | read and profile 854 glyphs, read 488,601 pairs, predict the hidden half, list findings | 5–20 glyphs without ink; 3–10 % kerned; letters precision ≥ 0.70, recall ≥ 0.60; all glyphs precision 0.5–0.7; high confidence at least 0.1 higher; reading < 60 s, profiling < 60 s, the rest < 3 min; findings < 1 % | 3 without ink: **wrong**, and 152 left out `unverified` (not predicted); 5.9 % held; letters 0.98 / 0.28: **recall wrong**; 0.64 held (recall 0.72); 0.84 held; 7.4 s held, profiling 76 s **wrong**, the rest under 20 s held; 3,294 (0.67 %) held: 1,204 likely missing, 2,090 inconsistent. The ten strongest: Cyrillic pairs kerned −350 to −420 (`uni0420:uni0414` and others), each suggesting 0 |
+
+### 2876–2879 R3: the evidence rule and the number of look-alikes (2026-12-12; offline, R2's saved data; nothing read from FontLab)
+
+On the copies saved in R2 (2864, 2868, 2870, 2872). Changes from 2874: kerned means a value other than 0; list (i) needs at least N kerned look-alikes with nearly the same sides, N = 1, 2, 3. Unchanged: side look-alikes, only kerned look-alikes as evidence, agreement 0.8, classmates counted once, list (ii) with three look-alikes. Predictions were stated in chat before the run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2876 | Gabriola's letters | `r:c`, `v:o` leave (i); untouched (i) at N 1 from 22 to ≤ 8; hidden found ≥ 0.5 at N 1, ≤ 0.3 at N 3 | Held; 2: held; **0.33: wrong**; 0.03: held. (ii) 3 untouched flags |
+| 2877 | Candara's letters | ≤ 2 untouched (i) flags at every N | Held: 0. Hidden found 0.40, 0.25, 0.17 |
+| 2878 | Arial's letters | (i) 19–25 at N 1, ≤ 12 at N 2, ≤ 5 at N 3; `T:d` flagged at N 1 | Held: 22, 10, 0; `T:d` flagged (two look-alikes) |
+| 2879 | Arial with Latin-1 | `Aacute:V`, `Aacute:T`, `L:Yacute` flagged at N 1, 2 and 3 | **Wrong**: at N 1 only, each on one look-alike. (i) 183, 21, 0 |
+| all | list (ii) | ≤ 2 untouched flags per font | Gabriola 3: **wrong**; the others 0 |
+
+**The person's judgment (after 2879):** all 22 of Arial's list (i) flags at N = 1 are real misses, the round group (`c d q` and `C G Q` after T, V, Y, W) and the stem group (`m n r` after T, V, Y, W); given after the agent's typographic reading of the two groups, so not blind. Gabriola's five flags were not judged: the person cannot judge kerning from numbers, only by eye, and showed a picture of the `T:R` clash instead.
+
+### 2880–2884 R4: collisions and pictures (2026-12-12; listener 0.244, server 0.116 code as scratch scripts, read-only; FontLab 8.9.5 Demo mode; five fonts open, unchanged; no File > Save stage)
+
+2880–2882 on R2's saved data: a pair collides when, at some height where both glyphs have ink, the left glyph's rightmost ink passes the right glyph's leftmost at the current kerning. 2883–2884: a scratch rasteriser (standard library only) drew lines of glyphs from the outline reads, advance widths and the kerning of each neighbouring pair. A first try of 2883 stopped in the script on `space`, whose outline read carries no advance width (fixed: its width from the width read); nothing had been drawn. Predictions were stated in chat before each run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2880 | collisions, Gabriola's letters | `T:R` collides; under 1 s | Held: 198 clash, 76 within 1 % of the em, mostly the swash `Q` against descenders; **1.24 s: wrong** |
+| 2881 | collisions, Candara | none; under 1 s | Held: none, 0.69 s |
+| 2882 | collisions, Arial | none; under 1 s | **Wrong**: 8 (`f:Y −64`, `f:V`, `f:W`, `f:T`, `f:f`, `r:w`, `r:f`, `A:A −6` at the baseline); 0.79 s held |
+| 2883 | draw `TdTo TqTo`, `YnYu VdVo`, `fY AA rw`, meant for Arial | under 1 s; looks like Arial; `f:Y` and `A:A` touch | The font in front was Gabriola (the person had brought it forward; FontLab minimized): drawn in Gabriola, 0.06 s, held; the rest not applicable |
+| 2884 | draw `xpRTRN`, `ARTRN`, `QjQfgJ` in Gabriola | matches the person's screenshot by eye; `T` touches the next `R`; `Q`'s tail under `j` and `f` | Held, by the agent's eye on the PNG; 0.09 s, all `verified` |
+
+### 2885 V117: server 0.117's `render_glyph_line` as a script (2026-12-12; listener 0.244; Gabriola in front, five fonts open, unchanged; read-only; no File > Save stage)
+
+The tool function called in a script, its reply converted by the real MCP SDK, before any AI app had loaded server 0.117. Predictions were stated in chat before the run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2885 | `render_glyph_line(text="xpRTRN|ARTRN|QjQfgJ", height=220)` | a 474 × 660 PNG byte-identical to R4's picture of 2884; all glyphs `verified`, none in `not_drawn`; `x:p` +80, `R:T` −150, `A:R` −30, `f:g` −20 | Held: the same md5 as 2884; a text block and an `image/png` block; 11 glyphs `verified` |
+
+**Planned next, after a full restart of Claude Desktop (FontLab and the listener left running, Gabriola in front), predictions stated in chat before:** 2886, Claude Desktop's chat asked for `ARTRN` in Gabriola: the picture appears, at least inside the tool call's result, and the agent can describe the `T:R` clash; 2887, the same in a new Claude Code session: the agent receives the picture; whether the person sees it in the Code tab is less certain.
+
 ### MC series: the Mac visit (2026-11-30, a Mac with Apple Silicon, listener 0.222 / server 0.99, through Claude Desktop; no font open, nothing written; plan: [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md))
 
 **Version numbers in this series** (added at the merge, 2026-12-03): the versions named in the MC records are the Mac fork's, built on the Mac from listener 0.222 / server 0.99: "listener 0.223", "0.224" and "server 0.100" here mean Mac fork 0.223, Mac fork 0.224 and Mac fork server 0.100, not the Windows builds of the same numbers ([CHANGELOG.md](CHANGELOG.md)). Their code is in listener 0.226 / server 0.102. The stub cases 3100–3106 and 3110–3116 named here are now 3130–3136 and 3140–3146. The records are otherwise as written on the Mac.
