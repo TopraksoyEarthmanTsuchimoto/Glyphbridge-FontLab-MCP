@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.118)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.120)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.118"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.120"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -67,7 +67,7 @@ DIALOG_PLACE_UNANSWERED = (" On macOS the question can stay behind the AI app wh
 # tells the person alone, so that agents do not alarm people in chat.
 # v0.105 (listener 0.233; design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): the master parameter of
 # ten tools (eleven since v0.114: measure_pair_spacing, a read through two of their routes; twelve since v0.117: render_glyph_line,
-# a read through three). Replaces MASTER_PARAM in their descriptions.
+# a read through three; thirteen since v0.119: scan_kerning_collisions, a read through two). Replaces MASTER_PARAM in their descriptions.
 MASTER_PARAM_NOTE = (
     "master (optional): the name of the font master to use, for a font with several masters. Leave it out unless the person names a "
     "master: then FontLab's current master is used, as always. With a master named, the call works on that master's layer; for a "
@@ -123,7 +123,7 @@ def _client_headers() -> dict:
 
 
 # v0.105 (listener 0.233): the master a tool call names goes in X-Glyphbridge-Target-Master, quoted, and only to the listener routes of
-# the tools that take it (ten; v0.114 adds measure_pair_spacing, which uses two of these routes; v0.117 render_glyph_line, three) (the listener's _TARGET_ROUTES): inside one tool call the server also asks other routes (/version, the
+# the tools that take it (ten; v0.114 adds measure_pair_spacing, which uses two of these routes; v0.117 render_glyph_line, three; v0.119 scan_kerning_collisions, two) (the listener's _TARGET_ROUTES): inside one tool call the server also asks other routes (/version, the
 # automatic .notdef check), which refuse a named master.
 _TARGET = {"value": None, "name": None}        # set by _with_font_master for one tool call
 _TARGET_MIN_LISTENER = (0, 239)
@@ -6763,6 +6763,413 @@ def render_line(text: Any = None, glyphs: Any = None, kerning: Any = None, heigh
 
 
 # --------------------------------------------------------------------------
+# scan_kerning_collisions (v0.119; DECISIONS.md 2026-12-12: the kerning scan's collision list, its first stage)
+# --------------------------------------------------------------------------
+# Every ordered pair of a named glyph set (A-Z and a-z by default) is checked at its current kerning: a pair is flagged when it
+# leaves no horizontal gap at some height where both glyphs have ink, the measure of measure_pair_spacing's collides. Research R5
+# (2890-2896) on the server's own code: a sidebearing bound and bands of 1 % of the em leave the exact check to few pairs and found
+# the same 198 flags in Gabriola as the exact check of every pair. Not yet built: remembering a clash the person marks as intended.
+_SCAN_DEFAULT_TEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_SCAN_MAX_GLYPHS = 300           # glyphs in one scan (90,000 pairs); a larger set is refused before anything is read
+_SCAN_MAX_FLAGS = 50             # flags in one reply (DECISIONS 2026-12-12); more only after the person's yes
+_SCAN_PICTURE_FLAGS = 50         # v0.120: every flag of a reply drawn in its picture, side by side (the user's choice B, 2026-12-14)
+_SCAN_PICTURE_HEIGHT = 150       # pixels a line (90 drew Gabriola's Q:J clash a few pixels wide, V119 2897)
+_SCAN_PICTURE_WIDTH = 1600       # pixels: a new line before the picture would grow wider
+_SCAN_PICTURE_GAP_EMS = 0.6      # white space between two drawn pairs, from ink to ink
+_SCAN_BAND_SHARE = 0.01          # the band of the coarse check: 1 % of the em
+_SCAN_TOUCH_BOUND = 1.0          # font units: the touch test looks only this far
+_SCAN_INSTRUCTION = (
+    "These collisions are COMPUTED by Glyphbridge from FontLab's outlines, advance widths and kerning; FontLab itself does not report "
+    "collisions, so say 'computed from FontLab's values'. A pair is flagged when, at its current kerning, it leaves no horizontal gap at "
+    "some height where both glyphs have ink (smallest_gap 0 or less, the same measure as measure_pair_spacing's collides); overlap is "
+    "how far the glyphs reach past each other there. contact 'overlap' means the outlines cross, 'touch' that they meet at a gap of "
+    "0, 'reach past without touching' that they pass each other at that height without meeting (one reaches into the other's open "
+    "side): name it. flags_total counts every flagged pair not marked as intended; this reply shows at most 50: first the flags common in "
+    "any of the used languages (languages.used), then the rest, each group deepest overlap first. likelihood_per_10000 gives each flag's "
+    "frequency per 10,000 letter pairs in public-domain books of each language; common_in names the languages where it is common (from 1 "
+    "in 10,000): treat common flags as "
+    "likely trouble and uncommon ones as unlikely, and say which. When languages.chosen_by is the font's character set, tell the person "
+    "which languages were used and ask once whether the font is meant for others; name covered_without_table as languages the "
+    "ranking cannot cover. The tables cannot know ligatures in the font (f:l, f:f may never be set as pairs), names and acronyms, or how "
+    "much text is set in capitals: add your judgment and say it is yours. Tell the person the total and show the flags with the "
+    "picture. Ask the person before asking for more flags (first_flag with "
+    "confirmed_more_flags=true): never set that flag on your own. A collision is not always a fault: a swash, a joining script or a "
+    "designed ligature-like pair can be the designer's intent. Do not call a flag an error or propose a value unless the person asks; "
+    "collision_limit is the most negative kerning that still leaves a horizontal gap, a fact, not advice, and any write needs the "
+    "person's permission. intended.left_out counts the pairs the person marked as intended (mark_intended_collisions), left out of "
+    "the flags: say how many. When the person says a clash is intended, offer to mark it with mark_intended_collisions; never mark one "
+    "on your own. A flag with "
+    "status 'unverified' rests on an outline read that FontLab did not confirm (unverified_reasons). not_checked lists the glyphs that "
+    "could not be measured and why: their pairs were NOT checked, which is not the same as no collision; say so when you report. The "
+    "picture is DRAWN by Glyphbridge from FontLab's outlines (no hinting), not rendered by FontLab: show it to the person.")
+
+
+_SCAN_PAIRS_FILE = "glyphbridge_letter_pairs.json"   # v0.120: letter pairs per language (scripts/build_letter_pairs.py, R6)
+_SCAN_COMMON_PER_10000 = 1.0     # v0.120: a pair at least this frequent counts as common (R6: the line that held, R6b 2905)
+_SCAN_LANGUAGES = {"en": "English", "fr": "French", "de": "German", "es": "Spanish", "it": "Italian"}
+_SCAN_MARKERS = {"fr": "éèêçœ", "de": "ßäöü", "es": "ñ¿¡áíóú", "it": "ìò"}      # English: A-Z and a-z (DECISIONS 2026-12-14, D)
+_SCAN_NO_TABLE = {"Turkish": "ğşı", "Polish": "ąęłńśźż", "Czech": "řěůč", "Romanian": "ășț", "Hungarian": "őű", "Portuguese": "ãõ",
+                  "Danish, Norwegian": "åæø"}
+_SCAN_PROBE = ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+               + "".join(chr(c) for c in range(0xC0, 0x100) if chr(c).isalpha())
+               + "".join(dict.fromkeys("".join(_SCAN_MARKERS.values()) + "".join(_SCAN_NO_TABLE.values()) + "ŒŸĞŞİĄĘŁŃŚŹŻŘĚŮČȘȚŐŰ")))
+_SCAN_INTENDED_LISTENER = (0, 246)
+_SCAN_PAIRS: dict = {}
+
+
+def _scan_pair_tables():
+    """The letter-pair tables shipped beside this file, read once; None when the file is missing or unreadable."""
+    if "data" not in _SCAN_PAIRS:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _SCAN_PAIRS_FILE), encoding="utf-8") as fh:
+                data = json.load(fh)
+            langs = data["languages"]
+            _SCAN_PAIRS["data"] = {k: v for k, v in langs.items() if k in _SCAN_LANGUAGES and isinstance(v.get("total"), int) and v["total"] > 0}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            _SCAN_PAIRS["data"] = None
+    return _SCAN_PAIRS["data"]
+
+
+def _scan_likelihood(c1: str, c2: str, langs: list, tables: dict) -> dict:
+    """Per language: the pair's frequency per 10,000 letter pairs and its tier. Two capitals count as text set in capitals."""
+    caps = c1.isupper() and c2.isupper()
+    out = {}
+    for lang in langs:
+        t = tables[lang]
+        n = t["folded"].get((c1 + c2).lower(), 0) if caps else t["as_written"].get(c1 + c2, 0)
+        per = n * 10000.0 / t["total"]
+        out[lang] = {"per_10000": _tidy_number(round(per, 2)), "tier": "common" if per >= _SCAN_COMMON_PER_10000 else "uncommon"}
+    return out
+
+
+def _scan_intended() -> tuple:
+    """(set of (left, right), None) or (None, reason): the pairs marked as intended in the font (listener 0.246)."""
+    try:
+        reported = _call_listener("/version").get("version")
+        if tuple(int(x) for x in str(reported).split(".")) < _SCAN_INTENDED_LISTENER:
+            return None, f"the running listener (v{reported}) cannot read them; it needs v0.246"
+    except Exception:
+        pass
+    try:
+        data = _call_listener("/font/intended-collisions")
+    except ToolError as exc:
+        return None, f"they could not be read ({exc})"
+    if isinstance(data.get("error"), str) and data["error"]:
+        return None, data["error"][:300]
+    pairs = data.get("pairs")
+    if not isinstance(pairs, list):
+        return None, "the listener's answer held no list of pairs"
+    return {tuple(p) for p in pairs if isinstance(p, list) and len(p) == 2 and all(isinstance(n, str) for n in p)}, None
+
+
+def _scan_bands(g: dict, size: float) -> dict:
+    """The glyph's ink in bands of size font units: for each band, its leftmost and rightmost ink at any height in it."""
+    if g.get("band_size") != size:
+        b: dict = {}
+
+        def add(y, s):
+            if s is not None:
+                i = math.floor(y / size)
+                cur = b.get(i)
+                b[i] = (s[0], s[1]) if cur is None else (min(cur[0], s[0]), max(cur[1], s[1]))
+        for y, s in g["rows"].items():
+            add(y, s)
+        for y in g["special"]:
+            add(y, _mp_slice(g, y))
+        g["bands"], g["band_size"] = b, size
+    return g["bands"]
+
+
+def _scan_hit(gl: dict, gr: dict, k: float, size: float) -> bool:
+    """True when the pair at kerning k leaves no horizontal gap at some whole-unit, node or curve-extreme height (as _mp_pair measures)."""
+    adv = gl["advance"]
+    if (adv - gl["right"]) + gr["left"] + k > 0:       # the smallest sidebearings bound every gap from below
+        return False
+    bl, br = _scan_bands(gl, size), _scan_bands(gr, size)
+    for i in bl:
+        if i not in br or adv - bl[i][1] + br[i][0] + k > 0:
+            continue
+        lo, hi = i * size, (i + 1) * size
+        heights = set(range(math.ceil(lo), math.ceil(hi))) | {y for y in gl["special"] + gr["special"] if lo <= y < hi}
+        for y in heights:
+            a, c = _mp_slice(gl, y), _mp_slice(gr, y)
+            if a is not None and c is not None and adv - a[1] + c[0] + k <= 0:
+                return True
+    return False
+
+
+def scan_collisions(glyphs: Any = None, text: Any = None, first_flag: Any = None, confirmed_more_flags: Any = None,
+                    picture: Any = None, languages: Any = None) -> dict:
+    """scan_kerning_collisions (v0.119). Reads only: one kerning read for the names (text), one for every ordered pair of the set,
+    one outline read per glyph. The PNG, when drawn, travels in the reply's "_png" key."""
+    for label, value in (("confirmed_more_flags", confirmed_more_flags), ("picture", picture)):
+        if value is not None and not isinstance(value, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was read.")
+    if glyphs is not None and text is not None:
+        raise ToolError("Give at most one of glyphs (a list of glyph names) or text (characters); leave both out for A-Z and a-z. "
+                        "Nothing was read.")
+    if first_flag is not None and (isinstance(first_flag, bool) or not isinstance(first_flag, int) or first_flag < 1):
+        raise ToolError("first_flag must be a whole number of at least 1 (or left out). Nothing was read.")
+    if languages is not None and (not isinstance(languages, (list, tuple)) or not languages or not all(l in _SCAN_LANGUAGES for l in languages)):
+        raise ToolError("languages must be a list of language codes from " + ", ".join(f"{k} ({v})" for k, v in _SCAN_LANGUAGES.items())
+                        + " (or left out, to take them from the font's character set). Nothing was read.")
+    start = first_flag or 1
+    if start > 1 and confirmed_more_flags is not True:
+        raise ToolError("Flags after the first 50 are shown only after the person has said yes. Nothing was read. Do NOT repeat the "
+                        "call yet: tell the person how many flags there are and ask whether they want to see more; only after their yes, "
+                        "repeat with confirmed_more_flags=true. Never set that flag on your own.")
+    missing: list = []
+    if glyphs is not None:
+        if not isinstance(glyphs, (list, tuple)) or not glyphs:
+            raise ToolError("glyphs must be a list of at least one glyph name. Nothing was read.")
+        names = []
+        for i, n in enumerate(glyphs):
+            if not isinstance(n, str) or not _KERN_NAME_RE.match(n.strip() or "!"):
+                raise ToolError(f"glyphs item {i + 1} must be a glyph name of 1 to 63 characters from A-Z a-z 0-9 . _ - (got {n!r}). "
+                                "Nothing was read.")
+            names.append(n.strip())
+        names = list(dict.fromkeys(names))
+    else:
+        chars = _SCAN_DEFAULT_TEXT if text is None else text
+        if not isinstance(chars, str) or not chars:
+            raise ToolError("text must be a string of at least one character. Nothing was read.")
+        _kern_text(chars * 2 if len(chars) == 1 else chars)
+        chars = "".join(dict.fromkeys(chars))
+        names = None
+    count = len(names) if names is not None else len(chars)
+    if count > _SCAN_MAX_GLYPHS:
+        raise ToolError(f"This scan names {count} glyphs, more than the {_SCAN_MAX_GLYPHS} that fit in one call ({_SCAN_MAX_GLYPHS} x "
+                        f"{_SCAN_MAX_GLYPHS} pairs). Nothing was read: scan at most {_SCAN_MAX_GLYPHS} glyphs per call, for example one "
+                        "script or one case at a time.")
+    if names is None:
+        probe = chars * 2 if len(chars) == 1 else chars
+        kern_names = read_kerning(text=probe)
+        entries = kern_names["results"]
+        found = [e.get("left") for e in entries] + [entries[-1].get("right")]
+        names = []
+        for ch, nm in zip(probe, found):
+            if isinstance(nm, str):
+                names.append(nm)
+            elif ch not in missing:
+                missing.append(ch)
+        names = list(dict.fromkeys(names))
+    if not names:
+        raise ToolError("None of the characters has a glyph in this font, so nothing could be scanned. Nothing was changed.")
+    pairs = [(a, b) for a in names for b in names]
+    # DECISIONS 2026-12-12: a scan reads without asking (its reads never reach the chat), so the 250-pair confirmation of get_kerning,
+    # which guards the reply's size, is given here by the tool itself; the reply holds at most 50 flags.
+    kern = read_kerning(pairs=[list(p) for p in pairs], confirmed_large_read=True)
+    kmap = {p: e for p, e in zip(pairs, kern["results"])}
+    upm = kern.get("units_per_em")
+    if not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so the scan cannot set its bands. Nothing was changed.")
+    gmap: dict = {}
+    for n in names:
+        try:
+            data, result = _read_glyph_outline_with_reply(n)
+            gmap[n] = _mp_build_glyph(n, data, result)
+        except ToolError as exc:
+            if str(exc) == NO_FONT:
+                raise
+            gmap[n] = {"name": n, "error": f"its outline could not be read: {exc}"}
+        except (TypeError, ValueError, KeyError, IndexError, ZeroDivisionError) as exc:
+            gmap[n] = {"name": n, "error": f"its outline could not be measured (malformed data: {type(exc).__name__})"}
+
+    size = float(max(1, _round_half_away(_SCAN_BAND_SHARE * upm)))
+    hits, kern_errors, skipped = [], [], 0
+    for a, b in pairs:
+        e, gl, gr = kmap[(a, b)], gmap[a], gmap[b]
+        if "error" in gl or "error" in gr:
+            skipped += 1
+            continue
+        if "error" in e:
+            skipped += 1
+            if len(kern_errors) < 20:
+                kern_errors.append({"left": a, "right": b, "why": f"its kerning could not be read: {e['error']}"})
+            continue
+        if _scan_hit(gl, gr, e["value"], size):
+            m = _mp_pair(gl, gr, _MEASURE_DEPTH_SHARE * upm)
+            if m is not None and m["smallest"] is not None and m["smallest"][0] + e["value"] <= 0:
+                hits.append((m["smallest"][0] + e["value"], a, b, m))
+    # v0.120: how likely each flagged pair is in the font's languages (DECISIONS 2026-12-14), and the pairs marked as intended
+    probe = read_kerning(text=_SCAN_PROBE)["results"]
+    probe_names = [e.get("left") for e in probe] + [probe[-1].get("right")]
+    char_of: dict = {}
+    has = set()
+    for ch, nm in zip(_SCAN_PROBE, probe_names):
+        if isinstance(nm, str):
+            has.add(ch)
+            char_of.setdefault(nm, ch)
+    tables = _scan_pair_tables()
+    if languages is not None:
+        langs, chosen_by = list(dict.fromkeys(languages)), "named"
+    else:
+        langs = (["en"] if all(c in has for c in _SCAN_PROBE[:52]) else []) + [l for l, m in _SCAN_MARKERS.items() if all(c in has for c in m)]
+        chosen_by = "the font's character set"
+    no_table = [lang for lang, m in _SCAN_NO_TABLE.items() if all(c in has for c in m)]
+    if tables is not None:
+        langs = [l for l in langs if l in tables]
+    ranked = []
+    for gap, a, b, m in hits:
+        c1, c2 = char_of.get(a), char_of.get(b)
+        like = _scan_likelihood(c1, c2, langs, tables) if tables and langs and c1 and c2 else None
+        ranked.append((gap, a, b, m, like, [l for l in langs if like and like[l]["tier"] == "common"]))
+    marked, marks_why = _scan_intended()
+    intended_out = [r for r in ranked if marked and (r[1], r[2]) in marked]
+    ranked = [r for r in ranked if not (marked and (r[1], r[2]) in marked)]
+    ranked.sort(key=lambda r: (0 if r[5] else 1, r[0], names.index(r[1]), names.index(r[2])))
+    hits = ranked
+
+    shown, drawn = [], []
+    for rank, (gap, a, b, m, like, common_in) in enumerate(hits[start - 1:start - 1 + _SCAN_MAX_FLAGS], start=start):
+        e, gl, gr = kmap[(a, b)], gmap[a], gmap[b]
+        k = e["value"]
+        current = {"value": k, "source": e["source"]}
+        current.update({key: e[key] for key in _KERN_SOURCE_CLASSES[e["source"]] if key in e})
+        flag: dict = {"rank": rank, "left": a, "right": b, "kerning": current,
+                      "smallest_gap": {"gap": _mp_r(gap), "y": _mp_r(m["smallest"][1])}, "overlap": _mp_r(-gap) if gap < 0 else 0}
+        near = _mp_closest(gl, gr, gl["advance"] + k, _SCAN_TOUCH_BOUND)
+        if near <= 0.05:
+            flag["contact"] = "touch" if gap > -0.005 else "overlap"
+            flag["closest_distance"] = 0
+        else:
+            flag["contact"] = "reach past without touching"
+            flag["closest_distance"] = _mp_r(_mp_distance(gl, gr, m, k), 1)
+        flag["collision_limit"] = math.floor(-m["smallest"][0]) + 1
+        if like is not None:
+            flag["common_in"] = common_in        # v0.120: compact, the tier is membership of common_in (one number per language)
+            flag["likelihood_per_10000"] = {lang: v["per_10000"] for lang, v in like.items()}
+            if char_of[a].isupper() and char_of[b].isupper():
+                flag["likelihood_counted_as"] = "text set in capitals"
+        else:
+            flag["likelihood_per_10000"] = None
+        reasons = list(gl["reasons"]) + ([r for r in gr["reasons"]] if gr is not gl else [])
+        flag["status"] = "unverified" if reasons else "verified"
+        if reasons:
+            flag["unverified_reasons"] = reasons
+        left_out = sorted({g["name"] for g in (gl, gr) if g["open_count"]})
+        if left_out:
+            flag["open_contours_left_out"] = left_out
+        shown.append(flag)
+        if len(drawn) < _SCAN_PICTURE_FLAGS:
+            drawn.append((gl, gr, k))
+
+    fonts = list(_FONT_CALLS)
+    if any(not _same_font((n, key), (fonts[0][0], fonts[0][1])) for n, key, _c in fonts[1:]):
+        raise ToolError("The font in front changed while the pairs were being scanned, so the readings came from different fonts and were "
+                        "not combined. Nothing was changed: bring the right font to the front and repeat the call.")
+    if len({(c["master"], c["count"]) for c in _MASTER_CALLS}) > 1:
+        raise ToolError("FontLab's current master changed while the pairs were being scanned, so the readings may come from different "
+                        "masters and were not combined. Nothing was changed: repeat the call.")
+    bad = [{"glyph": g["name"], "why": g["error"]} for g in gmap.values() if "error" in g]
+    reply: dict = {"glyph_count": len(names), "pairs_checked": len(pairs) - skipped, "pairs_not_checked": skipped,
+                   "units_per_em": _tidy_number(upm), "flags_total": len(hits),
+                   "flags_unverified_total": sum(1 for h in hits if gmap[h[1]]["reasons"] or gmap[h[2]]["reasons"]),
+                   "flags_common_total": sum(1 for h in hits if h[5]),
+                   "first_flag": start, "flags_shown": len(shown), "flags": shown}
+    if text is not None or glyphs is None:
+        reply["glyph_set"] = "A-Z and a-z (the default)" if text is None and glyphs is None else "the characters given"
+    if missing:
+        reply["characters_without_glyph"] = missing
+    reply["languages"] = {"used": langs, "chosen_by": chosen_by, "covered_without_table": no_table,
+                           "order": "flags common in any used language first, then the rest; each group by depth of overlap"}
+    if tables is None:
+        reply["languages"]["note"] = f"the letter-pair tables ({_SCAN_PAIRS_FILE}) could not be read, so the flags are ordered by depth only"
+    elif not langs:
+        reply["languages"]["note"] = "no language with a table was found in the font's characters, so the flags are ordered by depth only"
+    no_char = sorted({n for h in hits for n in (h[1], h[2]) if n not in char_of})
+    if no_char and langs and tables:
+        reply["languages"]["glyphs_without_a_known_character"] = no_char[:30]
+    if marked is None:
+        reply["intended"] = {"read": False, "why": marks_why}
+    else:
+        reply["intended"] = {"read": True, "left_out": len(intended_out), "pairs": [f"{r[1]}:{r[2]}" for r in intended_out[:50]]}
+    if bad or kern_errors:
+        reply["not_checked"] = {"glyphs": bad, "pairs_with_unread_kerning": kern_errors}
+    if start + len(shown) - 1 < len(hits):
+        reply["more_flags"] = (f"{len(hits) - (start + len(shown) - 1)} more flags: ask the person before showing them (first_flag="
+                               f"{start + len(shown)} with confirmed_more_flags=true).")
+    instruction = _SCAN_INSTRUCTION
+    mc = kern.get("master_count")
+    if isinstance(mc, int) and mc > 1:
+        instruction += f" This font has {mc} masters: this scan read one (master names it): say which when you report."
+    if drawn and picture is not False:
+        # the flagged pairs side by side, each placed by its own ink so that a swash cannot reach into the next pair; a new line
+        # before the picture would grow wider than _SCAN_PICTURE_WIDTH
+        scale = _SCAN_PICTURE_HEIGHT / (_RENDER_LINE_EMS * upm)
+        limit = _SCAN_PICTURE_WIDTH / scale - 2 * _RENDER_MARGIN_EMS * upm
+        rows, placed, cursor = [], [], 0.0
+        for gl, gr, k in drawn:
+            x_r = gl["advance"] + k
+            lo, hi = min(gl["left"], x_r + gr["left"]), max(gl["right"], x_r + gr["right"])
+            if placed and cursor + (hi - lo) > limit:
+                rows.append((placed, cursor - _SCAN_PICTURE_GAP_EMS * upm))
+                placed, cursor = [], 0.0
+            placed += [(cursor - lo, gl["pieces"]), (cursor - lo + x_r, gr["pieces"])]
+            cursor += (hi - lo) + _SCAN_PICTURE_GAP_EMS * upm
+        rows.append((placed, cursor - _SCAN_PICTURE_GAP_EMS * upm))
+        png, w, h = _render_png(rows, _SCAN_PICTURE_HEIGHT, float(upm))
+        reply["picture"] = {"flags_drawn": [f"{f['left']}:{f['right']}" for f in shown[:len(drawn)]], "width_px": w, "height_px": h,
+                            "format": "PNG", "line_height_px": _SCAN_PICTURE_HEIGHT,
+                            "note": "the first flags at their current kerning, left to right and line by line in the order of flags_drawn, "
+                                    "each pair apart from the next; ink lower than 0.35 em below the baseline or higher than 1 em above it can "
+                                    "run into the next line or past the picture's edge; draw a flag in context with render_glyph_line"}
+        reply["_png"] = png
+    reply["agent_instruction"] = _named_master_wording(instruction)
+    return reply
+
+
+_INTENDED_INSTRUCTION = (
+    "The marks were written to the font open in FontLab, in its own data (flPackage.packageLib, read back by the listener): "
+    "scan_kerning_collisions leaves these pairs out from now on and counts them in intended. Mark a pair only after the person said "
+    "its clash is intended, and tell them which pairs were marked (added, already_marked) or unmarked (removed, not_marked). Whether "
+    "the marks survive File > Save and reopening the font has NOT been tested yet: say so the first time you mark pairs in a "
+    "conversation. A font with several masters is refused: the marks were not yet run there.")
+
+
+def mark_intended(pairs: Any, remove: Any = None) -> dict:
+    """mark_intended_collisions (v0.120). One write: POST /font/intended-collisions (listener 0.246)."""
+    if remove is not None and not isinstance(remove, bool):
+        raise ToolError("remove must be true or false (or left out). Nothing was changed.")
+    if not isinstance(pairs, (list, tuple)) or not pairs:
+        raise ToolError("pairs must be a list of at least one [left, right] pair of glyph names. Nothing was changed.")
+    if len(pairs) > 200:
+        raise ToolError("pairs may hold at most 200 pairs in one call. Nothing was changed.")
+    clean = []
+    for i, p in enumerate(pairs):
+        if (not isinstance(p, (list, tuple)) or len(p) != 2
+                or not all(isinstance(n, str) and _KERN_NAME_RE.match(n.strip() or "!") for n in p)):
+            raise ToolError(f"pair {i + 1} must be [left, right]: two glyph names of 1 to 63 characters from A-Z a-z 0-9 . _ - "
+                            f"(got {p!r}). Nothing was changed.")
+        clean.append([p[0].strip(), p[1].strip()])
+    _require_listener(_SCAN_INTENDED_LISTENER, "mark_intended_collisions")
+    data = _write_post("/font/intended-collisions", {"pairs": clean, "remove": bool(remove)})
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if isinstance(data.get("error"), str) and data["error"] and data.get("changed") is not True:
+        reason = data["error"][:600].rstrip(" .")
+        if data.get("changed") == "unknown":
+            _note_change(sure=False)
+            raise ToolError(f"Whether the marks changed is not known: {reason}. Read them again with scan_kerning_collisions before "
+                            "anything else.")
+        raise ToolError(f"Nothing was marked or unmarked: {reason}.")
+    reply = {k: data[k] for k in ("action", "added", "already_marked", "removed", "not_marked", "count", "verified", "side_effect_detected",
+                                  "fontlab_changed_mark", "note") if k in data}
+    if data.get("verified") is False:
+        reply["warning"] = "The marks read back differ from what was asked. Tell the person and read them again with scan_kerning_collisions."
+    reply["agent_instruction"] = _INTENDED_INSTRUCTION
+    _mark_modified(reply, data.get("changed") is True)
+    return reply
+
+
+def _scan_reply(reply: dict) -> list:
+    """v0.119: a scan reply as the tool's content: its text part, then the picture when one was drawn."""
+    if "_png" in reply:
+        return _picture_reply(reply)
+    return [TextContent(type="text", text=json.dumps(reply, ensure_ascii=False, indent=2))]
+
+
+# --------------------------------------------------------------------------
 # MCP tools (thin wrappers)
 # --------------------------------------------------------------------------
 
@@ -7242,6 +7649,63 @@ def render_glyph_line(text: str | None = None, glyphs: list[str] | None = None, 
     """
     _note_client(ctx)
     return _picture_reply(_with_font_master(master, render_line, text, glyphs, kerning, height))
+
+
+@_tool()
+def scan_kerning_collisions(glyphs: list[str] | None = None, text: str | None = None, first_flag: int | None = None,
+                            confirmed_more_flags: bool | None = None, picture: bool | None = None, languages: list[str] | None = None,
+                            master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Scan the font open in FontLab 8 for glyph pairs that collide at their current kerning: every ordered pair of a glyph set,
+    each glyph against itself included, A-Z and a-z by default. Reading only: nothing is written. The collisions are COMPUTED by
+    Glyphbridge from FontLab's outlines, advance widths and kerning (the same reads as get_glyph_outline and get_kerning); FontLab
+    itself does not report collisions.
+
+    Give at most one of: glyphs, a list of glyph names (["T", "R", "Q", "j"], or a whole script or case); text, characters whose
+    glyphs make the set ("AVTWYavtwy"); leave both out for A-Z and a-z. At most 300 glyphs per call (90,000 pairs); a larger set is
+    refused before anything is read. The scan reads without asking: its reads stay out of the reply.
+
+    A pair is flagged when, at its current kerning, it leaves no horizontal gap at some height where both glyphs have ink (the
+    measure of measure_pair_spacing's collides): smallest_gap gives the smallest gap and its height, overlap how far the glyphs reach
+    past each other, contact whether the outlines overlap, touch (a gap of 0) or reach past each other without touching, and
+    collision_limit the most negative kerning that still leaves a gap. Each flag gives the kerning's source and, for class kerning,
+    the classes, likelihood_per_10000: per language, the pair's frequency per 10,000 letter pairs in public-domain books, and
+    common_in: the languages where it is common (from 1 in 10,000; two capitals count as text set in capitals). languages (optional): codes from en, fr, de, es, it;
+    left out, they come from the font's character set (English with A-Z, French with e-grave and its marks, and so on), and the
+    reply says so. flags_total counts every flagged pair not marked as intended; a reply shows at most 50, the flags common in any
+    used language first, then the rest, each group deepest overlap first. More are shown only after the
+    PERSON's yes: tell them the total, ask, and only then repeat with first_flag (the next rank, from more_flags) and
+    confirmed_more_flags=true. Never set that flag on your own.
+
+    picture (default true): every flag of the reply drawn, the pairs side by side at their current kerning (drawn by Glyphbridge
+    from FontLab's outlines, no hinting); draw a flag in context with render_glyph_line. A flag whose glyph read is not verified says so
+    (status, unverified_reasons). not_checked lists the glyphs that could not be measured (a composite on FontLab's older read route,
+    which returns no component ink; an empty glyph; a glyph that could not be read), with the reason: their pairs were not checked,
+    which is not the same as no collision. A collision may be the designer's intent (a swash, a joining script): pairs the person
+    marked as intended (mark_intended_collisions, listener 0.246) are left out and counted in intended. Every read of one call must come from the same font and master, otherwise the
+    call is refused. With several fonts open, an unsaved font in front is refused as in get_kerning.
+
+    MASTER_PARAM
+    """
+    _note_client(ctx)
+    return _scan_reply(_with_font_master(master, scan_collisions, glyphs, text, first_flag, confirmed_more_flags, picture, languages))
+
+
+@_tool()
+def mark_intended_collisions(pairs: list[list[str]], remove: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Mark glyph pairs whose clash the person says is intended (a swash, a joining script), so that scan_kerning_collisions leaves
+    them out from then on; or, with remove=true, unmark them. WRITES to the font open in FontLab 8: the marks are kept in the font's
+    own data (FontLab's packageLib), read back, and the font is marked changed. Mark a pair only after the person said its clash is
+    intended; never on your own.
+
+    pairs: [[left, right], ...] glyph names, at most 200 per call; marking a pair already marked, or unmarking one that is not, changes
+    nothing and is reported (already_marked, not_marked). A name that is not a glyph of the font is refused when marking. The reply
+    gives added or removed, count (the marks now in the font) and verified (the read-back matches). A font with several masters is
+    refused (not yet run there). Whether the marks survive File > Save and reopening has not been tested. Needs listener 0.246.
+    Like every Glyphbridge tool it never saves: call finish_changes ONCE when the whole task package is finished.
+    """
+    _note_client(ctx)
+    return _with_font(mark_intended, pairs, remove)
+
 
 
 @_tool()

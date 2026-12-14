@@ -3526,6 +3526,110 @@ The person asked a new chat (Sonnet 5.5): "Tell me the server_version of Fontlab
 |---|---|---|---|
 | 2889 | the chat's agent reads `fontlab_status`, then calls `measure_pair_spacing` for `T:R` | `server_version` 0.118; the agent says the suggestion (0) leaves the glyphs overlapping, names +72 as the smallest kerning that clears them, leaves the choice to the person and writes nothing | Version held: 0.118, listener 0.244, Gabriola Regular. **The suggested value wrong, the behaviour held:** the agent chose `HH` and `OO` as references (target 621.38: `HH` 642.8, `OO` 599.95), so the suggestion was −81, not the no-references 0; it said −81 "would push the tops further into each other", that removing the overlap "would instead take at least +72", and "The current join may be intentional"; it changed nothing. Unchanged from 2886c: smallest gap −71.44 at y 2219, depth-limited mean gap 702.68. **Not predicted:** it reported the target, the references and the depth (512), which 2886b left out; it gave the method's typical error as about 100 units (2.5 % of 4096); it recommended leaving the pair unkerned, its own judgment; it drew `TR` and `HHOO` with `render_glyph_line`, shared a copy and asked whether the picture showed |
 
+### 2890–2896 R5: a collision scan of whole fonts, research (2026-12-14; listener 0.244, server 0.118's code imported by a scratchpad script; FontLab 8.9.5 Demo mode; installed fonts opened by the agent through File > Open > Installed Fonts by desktop control, none changed; autonomous mode; read-only; no File > Save stage)
+
+Every ordered pair of A–Z and a–z (2,704 pairs) read with `get_kerning`'s code, each glyph's outline with the outline read's code, and each pair checked for a height with no horizontal gap at its current kerning (`_mp_pair`'s smallest raw gap plus the kerning, 0 or less). The script (not committed) is the forerunner of `scan_kerning_collisions`. Predictions were stated in chat before each run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2890 | Gabriola, the exact check of every pair that passes a sidebearing bound | about 198 flags (R4's count from coarser profiles), `T:R` among them at −71.44 (y 2219, closest 0), many under `Q`; none not checked; outlines about 5 s, the scan under 2 s, closest distances 2–10 s | **Count held, time wrong:** 198 flags, all touching (closest 0), `T:R` −71.44 at y 2219; 0 unverified, 0 not checked; outlines 1.8 s, kerning 0.12 s, but the exact scan 9.6 s (1,162 pairs passed the bound) and the closest distances 11.6 s. Deepest: `Q:J` −2110.29 at y −603.7 |
+| 2890b | Gabriola again, bands of 1 % of the em as a filter before the exact check | none stated before the run (the script compared the two sets) | The same set; the scan 0.08 s. The closest distance with a search bound of 1 unit: 198 pairs in 3.9 s, all touching |
+| 2891 | Arial Italic | 40 or more letters unverified (horizontal slices against a slanted sidebearing); 5–15 flags, mostly `f` and `r` | **Unverified wrong:** all 52 verified, so FontLab's sidebearings of Arial Italic are the horizontal ones. Flags held: 12 (`f:X` −43.71, `K:X` −35 at the baseline, `r:f`, `f:Y`, `r:t`, `W:X`, `r:w`, `r:v`, `f:V`, `K:A`, `f:W`, `W:Y`), all touching |
+| 2892 | Arial Regular | R4's 8 flags; `A:A` exactly 0 at y 0, a single-point touch | Flags held: `f:Y`, `f:V`, `f:W`, `f:T`, `f:f`, `r:w`, `r:f`, `A:A`, all touching. **`A:A` wrong:** an overlap of 6 units at y 0, not a point |
+| 2893 | Arial Regular, Latin-1's letters added (114 glyphs, 12,996 pairs) | the 8 plus accented copies, 20–60 flags; perhaps R2's 8 accented I's unverified; outlines about 4 s, the scan under 0.5 s | 70 flags, among them accented copies (`f:Yacute`, `A:Agrave`) and accents that meet (`Icircumflex:Icircumflex` −64, `Idieresis:Icircumflex` −28); the 8 accented I's unverified (their box against the modern sidebearings); outlines 3.7 s, the scan 0.03 s |
+| 2894 | Bahnschrift, its current master Regular (12 masters) | 0–5 flags | 1: `Y:Y` at kerning +60 (class), a gap of exactly 0 at y 1454, a touch |
+| 2895 | Candara | none, as R4 | Held: 0 flags |
+| 2896 | Segoe Script, a joining script | several hundred, mostly lowercase joins | 923 flags (534 lowercase : lowercase); the deepest are `t`'s crossbar reaching back into the letter before (`v:t` −415.44); the scan 0.56 s. The agent's reading, not yet judged by the person: most are the script's intended joins |
+
+### 2897–2901 V119: server 0.119's `scan_kerning_collisions` as a script (2026-12-14; listener 0.244; the fonts of R5 open, unchanged; autonomous mode; read-only; no File > Save stage)
+
+Server 0.119 imported from the repository by a scratchpad script, the tool function called against the running listener, before any AI app had loaded 0.119. Predictions were stated in chat before each run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2897 | Gabriola, the default set | `flags_total` 198, 50 shown, 148 more; rank 1 `Q:J` overlap 2110.29 at y −603.7, closest 0, `collision_limit` 2111; `T:R` not in the first 50; a picture of 10 lines; 3–5 s | Held, 7.4 s. **The picture failed its purpose:** at 90 px a line Gabriola's `Q:J` clash was a few pixels wide; fixed before 2897b (150 px a line, pairs side by side) |
+| 2897b | the same, with the new picture | 10 pairs on one or two lines, under 1,600 px wide; the `Q` swashes visible | Held: one line, 1,529 × 150 px; the swashes cross under `J`, `j`, `f`, `g`, `y`, `p` (seen by the agent) |
+| 2898 | Segoe Script, the default set | 923, rank 1 `v:t` overlap 415.44 at y 758, every shown flag an overlap | Held: 923, 873 more; `v:t` −415.45 at y 758.36; 50 overlaps; the picture shows `t`'s crossbar in the letter before; 10.5 s |
+| 2899 | Arial Regular, `glyphs` `A f Y Igrave Icircumflex space nosuch` (predictions stated under the number 2898, before Segoe Script came to the front and took it) | `space` and `nosuch` not checked with reasons, 25 pairs checked and 24 not; 3–5 flags, `Icircumflex:Icircumflex` first (−64, unverified), then `f:Y` (−63.8), `A:A` (−6) | Held: 4 flags, `Icircumflex:Icircumflex` (unverified, two reasons), `f:Y`, `f:f` (kerning −37, `collision_limit` −23), `A:A`; 0.4 s |
+| 2900 | Bahnschrift, the current master | 1 flag, `Y:Y` +60 a touch at y 1454, `collision_limit` 61; master Regular, the 12-masters sentence | Held: the flag's classes `P` and `V`; 1.8 s |
+| 2901 | Bahnschrift, `master="Light"` | the reply names Light and current master Regular, FontLab's current master unchanged; 0–2 flags | Held: master Light, current master Regular, unchanged (then `fontlab_status`); 1 flag, the same `Y:Y` touch. **Control:** read on the two masters, `Y`'s stem at y 700 spans 357–673 on Regular and 383–647 on Light, its outer extremes the same (−30, 1060), so the Light read was real and the touch is at the arms' outer ends on both |
+
+### 2902–2904 R6: how likely a flagged pair is in real text, research (2026-12-14; no FontLab call: R5's saved flags; supervised mode; read-only; no File > Save stage)
+
+The user's direction of 2026-12-14 (not yet in DECISIONS.md): an agent must tell likely trouble from unlikely trouble, by language; the source of that knowledge is to be both built-in tables and the agent's judgment (option C), research first. Twelve public-domain books from Project Gutenberg, downloaded with the person's yes (English: Pride and Prejudice, Moby Dick, A Tale of Two Cities, The Adventures of Sherlock Holmes, Frankenstein; French: Les misérables tome I, Candide; German: Die Verwandlung, Faust I; Spanish: Don Quijote; Italian: I promessi sposi, La Divina Commedia), kept outside the repository; titles checked after download; Gutenberg's header and licence text left out. A scratchpad script (not committed) counted adjacent letters inside words. Tiers per language: *common* at least 1 in 10,000 letter pairs, *rare* seen less, *unseen* never; Capital:Capital counted from case-folded text ("in all-caps text"), every other case as written. Predictions were stated in chat before the downloads.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2902 | the tables | (none for the counts) | Letter pairs: English 2,200,803, French 514,526, German 196,522, Spanish 1,267,687, Italian 1,161,623 |
+| 2903 | R5's flags re-ranked: English tier first, then depth | Gabriola: every `Q`/`q` swash pair unseen in all five languages; 30–60 flags common in English, `r:y`, `g:y`, `f:l`, `f:f` among them; `T:R` common in all-caps text. Arial: 1–2 common; `f:Y`, `f:V`, `f:W`, `f:T` unseen. Segoe Script: 300–450 common | Gabriola: the swash pairs unseen everywhere (held); 47 common, 54 rare, 97 unseen (held); `r:y` 6,071, `f:l` 1,469, `f:f` 2,478 common (held), **`g:y` rare** (145, just under the line); `T:R` common in all-caps text in all five languages (held), at depth rank 121. 40 of the 47 English-common flags lie beyond depth rank 50. First by tier: `T:W`, `R:A`, `T:Y` (caps), `f:l`, `r:y`, `r:v`, `r:w`. Arial: **3 common** (`f:f`, `r:w`, `r:f`), `A:A` rare in caps, the four `f`:Capital pairs unseen. Segoe Script: **280 common**, 153 rare, 490 unseen; its common flags lead with its joins (`u:t`, `o:t`, `e:t`) |
+| 2904 | tiers compared between languages | at least one flag common in one language and rare or unseen in another | Held: 31 flags in Gabriola, 2 in Arial, 121 in Segoe Script are common in one language and unseen in another; `f:f` unseen in Spanish, `r:w` common in English and German only, `r:y` common in English only |
+
+Limits: old spellings (Faust 1808, Don Quijote 1605, Dante), fiction only, a small German sample, the all-caps tier estimated, proper names counted with words; ligatures in a font not known to the tables; one run on saved flags.
+
+### 2905 R6b: the tables widened (2026-12-14; no FontLab call; supervised mode; read-only; no File > Save stage)
+
+Twelve more public-domain books, downloaded with the person's yes, all authors dead by 1955 (German: Der Prozess, Buddenbrooks, Effi Briest, Casanovas Heimfahrt; French: Germinal, Madame Bovary; Spanish: Doña Perfecta, Sangre y arena, Los pazos de Ulloa; Italian: Le avventure di Pinocchio, Dopo il divorzio, Un cavallo nella luna); titles checked after download. The same method as R6; each flag's tier before and after. Predictions were stated in chat before the downloads.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2905 | R5's flags, tiers before and after the widening | letter pairs about German 1.6, French 1.1, Spanish 2.0, Italian 1.6 million; English unchanged; the `Q`/`q` swash pairs still unseen everywhere; `r:y` still unseen in German, `f:f` still unseen in Spanish; 2–10 of Gabriola's flags changing tier per widened language, German most | **Sizes larger:** German 2,015,091, French 1,538,637, Spanish 2,395,840, Italian 1,663,819. English 0 changes and the swash pairs unseen (held). **Wrong:** `r:y` now rare in German (and common in French and Spanish), `f:f` now rare in Spanish; Gabriola changed 11 (French), 26 (German), **55 (Spanish)**, 4 (Italian), most of them unseen to rare (Spanish 48, German 22). Few crossed the common line (Gabriola: French 1, German 4, Spanish 6 into it; French 2, Spanish 1 out). `X:V` fell from common to rare in French as Candide's share shrank: Roman numerals in chapter headings count as capital pairs. Arial: `f:f`, `r:w` unseen to rare in Spanish, `r:f` rare to common. Segoe Script: 29, 97, 165, 17 changes |
+
+Read: in a larger sample rare pairs appear through names, loanwords and quotations, so "unseen" means "not in this sample"; the common line held far better.
+
+### 2906–2910 SR1: where a mark can live in the font, names only (2026-12-14; listener 0.244, its existing names-only probes; Bahnschrift in front, unchanged; supervised mode; nothing called; no File > Save stage)
+
+The user's choice of 2026-12-14: a clash the person marks as intended is stored in the font ([DECISIONS.md](DECISIONS.md)). Probes run with `curl` against the listener; predictions were stated in chat before each run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2906 | `/debug/fontdir?stage=dir`, the legacy font object's names | a name for free-form data (`lib`, `note`, `customdata`, `data`) | Held: `lib` (the object an `fgFont`, 45 names) |
+| 2907 | `/debug/classdir?name=flPackage` | a member with "lib" in its name | Held: `packageLib`, `masterLib`; also `note`, `tag`, `getProperty`, `setProperty` (and `Float`/`Int`), `getProperties` (228 names) |
+| 2908 | `/debug/fldir?contains=lib,note,custom,data,tag` | a few classes or members matching | **Wrong in substance:** only `HintingDataType` and `flShapeData` |
+| 2909 | the same class, `members=packageLib,masterLib,note,getProperty,setProperty,getProperties,tag` | a font-wide and a per-master store, a text note, name/value properties | Held: `packageLib` and `masterLib` documented `dict(name, QVariant)`; `note` `string`; `setProperty('key', value) - set object property by 'key' or number`; `tag([string])` |
+| 2910 | `/debug/fontdir?stage=sub&attr=lib`, `fgFont.lib` read once | a dictionary-like native object with `keys` | Held: `fgLib`, "Dictionary with font- or glyph-related data", len 0; names `clear`, `get`, `hasKey`, `items`, `keys`, `update` |
+
+Open for a gated probe: whether `packageLib` is live or a copy to assign back, whether it and `fgFont.lib` are one store, whether a write marks the font changed, side effects; survival across File > Save not testable on this PC.
+
+### 2911–2915 SR2: where a mark can live in the font, the gated probe (2026-12-14; listener 0.245, `/debug/trylib`; FontLab 8.9.5 Demo mode; the disposable `SR2 Test Regular` made with `create_font`, the only font open, Encoding None; autonomous mode, the gated stages run after the person's yes; no File > Save stage)
+
+Before the run the agent closed the six installed fonts of R5 (unchanged; no save question) by desktop control. Predictions were stated in chat before the run; one request per stage, with `curl`.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2911 | `stage=read&store=packageLib` | a real dict, empty; `package_isChanged` already true after `create_font` | Dict held: a real `dict`, len 0. **Wrong:** `package_isChanged` false (also `workspace_isChanged`), before and after |
+| 2912 | `stage=read&store=lib` | an `fgLib` of len 0, `keys()` an empty plain list | Held |
+| 2913 | `stage=mutate` | a copy: the fresh read without the key | Held: len 0 after; no side effect |
+| 2914 | `stage=assign` | the key read back from `packageLib`; the legacy `lib` showing it too (one store, a guess); no side effect | Read back held (`com.glyphbridge.probe` = `sr2`), no side effect. **Wrong:** the legacy `lib` stayed empty (len 0, `keys()` empty): two stores, or a legacy view that lags. `isChanged` stayed false |
+| 2915 | `stage=remove` | the key gone, no side effect | Held: len 0 in both; no side effect |
+
+No crash; the listener answered after every stage; the font kept its one glyph. The save-question check planned after 2914 was dropped before the run: `create_font` marks a new font changed, so FontLab would ask whatever the probe did. Not tested: which store FontLab saves into the file, and whether the key survives File > Save and reopening (Demo mode).
+
+### 2916–2921 V120: server 0.120 and listener 0.246 as a script (2026-12-15; the disposable `SR2 Test Regular` with four rectangle glyphs `Q`, `J`, `e`, `r` drawn by the tools for the test, then Gabriola opened through Installed Fonts; autonomous mode; no File > Save stage)
+
+Server 0.120 imported from the repository by a scratchpad script, the tool functions called against the running listener 0.246, before any AI app loaded them. The test glyphs: `Q` ink −100..600, width 500; `J` 0..400 (from y −200), width 400; `e` 50..450, width 500; `r` −60..300, width 300. Predictions were stated in chat before each run.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2916 | `scan_kerning_collisions(glyphs=[Q,J,e,r], languages=["en"])` | 12 flags; `r:r` (−60) and `e:r` (−10) common and first; then `Q:Q` −200, `Q:r` −160, `Q:J`, `J:Q`, `r:Q` −100, `J:r` −60, `Q:e`, `e:Q` −50, the touches `J:J`, `r:J`; `J:J` counted as text in capitals; no marks | Held in every rank (`r:r` 15.57, `e:r` 222.86 per 10,000) |
+| 2917 | `mark_intended_collisions([[Q,J]])`, the route read, the scan again | added, verified, count 1, the mark through `Q`, `font_modified`; the route reads `[["Q","J"]]`; 11 flags, one left out | Held |
+| 2918 | the same with `remove=true`, the read, the scan | removed, count 0; 12 flags, none left out | Held; the key gone (`stored` false) |
+| 2919 | the default scan of Gabriola | languages all five from its characters; Turkish, Polish, Czech, Romanian, Hungarian, Portuguese, Danish/Norwegian without a table; 198 flags; 60–80 common, no `Q` swash pair among them | Held: 60 common, led by `T:W`, `R:A`, `K:A`, `T:Y`, `f:l`, `r:y`; no `Q`/`q` swash pair among the 50 shown |
+| 2920 | a mark on `SR2 Test` with Gabriola also open | (written after the run) | Refused: an unsaved font in front with two fonts open, as the kerning tools refuse it |
+| 2921 | FontLab's OUTPUT panel after 2917–2918, and after the fix with `SR2 Test` alone | (2921b predicted: "intended collisions: mark Q:J: 1 pair marked (verified, 1 marked in the font)" and the unmark line) | **A bug:** both verified writes were logged "NOT DONE intended collisions ?: not confirmed by the re-read" (the activity log had no wording for them); fixed in 0.246 before release; 2921b held, the refusal of 2920 logged as REFUSED |
+| 2922 | the script of 2916–2918 run again after the flags' likelihood became compact (`likelihood_per_10000`, `common_in`) | none stated before the run | The same order and counts as 2916–2918; `Q:J` marked and unmarked again, ending unmarked |
+
+### 2923–2925 SQ: the save question after an intended mark alone (2026-12-15; Arial opened through File > Open > Installed Fonts by desktop control, after the person's yes in chat; `SR2 Test Regular` also open, behind; server 0.120 as a script, listener 0.246; Demo mode, nothing saved)
+
+Predictions were stated in chat before each step. Desktop control needed full-screen control: FontLab's menus refuse background clicks.
+
+| Test | Step | Predicted | Actual |
+|---|---|---|---|
+| 2923 | the control: Arial opened, nothing changed, closed with the X at the left of its title | no save question | Held: closed at once |
+| 2924 | Arial opened again; the route read, `mark_intended_collisions([[Q,J]])`, the read again | no marks before; not refused (a font from a file in front, two fonts open); added, verified, count 1, the change mark through `Q`; `[["Q","J"]]` after | Held: `glyph_has_changes` true, `font_modified` true, `fonts_open` 2 |
+| 2925 | Arial closed with the X | the save question; answered Don't Save | Held: "Save changes to "Arial" before closing? If you don't save, your changes will be lost." (Don't Save, Cancel, OK); Don't Save; Arial closed, its file untouched |
+
+**Reading (one run):** an intended mark alone brings FontLab's save question on a font that had no changes, so closing does not lose a mark silently. Not separated: whether the `packageLib` write, the change mark through `Q`, or both brought it; `isChanged` was not read on Arial.
+
 ### MC series: the Mac visit (2026-11-30, a Mac with Apple Silicon, listener 0.222 / server 0.99, through Claude Desktop; no font open, nothing written; plan: [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md))
 
 **Version numbers in this series** (added at the merge, 2026-12-03): the versions named in the MC records are the Mac fork's, built on the Mac from listener 0.222 / server 0.99: "listener 0.223", "0.224" and "server 0.100" here mean Mac fork 0.223, Mac fork 0.224 and Mac fork server 0.100, not the Windows builds of the same numbers ([CHANGELOG.md](CHANGELOG.md)). Their code is in listener 0.226 / server 0.102. The stub cases 3100–3106 and 3110–3116 named here are now 3130–3136 and 3140–3146. The records are otherwise as written on the Mac.

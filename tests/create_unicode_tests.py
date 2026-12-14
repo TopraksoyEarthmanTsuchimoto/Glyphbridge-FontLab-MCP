@@ -1580,8 +1580,9 @@ _src22 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 _tools22 = _re19.findall(r"@_tool\(\)\ndef (\w+)\((?:.|\n)*?\n    return (.*)\n", _src22)
 print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if not ret.startswith("_with_font(")
                                                                   and not ret.startswith(("_with_font_master(master, ",     # v0.105: it calls _with_font
-                                                                                          "_picture_reply(_with_font_master(master, "))],  # v0.117
-      "| through _with_font_master:", sum(ret.startswith(("_with_font_master(master, ", "_picture_reply(_with_font_master(master, ")) for _n, ret in _tools22),
+                                                                                          "_picture_reply(_with_font_master(master, ",  # v0.117
+                                                                                          "_scan_reply(_with_font_master(master, "))],  # v0.119
+      "| through _with_font_master:", sum(ret.startswith(("_with_font_master(master, ", "_picture_reply(_with_font_master(master, ", "_scan_reply(_with_font_master(master, ")) for _n, ret in _tools22),
       "| _with_font_master ends in _with_font:", _src22[_src22.index("def _with_font_master("):].split("\ndef ", 1)[0].count("return _with_font(fn, *args)"))
 print("22s headers read inside _do_request    :", "_note_font_headers(getattr(resp, \"headers\", None))" in _src22[_src22.index("def _do_request("):_src22.index("def _call_listener(")])
 # v0.39: a ToolError carries the font_note (test 277: a failed first call after a window switch hid the switch).

@@ -14003,3 +14003,202 @@ for _k, _v in _qg244.items():
     else: setattr(qg, _k, _v)
 _sh244.rmtree(_tmp, ignore_errors=True)
 c, d = call("/version"); print("3242 version:", d)
+
+# ================= v0.245: /debug/trylib (gated research probe SR2: where a mark can live in the font) =================
+print("\n==== v0.245 /debug/trylib ====")
+LB = {"cfg": {}, "store": {}, "legacy": None, "sets": [], "lib_touched": []}
+_LB_LIB_ALLOWED = ("keys",)
+class LBLib:
+    # the legacy fgLib: only len() and keys() may be used; anything else stops the test
+    def __getattribute__(self, n):
+        if not n.startswith("_"):
+            LB["lib_touched"].append(n)
+            if n not in _LB_LIB_ALLOWED: raise SystemExit("FORBIDDEN fgLib member touched: " + n)
+        return object.__getattribute__(self, n)
+    def __getitem__(self, k): raise SystemExit("FORBIDDEN fgLib []")
+    def __iter__(self): raise SystemExit("FORBIDDEN fgLib iteration")
+    def __len__(self): return len(LB["legacy"] if LB["legacy"] is not None else LB["store"])
+    def keys(self):
+        if LB["cfg"].get("keys") == "raise": raise RuntimeError("keys boom")
+        if LB["cfg"].get("keys") == "odd": return {"not": "a list"}
+        return list(LB["legacy"] if LB["legacy"] is not None else LB["store"])
+class LBInfo:
+    @property
+    def familyName(self): return LB["cfg"].get("family", "SR2 Test")
+class LBFont:
+    info = LBInfo()
+    @property
+    def lib(self): return LBLib()
+class LBPackage:
+    def isNull(self): return False
+    @property
+    def isChanged(self): return bool(LB["sets"])
+    @property
+    def glyphsCount(self): return 1
+    @property
+    def packageLib(self):
+        m = LB["cfg"].get("get", "copy")
+        if m == "raise": raise RuntimeError("packageLib boom")
+        if m == "notdict": return "a QVariant"
+        if m == "callable": return lambda: {}
+        return LB["store"] if m == "live" else dict(LB["store"])
+    @packageLib.setter
+    def packageLib(self, value):
+        LB["sets"].append(sorted(value))
+        m = LB["cfg"].get("set", "ok")
+        if m == "raise": raise RuntimeError("set boom")
+        if m == "ignore": return
+        LB["store"] = dict(value)
+        if m == "drop_other": LB["store"].pop("public.other", None)
+        if m == "separate": pass
+LB_PKG = LBPackage()
+class LBWorkspace:
+    @staticmethod
+    def instance(): return LB_WS
+    def packages(self): return [LB_PKG] * LB["cfg"].get("packages", 1)
+    @property
+    def currentPackage(self): return LB_PKG
+    @property
+    def isChanged(self): return False
+LB_WS = LBWorkspace()
+_lb_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace")]
+def lb_setup(writes=0, reads=0, **cfg):
+    LB["cfg"] = dict(cfg); LB["store"] = {"public.other": "x"}; LB["sets"] = []; LB["lib_touched"] = []
+    LB["legacy"] = {"other.legacy": 1} if cfg.get("set") == "separate" else None
+    ns["_TRYLIB"]["writes"] = writes; ns["_TRYLIB"]["reads"] = reads
+    count = cfg.get("count", 1)
+    for _m in _tf_mods:
+        _m.flWorkspace = LBWorkspace
+        _m.CountFonts = lambda: count
+        _m.CurrentFont = lambda: LBFont()
+def lbc(tag, path, keys=None):
+    c, d = call(path)
+    shown = d if keys is None else {k: d.get(k) for k in keys if k in d}
+    print(tag, ":", c, shown, "| sets", LB["sets"], "| store", sorted(LB["store"]), "| lib touched", sorted(set(LB["lib_touched"])))
+    return c, d
+_LBK = ("error", "stage", "family", "call", "package_lib_before", "package_lib_after", "legacy_lib", "legacy_lib_after", "side_effect_detected",
+        "before", "after", "writes_so_far", "reads_so_far")
+_LBQ = "/debug/trylib?go=yes&stage="
+lb_setup(); lbc("3243 no go: nothing runs            ", "/debug/trylib?stage=assign", keys=("error", "writes_so_far", "reads_so_far"))
+lb_setup(); lbc("3243a bad stage                      ", _LBQ + "write", keys=("error",))
+lb_setup(); lbc("3243b read without a store           ", _LBQ + "read", keys=("error",))
+lb_setup(); lbc("3243c a store with a write stage     ", _LBQ + "assign&store=lib", keys=("error",))
+lb_setup(count=2); lbc("3243d two fonts open: refused        ", _LBQ + "read&store=packageLib", keys=("error", "reads_so_far"))
+lb_setup(packages=2); lbc("3243e two packages: refused         ", _LBQ + "read&store=packageLib", keys=("error",))
+lb_setup(); lbc("3244 read packageLib (a copy)       ", _LBQ + "read&store=packageLib", keys=_LBK)
+lb_setup(); lbc("3244a read the legacy lib           ", _LBQ + "read&store=lib", keys=_LBK)
+lb_setup(keys="odd"); lbc("3244b keys() not a list             ", _LBQ + "read&store=lib", keys=("legacy_lib",))
+lb_setup(keys="raise"); lbc("3244c keys() raises                 ", _LBQ + "read&store=lib", keys=("legacy_lib",))
+lb_setup(get="notdict"); lbc("3244d packageLib not a dict         ", _LBQ + "read&store=packageLib", keys=("error", "package_lib_before"))
+lb_setup(get="callable"); lbc("3244e packageLib callable           ", _LBQ + "read&store=packageLib", keys=("error",))
+lb_setup(family="Arial"); lbc("3245 a write on another family      ", _LBQ + "assign", keys=("error", "writes_so_far"))
+lb_setup(family="Arial"); lbc("3245a a read on another family: ok   ", _LBQ + "read&store=packageLib", keys=("error", "package_lib_before"))
+lb_setup(); lbc("3246 mutate, packageLib a copy      ", _LBQ + "mutate", keys=_LBK)
+lb_setup(get="live"); lbc("3246a mutate, packageLib live       ", _LBQ + "mutate", keys=_LBK)
+lb_setup(); lbc("3247 assign: one store             ", _LBQ + "assign", keys=_LBK)
+lb_setup(set="separate"); lbc("3247a assign: two stores            ", _LBQ + "assign", keys=("package_lib_after", "legacy_lib_after", "side_effect_detected"))
+lb_setup(set="ignore"); lbc("3247b assign ignored by FontLab     ", _LBQ + "assign", keys=("package_lib_after", "side_effect_detected"))
+lb_setup(set="drop_other"); lbc("3247c assign loses another key      ", _LBQ + "assign", keys=("package_lib_after", "side_effect_detected"))
+lb_setup(set="raise"); lbc("3247d the setter raises            ", _LBQ + "assign", keys=("error", "writes_so_far"))
+lb_setup(get="notdict"); lbc("3247e assign on a non-dict          ", _LBQ + "assign", keys=("error",))
+lb_setup(); lbc("3248 remove with no probe key       ", _LBQ + "remove", keys=("error", "writes_so_far"))
+lb_setup(); call(_LBQ + "assign"); LB["store"]["com.glyphbridge.probe.mutate"] = "sr2"; lbc("3248a remove both probe keys        ", _LBQ + "remove", keys=_LBK)
+lb_setup(writes=6); lbc("3249 the write cap (6 used)         ", _LBQ + "assign", keys=("error", "writes_so_far"))
+lb_setup(reads=10); lbc("3249a the read cap (10 used)        ", _LBQ + "read&store=lib", keys=("error", "reads_so_far"))
+lb_setup(); [call(_LBQ + "read&store=packageLib") for _ in range(3)]; c, d = call(_LBQ + "assign"); print("3249b counters after 3 reads, 1 write:", d.get("reads_so_far"), d.get("writes_so_far"))
+_lbsrc = "\n".join(l for l in src[src.index("# /debug/trylib (v0.245)"):src.index("# /debug/trydelete")].splitlines() if not l.strip().startswith("#"))
+print("3250 static scan: no update, sync, mark, save or forbidden lib call:",
+      _re83.findall(r"\bfont\.update\(|\bUpdate\(|notify\w*\(|\.save\w*\(|\blib\.(?:clear|update|items|get|hasKey)\b|masterLib|setProperty|\.note\b", _lbsrc),
+      "| route dispatched:", src.count('if path == "/debug/trylib":'), "| documented:", "/debug/trylib         stage=read" in src,
+      "| caps:", ns["_TRYLIB_WRITES_MAX"], ns["_TRYLIB_READS_MAX"])
+for _m, _a, _v in _lb_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.246: GET and POST /font/intended-collisions (the marks of scan_kerning_collisions) =================
+print("\n==== v0.246 /font/intended-collisions ====")
+IC = {"cfg": {}, "lib": {}, "sets": 0, "marks": []}
+class ICPackage:
+    @property
+    def packageLib(self):
+        m = IC["cfg"].get("get", "copy")
+        if m == "notdict": return "a QVariant"
+        if m == "raise": raise RuntimeError("packageLib boom")
+        return dict(IC["lib"])
+    @packageLib.setter
+    def packageLib(self, value):
+        IC["sets"] += 1
+        m = IC["cfg"].get("set", "ok")
+        if m == "raise": raise RuntimeError("set boom")
+        if m == "ignore": return
+        IC["lib"] = dict(value)
+        if m == "drop_other": IC["lib"].pop("public.other", None)
+_ic_saved = {k: ns[k] for k in ("_kern_table_target", "_mark_font_changed", "_note_request_font")}
+_ic_fm = {a: getattr(_fm, a, None) for a in ("CountFonts", "CurrentFont")}
+def ic_setup(lib=None, **cfg):
+    IC["cfg"] = dict(cfg); IC["lib"] = {"public.other": "x"} if lib is None else dict(lib); IC["sets"] = 0; IC["marks"] = []
+    _fm.CountFonts = lambda: cfg.get("count", 1)
+    _fm.CurrentFont = lambda: object()
+    ns["_note_request_font"] = lambda *a, **k: None
+    def _target(font, count):
+        if cfg.get("target") == "none": return None, "the current package's path differs from the current font's path"
+        return {"pkg": ICPackage(), "masters": cfg.get("masters", ["Regular"]), "by_name": {n: 1 for n in ("Q", "J", "j", "f")}}, None
+    ns["_kern_table_target"] = _target
+    def _mark(font, name, how):
+        IC["marks"].append((name, how)); return {"called": True, "glyph_has_changes": True}
+    ns["_mark_font_changed"] = _mark
+def icg(tag):
+    c, d = call244(ns, "GET", "/font/intended-collisions")
+    print(tag, ":", c, d, "| sets", IC["sets"])
+def icp(tag, body, keys=None):
+    c, d = call244(ns, "POST", "/font/intended-collisions", body)
+    shown = d if keys is None else {k: d.get(k) for k in keys if k in d}
+    print(tag, ":", c, shown, "| sets", IC["sets"], "| stored", IC["lib"].get("com.glyphbridge.intendedCollisions"), "| marks", IC["marks"],
+          "| verdict", ns["_change_verdict"]("/font/intended-collisions", int(c), d))
+    return c, d
+K = "com.glyphbridge.intendedCollisions"
+ic_setup(); icg("3251 read, nothing stored          ")
+ic_setup({K: '[["Q","J"]]'}); icg("3251a read, one pair stored        ")
+ic_setup({K: "not json"}); icg("3251b read, not JSON               ")
+ic_setup({K: 5}); icg("3251c read, not a text             ")
+ic_setup({K: '[["Q"]]'}); icg("3251d read, a malformed list       ")
+ic_setup(masters=["Regular", "Bold"]); icg("3251e read, two masters: refused   ")
+ic_setup(get="notdict"); icg("3251f read, packageLib not a dict   ")
+ic_setup(target="none"); icg("3251g read, no matched package      ")
+ic_setup(count=0); icg("3251h read, no font open           ")
+ic_setup(); icp("3252 add two pairs                 ", {"pairs": [["Q", "J"], ["Q", "j"]]})
+ic_setup({K: '[["Q","J"]]'}); icp("3252a add one new, one marked      ", {"pairs": [["Q", "J"], ["Q", "f"]]}, ("changed", "added", "already_marked", "count", "verified", "fontlab_changed_mark"))
+ic_setup({K: '[["Q","J"]]'}); icp("3252b add an already marked pair   ", {"pairs": [["Q", "J"]]})
+ic_setup({K: '[["Q","J"],["Q","j"]]'}); icp("3252c remove one                   ", {"pairs": [["Q", "J"]], "remove": True}, ("changed", "removed", "count", "verified"))
+ic_setup({K: '[["Q","J"]]'}); icp("3252d remove the last: key gone    ", {"pairs": [["Q", "J"]], "remove": True}, ("changed", "removed", "count"))
+ic_setup(); icp("3252e remove one not marked        ", {"pairs": [["Q", "J"]], "remove": True}, ("changed", "not_marked", "note"))
+ic_setup(); icp("3253 an unknown glyph: refused     ", {"pairs": [["Q", "nosuch"]]})
+ic_setup(); icp("3253a remove with an unknown glyph   ", {"pairs": [["Q", "nosuch"]], "remove": True}, ("changed", "not_marked"))
+ic_setup(masters=["Regular", "Bold"]); icp("3253b two masters: refused         ", {"pairs": [["Q", "J"]]})
+ic_setup({K: "not json"}); icp("3253c stored text broken: refused  ", {"pairs": [["Q", "J"]]})
+ic_setup(set="raise"); icp("3253d the assignment raises        ", {"pairs": [["Q", "J"]]})
+ic_setup(set="ignore"); icp("3253e FontLab keeps nothing        ", {"pairs": [["Q", "J"]]}, ("changed", "verified", "count", "fontlab_changed_mark"))
+ic_setup(set="drop_other"); icp("3253f another key lost            ", {"pairs": [["Q", "J"]]}, ("changed", "side_effect_detected"))
+for body in ({"pairs": []}, {"pairs": [["Q"]]}, {"pairs": [["Q", "J"]], "remove": "yes"}, {"pairs": [["Q", "J"]] * 201}, {"remove": True}, {"pairs": [["Q", "J"]], "extra": 1}, "nope"):
+    ic_setup(); icp("3254 bad body " + json.dumps(body)[:40], body)
+ic_setup(); c, d = call244(ns, "POST", "/font/intended-collisions", {"pairs": [["Q", "J"]]})
+print("3255 logged as a write:", ns["_ACT_WRITES"].get("/font/intended-collisions"), "| a read:", ns["_ACT_READS"].get("/font/intended-collisions"),
+      "| mark title:", ns["_MARK_TITLES"].get("intended"), "| not a master route:", ("POST", "/font/intended-collisions") not in ns["_TARGET_ROUTES"],
+      "| documented:", "GET  /font/intended-collisions" in src and "POST /font/intended-collisions" in src)
+_dw = ns["_act_describe_write"]
+for _tag, _pl, _c, _rp in (("ok mark", {"pairs": [["Q", "J"]]}, 200, {"open": True, "changed": True, "verified": True, "added": [["Q", "J"]], "count": 1}),
+                           ("ok unmark", {"pairs": [["Q", "J"], ["Q", "j"], ["Q", "f"], ["q", "j"]], "remove": True}, 200, {"open": True, "changed": True, "verified": True, "removed": [["Q", "J"]], "count": 0}),
+                           ("nothing", {"pairs": [["Q", "J"]]}, 200, {"open": True, "changed": False, "count": 1, "note": "nothing to change"}),
+                           ("differs", {"pairs": [["Q", "J"]]}, 200, {"open": True, "changed": True, "verified": False, "count": 2}),
+                           ("unknown", {"pairs": [["Q", "J"]]}, 200, {"open": True, "changed": "unknown", "error": "assigning packageLib raised RuntimeError: x"}),
+                           ("refused", {"pairs": [["Q", "J"]]}, 200, {"open": True, "changed": False, "error": "this font has 2 masters"}),
+                           ("bad body", {"pairs": []}, 400, {"error": "pairs must be a non-empty list"}), ("no font", {"pairs": [["Q", "J"]]}, 200, {"open": False})):
+    print("3255b activity line,", _tag, "->", _dw("/font/intended-collisions", _pl, _c, _rp))
+_icsrc = "\n".join(l for l in src[src.index("# /font/intended-collisions (v0.246)"):src.index("# /debug/trylib (v0.245)")].splitlines() if not l.strip().startswith("#"))
+print("3255a static scan: no update, sync, save, legacy lib or other store:", _re83.findall(r"\bfont\.update\(|\bUpdate\(|\.save\w*\(|\bfont\.lib\b|masterLib|setProperty|\.note\b", _icsrc))
+for _k, _v in _ic_saved.items(): ns[_k] = _v
+for _a, _v in _ic_fm.items():
+    if _v is None:
+        if hasattr(_fm, _a): delattr(_fm, _a)
+    else: setattr(_fm, _a, _v)

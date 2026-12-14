@@ -298,6 +298,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-15: CLAUDE.md budget 200 → 300
+
+The user's choice, after a budget report named CLAUDE.md the tightest file (197 of 200 words). Not chosen: moving its three restart notes to RUNBOOK.md, which would take Claude-only facts out of the startup read and break the pattern of CODEX.md and GEMINI.md, which keep their own restart notes. Nothing was moved. CLAUDE.md is a startup core file, so the reference totals become 30,200 and 28,200.
+
 ### 2026-12-13: `icons/LOGO.md` budget 250
 
 The user's approval of v1, for a concise description of the logo artwork and its color. The linked file raises the overall reference total from 29,850 to 30,100 words; the startup core total stays 28,100. Nothing was moved.
@@ -567,3 +571,17 @@ Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](DECISIO
 #### 2026-11-01: kerning groups
 
 - **AI agents must be able to see which groups have which members** ([ROADMAP.md](../ROADMAP.md) P1.6; proposed first and built only after approval). *Supersedes* "group membership is deliberately not read". *Reason:* K9 and the KERNING panel method depended on membership, which only FontLab's Classes panel could show; the members of one group are a small read.
+
+## Condensed on 2026-12-14, the merged text in full
+
+Condensed in [DECISIONS.md](../DECISIONS.md) to make room for the decisions on likely and unlikely collisions (budget). Still in force.
+
+### 2026-11-21: dialogs and AI apps' time limits (research TO, TO2, SC, CD 1577–1598; built, listener 0.203 / server 0.83)
+
+Merged on 2026-11-24; each entry in full: this file ("Merged and condensed on 2026-11-24").
+- **No tool call may outlast a fixed time budget below the shortest limit of any AI app: a dialog the listener shows closes by itself within that budget and counts as no answer (option C).** *Reason:* the user's choice over handing the answer to a second call (options A, B): one call, one honest outcome, and a late Yes can no longer act unseen. The limits differ by app and version (Code tab 60 s, Desktop chat about 80 s, ChatGPT Desktop documented 60 s) and are out of Glyphbridge's control, so no app-specific tests are needed.
+- **Every Glyphbridge dialog (the Yes/No of `delete_glyph` and `remove_kerning_group`) closes by itself after 45 s, counted as no answer.** *Reason:* the user's choice over 40 s; with the server's margin the whole call stays under the shortest AI-app limit (60 s), and the slowest answer seen took 34 s (GT 1568).
+- **The default button counts down ("No (44)"), and the text says what happens without an answer.** *Reason:* the user's choice over a fixed sentence, so a dialog never vanishes by surprise. A label changed once a second while the dialog waits was seen live (CD 1596–1598). The closing itself uses the pure Qt connection (SC 1590–1592), so it never depends on the countdown.
+- **No answer in time: the reply says so and that nothing changed (`not_answered_in_time`); the agent tells the person and asks before trying again, saying they will have 45 s.** *Reason:* the user's choice over one automatic retry.
+- **The server waits 55 s (was 120 s); the 45 s is set in the server and sent with each request; the dialog tools refuse a listener without self-closing dialogs.** *Reason:* the user's choice; the listener answers right after its dialog closes, so past 55 s FontLab is busy or frozen, reported as an unknown outcome while the AI app still listens.
+- **The change count behind the save reminder moves from the server into the listener, per font (option i; the design: "both counts", 2026-11-24).** *Reason:* the user's choice: an AI app can replace the server process at any time, losing the count and the reminder (TO 1582), and one server can serve two apps (TO2 1587); the reminder concerns the font, whichever app changed it. Reading FontLab's own unsaved state (option ii) stays a later refinement; its reset on save cannot be proven in Demo mode.

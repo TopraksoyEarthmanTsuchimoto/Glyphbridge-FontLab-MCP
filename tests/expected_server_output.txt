@@ -101,7 +101,7 @@ m11 font changed: ToolError: The font in front changed while the pairs were bein
 m11b master changed: ToolError: FontLab's current master changed while the pairs were being measured,
 m12 master named: suggestion -10 | headers: [('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
 m12b master default None: True | note in the description: True | first statement _note_client: True
-m12c one master: no several-masters sentence: True | server 0.118
+m12c one master: no several-masters sentence: True | server 0.120
 m12d two masters: True | no claim it never ran there: True
 m12e nothing written: only GET outline and POST /kerning/pairs: True
 m13 no-ink rows: {'measured_heights': [0, 600], 'smallest_gap': {'gap': 160, 'y': 0}, 'mean_gap': 160, 'mean_limited_gap': 176.47, 'suggested_kerning': -76} | row 440: [{'y': 440, 'gap': 'no ink', 'limited_gap': 260}]
@@ -115,7 +115,7 @@ m15 dome: {'measured_heights': [0, 500], 'smallest_gap': {'gap': 150, 'y': 0}, '
 m16 default share: 0.125 | UPM 1000: depth 125 | default: 12.5% of the em, chosen on Arial, Candara and Gabriola, a starting value
 m16b UPM 2048: depth 256 | step 41
 m16c instruction: permission sentence: True | unkerned-pairs warning: True | no '54 units': True | names 12.5 %: True
-m16d description: permission sentence: True | 12.5 %: True | server 0.118
+m16d description: permission sentence: True | 12.5 %: True | server 0.120
 
 ==== v0.117 render_glyph_line ====
 r1 summary: {'lines': ['ha hb', 'T o'], 'picture': {'width_px': 101, 'height_px': 200, 'format': 'PNG', 'line_height_px': 100}, 'glyphs': {'ha': 'verified', 'hb': 'verified', 'T': 'verified', 'o': 'verified'}, 'pairs': [{'line': 1, 'left': 'ha', 'right': 'hb', 'kerning_used': 0, 'kerning_source': 'none'}, {'line': 2, 'left': 'T', 'right': 'o', 'kerning_used': -80, 'kerning_source': 'glyph : class'}]}
@@ -152,3 +152,85 @@ r9 content: ['TextContent', 'Image'] | text type text | image format png | png b
 r9b master default None: True | note in the description: True | first statement _note_client: True | return annotation: list[__main__.TextContent | __main__.Image]
 r9c instruction: drawn not rendered: True | research question: True
 r9d nothing written: only GET outline, GET width and POST /kerning/pairs: True
+
+==== v0.119 scan_kerning_collisions ====
+s1 counts: {'glyph_count': 4, 'pairs_checked': 16, 'pairs_not_checked': 0, 'flags_total': 8, 'flags_unverified_total': 0, 'first_flag': 1, 'flags_shown': 8}
+   flags: [(1, 'neg:neg', -170, 170, 'overlap', 0, 171, 'verified'), (2, 'zz:neg', -105, 105, 'overlap', 0, 106, 'verified'), (3, 'neg:zz', -105, 105, 'overlap', 0, 106, 'verified'), (4, 'zz:zz', -40, 40, 'overlap', 0, 41, 'verified'), (5, 'ha:neg', -35, 35, 'overlap', 0, 36, 'verified'), (6, 'neg:ha', -35, 35, 'overlap', 0, 36, 'verified'), (7, 'hb:neg', -25, 25, 'overlap', 0, 26, 'verified'), (8, 'neg:hb', -25, 25, 'overlap', 0, 26, 'verified')]
+   predicted: neg:neg -170, zz:neg and neg:zz -105 (names order), zz:zz -40, ha:neg and neg:ha -35, hb:neg and neg:hb -25; 8 in all,
+              every one an overlap at closest 0; collision_limit floor(-gap) + 1 (no kerning): 171, 106, 106, 41, 36, 36, 26, 26
+   reads: [('GET', '/font/intended-collisions'), ('GET', '/glyph/outline'), ('POST', '/kerning/pairs')] | kerning pairs read: 16
+   picture: ['neg:neg', 'zz:neg', 'neg:zz', 'zz:zz', 'ha:neg', 'neg:ha', 'hb:neg', 'neg:hb'] 150 | png: True | no set note: True
+   png 1092 x 150 | md5 20bc6af5920b69df5253ecff6e73ab16
+s1b the same measure as measure_pair_spacing: its smallest gap -170 | scan -170
+s2 touch: [(1, 'lp:lp', 0, 0, 'touch', 0, 1, 'verified'), (2, 'lp:dot', 0, 0, 'touch', 0, 1, 'verified'), (3, 'dot:lp', 0, 0, 'touch', 0, 1, 'verified'), (4, 'dot:dot', 0, 0, 'touch', 0, 1, 'verified')]
+   predicted: lp:lp, lp:dot, dot:lp, dot:dot, each a touch at gap 0; collision_limit 1
+s2b no shared height: quote:period at -100 passes the sidebearing bound (50 + 50 - 100 = 0) but shares no band: 0 []
+s2c one unit short of a touch (-109): 0
+s2d one unit past (-111): [(1, 'ha:hb', -1, 1, 'overlap', 0, -109, 'verified')] | kerning: {'value': -111, 'source': 'glyph : glyph'} | predicted gap -1, limit floor(-110) + 1 = -109
+s2e T and o: T:o (class kerning -80, gap 230) is not flagged; T:T touches along its bar (sidebearings 0 / 0): [(1, 'T:T', 0, 0, 'touch', 0, 1, 'verified')]
+s3 not checked: {'glyphs': [{'glyph': 'comp', 'why': "it holds 1 component(s), and FontLab's older read route used for this glyph returns only its own contours, not a component's ink, so a gap would be measured on part of the glyph"}, {'glyph': 'empty', 'why': 'it has no outline (no contours), so there is no ink to measure'}, {'glyph': 'nosuch', 'why': "its outline could not be read: No glyph named 'nosuch' was found."}], 'pairs_with_unread_kerning': []} | checked 1 | not checked 15 | flags 0
+s3b unverified: [(1, 'neg:neg', -170, 170, 'overlap', 0, 171, 'verified'), (2, 'off:neg', -35, 35, 'overlap', 0, 36, 'unverified'), (3, 'neg:off', -35, 35, 'overlap', 0, 36, 'unverified')] | unverified total 2 | off: its outline read is 'unverified'
+s3c modern route, open contour left out: [('neg:neg', None), ('mo:neg', ['mo'])]
+s4 default: A-Z and a-z (the default) | glyphs 4 | without glyph: 48 ABCDEFGHIJKL | flags 1
+s4b text: the characters given 3 9 | without glyph: None
+s4c one character: 1 1
+s4d no glyph at all: ToolError: None of the characters has a glyph in this font, so nothing could be
+s5 total 64 | shown 50 | ranks 1 .. 50 | first (1, 'n7:n7', -34) | more: 14 more flags: ask the person before showing them (first_flag=51 with confirmed_more_flags=true). | picture 50 flags, 1599 x 750
+   predicted: 64 flags, the first n7:n7 at -34, 14 after the first 50, 10 drawn within 1600 px
+s5a from rank 51: 14 51 64 | more: None | last gap -20 (n0:n0, -20)
+s5aa past the last flag: 0 64 | picture: False
+s5b first_flag 2 without the yes: ToolError: Flags after the first 50 are shown only after the person has said yes. Nothing  | requests: 0
+s5c from rank 6: [(6, 'neg:ha'), (7, 'hb:neg'), (8, 'neg:hb')] | more: None | picture: ['neg:ha', 'hb:neg', 'neg:hb']
+s5d picture false: True 8
+s6 301 glyphs: ToolError: This scan names 301 glyphs, more than the 300 that fit in one call (300 x 300 pairs). Nothing was read: scan  | requests: 0
+s6b 300 glyphs pass the limit (none exists here): 300 0 90000 300 0
+s6c {'glyphs': ['ha'], 'text': 'ab'} -> ToolError: Give at most one of glyphs (a list of glyph names) or text (characters); leave both out f | requests: 0
+s6c {'glyphs': []} -> ToolError: glyphs must be a list of at least one glyph name. Nothing was read. | requests: 0
+s6c {'glyphs': ['ha', 5]} -> ToolError: glyphs item 2 must be a glyph name of 1 to 63 characters from A-Z a-z 0-9 . _ - (got 5).  | requests: 0
+s6c {'glyphs': ['ha'], 'picture': 'yes'} -> ToolError: picture must be true or false (or left out). Nothing was read. | requests: 0
+s6c {'text': ''} -> ToolError: text must be a string of at least one character. Nothing was read. | requests: 0
+s6c {'text': 5} -> ToolError: text must be a string of at least one character. Nothing was read. | requests: 0
+s6c {'glyphs': ['ha'], 'first_flag': 0} -> ToolError: first_flag must be a whole number of at least 1 (or left out). Nothing was read. | requests: 0
+s6c {'glyphs': ['ha'], 'first_flag': True} -> ToolError: first_flag must be a whole number of at least 1 (or left out). Nothing was read. | requests: 0
+s6c {'glyphs': ['ha'], 'confirmed_more_flags': 1} -> ToolError: confirmed_more_flags must be true or false (or left out). Nothing was read. | requests: 0
+s7 font changed: ToolError: The font in front changed while the pairs were being scanned, so the
+s7b two masters named in the instruction: True
+s8 content: ['TextContent', 'Image'] | image format png | no _png in text: True | font fields: []
+   headers: [('GET', '/font/intended-collisions', None), ('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
+s8b no flag, no picture: ['TextContent'] 0
+s8c master default None: True | note in the description: True | first statement _note_client: True | return annotation: list[__main__.TextContent | __main__.Image]
+s8d instruction: computed: True | ask before more: True | intent: True | marks named (0.120): True | not checked is not no collision: True
+s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.120
+
+==== v0.120 likelihood and intended marks ====
+s9 tables: ['de', 'en', 'es', 'fr', 'it'] {'en': 2200371, 'fr': 1537973, 'de': 2015081, 'es': 2395300, 'it': 1663067} | file: glyphbridge_letter_pairs.json
+s9a order, English named: [(1, 'neg:neg', -170, ['en'], 53.3), (2, 'neg:zz', -105, ['en'], 4.34), (3, 'ha:neg', -35, ['en'], 96.93), (4, 'neg:ha', -35, ['en'], 46.78), (5, 'hb:neg', -25, ['en'], 1.74), (6, 'neg:hb', -25, ['en'], 13.18), (7, 'zz:neg', -105, [], 0), (8, 'zz:zz', -40, [], 0)]
+   expected from the table: the common pairs e:e, e:q, t:e, e:t, x:e, e:x first, each group by depth; then q:e and q:q (unseen in English)
+   languages: {'used': ['en'], 'chosen_by': 'named', 'covered_without_table': [], 'order': 'flags common in any used language first, then the rest; each group by depth of overlap'} | common total: 6 | picture order: ['neg:neg', 'neg:zz', 'ha:neg', 'neg:ha', 'hb:neg', 'neg:hb', 'zz:neg', 'zz:zz']
+s9b default, few characters in the font: {'used': [], 'chosen_by': "the font's character set", 'covered_without_table': [], 'order': 'flags common in any used language first, then the rest; each group by depth of overlap', 'note': "no language with a table was found in the font's characters, so the flags are ordered by depth only"} | first: neg:neg
+s9c default, A-Z a-z, ì ò and ğ ş ı present: ['en', 'it'] the font's character set | without table: ['Turkish']
+s9d German named: [('neg:neg', ['de']), ('ha:neg', ['de']), ('neg:ha', ['de']), ('zz:neg', [])]
+s9e two capitals count as text in capitals: [('neg:neg', 'text set in capitals', 53.35, ['en']), ('neg:zz', 'text set in capitals', 4.41, ['en']), ('zz:neg', 'text set in capitals', 0, []), ('zz:zz', 'text set in capitals', 0, [])]
+s9f no tables: the letter-pair tables (no_such_file.json) could not be read, so the flags are ordered by depth only | likelihood: None
+s9g {'glyphs': ['ha'], 'languages': ['xx']} -> ToolError: languages must be a list of language codes from en (English), fr (French), de ( | requests: 0
+s9g {'glyphs': ['ha'], 'languages': []} -> ToolError: languages must be a list of language codes from en (English), fr (French), de ( | requests: 0
+s9g {'glyphs': ['ha'], 'languages': 'en'} -> ToolError: languages must be a list of language codes from en (English), fr (French), de ( | requests: 0
+s10 marked pairs left out: {'read': True, 'left_out': 2, 'pairs': ['zz:neg', 'neg:neg']} | total 6 | first neg:zz
+s10a an older listener: {'read': False, 'why': 'the running listener (v0.245) cannot read them; it needs v0.246'} | total 3
+s10b a refusal from the listener: {'read': False, 'why': 'this font has 2 masters; intended collisions were not yet run on a font with several masters'}
+s11 mark two pairs: {'action': 'add', 'added': [['Q', 'J'], ['Q', 'j']], 'count': 2, 'verified': True, 'side_effect_detected': False, 'fontlab_changed_mark': {'called': True, 'via_glyph': 'Q'}, 'font_modified': True} | posted: {'pairs': [['Q', 'J'], ['Q', 'j']], 'remove': False} | counted: 1
+   instruction: only after the person said so: True | save not tested: True
+s11a unmark: remove [['Q', 'J']] | posted remove: True
+s11b already marked: nothing written, not counted: [['Q', 'J']] False 0
+s11c several masters: ToolError: Nothing was marked or unmarked: this font has 2 masters.
+s11d outcome unknown: ToolError: Whether the marks changed is not known: assigning packageLib raised RuntimeErro | counted unsure: 1
+s11e no font: ToolError: FontLab is running and the listener answered, but
+s11f read-back differs: The marks read back differ from what was asked. Tell the per
+s11g [] {} -> ToolError: pairs must be a list of at least one [left, right] pair of glyph name
+s11g [['Q']] {} -> ToolError: pair 1 must be [left, right]: two glyph names of 1 to 63 characters f
+s11g [['Q', 5]] {} -> ToolError: pair 1 must be [left, right]: two glyph names of 1 to 63 characters f
+s11g [['Q', 'J']] {'remove': 'yes'} -> ToolError: remove must be true or false (or left out). Nothing was changed.
+s11g [['Q', 'J'], ['Q', 'J']] {} -> ToolError: pairs may hold at most 200 pairs in one call. Nothing was changed.
+   nothing posted by a refusal: True
+s11h the version gate: ToolError: mark_intended_collisions needs listener v0.246 or newer (te | asked for: [((0, 246), 'mark_intended_collisions')] | posted: False
+s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.120

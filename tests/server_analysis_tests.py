@@ -627,3 +627,226 @@ print("r9c instruction: drawn not rendered:", "DRAWN by Glyphbridge" in json.loa
       "| research question:", "ask the person whether the picture appeared in the chat" in json.loads(c[0].text)["agent_instruction"])
 print("r9d nothing written: only GET outline, GET width and POST /kerning/pairs:", all(p.startswith(("/glyph/outline", "/glyph/width")) or p == "/kerning/pairs" for _m, p, _h in LOG))
 srv._call_listener = _get17
+
+# ======================= v0.119: scan_kerning_collisions (faked listener replies, the same fonts as above) =======================
+print("\n==== v0.119 scan_kerning_collisions ====")
+MARKS = {"pairs": [], "version": "0.246", "error": None}
+def fake_get19(path):
+    if path == "/version":
+        return {"version": MARKS["version"]}
+    if path == "/font/intended-collisions":
+        LOG.append(("GET", path, srv._target_headers("GET", path)))
+        return {"open": True, "error": MARKS["error"]} if MARKS["error"] else {"open": True, "pairs": [list(p) for p in MARKS["pairs"]]}
+    return fake_get(path)
+srv._call_listener = fake_get19
+def srun(**kw):
+    srv._FONT_CALLS.clear(); srv._MASTER_CALLS.clear(); LOG.clear()
+    try:
+        return srv.scan_collisions(**kw)
+    except ToolError as e:
+        return "ToolError: " + str(e)
+def sflags(r):
+    return [(f["rank"], f["left"] + ":" + f["right"], f["smallest_gap"]["gap"], f["overlap"], f["contact"], f["closest_distance"],
+             f["collision_limit"], f["status"]) for f in r["flags"]]
+
+# 1. rectangles: every gap by hand (sidebearings ha 50/50, hb 60/60, zz -20/-20, neg -85/-85; all 0..700 high; no kerning)
+r = srun(glyphs=["ha", "hb", "zz", "neg"])
+print("s1 counts:", {k: r[k] for k in ("glyph_count", "pairs_checked", "pairs_not_checked", "flags_total", "flags_unverified_total", "first_flag", "flags_shown")})
+print("   flags:", sflags(r))
+print("   predicted: neg:neg -170, zz:neg and neg:zz -105 (names order), zz:zz -40, ha:neg and neg:ha -35, hb:neg and neg:hb -25; 8 in all,")
+print("              every one an overlap at closest 0; collision_limit floor(-gap) + 1 (no kerning): 171, 106, 106, 41, 36, 36, 26, 26")
+print("   reads:", sorted(set((m, p.split("?")[0]) for m, p, h in LOG)), "| kerning pairs read:", 16)
+print("   picture:", r["picture"]["flags_drawn"], r["picture"]["height_px"], "| png:", r["_png"][:8] == b"\x89PNG\r\n\x1a\n", "| no set note:", "glyph_set" not in r)
+w, h, px = png_pixels(r["_png"])
+print("   png", w, "x", h, "| md5", _hashlib.md5(r["_png"]).hexdigest())
+mp = run(pairs=[["neg", "neg"]], references=[["ha", "ha"]], profile=False)["results"][0]
+print("s1b the same measure as measure_pair_spacing: its smallest gap", mp["smallest_gap"]["gap"], "| scan", r["flags"][0]["smallest_gap"]["gap"])
+
+# 2. touch at a gap of 0 (lp: sidebearings 0 / 0; dot: 0 / 0), and the coarse check's two filters
+r = srun(glyphs=["lp", "dot"])
+print("s2 touch:", sflags(r))
+print("   predicted: lp:lp, lp:dot, dot:lp, dot:dot, each a touch at gap 0; collision_limit 1")
+KERN[("quote", "period")] = (-100, "glyph : glyph", {})
+r = srun(glyphs=["quote", "period"])
+print("s2b no shared height: quote:period at -100 passes the sidebearing bound (50 + 50 - 100 = 0) but shares no band:", r["flags_total"], r["flags"])
+KERN[("ha", "hb")] = (-109, "glyph : glyph", {})
+r = srun(glyphs=["ha", "hb"])
+print("s2c one unit short of a touch (-109):", r["flags_total"])
+KERN[("ha", "hb")] = (-111, "glyph : glyph", {})
+r = srun(glyphs=["ha", "hb"])
+print("s2d one unit past (-111):", sflags(r), "| kerning:", r["flags"][0]["kerning"], "| predicted gap -1, limit floor(-110) + 1 = -109")
+del KERN[("ha", "hb")], KERN[("quote", "period")]
+r = srun(glyphs=["T", "o"])
+print("s2e T and o: T:o (class kerning -80, gap 230) is not flagged; T:T touches along its bar (sidebearings 0 / 0):", sflags(r))
+
+# 3. what cannot be checked is named, never counted as no collision
+r = srun(glyphs=["ha", "comp", "empty", "nosuch"])
+print("s3 not checked:", r["not_checked"], "| checked", r["pairs_checked"], "| not checked", r["pairs_not_checked"], "| flags", r["flags_total"])
+r = srun(glyphs=["off", "neg"])
+print("s3b unverified:", sflags(r), "| unverified total", r["flags_unverified_total"], "|", [f for f in r["flags"] if f["left"] == "off"][0]["unverified_reasons"][0][:70])
+r = srun(glyphs=["mo", "neg"])
+print("s3c modern route, open contour left out:", [(f["left"] + ":" + f["right"], f.get("open_contours_left_out")) for f in r["flags"]][:2])
+
+# 4. text mode: the default set and characters without a glyph
+r = srun()
+print("s4 default:", r["glyph_set"], "| glyphs", r["glyph_count"], "| without glyph:", len(r["characters_without_glyph"]), "".join(r["characters_without_glyph"])[:12], "| flags", r["flags_total"])
+r = srun(text="Tab")
+print("s4b text:", r["glyph_set"], r["glyph_count"], r["pairs_checked"], "| without glyph:", r.get("characters_without_glyph"))
+r = srun(text="T")
+print("s4c one character:", r["glyph_count"], r["pairs_checked"])
+print("s4d no glyph at all:", srun(text="xy")[:80].rstrip())
+
+# 5. more than 50 flags: the first 50, the total, and more only after the person's yes
+for _i in range(8):                     # eight glyphs with sidebearings -(10 + i): every one of the 64 pairs collides
+    GLYPHS[f"n{_i}"] = legacy(f"n{_i}", rect_nodes(-10 - _i, 0, 310 + _i, 700), 300)
+r = srun(glyphs=[f"n{_i}" for _i in range(8)])
+print("s5 total", r["flags_total"], "| shown", r["flags_shown"], "| ranks", r["flags"][0]["rank"], "..", r["flags"][-1]["rank"], "| first", sflags(r)[0][:3],
+      "| more:", r.get("more_flags"), "| picture", len(r["picture"]["flags_drawn"]), "flags,", r["picture"]["width_px"], "x", r["picture"]["height_px"])
+print("   predicted: 64 flags, the first n7:n7 at -34, 14 after the first 50, 10 drawn within 1600 px")
+r = srun(glyphs=[f"n{_i}" for _i in range(8)], first_flag=51, confirmed_more_flags=True)
+print("s5a from rank 51:", r["flags_shown"], r["flags"][0]["rank"], r["flags"][-1]["rank"], "| more:", r.get("more_flags"), "| last gap", r["flags"][-1]["smallest_gap"]["gap"], "(n0:n0, -20)")
+r = srun(glyphs=[f"n{_i}" for _i in range(8)], first_flag=65, confirmed_more_flags=True)
+print("s5aa past the last flag:", r["flags_shown"], r["flags_total"], "| picture:", "picture" in r)
+for _i in range(8):
+    del GLYPHS[f"n{_i}"]
+print("s5b first_flag 2 without the yes:", srun(glyphs=["ha", "neg"], first_flag=2)[:90], "| requests:", len(LOG))
+r = srun(glyphs=["ha", "hb", "zz", "neg"], first_flag=6, confirmed_more_flags=True)
+print("s5c from rank 6:", [(f["rank"], f["left"] + ":" + f["right"]) for f in r["flags"]], "| more:", r.get("more_flags"), "| picture:", r["picture"]["flags_drawn"])
+r = srun(glyphs=["ha", "hb", "zz", "neg"], picture=False)
+print("s5d picture false:", "_png" not in r and "picture" not in r, r["flags_total"])
+
+# 6. limits and refusals before anything is read
+r = srun(glyphs=[f"g{i}" for i in range(301)])
+print("s6 301 glyphs:", r[:120], "| requests:", len(LOG))
+r = srun(glyphs=[f"g{i}" for i in range(300)])
+print("s6b 300 glyphs pass the limit (none exists here):", r["glyph_count"], r["pairs_checked"], r["pairs_not_checked"], len(r["not_checked"]["glyphs"]), r["flags_total"])
+for kw in ({"glyphs": ["ha"], "text": "ab"}, {"glyphs": []}, {"glyphs": ["ha", 5]}, {"glyphs": ["ha"], "picture": "yes"}, {"text": ""},
+           {"text": 5}, {"glyphs": ["ha"], "first_flag": 0}, {"glyphs": ["ha"], "first_flag": True}, {"glyphs": ["ha"], "confirmed_more_flags": 1}):
+    r = srun(**kw)
+    print("s6c", kw, "->", r[:100], "| requests:", len(LOG))
+
+# 7. one call, one font and one master
+def get_switching19(path):
+    srv._FONT_CALLS.append(("Font A" if not srv._FONT_CALLS else "Font B", None, 2))
+    return fake_get19(path)
+srv._call_listener = get_switching19
+print("s7 font changed:", srun(glyphs=["ha", "neg"])[:80].rstrip())
+srv._call_listener = fake_get19
+srv._call_listener_post = lambda p, pl, timeout=None: dict(fake_post(p, pl, timeout), master_count=2)
+r = srun(glyphs=["ha", "neg"])
+print("s7b two masters named in the instruction:", "This font has 2 masters: this scan read one" in r["agent_instruction"])
+srv._call_listener_post = fake_post
+
+# 8. the tool: text part and picture, or text alone; the master reaches every read; the description and the instruction
+LOG.clear()
+c = srv.scan_kerning_collisions(glyphs=["ha", "neg"], master="Bold")
+print("s8 content:", [type(x).__name__ for x in c], "| image format", c[1].format, "| no _png in text:", "_png" not in c[0].text,
+      "| font fields:", [k for k in json.loads(c[0].text) if k.startswith("font") or k.startswith("master")])
+print("   headers:", sorted(set((m, p.split("?")[0], h.get("X-Glyphbridge-Target-Master")) for m, p, h in LOG)))
+c = srv.scan_kerning_collisions(glyphs=["ha", "hb"])
+print("s8b no flag, no picture:", [type(x).__name__ for x in c], json.loads(c[0].text)["flags_total"])
+_sig19 = _inspect.signature(srv.scan_kerning_collisions)
+print("s8c master default None:", _sig19.parameters["master"].default is None, "| note in the description:", srv.MASTER_PARAM_NOTE in srv.scan_kerning_collisions.__doc__,
+      "| first statement _note_client:", "_note_client(ctx)" in _inspect.getsource(srv.scan_kerning_collisions).split('"""')[2].strip().split("\n")[0],
+      "| return annotation:", _sig19.return_annotation)
+_ins19 = srv._SCAN_INSTRUCTION
+print("s8d instruction: computed:", "COMPUTED by Glyphbridge" in _ins19, "| ask before more:", "never set that flag on your own" in _ins19,
+      "| intent:", "can be the designer's intent" in _ins19, "| marks named (0.120):", "intended.left_out counts the pairs the person marked" in _ins19,
+      "| not checked is not no collision:", "which is not the same as no collision" in _ins19)
+print("s8e nothing written: only GET outline, GET marks and POST /kerning/pairs:", all(p.startswith("/glyph/outline") or p in ("/kerning/pairs", "/font/intended-collisions") and _m != "POST" or p == "/kerning/pairs" for _m, p, _h in LOG),
+      "| server", srv.SERVER_VERSION)
+
+# ======================= v0.120: likelihood, languages, intended marks, mark_intended_collisions =======================
+print("\n==== v0.120 likelihood and intended marks ====")
+_CH0 = dict(CHARS)
+CHARS.update({"e": "neg", "q": "zz", "t": "ha", "x": "hb"})
+for _k in ("T", "o", "a", "b"):
+    CHARS.pop(_k, None)
+_tab = srv._scan_pair_tables()
+print("s9 tables:", sorted(_tab), {l: _tab[l]["total"] for l in _tab}, "| file:", srv._SCAN_PAIRS_FILE)
+r = srun(glyphs=["ha", "hb", "zz", "neg"], languages=["en"])
+print("s9a order, English named:", [(f["rank"], f["left"] + ":" + f["right"], f["smallest_gap"]["gap"], f.get("common_in"),
+                                     (f.get("likelihood_per_10000") or {}).get("en")) for f in r["flags"]])
+print("   expected from the table: the common pairs e:e, e:q, t:e, e:t, x:e, e:x first, each group by depth; then q:e and q:q (unseen in English)")
+print("   languages:", r["languages"], "| common total:", r["flags_common_total"], "| picture order:", r["picture"]["flags_drawn"])
+r = srun(glyphs=["ha", "hb", "zz", "neg"])
+print("s9b default, few characters in the font:", r["languages"], "| first:", r["flags"][0]["left"] + ":" + r["flags"][0]["right"])
+for _c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" + "ìòğşı":
+    CHARS.setdefault(_c, "far")
+r = srun(glyphs=["ha", "hb", "zz", "neg"])
+print("s9c default, A-Z a-z, ì ò and ğ ş ı present:", r["languages"]["used"], r["languages"]["chosen_by"], "| without table:", r["languages"]["covered_without_table"])
+r = srun(glyphs=["ha", "hb", "zz", "neg"], languages=["de"])
+print("s9d German named:", [(f["left"] + ":" + f["right"], f.get("common_in")) for f in r["flags"]][:4])
+CHARS.update({"E": "neg", "Q": "zz"})
+CHARS.pop("e"); CHARS.pop("q")
+r = srun(glyphs=["zz", "neg"], languages=["en"])
+print("s9e two capitals count as text in capitals:", [(f["left"] + ":" + f["right"], f.get("likelihood_counted_as"), f["likelihood_per_10000"]["en"], f["common_in"]) for f in r["flags"]])
+for _c in ("ìòğşı",): pass
+_tab_saved = srv._SCAN_PAIRS.pop("data")
+_f0 = srv._SCAN_PAIRS_FILE; srv._SCAN_PAIRS_FILE = "no_such_file.json"
+r = srun(glyphs=["zz", "neg"])
+print("s9f no tables:", r["languages"].get("note"), "| likelihood:", r["flags"][0]["likelihood_per_10000"])
+srv._SCAN_PAIRS_FILE = _f0; srv._SCAN_PAIRS["data"] = _tab_saved
+for kw in ({"glyphs": ["ha"], "languages": ["xx"]}, {"glyphs": ["ha"], "languages": []}, {"glyphs": ["ha"], "languages": "en"}):
+    r = srun(**kw)
+    print("s9g", kw, "->", r[:90], "| requests:", len(LOG))
+CHARS.clear(); CHARS.update(_CH0)
+# marks
+MARKS["pairs"] = [("neg", "neg"), ("zz", "neg")]
+r = srun(glyphs=["ha", "hb", "zz", "neg"])
+print("s10 marked pairs left out:", r["intended"], "| total", r["flags_total"], "| first", r["flags"][0]["left"] + ":" + r["flags"][0]["right"])
+MARKS["pairs"] = []; MARKS["version"] = "0.245"
+r = srun(glyphs=["ha", "neg"])
+print("s10a an older listener:", r["intended"], "| total", r["flags_total"])
+MARKS["version"] = "0.246"; MARKS["error"] = "this font has 2 masters; intended collisions were not yet run on a font with several masters"
+r = srun(glyphs=["ha", "neg"])
+print("s10b a refusal from the listener:", r["intended"])
+MARKS["error"] = None
+# the marking tool
+POSTS19 = []
+def fake_post19(path, payload, timeout=None):
+    if path == "/font/intended-collisions":
+        POSTS19.append(payload)
+        mode = MARKS.get("post", "ok")
+        if mode == "multi": return {"open": True, "changed": False, "multi_master_refused": True, "error": "this font has 2 masters"}
+        if mode == "unknown": return {"open": True, "changed": "unknown", "error": "assigning packageLib raised RuntimeError: boom"}
+        if mode == "same": return {"open": True, "action": "add", "added": [], "already_marked": payload["pairs"], "changed": False, "count": 1, "note": "nothing to change, so nothing was written"}
+        if mode == "closed": return {"open": False}
+        return {"open": True, "action": "remove" if payload["remove"] else "add", ("removed" if payload["remove"] else "added"): payload["pairs"],
+                "changed": True, "verified": MARKS.get("verified", True), "count": 2, "side_effect_detected": False,
+                "fontlab_changed_mark": {"called": True, "via_glyph": payload["pairs"][0][0]}}
+    return fake_post(path, payload, timeout)
+srv._call_listener_post = fake_post19
+def mrun(*a, **kw):
+    try:
+        return srv.mark_intended(*a, **kw)
+    except ToolError as e:
+        return "ToolError: " + str(e)
+_c0 = dict(srv._CHANGES)
+r = mrun([["Q", "J"], ["Q", "j"]])
+print("s11 mark two pairs:", {k: r[k] for k in r if k != "agent_instruction"}, "| posted:", POSTS19[-1], "| counted:", srv._CHANGES["package"] - _c0["package"])
+print("   instruction: only after the person said so:", "only after the person said" in r["agent_instruction"], "| save not tested:", "has NOT been tested" in r["agent_instruction"])
+r = mrun([["Q", "J"]], remove=True)
+print("s11a unmark:", r.get("action"), r.get("removed"), "| posted remove:", POSTS19[-1]["remove"])
+MARKS["post"] = "same"; _c1 = srv._CHANGES["package"]
+r = mrun([["Q", "J"]])
+print("s11b already marked: nothing written, not counted:", r.get("already_marked"), r.get("font_modified"), srv._CHANGES["package"] - _c1)
+MARKS["post"] = "multi"; print("s11c several masters:", mrun([["Q", "J"]])[:90])
+MARKS["post"] = "unknown"; _u = srv._CHANGES["package_unsure"]; print("s11d outcome unknown:", mrun([["Q", "J"]])[:90], "| counted unsure:", srv._CHANGES["package_unsure"] - _u)
+MARKS["post"] = "closed"; print("s11e no font:", mrun([["Q", "J"]])[:60])
+MARKS["post"] = "ok"; MARKS["verified"] = False; print("s11f read-back differs:", mrun([["Q", "J"]]).get("warning", "")[:60]); MARKS["verified"] = True
+_n = len(POSTS19)
+for a, kw in ((([],), {}), (([["Q"]],), {}), (([["Q", 5]],), {}), (([["Q", "J"]],), {"remove": "yes"}), (([["Q", "J"]] * 201,), {})):
+    print("s11g", a[0][:2] if a[0] else a[0], kw, "->", mrun(*a, **kw)[:80])
+print("   nothing posted by a refusal:", len(POSTS19) == _n)
+_rq = []; _rq0 = srv._require_listener
+def _rq_refuse(minimum, feature):
+    _rq.append((minimum, feature)); raise ToolError(f"{feature} needs listener v0.246 or newer (test)")
+srv._require_listener = _rq_refuse
+print("s11h the version gate:", mrun([["Q", "J"]])[:70], "| asked for:", _rq, "| posted:", len(POSTS19) != _n)
+srv._require_listener = _rq0
+srv._call_listener_post = fake_post
+_sig20 = _inspect.signature(srv.mark_intended_collisions)
+print("s12 tool: params", list(_sig20.parameters), "| no master:", "master" not in _sig20.parameters, "| only after the person:",
+      "only after the person said its clash is intended" in " ".join(srv.mark_intended_collisions.__doc__.split()), "| never saves:", "never saves" in srv.mark_intended_collisions.__doc__,
+      "| scan takes languages:", "languages" in _inspect.signature(srv.scan_kerning_collisions).parameters, "| server", srv.SERVER_VERSION)

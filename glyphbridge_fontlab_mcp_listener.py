@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.244)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.246)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -91,6 +91,9 @@ started that way (_STARTED_BY "fontlab_start", kept through /restart) writes its
 text box, since FontLab shows nothing printed before the first Run in its Scripting panel (_say); one started from the Scripting
 panel prints, as before. /health also gives started_by and output_route; /listener/starts-with-fontlab reads the setting, and
 its POST turns it on or off after a Yes in FontLab, through the Scripts-menu file's code.
+v0.245: research probe only: /debug/trylib, where a mark can live in the font (SR2; the names: SR1 2906-2910).
+v0.246: GET and POST /font/intended-collisions: the pairs whose clash the person marked as intended, kept in the font's
+packageLib under one key as a JSON text (SR2 2911-2915); the write marks the font changed through a glyph of a marked pair.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -211,6 +214,11 @@ Routes (GET unless marked POST):
                                 against its expected source and offset; highest index first, layer.removeShape(shape, False);
                                 verified by re-reading; autoLayer on and Power Brush shapes refused
 
+  Intended collisions (v0.246)
+    GET  /font/intended-collisions   the pairs whose clash the person marked as intended, from the font's packageLib
+    POST /font/intended-collisions   {"pairs": [[left, right], ...], "remove": false}: adds (or removes) them; one packageLib
+                                assignment, re-read; the font marked changed through a glyph of a marked pair; one master only
+
   Kerning (never the whole table)
     POST /kerning/set           {"pairs": [[left, right, value], ...]} (v0.124): glyph : glyph pairs into the current
                                 master's table, set(((left, False), (right, False)), value), each verified by re-reading;
@@ -305,6 +313,9 @@ Routes (GET unless marked POST):
                           or remove(N[, True]) on the current master's kerning groups, a group confirmed by items() and getAllGroups();
                           both, len() of the table and the groups, and G's class entry before and after; no mark, no refresh;
                           10 per listener run (v0.199)
+    /debug/trylib         stage=read&store=packageLib|lib, stage=mutate|assign|remove, all with go=yes: flPackage.packageLib and the
+                          legacy fgFont.lib read; one probe key added or removed on a font whose family starts with SR2; one font
+                          open; 6 writes and 10 reads per listener run (v0.245)
     /debug/trykernrefresh stage=container|update|changed: ONE flPackage.kerningContainer(), then fontlab.Update(container) or
                           container.changed(); flags and table size before and after; 6 per listener run (v0.123)
     /debug/trykerngroups  stage=all|modes|tuples|items&contains=a,b,c or stage=glyph&name=N: kerning group members and sides
@@ -433,7 +444,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.244"
+VERSION = "0.246"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1072,7 +1083,7 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
                 "trycomponent": "Glyphbridge component", "trycomponent_light": "Glyphbridge component", "add_component": "Glyphbridge add component",
                 "remove_component": "Glyphbridge remove component", "kerning_group": "Glyphbridge kerning group",
                 "remove_contours": "Glyphbridge remove contours", "tryexpand": "Glyphbridge expand",
-                "expand": "Glyphbridge expand transformation"}
+                "expand": "Glyphbridge expand transformation", "intended": "Glyphbridge intended collisions"}
 # v0.221: kinds whose mark is recursive, notifyChangesApplied(title, <glyph>, True): FontLab then records a history state on the glyph,
 # its layer and its shapes, so Edit > Undo can reverse the API change (an expansion: 1972-1974). Every other kind keeps the standard
 # mark (False) until its own live check.
@@ -15929,6 +15940,339 @@ def debug_layer_item(name, index=0):
 
 
 # --------------------------------------------------------------------------
+# /font/intended-collisions (v0.246) - the pairs whose clash the person marked as intended (DECISIONS 2026-12-14). They live in the
+# font's flPackage.packageLib under _INTENDED_KEY as a JSON text: a sorted list of [left, right] glyph names. SR2 2911-2915: packageLib
+# reads as a real dict, a COPY; a key is kept only when the whole dict is assigned back, and then reads back with no other key touched;
+# the legacy fgFont.lib does not show it; the assignment alone leaves isChanged false. So the write assigns a copy once, re-reads, and
+# marks the font changed through a glyph of a marked pair (_mark_font_changed). The font and its package are matched as /kerning/pairs
+# matches them (_kern_table_target). A font with several masters is refused (decision B: not yet run there). Whether the key survives
+# File > Save and reopening is NOT tested (Demo mode). Never called: masterLib, setProperty, note, the legacy lib, font.update(),
+# fontlab.Update(); no save.
+# --------------------------------------------------------------------------
+
+_INTENDED_KEY = "com.glyphbridge.intendedCollisions"
+_INTENDED_MAX_PAIRS = 200       # pairs in one write request
+_INTENDED_MAX_STORED = 5000     # pairs kept in one font
+
+
+def _intended_target():
+    """(font, target, None) or (None, None, reply): the current font and its package, as the kerning routes match them."""
+    count = None
+    try:
+        counter = getattr(fl, "CountFonts", None)
+        if callable(counter):
+            got = counter()
+            if isinstance(got, int) and not isinstance(got, bool):
+                count = got
+    except Exception:
+        count = None
+    if count == 0:
+        return None, None, {"open": False}
+    font = fl.CurrentFont()
+    if font is None:
+        return None, None, {"open": False}
+    _note_request_font(font, count)
+    if count is None or count < 1:
+        return None, None, {"open": True, "error": "the number of open fonts could not be read as a positive number, so the font's package "
+                                                    "cannot be matched"}
+    target, why = _kern_table_target(font, count)
+    if target is None:
+        return None, None, {"open": True, "error": why}
+    if len(target["masters"]) > 1:
+        return None, None, {"open": True, "multi_master_refused": True, "master_count": len(target["masters"]),
+                            "error": f"this font has {len(target['masters'])} masters; intended collisions were not yet run on a font with "
+                                     "several masters, so they are not read or written there"}
+    return font, target, None
+
+
+def _intended_parse(lib):
+    """(pairs, None) or (None, reason): the stored list from a packageLib dict; no key is an empty list."""
+    raw = lib.get(_INTENDED_KEY) if type(lib) is dict else None
+    if raw is None:
+        return [], None
+    if not isinstance(raw, str):
+        return None, f"the stored value is a {type(raw).__name__}, not the text Glyphbridge writes"
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None, "the stored text is not valid JSON"
+    if not isinstance(data, list) or not all(isinstance(p, list) and len(p) == 2 and all(_kern_name_ok(n) for n in p) for p in data):
+        return None, "the stored text is not a list of [left, right] glyph names"
+    return [tuple(p) for p in data], None
+
+
+def _intended_lib(pkg):
+    """(dict, None) or (None, reason): ONE read of pkg.packageLib, kept only as a real dict."""
+    try:
+        lib = getattr(pkg, "packageLib")
+    except Exception as exc:
+        return None, f"the font's packageLib could not be read ({type(exc).__name__}: {exc})"
+    if type(lib) is not dict:
+        return None, f"the font's packageLib is a {type(lib).__name__}, not a dict"
+    return lib, None
+
+
+def read_intended_collisions():
+    font, target, refused = _intended_target()
+    if refused is not None:
+        return refused
+    lib, why = _intended_lib(target["pkg"])
+    if why is not None:
+        return {"open": True, "error": why}
+    pairs, why = _intended_parse(lib)
+    if why is not None:
+        return {"open": True, "error": f"{why}; the marks could not be read"}
+    return {"open": True, "key": _INTENDED_KEY, "stored": _INTENDED_KEY in lib, "count": len(pairs), "pairs": [list(p) for p in pairs]}
+
+
+def write_intended_collisions(pairs, remove):
+    """Add (remove=False) or remove pairs. Every check runs before the one write; a refusal changes nothing."""
+    if not isinstance(pairs, list) or not pairs:
+        return _kern_bad('"pairs" must be a non-empty list of [left, right] glyph names')
+    if len(pairs) > _INTENDED_MAX_PAIRS:
+        return _kern_bad(f'"pairs" may hold at most {_INTENDED_MAX_PAIRS} pairs')
+    if not isinstance(remove, bool):
+        return _kern_bad('"remove" must be true or false')
+    wanted = []
+    for i, item in enumerate(pairs):
+        if not isinstance(item, list) or len(item) != 2 or not all(_kern_name_ok(n) for n in item):
+            return _kern_bad(f"pair {i + 1} must be [left, right] with two glyph names of 1 to 63 characters from A-Z a-z 0-9 . _ -")
+        if tuple(item) not in wanted:
+            wanted.append(tuple(item))
+    font, target, refused = _intended_target()
+    if refused is not None:
+        refused["changed"] = False
+        return refused
+    missing = sorted(set(n for p in wanted for n in p if n not in target["by_name"]))
+    if missing and not remove:
+        return {"open": True, "changed": False, "error": "no glyph named " + ", ".join(repr(m) for m in missing[:10]) + " in the current font; "
+                                                         "nothing was marked"}
+    pkg = target["pkg"]
+    lib, why = _intended_lib(pkg)
+    if why is not None:
+        return {"open": True, "changed": False, "error": f"{why}; nothing was written"}
+    before, why = _intended_parse(lib)
+    if why is not None:
+        return {"open": True, "changed": False, "error": f"{why}; it was left as it is and nothing was written"}
+    now = list(before)
+    done, already = [], []
+    for p in wanted:
+        if remove:
+            (done if p in now else already).append(p)
+            if p in now:
+                now.remove(p)
+        else:
+            (already if p in now else done).append(p)
+            if p not in now:
+                now.append(p)
+    result = {"open": True, "action": "remove" if remove else "add", "key": _INTENDED_KEY,
+              ("removed" if remove else "added"): [list(p) for p in done],
+              ("not_marked" if remove else "already_marked"): [list(p) for p in already]}
+    if not done:
+        result.update(changed=False, count=len(before), note="nothing to change, so nothing was written")
+        return result
+    if len(now) > _INTENDED_MAX_STORED:
+        return {"open": True, "changed": False, "error": f"the font would keep more than {_INTENDED_MAX_STORED} marked pairs; nothing was written"}
+    others = sorted(str(k) for k in lib if k != _INTENDED_KEY)
+    copy = dict(lib)
+    if now:
+        copy[_INTENDED_KEY] = json.dumps(sorted([list(p) for p in now]), separators=(",", ":"))
+    else:
+        copy.pop(_INTENDED_KEY, None)
+    try:
+        pkg.packageLib = copy
+    except Exception as exc:
+        result.update(changed="unknown", error=f"assigning packageLib raised {type(exc).__name__}: {exc}")
+        return result
+    again, why = _intended_lib(pkg)
+    got, why2 = _intended_parse(again) if why is None else (None, why)
+    if got is None:
+        result.update(changed="unknown", error=f"the marks could not be read back ({why2})")
+        return result
+    result["changed"] = sorted(got) != sorted(before)
+    result["verified"] = sorted(got) == sorted(now)
+    result["count"] = len(got)
+    result["side_effect_detected"] = sorted(str(k) for k in again if k != _INTENDED_KEY) != others
+    via = next((n for p in done for n in p if n in target["by_name"]), None)
+    result["fontlab_changed_mark"] = (_mark_font_changed(font, via, "intended") if result["changed"] and via is not None else
+                                      {"called": False, "reason": "nothing changed" if not result["changed"] else "no glyph of a marked pair is in the font"})
+    if result["fontlab_changed_mark"].get("called"):
+        result["fontlab_changed_mark"]["via_glyph"] = via
+    return result
+
+
+# --------------------------------------------------------------------------
+# /debug/trylib (v0.245) - RESEARCH (SR2): where can a mark live in the font? Names only (SR1 2906-2910): flPackage.packageLib and
+# masterLib are documented dict(name, QVariant); the legacy fgFont.lib is an fgLib ("Dictionary with font- or glyph-related data")
+# with clear, get, hasKey, items, keys, update. GATED (go=yes); exactly one font open (_trysync_target); every stage one request.
+#   stage=read&store=packageLib   ONE read of pkg.packageLib (never called if callable): its type; length and keys only when it is a
+#                                 real dict (type(x) is dict)
+#   stage=read&store=lib          len() of the legacy font's lib, then ONE keys() call, returned only as a real list or tuple of text
+#   stage=mutate                  a real dict read from pkg.packageLib gets the key _TRYLIB_MUTATE_KEY, NOT assigned back; then a
+#                                 fresh read: is the dict live or a copy?
+#   stage=assign                  a copy of the dict plus _TRYLIB_KEY, assigned ONCE (pkg.packageLib = copy); then fresh reads of
+#                                 packageLib and of the legacy lib (len and ONE keys()): did it take, and are the two one store?
+#   stage=remove                  a copy without the probe keys, assigned ONCE; the same reads
+# The write stages run only on a font whose family (font.info.familyName) starts with SR2, a disposable font. Caps per listener run,
+# counted BEFORE the call: _TRYLIB_WRITES_MAX writes, _TRYLIB_READS_MAX reads. Every stage reports the package's isChanged before and
+# after (_trysync_snapshot) and, for writes, side_effect_detected when a key other than the probe keys appeared or went. Never called:
+# clear, update, items, get, hasKey, del or [] on the fgLib, masterLib, setProperty, note, font.update(), fontlab.Update(), any mark or
+# refresh; no save.
+# --------------------------------------------------------------------------
+
+_TRYLIB = {"writes": 0, "reads": 0}
+_TRYLIB_WRITES_MAX = 6
+_TRYLIB_READS_MAX = 10
+_TRYLIB_KEY = "com.glyphbridge.probe"
+_TRYLIB_MUTATE_KEY = "com.glyphbridge.probe.mutate"
+_TRYLIB_STAGES = ("read", "mutate", "assign", "remove")
+_TRYLIB_STORES = ("packageLib", "lib")
+_TRYLIB_KEYS_MAX = 100
+
+
+def _trylib_package_lib(pkg):
+    """(value, None) or (None, reason): ONE read of pkg.packageLib; a callable is reported, never called."""
+    try:
+        value = getattr(pkg, "packageLib")
+    except Exception as exc:
+        return None, f"packageLib could not be read ({type(exc).__name__}: {exc})"
+    if callable(value):
+        return None, "packageLib is callable; it was not called"
+    return value, None
+
+
+def _trylib_dict_facts(value):
+    """Plain facts about a packageLib value: its type; its keys and the probe keys' values only for a real dict."""
+    out = {"type": type(value).__name__, "is_dict": type(value) is dict}
+    if type(value) is dict:
+        keys = [_plain_text(k) if isinstance(k, str) else f"<{type(k).__name__}>" for k in list(value.keys())[:_TRYLIB_KEYS_MAX]]
+        out.update(len=len(value), keys=keys, cut=len(value) > _TRYLIB_KEYS_MAX)
+        for k in (_TRYLIB_KEY, _TRYLIB_MUTATE_KEY):
+            if k in value:
+                v = value[k]
+                out.setdefault("probe_values", {})[k] = _plain_text(v) if isinstance(v, str) else f"<{type(v).__name__}>"
+    return out
+
+
+def _trylib_legacy_lib(font):
+    """Facts about the legacy font's fgLib: len(), then ONE keys() call, kept only as a real list or tuple of text."""
+    out = {}
+    try:
+        lib = font.lib
+    except Exception as exc:
+        return {"error": f"font.lib could not be read ({type(exc).__name__}: {exc})"}
+    out["type"] = type(lib).__name__
+    try:
+        out["len"] = len(lib)
+    except Exception as exc:
+        out["len"] = f"<no len: {type(exc).__name__}>"
+    try:
+        call = getattr(lib, "keys")
+    except Exception as exc:
+        out["keys_error"] = f"keys not reachable ({type(exc).__name__}: {exc})"
+        return out
+    if not callable(call):
+        out["keys_error"] = "keys is not callable"
+        return out
+    try:
+        got = call()
+    except Exception as exc:
+        out["keys_error"] = f"keys() raised {type(exc).__name__}: {exc}"
+        return out
+    out["keys_type"] = type(got).__name__
+    if type(got) in (list, tuple) and all(isinstance(k, str) for k in got):
+        out["keys"] = [_plain_text(k) for k in got[:_TRYLIB_KEYS_MAX]]
+        out["cut"] = len(got) > _TRYLIB_KEYS_MAX
+        out["has_probe_key"] = _TRYLIB_KEY in got
+    else:
+        out["keys_note"] = "keys() gave no plain list or tuple of text: reported by its type only"
+    return out
+
+
+def debug_try_lib(stage, store, go):
+    import sys as _sys
+    if stage not in _TRYLIB_STAGES:
+        return {"error": 'stage must be "read", "mutate", "assign" or "remove"'}
+    if stage == "read" and store not in _TRYLIB_STORES:
+        return {"error": 'stage=read needs store=packageLib or store=lib'}
+    if stage != "read" and store:
+        return {"error": "store belongs to stage=read"}
+    cnt = {"writes_so_far": _TRYLIB["writes"], "max_writes": _TRYLIB_WRITES_MAX, "reads_so_far": _TRYLIB["reads"], "max_reads": _TRYLIB_READS_MAX}
+    if go != "yes":
+        return dict(cnt, error="this probe reads (stage=read) or WRITES one probe key (mutate, assign, remove) in the font's packageLib; "
+                               "add &go=yes to run it")
+    mod = _sys.modules.get("fontlab") or fl
+    ws, pkg, why = _trysync_target(mod)
+    if ws is None:
+        return dict(cnt, error=why)
+    font = fl.CurrentFont()
+    if font is None:
+        return {"open": False}
+    try:
+        family = font.info.familyName
+    except Exception as exc:
+        return dict(cnt, open=True, error=f"the font's family could not be read ({type(exc).__name__}: {exc})")
+    result = dict(open=True, stage=stage, family=_plain_text(family) if isinstance(family, str) else None)
+    if stage != "read" and not (isinstance(family, str) and family.startswith("SR2")):
+        return dict(cnt, **result, error="the write stages run only on a disposable font whose family starts with SR2; nothing was written")
+    if stage == "read":
+        if _TRYLIB["reads"] >= _TRYLIB_READS_MAX:
+            return dict(cnt, **result, error=f"the limit of {_TRYLIB_READS_MAX} reads per listener run is used up; restart the listener")
+        _TRYLIB["reads"] += 1
+    else:
+        if _TRYLIB["writes"] >= _TRYLIB_WRITES_MAX:
+            return dict(cnt, **result, error=f"the limit of {_TRYLIB_WRITES_MAX} writes per listener run is used up; restart the listener")
+        _TRYLIB["writes"] += 1          # counted BEFORE the call: whatever happens, it is on record
+    cnt = {"writes_so_far": _TRYLIB["writes"], "max_writes": _TRYLIB_WRITES_MAX, "reads_so_far": _TRYLIB["reads"], "max_reads": _TRYLIB_READS_MAX}
+    result.update(cnt)
+    result["before"] = _trysync_snapshot(ws, pkg)
+    if stage == "read" and store == "lib":
+        result["legacy_lib"] = _trylib_legacy_lib(font)
+        result["after"] = _trysync_snapshot(ws, pkg)
+        return result
+    value, err = _trylib_package_lib(pkg)
+    if err is not None:
+        return dict(result, error=err)
+    result["package_lib_before"] = _trylib_dict_facts(value)
+    if stage == "read":
+        result["after"] = _trysync_snapshot(ws, pkg)
+        return result
+    if type(value) is not dict:
+        return dict(result, error=f"packageLib is a {type(value).__name__}, not a real dict; nothing was written")
+    probe_keys = (_TRYLIB_KEY, _TRYLIB_MUTATE_KEY)
+    others_before = sorted(str(k) for k in value if k not in probe_keys)
+    if stage == "mutate":
+        try:
+            value[_TRYLIB_MUTATE_KEY] = "sr2"          # a Python dict: live or a copy is the question
+            result["call"] = "packageLib dict[key] = 'sr2' (not assigned back)"
+        except Exception as exc:
+            return dict(result, error=f"setting the key on the dict raised {type(exc).__name__}: {exc}")
+    else:
+        copy = dict(value)
+        if stage == "assign":
+            copy[_TRYLIB_KEY] = "sr2"
+        else:
+            if not any(k in copy for k in probe_keys):
+                return dict(result, error="no probe key in packageLib; nothing to remove, nothing was written")
+            for k in probe_keys:
+                copy.pop(k, None)
+        try:
+            pkg.packageLib = copy
+            result["call"] = f"pkg.packageLib = <a dict of {len(copy)} keys> (once)"
+        except Exception as exc:
+            return dict(result, error=f"assigning packageLib raised {type(exc).__name__}: {exc}")
+    again, err = _trylib_package_lib(pkg)
+    result["package_lib_after"] = _trylib_dict_facts(again) if err is None else {"error": err}
+    if err is None and type(again) is dict:
+        others_after = sorted(str(k) for k in again if k not in probe_keys)
+        result["side_effect_detected"] = others_after != others_before
+    if stage != "mutate":
+        result["legacy_lib_after"] = _trylib_legacy_lib(font)
+    result["after"] = _trysync_snapshot(ws, pkg)
+    return result
+
+
+# --------------------------------------------------------------------------
 # /debug/trydelete (v0.229) - EXPERIMENT (DL4; topics/fonts-and-sync.md, section 8l): can a glyph be deleted without the font.update()
 # of delete_glyph, which flattens a Power Brush glyph armed by FontLab's own GUI work in another glyph (DL2, DL3), while FontLab's own
 # delete left such a glyph intact (DL3b 2322-2324)? ONE of, per request:
@@ -19717,6 +20061,17 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/font/intended-collisions":      # v0.246: the marked pairs of the font (read)
+            try:
+                return _build_response(200, read_intended_collisions())
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+        if path == "/debug/trylib":      # v0.245: where a mark can live in the font (research SR2, gated)
+            try:
+                return _build_response(200, debug_try_lib((query.get("stage") or [""])[0], (query.get("store") or [""])[0],
+                                                          (query.get("go") or [""])[0]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
         if path == "/debug/trykerngroupedit":      # v0.199: rename or remove one kerning group (research, gated)
             try:
                 return _build_response(200, debug_try_kern_group_edit((query.get("op") or [""])[0], (query.get("name") or [""])[0],
@@ -19886,6 +20241,21 @@ def _route(method, full_path, body=b""):
             try:
                 result = get_kerning_groups(payload.get("groups"), payload.get("glyphs"), payload.get("all_groups", False),
                                             payload.get("confirmed_large_read", False))
+                if "bad_request" in result:
+                    return _build_response(400, {"error": result["bad_request"]})
+                return _build_response(200, result)
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/font/intended-collisions":      # v0.246: mark or unmark pairs as intended (write)
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return _build_response(400, {"error": "request body was not valid JSON"})
+            if not isinstance(payload, dict) or not set(payload) <= {"pairs", "remove"} or "pairs" not in payload:
+                return _build_response(400, {"error": 'the body must be a JSON object with "pairs" (a list of [left, right]) and optionally "remove"'})
+            try:
+                result = write_intended_collisions(payload["pairs"], payload.get("remove", False))
                 if "bad_request" in result:
                     return _build_response(400, {"error": result["bad_request"]})
                 return _build_response(200, result)
@@ -20418,12 +20788,13 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/path": "draw", "/font/notdef/warn": ".notdef", "/kerning/set": "kerning", "/kerning/remove": "kerning remove", "/font/create": "create font",
                "/kerning/group/rename": "kerning group rename", "/kerning/group/remove": "kerning group remove",
                "/glyph/move": "move", "/glyph/component": "component", "/glyph/component/remove": "remove component",
-               "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand"}
+               "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand",
+               "/font/intended-collisions": "intended collisions"}
 _ACT_READS = {"/glyph/outline": "outline", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",
-              "/changes": "change log"}
+              "/changes": "change log", "/font/intended-collisions": "intended collisions"}
 _ACT_SILENT = ("/health", "/version", "/shutdown", "/restart", STARTS_WITH_FONTLAB_ROUTE)   # v0.244: its change prints its own line
 
 
@@ -20544,6 +20915,8 @@ def _act_describe_write(path, payload, code, reply):
         return _act_describe_font(payload, code, reply)
     if kind == "expand":
         return _act_describe_expand(payload, code, reply)
+    if kind == "intended collisions":      # v0.246
+        return _act_describe_intended(payload, code, reply)
     name = payload.get("name") if isinstance(payload, dict) else None
     head = f"{kind} {_act_text(name.strip())}" if isinstance(name, str) and name.strip() else (kind if kind == ".notdef" else f"{kind} ?")
     if code != 200 or not isinstance(reply, dict):
@@ -20662,6 +21035,32 @@ def _act_describe_write(path, payload, code, reply):
         return f"{head}: {size} (verified{match}{sync})", not unsynced
     changed = "; the glyph DID change" if reply.get("changed") is True else ""
     return f"NOT DONE {head}: {why}{changed}", False
+
+
+def _act_describe_intended(payload, code, reply):
+    """(line, collapsible) for one POST /font/intended-collisions (v0.246): the pairs from the request, the outcome from the reply."""
+    pairs = payload.get("pairs") if isinstance(payload, dict) else None
+    names = [f"{p[0]}:{p[1]}" for p in pairs if isinstance(p, list) and len(p) == 2] if isinstance(pairs, list) else []
+    shown = ", ".join(_act_text(n) for n in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+    remove = isinstance(payload, dict) and payload.get("remove") is True
+    head = f"intended collisions: {'unmark' if remove else 'mark'} {shown or '?'}"
+    if code != 200 or not isinstance(reply, dict):
+        error = reply.get("error") if isinstance(reply, dict) else None
+        return f"{'REFUSED' if code == 400 else 'FAILED'} {head}: {_act_text(error or f'HTTP {code}')}", False
+    if reply.get("open") is False:
+        return f"REFUSED {head}: no font is open", False
+    changed = reply.get("changed")
+    if changed == "unknown":
+        return f"UNKNOWN {head}: {_act_text(reply.get('error') or 'the outcome could not be read back')}", False
+    if changed is not True and reply.get("error"):
+        return f"REFUSED {head}: {_act_text(reply['error'])}", False
+    count = _act_num(reply.get("count"))
+    if changed is True and reply.get("verified") is True:
+        done = reply.get("removed" if remove else "added") or []
+        return f"{head}: {len(done)} pair{'' if len(done) == 1 else 's'} {'unmarked' if remove else 'marked'} (verified, {count} marked in the font)", True
+    if changed is True:
+        return f"CHANGED, NOT AS ASKED {head}: the marks read back differ from the request ({count} marked in the font)", False
+    return f"{head}: nothing to change ({count} marked in the font)", True
 
 
 def _act_describe_expand(payload, code, reply):
