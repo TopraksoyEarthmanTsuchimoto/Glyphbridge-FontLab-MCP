@@ -34,7 +34,8 @@ On Arial, 32 pairs the designer kerned (14 capital, 18 capital–lowercase) were
 
 - Horizontal slices: on an italic font they do not follow the slanted sidebearings, so the profile check may fail there for that reason (not tested).
 - The self-pair fallback is loose for a glyph with open sides (2841: −9 against −85 with a reference); references are better.
-- Not run: a composite on the older route against FontLab, components on the modern route, text mode, more than one font tuned, three masters, several fonts open with an unsaved one in front.
+- A suggestion can collide, and the tool does not adjust it: Gabriola's `T:R` was suggested 0 with `collides` true, while it needs at least +72 (`collision_limit`) to leave a gap (2886c, [LIVE-TESTS.md](../LIVE-TESTS.md)).
+- Not run: a composite on the older route against FontLab, components on the modern route, more than one font tuned, three masters, several fonts open with an unsaved one in front.
 - Candidates, none chosen: tuning on more fonts; a different target for pairs with open sides; italic support.
 
 ## 6. R1: learning from the designer's decisions (research, 2852–2861)
@@ -67,4 +68,4 @@ The design ([DECISIONS.md](../DECISIONS.md), 2026-12-12): a scan flags possibly 
 
 **R4 (2880–2884)**, collisions and pictures:
 - **Collisions** from the saved profiles: a pair whose ink spans overlap at some height at the current kerning. Gabriola: 198 of 2,704 letter pairs, among them `T:R` (the person's picture) and many under its swash `Q`; Candara none; Arial 8 (`f:Y`, `f:V`, `f:W`, `f:T`, `f:f`, `r:w`, `r:f`, `A:A` at the baseline). 0.7–1.2 s per font. The profiles hold only each height's outermost ink, so an overlap of spans is not yet proven touching ink.
-- **Pictures:** a scratch rasteriser with Python's standard library alone (curves flattened, nonzero fill, 4 × 4 samples a pixel, PNG) drew lines of glyphs from the outline reads, advance widths and kerning in 0.06–0.09 s; Gabriola's `xpRTRN` matched the person's screenshot by eye, the `T:R` clash and the `Q` tail under `j` and `f` visible. Server 0.117's `render_glyph_line` drew byte-identical to 2884 as a script (2885); not yet tried: the picture shown in an AI app's chat.
+- **Pictures:** a scratch rasteriser with Python's standard library alone (curves flattened, nonzero fill, 4 × 4 samples a pixel, PNG) drew lines of glyphs from the outline reads, advance widths and kerning in 0.06–0.09 s; Gabriola's `xpRTRN` matched the person's screenshot by eye, the `T:R` clash and the `Q` tail under `j` and `f` visible. Server 0.117's `render_glyph_line` drew byte-identical to 2884 as a script (2885); in a new Claude Code session the agent received it and the person saw it in the Code tab (2887, 2026-12-14), and in Claude Desktop's chat it shows inside the tool result (2886); not yet tried: other AI apps.
