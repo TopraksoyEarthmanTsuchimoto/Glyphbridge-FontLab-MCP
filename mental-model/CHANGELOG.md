@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.118 (2026-12-14): a colliding suggestion is told
+
+Built after the user's "Yes. Build v0.118 as described.", the user's choice (option 2 of three) after 2886c, where `measure_pair_spacing` suggested 0 for Gabriola's `T:R` while it collides ([topics/spacing.md](topics/spacing.md) §5). Server only; the listener stays 0.244. Stub-tested (m7f), and run as a script against the listener (2888); not yet loaded by an AI app.
+
+- `measure_pair_spacing`'s `agent_instruction`: when `collides` is true, the agent says so with the suggestion; the outlines touch or overlap when `closest_distance_at_suggestion` (or `closest_distance`, when the suggestion is the current value) is 0, and otherwise only reach past each other (`collision_note`); it names `collision_limit` as the most negative kerning that still leaves a horizontal gap; an overlap can be the designer's intent, so it gives both values and leaves the choice to the person. The reply's fields and values are unchanged, and so is the tool's description.
+- Tests: five harnesses PASS at 6669 + 154 + 121 + 2238 + 314 lines. New: server_analysis m7f (the three phrases); the other diffs are the version string only.
+
 ## Server v0.117 (2026-12-12): `render_glyph_line`, a picture of a line of glyphs (a research build)
 
 Built after the user's "Yes. Build v0.117 as described.", for the design of 2026-12-12 (a picture with every flag of the kerning scan; [DECISIONS.md](DECISIONS.md)) and research R4 2880–2884. Server only; the listener stays 0.244. Stub-tested, and checked against the real MCP SDK (32 tools; no output schema; a text block and an `image/png` block); not yet run live.

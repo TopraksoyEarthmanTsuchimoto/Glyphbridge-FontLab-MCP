@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.117)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.118)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.117"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.118"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -6242,7 +6242,12 @@ _MEASURE_INSTRUCTION = (
     "Candara, Gabriola); there the suggestions were about 2.5 % of the em from the designers' kerning, and in most pairs the designer "
     "had left unkerned they suggested kerning anyway (of the pairs they said needed kerning, the designer had kerned only 2-16 %): say "
     "so when the default was used, and tell the person when you report a suggestion for a pair that has no kerning. collides true means the suggestion leaves no horizontal gap at some "
-    "height; collision_limit is the most negative whole value that still leaves one. closest_distance is the shortest distance in any "
+    "height; collision_limit is the most negative whole value that still leaves one. When collides is true, say so with the "
+    "suggestion: it leaves no horizontal gap at some height. The outlines then touch or overlap when closest_distance_at_suggestion "
+    "(closest_distance when the suggestion is the current value) is 0, and only reach past each other without touching otherwise "
+    "(collision_note). Name collision_limit as the most negative kerning that still leaves a horizontal gap. An overlap can be the "
+    "designer's intent (a swash, a joined pair): give both values and leave the choice to the person. "
+    "closest_distance is the shortest distance in any "
     "direction between the two outlines, from curves turned into short straight pieces (about 0.1 unit accurate). status 'verified' "
     "means every outline involved, the references' included, was verified against FontLab and its profile reproduced FontLab's "
     "sidebearings; otherwise the numbers are shown but not confirmed, unverified_reasons says why, and no suggestion is given. A pair "

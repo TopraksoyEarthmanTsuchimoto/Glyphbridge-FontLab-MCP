@@ -82,6 +82,7 @@ m7b half unit: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights':
 m7c beyond the UPM: 3790 True
 m7d collision : {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110, 'y': 0}, 'mean_gap': 110, 'mean_limited_gap': 110, 'status': 'verified', 'suggested_kerning': -150, 'change_from_current': -150, 'collides': True, 'collision_limit': -109, 'closest_distance': 110, 'closest_distance_at_suggestion': 0} | note: None
 m7e reaches in: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [200, 250], 'smallest_gap': {'gap': 0, 'y': 200}, 'mean_gap': 0, 'mean_limited_gap': 0, 'status': 'verified', 'suggested_kerning': -170, 'change_from_current': -170, 'collides': True, 'collision_limit': 1, 'closest_distance': 0, 'closest_distance_at_suggestion': 70} | note: the right glyph reaches into the left glyph's open side at some height without touching it (closest_distance_at_suggestion is above 0)
+m7f collision told (0.118): True | touch or reach past: True | both values, the person's choice: True
 m8 text: text [('To', 'T', 'o', -85, None), ('ox', 'o', None, None, 'not measured: a character has no glyph')]
 m9 51 pairs: ToolError: This request would measure 51 pairs, more than the 50-pair threshold, and nothing was read. Do NOT repeat the | requests sent: 0
 m9b approved: 51
@@ -100,7 +101,7 @@ m11 font changed: ToolError: The font in front changed while the pairs were bein
 m11b master changed: ToolError: FontLab's current master changed while the pairs were being measured,
 m12 master named: suggestion -10 | headers: [('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
 m12b master default None: True | note in the description: True | first statement _note_client: True
-m12c one master: no several-masters sentence: True | server 0.117
+m12c one master: no several-masters sentence: True | server 0.118
 m12d two masters: True | no claim it never ran there: True
 m12e nothing written: only GET outline and POST /kerning/pairs: True
 m13 no-ink rows: {'measured_heights': [0, 600], 'smallest_gap': {'gap': 160, 'y': 0}, 'mean_gap': 160, 'mean_limited_gap': 176.47, 'suggested_kerning': -76} | row 440: [{'y': 440, 'gap': 'no ink', 'limited_gap': 260}]
@@ -114,7 +115,7 @@ m15 dome: {'measured_heights': [0, 500], 'smallest_gap': {'gap': 150, 'y': 0}, '
 m16 default share: 0.125 | UPM 1000: depth 125 | default: 12.5% of the em, chosen on Arial, Candara and Gabriola, a starting value
 m16b UPM 2048: depth 256 | step 41
 m16c instruction: permission sentence: True | unkerned-pairs warning: True | no '54 units': True | names 12.5 %: True
-m16d description: permission sentence: True | 12.5 %: True | server 0.117
+m16d description: permission sentence: True | 12.5 %: True | server 0.118
 
 ==== v0.117 render_glyph_line ====
 r1 summary: {'lines': ['ha hb', 'T o'], 'picture': {'width_px': 101, 'height_px': 200, 'format': 'PNG', 'line_height_px': 100}, 'glyphs': {'ha': 'verified', 'hb': 'verified', 'T': 'verified', 'o': 'verified'}, 'pairs': [{'line': 1, 'left': 'ha', 'right': 'hb', 'kerning_used': 0, 'kerning_source': 'none'}, {'line': 2, 'left': 'T', 'right': 'o', 'kerning_used': -80, 'kerning_source': 'glyph : class'}]}

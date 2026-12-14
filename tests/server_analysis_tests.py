@@ -412,6 +412,10 @@ r = run(pairs=[["ha", "hb"]], references=[["zz", "zz"]], profile=False)
 print("m7d collision :", short(r["results"][0]), "| note:", r["results"][0].get("collision_note"))
 r = run(pairs=[["lp", "dot"]], references=[["neg", "neg"]], profile=False)
 print("m7e reaches in:", short(r["results"][0]), "| note:", r["results"][0].get("collision_note"))
+_ins = r["agent_instruction"]
+print("m7f collision told (0.118):", "When collides is true, say so with the suggestion" in _ins,
+      "| touch or reach past:", "only reach past each other without touching otherwise" in _ins,
+      "| both values, the person's choice:", "give both values and leave the choice to the person" in _ins)
 
 # 8. text mode, and a character without a glyph
 r = run(text="Tox", references=[["ha", "ha"]], profile=False)
