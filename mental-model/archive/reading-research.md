@@ -21,6 +21,22 @@ Moved from [topics/reading.md](../topics/reading.md) on 2026-11-26 (the user's c
 
 **Live (139b):** after `set_glyph_sidebearings(20, 30)` on a glyph whose legacy view had just been synced, the legacy read gave x 0..400, margins 0 / 50 / 450 against modern 20 / 30 / 450, `margins_agree: false`, `margins_differ: [left, right]`, and the attached `modern_outline` had the correct x 20..420. **With v0.89 this case should no longer occur** (the write syncs itself); the fallback is a safety net (for example after a failed sync).
 
+## Components: the API by name (P1.1, 2026-11-06, tests 604, 605; FontLab 8.9.5, no font open)
+
+*Moved here word for word from [topics/reading.md](../topics/reading.md) on 2026-12-15.*
+
+Names and docstrings only (`/debug/moddir`, `/debug/classdir`): nothing was called or constructed, so **nothing here is proven behaviour**. Docstrings can mislead (`flLayer.boundingBox`, test 519).
+
+- **Modules (604):** in `fontlab`, a search for component, reference and element finds `GlyphComponent` (and, by the letters "reference", `flPreferences`); in `fontgate`, `fgComponent` and `fgComponents`. **`flComponent`, the argument type in the docstring of `flLayer.addComponent`, did not match that search**, so it is not a public name of either module.
+- **`flLayer` (605):** `components` ("list(name, transform)"), `componentsCount()`, `hasComponents()`, `hasComposites()`.
+- **`flShape`:** `isComponent`, `isComposite`, `hasComponents` (bool), `isShape` (doc not read), `shapeType`.
+- **`flShapeData`:** `componentGlyph`, `componentLayer` (strings), `isComponent`, `isComposite` (bool), `referenceCount` (int), `shapeType()`. `flGlyph` has no member with "comp" in its name.
+- **`GlyphComponent`:** `name_id` (uint), `transform` (QTransform), `width_scale` (double), `use_anchors` (bool).
+- **Legacy:** `fgGlyph.components` (documented as a list of `fgComponent`); `fgComponent` has `baseGlyph`, `matrix` (`fgMatrix`), `index`, `box` (`fgRect`), and `offset`, `scale`, `hasFullMatrix` without docstrings; `fgComponents` is a native type (`asList`, `getAsList`, no docstrings), so its container rule applies ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md) §10).
+- **Already in use:** the listener reads `componentsCount()` of the modern layer and `len(glyph.components)` for its counts, and the debug shape reader reads `isComponent` and `isComposite`. `A` (Power Brush) reads `is_composite: true` with `component_count` 0 (143).
+- **Not to be called in probes**, since they change or may change the font: `addComponent`, `clearComponents`, `setGlyphComponents`, `decomposite`, `mergeTopComposite`, and on the legacy objects `append`, `insert`, `del`, `clean`, `decompose`, `move`.
+- **Open:** what `flLayer.components` holds on a real component glyph, whether `flShapeData.componentLayer` names a master (the fonts tested had one), and whether `referenceCount` marks element references.
+
 ## Components: several in a glyph, and a shared source (2026-11-09, tests 627–643, [LIVE-TESTS.md](../LIVE-TESTS.md); FontLab 8.9.5, one master)
 
 - **What an agent could not do then (2026-11-09):** no tool placed a component, and `draw_path` refuses a glyph that is not empty (642b), so `set_glyph_sidebearings` was the only tool edit of an existing outline, and it only moves it. Both gaps are closed since: `move_nodes` (listener 0.153, [geometry.md](../topics/geometry.md)) and `add_component` (listener 0.169, below).

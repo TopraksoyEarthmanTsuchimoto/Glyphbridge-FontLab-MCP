@@ -162,6 +162,8 @@ These probes stay as evidence tools; the product tool does not need them.
 
 **Ids.** The `id` of a package or glyph is a 13-digit object id (1379668187344, in the same address range as the type object named in the error), too large for the `uint` these calls take. `fgId` of the package read 1, `fgGlyphId` of the glyph 11, and `flWorkspace.findPackageId(1)` returned this package (736). 732 and 738 differ only in the id: `SystemError` against a clean call. The panel changed only after this call: 742 listed a new pair with no other notification between the write and the call, and 743 changed a listed value in a fresh listener run where `font_selected` had not run.
 
+**The icon note of server 0.55** (moved word for word from the topic file's "The mark in the product" on 2026-12-15; the sentence began "Since server 0.55, when no entry changed the reply says so instead of warning about closing (720)"): …, and when the mark was made it tells the agent to say, once per package, that FontLab's icon may stay dark until the mouse moves near the font's title (719, 722, 723, 725, 726 needed a hover, 724 did not; retired in server 0.57, [DECISIONS.md](../DECISIONS.md)). Live-checked for 0.55: 727, 728.
+
 **The icon.** Without the refresh a marked kerning write usually needed a hover (719, 722, 723, 725, 726; 724 did not). With it, blue at once from dark, no hover, in 749–753 (mixed new and changed pairs, the mouse on Claude Desktop, FontLab unfocused) and 748. There was no control with the refresh off, so the link is inferred from the earlier runs.
 
 ## 15. The read tool `get_kerning_groups` (listener 0.190 / server 0.75, 2026-11-19, P1.6; live KGL 1376–1379)

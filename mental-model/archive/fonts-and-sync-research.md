@@ -8,6 +8,8 @@ Moved from [topics/fonts-and-sync.md](../topics/fonts-and-sync.md) on 2026-11-26
 
 **v10 additions to 8k:** re-confirmed in 139a: with no font open `CurrentFont()` is a placeholder `fgFont` (empty path and family, one glyph) while `CountFonts()` is 0; after `construct` the legacy family reads "Unnamed"; the first glyph's layer is `Regular` (`layer_name_source: "package master"`); drawing, sidebearings, width and the AUTO SYNC (8m) all work on such a font. Still no create-font tool.
 
+**Superseded grouping reading (NM 879–886 and 323; cut from the paragraph "Writing a font's names", superseded by NM 894–914; moved 2026-12-15):** Grouping follows another key, **not settled; the legacy family `font.info.familyName` takes part**: a font with `tfn` Nm Three was grouped with a new font under "Unnamed (2 fonts)" (879), and so was one whose four package names and Preferred family `info.openTypeNamePreferredFamilyName` all read Nm Four while its legacy family read "Unnamed" (882, 883); after the legacy family alone was written to Nm Four it had its own line (885, 886). Against the legacy family as the only key: in 323 two fonts with the same `tfn` ("Unnamed") and different legacy families ("Unnamed", "Unnamed1") were grouped, after a Font Info edit. Both fit if fonts are grouped when either name matches, or if the key is a third name that a Font Info edit and the legacy write both change; no run separates these yet ([WATCH-POINTS.md](../WATCH-POINTS.md)).
+
 ## 8m. Automatic sync after modern writes (live-proven in the v10 session; listener 0.89, server 0.29)
 
 **Evidence (one variable per run; new unsaved "Unnamed Regular" font unless stated; each run started from a restarted listener because the probe allows one call per `how` per run):**

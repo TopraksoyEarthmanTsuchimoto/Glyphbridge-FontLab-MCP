@@ -4,6 +4,7 @@ Superseded decisions, and decisions no longer relevant to current work. Active d
 
 | Date | Decision | Reason | Superseded by |
 |---|---|---|---|
+| 2026-12-14 | From "the collision list built first, `scan_kerning_collisions`" (server 0.119): **built without remembering a clash the person marks as intended; the reply says so.** | Where that mark is kept was open; R5's Segoe Script (923 flags, most of them its joins in the agent's reading, not yet judged by the person) shows it matters. | "Likely and unlikely collisions" (2026-12-14), built in server 0.120 / listener 0.246: the marks are stored in the font and the scan leaves them out. Moved here on 2026-12-15. |
 | 2026-12-05 | How the Power Brush risk is told (listener 0.232 / server 0.104), full text: **The person is told in two places: the root README's "Known risk: Power Brush glyphs", and the agent once per conversation, before the first `create_glyph`, `delete_glyph` or `set_glyph_unicode`, in every font; the same facts in both, without repeating "never saves", which the README and every tool description already say.** | The user's choices: the README informs before anyone installs, the chat when it matters; the wording names the tested sequence as an example, since which FontLab step arms a glyph is open, and covers glyphs already drawn with the brush. Not chosen: FontLab's OUTPUT panel. | Superseded on 2026-12-07 by "the Power Brush issue is told by the root README alone" (server 0.107). Moved here on 2026-12-07. |
 | 2026-12-04 | A temporary F1 fix: no legacy display refresh (listener 0.230 / server 0.103), full text: **`create_glyph`, `delete_glyph`, `set_glyph_unicode` and the legacy width route never call `font.update()` (option 1 of three), until a final design after the deferred research.** *Reason:* the user's choice, with no time for the research first; DL4 (2388–2405) and DL3a (2307) kept an armed Power Brush glyph intact without the call; the update guard's skip was already in use. Not chosen: `delete_glyph` alone (option 2), an agent warning with no code change (option 3). **The agent warns the person once per conversation, before the first `create_glyph`, `delete_glyph` or `set_glyph_unicode`, what will definitely happen and what could happen; each reply that changed the font repeats it, also from `set_glyph_width`'s rare legacy route. In every font, not only fonts with Power Brush glyphs; temporary: it goes, or keeps only its grid part, once R-E proves the save question and the final design is built.** *Reason:* the user's requirement with option 1, and choice (a) after a coherence check: the grid may lag and the save question is untested in every font, a brush glyph may be drawn later in the conversation, and detecting one needs a whole-font read. Consistent with "speak only about real issues" (2026-11-21): a possible loss of work, said once, where it matters. `finish_changes` stays the one bold save reminder per package. | As given in each part. | 2026-12-05: the display refresh is back, the risk told in the README and in chat ([DECISIONS.md](../DECISIONS.md)). Moved here on 2026-12-05 |
 | 2026-11-30 | The Mac visit stays on FontLab 8.4.2: **The visit continues with the FontLab 8.4.2 installed on that Mac; results there are recorded with that version.** | The user's choice, after the agent recommended 8.9.5 so that macOS would be the one difference from Windows. A failure there may come from the version. | No longer relevant: the visit ended on 2026-12-03. Moved here on 2026-12-03, at the end of the documents check. |
@@ -297,6 +298,46 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 ## Budget changes since 2026-11-13
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
+
+### 2026-12-15: topics/kerning.md budget 6,750 → 7,500
+
+The user's request ("raise the budget of topics/kerning.md to 7500"), after a budget report found the file at 6,144 of 6,750 words with the kerning tools still being built. The same day the icon note of server 0.55, retired in 0.57, moved word for word to [kerning-research.md](kerning-research.md) §14, and §19's "the server waits up to 120 s" was corrected for server 0.83. A topic file is not a startup core file: the reference totals stay 32,650 and 30,650.
+
+### 2026-12-15: topics/geometry.md budget 6,750 → 7,500
+
+The user's request ("Increase the budget of topics/geometry.md to 7500"), after the same day's tidy-up left the file at 6,212 of 6,750 words: it had taken the lag sightings moved from WATCH-POINTS.md (164 words), and moved the B1–B2 refresh research and the v8 session's change-counter fact to [geometry-research.md](geometry-research.md). A topic file is not a startup core file: the reference totals stay 32,650 and 30,650.
+
+### 2026-12-15: AGENTS.md budget 1,750 → 2,000
+
+The user's choice, after a budget report found the file at 1,575 of 1,750 words. Nothing was moved: every line is a rule in force, and AGENTS.md is the one file every agent loads by itself, so a rule moved out would reach Codex and Antigravity only through the session procedure. AGENTS.md is a startup core file, so the reference totals become 32,650 and 30,650.
+
+### 2026-12-15: WORK-MODES.md budget 600 → 750
+
+The user's choice, after a budget report found the file at 537 of 600 words. The same day the Supervised-mode recap was cut to its pointer, "Everything in AGENTS.md as written." (the rules it repeated are in AGENTS.md). Not a startup core file: the reference totals stay 32,400 and 30,400.
+
+### 2026-12-15: CHECKLIST.md budget 2,750 → 3,250
+
+The user's request ("Do the proposed trims then raise the budget to 3250."), after a budget report found the file at 2,612 of 2,750 words. The same day rows 31 and 91 were trimmed to their status, open items and a link to the evidence, the full rows moved word for word to [CHECKLIST-closed-rows.md](CHECKLIST-closed-rows.md). CHECKLIST.md is a startup core file, so the reference totals become 32,400 and 30,400.
+
+### 2026-12-15: FONTLAB-API-RULES.md budget 8,500 → 9,000
+
+The user's choice, after a budget report found the file at 8,247 of 8,500 words, with a table row to come for each newly proven call. The same day 109 words were removed that each live elsewhere: a second, outdated row for the recursive `notifyChangesApplied` (the current row stays), the live-test questions rule (DECISIONS.md, 2026-11-25) and the gating sentence (ARCHITECTURE.md); and the `create_font` rule was corrected from `isEqual` to `fgId` (listener 0.150). Not a startup core file: the reference totals stay 31,900 and 29,900.
+
+### 2026-12-15: ARCHITECTURE.md budget 1,900 → 2,100
+
+The user's choice, after a budget report found the file at 1,865 of 1,900 words, with a Tools-table row to come for each new tool. The same day 67 words were removed that each live in another file: the components rules (DECISIONS.md), the master check's version note (topics/server-and-endpoints.md §2) and the master-parameter tool count's history (CHANGELOG.md, per the decision of 2026-11-20). ARCHITECTURE.md is a startup core file, so the reference totals become 31,900 and 29,900.
+
+### 2026-12-15: topics/fonts-and-sync.md budget 8,000 → 9,000
+
+The user's choice, after a budget report found the file at 7,952 of 8,000 words. The grouping reading of NM 879–886 and 323 (135 words), which the file itself marked as superseded by NM 894–914, moved the same day to [fonts-and-sync-research.md](fonts-and-sync-research.md) §8k, word for word. A topic file is not a startup core file, so the reference totals stay 31,700 and 29,700.
+
+### 2026-12-15: topics/server-and-endpoints.md budget 8,000 → 9,000
+
+The user's choice, after a budget report found the file at 7,952 of 8,000 words with the kerning tools still being built. Two passages of §4 (the activity log's proof and its live sightings, 209 words) moved the same day to [server-and-endpoints-research.md](server-and-endpoints-research.md) §4, word for word. A topic file is not a startup core file, so the reference totals stay 31,700 and 29,700.
+
+### 2026-12-15: DECISIONS.md budget 11,000 → 12,500
+
+The user's choice, after a budget report found DECISIONS.md at 10,960 of 11,000 words, grown from 9,492 since 2026-12-12 with the kerning work still going on. One superseded bullet (server 0.119's scan without intended marks) moved to the table at the top of this file the same day; every other entry is in force. DECISIONS.md is a startup core file, so the reference totals become 31,700 and 29,700.
 
 ### 2026-12-15: CLAUDE.md budget 200 → 300
 

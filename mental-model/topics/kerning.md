@@ -102,7 +102,7 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 
 **Server 0.45** turns these results into the tool: a value that is not a whole number is refused before sending; the reply says the panel shows new pairs and new values only after a switch to another font and back, or a save and reopen; a failed pair that changed names its current value; the reply carries `matched_by`. Live-checked (575, 576): 12.4 refused before anything was sent; a pair set with `matched_by` and the new panel wording in the reply. 577: after a `set_kerning` write, File > Save As, close and reopen: the panel lists the pair and `get_kerning` reads it; a tool write is saved like a GUI pair.
 
-**The mark in the product (listener 0.134 / server 0.54, 2026-11-10, live 718–721).** A write that changed an entry makes this call itself, on the left glyph of the first changed pair, then its right glyph, then the sides of later changed pairs, never `.notdef`, at most 20 tried (`fontlab_changed_mark`, `via_glyph`). `set_kerning` alone turned the icon blue, after a hover, and FontLab asked (718, 719); the same value made no call and stayed dark (720); both pairs survived a reopen (721). The fallback to other glyphs is stub-tested only. Since server 0.55, when no entry changed the reply says so instead of warning about closing (720), and when the mark was made it tells the agent to say, once per package, that FontLab's icon may stay dark until the mouse moves near the font's title (719, 722, 723, 725, 726 needed a hover, 724 did not; retired in server 0.57, [DECISIONS.md](../DECISIONS.md)). Live-checked for 0.55: 727, 728.
+**The mark in the product (listener 0.134 / server 0.54, 2026-11-10, live 718–721).** A write that changed an entry makes this call itself, on the left glyph of the first changed pair, then its right glyph, then the sides of later changed pairs, never `.notdef`, at most 20 tried (`fontlab_changed_mark`, `via_glyph`). `set_kerning` alone turned the icon blue, after a hover, and FontLab asked (718, 719); the same value made no call and stayed dark (720); both pairs survived a reopen (721). The fallback to other glyphs is stub-tested only. Since server 0.55, when no entry changed the reply says so instead of warning about closing (720).
 
 **The KERNING panel: goal 8 ([PROJECT.md](../PROJECT.md)); research 729–743, 2026-11-10, FontLab 8.9.5, a saved disposable font, one master.**
 
@@ -117,7 +117,7 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 
 **Not covered:** other masters, fonts with thousands of pairs (a panel rebuild per write is untimed), three or more fonts. Stub-tested only: the failure paths of the refresh. Class entries: the panel lists them at once after the same refresh (§17, 1432). On macOS with FontLab 8.4.2 (listener Mac fork 0.223, one run, an unsaved font) the panel followed one glyph pair's write and removal ([LIVE-TESTS.md](../LIVE-TESTS.md), 3035, 3036).
 
-*Moved to [archive/kerning-research.md](../archive/kerning-research.md) §14 (2026-11-26):* the live checks 565–574 that server 0.45 builds on (FontLab keeps kerning in whole units, halves away from zero); the research of the mark (713–717), the ids (736), the icon.
+*Moved to [archive/kerning-research.md](../archive/kerning-research.md) §14 (2026-11-26):* the live checks 565–574 that server 0.45 builds on (FontLab keeps kerning in whole units, halves away from zero); the research of the mark (713–717), the ids (736), the icon; the icon note of server 0.55 (moved 2026-12-15).
 
 ## 15. The read tool `get_kerning_groups` (listener 0.190 / server 0.75, 2026-11-19, P1.6; live KGL 1376–1379)
 
@@ -174,7 +174,7 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 - **`remove(name, True)` deletes the group's entries:** the group's one entry went, table 2 → 1 (1520, 1522).
 - **FontLab's view lags.** After a rename the Classes panel kept the old name (its member area empty when selected) and the KERNING panel the old label (1514); the glyphs kept the old group id, so `get_kerning` answered errors for the members (1512, after a removal 1519). A switch to another font and back brought the panels and the glyph ids up to date (1515, 1516, 1521, 1522). **So did one `notifyPackageContentUpdated(<package fgId>)`, the refresh `set_kerning` makes (§14), without a font switch, after a rename** (GR 1527–1529, [LIVE-TESTS.md](../LIVE-TESTS.md)): `get_kerning` read the members at once, and both panels showed the new name. After a removal it did the same (GL 1532–1534).
 - **A rename onto a taken name** is refused by the probe before any call (1517); FontLab's own behaviour for it was not tried.
-- **Not checked:** removing the left group of a class : class pair (presumably symmetric); the mark and FontLab's save question (the probe makes no mark; Demo mode cannot save); Edit > Undo; other masters; several fonts; class : class entries; a Kerning both group.
+- **Not checked:** removing the left group of a class : class pair (presumably symmetric); the mark and FontLab's save question (the probe makes no mark; Demo mode cannot save); Edit > Undo; other masters; several fonts; `rename` on a class : class entry or a Kerning both group (for `remove`, both were run in GK 1539–1545 above).
 
 **The product tools** built on this research, and their live checks: §19.
 
@@ -189,7 +189,7 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 - **Remove:** No changed nothing (1566, 1567); Yes with `keep` left the kerning as a glyph pair (table 2 → 2, 1568, 1569); Yes with `delete` deleted the group's entry (table 2 → 1, 1570, 1571); the panels followed at once (1572).
 - **Refusals before any change or dialog:** a new name that is a kerning group's or an OpenType class's name, an OpenType class or an unknown name as the group, and two unsaved fonts open (1561–1565, 1574).
 - **Ids:** every rename changed the id, as designed; the id seemed to follow the name (`kgrL` got 5154 each time; `kgr1` 5149, `kgr2` 5150), not explained ([WATCH-POINTS.md](../WATCH-POINTS.md)).
-- **The client's time limit:** Claude Code ended the removal call of 1566 after 60 s while FontLab's dialog still waited (the server waits up to 120 s); the dialog's answer came later and changed nothing, since it was No ([WATCH-POINTS.md](../WATCH-POINTS.md), [ROADMAP.md](../ROADMAP.md)).
+- **The client's time limit:** Claude Code ended the removal call of 1566 after 60 s while FontLab's dialog still waited (the server then waited up to 120 s; since server 0.83 the dialog closes itself after 45 s, [server-and-endpoints.md](server-and-endpoints.md) §2); the dialog's answer came later and changed nothing, since it was No ([WATCH-POINTS.md](../WATCH-POINTS.md), [ROADMAP.md](../ROADMAP.md)).
 
 **Not checked live:** the save question for a group edit alone (Demo mode; the classes were made in the GUI, which already marks the font), Edit > Undo, other masters, a Kerning both group, a saved font beside others, more than eight members in the dialog.
 

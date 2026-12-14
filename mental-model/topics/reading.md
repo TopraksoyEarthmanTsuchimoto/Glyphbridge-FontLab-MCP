@@ -38,7 +38,7 @@ Verified live earlier, all `verified`: identity, scale + offset, 10 degree slant
   `flGlyph.bodyLayer` is `None` (use `activeLayer`).
 - `layer.countContours()`, `countNodes()`, `countShapes()`, `len(layer)` match FontLab's GUI tooltip counts. `len(glyph.layers)`
   works (`fgLayers`): 1 for ordinary glyphs, **0 for a glyph with no outline data at all** (section 7).
-- Multi-master / multi-layer glyphs are untested.
+- Glyphs on several masters, and extra layers such as `#instance`: [masters.md](masters.md).
 
 ## 6. The legacy-to-modern bridge and its leak
 
@@ -103,17 +103,7 @@ every use builds a wrapper (run live on macOS, 3017–3022). `release()` was del
 
 ## Components: the API by name (P1.1, 2026-11-06, tests 604, 605; FontLab 8.9.5, no font open)
 
-Names and docstrings only (`/debug/moddir`, `/debug/classdir`): nothing was called or constructed, so **nothing here is proven behaviour**. Docstrings can mislead (`flLayer.boundingBox`, test 519).
-
-- **Modules (604):** in `fontlab`, a search for component, reference and element finds `GlyphComponent` (and, by the letters "reference", `flPreferences`); in `fontgate`, `fgComponent` and `fgComponents`. **`flComponent`, the argument type in the docstring of `flLayer.addComponent`, did not match that search**, so it is not a public name of either module.
-- **`flLayer` (605):** `components` ("list(name, transform)"), `componentsCount()`, `hasComponents()`, `hasComposites()`.
-- **`flShape`:** `isComponent`, `isComposite`, `hasComponents` (bool), `isShape` (doc not read), `shapeType`.
-- **`flShapeData`:** `componentGlyph`, `componentLayer` (strings), `isComponent`, `isComposite` (bool), `referenceCount` (int), `shapeType()`. `flGlyph` has no member with "comp" in its name.
-- **`GlyphComponent`:** `name_id` (uint), `transform` (QTransform), `width_scale` (double), `use_anchors` (bool).
-- **Legacy:** `fgGlyph.components` (documented as a list of `fgComponent`); `fgComponent` has `baseGlyph`, `matrix` (`fgMatrix`), `index`, `box` (`fgRect`), and `offset`, `scale`, `hasFullMatrix` without docstrings; `fgComponents` is a native type (`asList`, `getAsList`, no docstrings), so its container rule applies ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md) §10).
-- **Already in use:** the listener reads `componentsCount()` of the modern layer and `len(glyph.components)` for its counts, and the debug shape reader reads `isComponent` and `isComposite`. `A` (Power Brush) reads `is_composite: true` with `component_count` 0 (143).
-- **Not to be called in probes**, since they change or may change the font: `addComponent`, `clearComponents`, `setGlyphComponents`, `decomposite`, `mergeTopComposite`, and on the legacy objects `append`, `insert`, `del`, `clean`, `decompose`, `move`.
-- **Open:** what `flLayer.components` holds on a real component glyph, whether `flShapeData.componentLayer` names a master (the fonts tested had one), and whether `referenceCount` marks element references.
+*Moved to [archive/reading-research.md](../archive/reading-research.md) (2026-12-15):* the names and docstrings read in P1.1 (604, 605) before any call; what was later run live is described below, and its open questions are answered there (`flLayer.components`, 1029; `referenceCount`, 1244) or kept in [WATCH-POINTS.md](../WATCH-POINTS.md).
 
 ## Components: what was read live (2026-11-09, tests 606–611, [LIVE-TESTS.md](../LIVE-TESTS.md); FontLab 8.9.5, one master)
 

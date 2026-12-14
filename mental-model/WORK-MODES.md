@@ -1,10 +1,10 @@
 # Work modes
 
-How much an agent may do before asking. The rule that names the modes is in [AGENTS.md](../AGENTS.md); the decision behind it is in [DECISIONS.md](DECISIONS.md) (2026-12-07). Word budget: 600 ([MARKDOWN-MAP.md](MARKDOWN-MAP.md)).
+How much an agent may do before asking. The rule that names the modes is in [AGENTS.md](../AGENTS.md); the decision behind it is in [DECISIONS.md](DECISIONS.md) (2026-12-07). Word budget: 750 ([MARKDOWN-MAP.md](MARKDOWN-MAP.md)).
 
 ## Supervised mode (the default)
 
-Everything in AGENTS.md as written: a code change is built only after "Yes. Build vX as described.", typed in full; files are written only after the user approves the plan; one question at a time.
+Everything in AGENTS.md as written.
 
 ## Autonomous mode
 
