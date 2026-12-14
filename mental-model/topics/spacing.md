@@ -34,7 +34,7 @@ On Arial, 32 pairs the designer kerned (14 capital, 18 capital–lowercase) were
 
 - Horizontal slices: on an italic font they do not follow the slanted sidebearings, so the profile check may fail there for that reason (not tested).
 - The self-pair fallback is loose for a glyph with open sides (2841: −9 against −85 with a reference); references are better.
-- A suggestion can collide, and the tool does not adjust it: Gabriola's `T:R` was suggested 0 with `collides` true, while it needs at least +72 (`collision_limit`) to leave a gap (2886c, [LIVE-TESTS.md](../LIVE-TESTS.md)). Since server 0.118 the agent is told to say so, name `collision_limit` beside the suggestion and leave the choice to the person, since an overlap can be the designer's intent (the user's choice; as a script 2888, not yet in an AI app).
+- A suggestion can collide, and the tool does not adjust it: Gabriola's `T:R` was suggested 0 with `collides` true, while it needs at least +72 (`collision_limit`) to leave a gap (2886c, [LIVE-TESTS.md](../LIVE-TESTS.md)). Since server 0.118 the agent is told to say so, name `collision_limit` beside the suggestion and leave the choice to the person, since an overlap can be the designer's intent (the user's choice; as a script 2888; followed in Claude Desktop's chat, 2889).
 - Not run: a composite on the older route against FontLab, components on the modern route, more than one font tuned, three masters, several fonts open with an unsaved one in front.
 - Candidates, none chosen: tuning on more fonts; a different target for pairs with open sides; italic support.
 
