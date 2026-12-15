@@ -4780,3 +4780,73 @@ _tools67 = _re19.findall(r"@_tool\(\)\ndef (\w+)\(", open(find("glyphbridge_mcp_
 print("67t tools:", len(_tools67), "| the new one registered:", "set_listener_starts_with_fontlab" in _tools67)
 srv._call_listener, srv._call_listener_post = _save67
 print("67z version:", srv.SERVER_VERSION)
+
+# ==== 68. server 0.123: create_kerning_group and change_kerning_group_members (listener 0.248; faked listener replies, the section 50 fakes) ====
+print("\n==== 68. server 0.123: create_kerning_group and change_kerning_group_members (faked listener replies) ====")
+_save68 = (srv._call_listener, srv._call_listener_post)
+srv._call_listener, srv._call_listener_post = _k50_get, _k50_post
+_gN = {"name": "kgcN", "side": "left", "fontlab_side": "KernLeft", "members": ["kgc2"], "member_count": 1, "id": 5160, "confirmed": True, "as_expected": True}
+def gmreply(**extra):
+    base = {"open": True, "fonts_open": 1, "matched_by": "only font", "family_name": "Unnamed", "master": "Regular", "master_count": 1,
+            "group_before": None, "group": "kgcN", "side": "left", "verified": True, "changed": True, "created": True, "group_after": _gN,
+            "groups_written": {"kgcN": _gN}, "moved": [], "kept_in_both": [], "conflicts": [], "other_groups_changed": {}, "written": ["kgcN"],
+            "same_name_glyph": False, "table_size_before": 1, "table_size_after": 1, "groups_before": 1, "groups_after": 2,
+            "fontlab_changed_mark": {"called": True, "via_glyph": "kgc2", "glyph_has_changes": True}, "fontlab_panel_refresh": {"called": True},
+            "fontlab_caught_up": {"checked": True, "glyph": "kgc2", "side_attribute": "kerningLeft", "group_id_read": 5160, "expected": 5160, "caught_up": True}}
+    base.update(extra); return base
+CG, CM = srv.create_group_write, srv.change_members_write
+print("--- create")
+r = k50(CG, gmreply(), version="0.248", group="@kgcN", side="left", glyphs=["kgc2"]); row50("68a created                   ", r)
+print("68b request                      :", k50sent())
+print("68c instruction                  :", r["agent_instruction"])
+r = k50(CG, gmreply(moved=[{"glyph": "kgc2", "from": "kgcL"}], conflicts=[{"glyph": "kgc2", "group": "kgcL", "side": "left"}]), version="0.248",
+        group="kgcN", side="left", glyphs=["kgc2"], existing="move")
+print("68d move                         :", r["moved"], "| sent existing:", k50sent()[0][1].get("existing"))
+r = k50(CG, gmreply(kept_in_both=[{"glyph": "kgc2", "group": "kgcL"}, {"glyph": 5}]), version="0.248", group="kgcN", side="left", glyphs=["kgc2"], existing="keep")
+print("68e keep (a bad row dropped)     :", r["kept_in_both"])
+r = k50(CG, gmreply(group="kgc4", same_name_glyph=True), version="0.248", group="kgc4", side="left", glyphs=["kgc2"])
+print("68f a glyph's name               :", r["same_name_glyph"], "|", r["agent_instruction"][r["agent_instruction"].index(" group is also"):][:200])
+print("--- create: refused, nothing sent")
+for _lbl, _kw in (("68g no side                  ", dict(group="kgcN", side=None, glyphs=["kgc2"])), ("68g2 bad side               ", dict(group="kgcN", side="up", glyphs=["kgc2"])),
+                  ("68g3 no glyph                ", dict(group="kgcN", side="left", glyphs=[])), ("68g4 glyphs not a list      ", dict(group="kgcN", side="left", glyphs="kgc2")),
+                  ("68g5 a glyph twice           ", dict(group="kgcN", side="left", glyphs=["kgc2", " kgc2"])), ("68g6 bad glyph name         ", dict(group="kgcN", side="left", glyphs=["k g"])),
+                  ("68g7 bad existing            ", dict(group="kgcN", side="left", glyphs=["kgc2"], existing="both")), ("68g8 bad group              ", dict(group="k N", side="left", glyphs=["kgc2"])),
+                  ("68g9 251 glyphs, no approval ", dict(group="kgcN", side="left", glyphs=[f"g{i}" for i in range(251)])),
+                  ("68g10 approval not a bool    ", dict(group="kgcN", side="left", glyphs=["kgc2"], confirmed_large_write="yes"))):
+    row50(_lbl, k50(CG, gmreply(), version="0.248", **_kw))
+r = k50(CG, gmreply(), version="0.248", group="kgcN", side="left", glyphs=[f"g{i}" for i in range(251)], confirmed_large_write=True)
+print("68h 251 glyphs, approved         :", r.get("created"), "| sent", len(k50sent()[0][1]["glyphs"]))
+row50("68i listener 0.247           ", k50(CG, gmreply(), version="0.247", group="kgcN", side="left", glyphs=["kgc2"]))
+print("--- create: the listener's answers")
+r = k50(CG, {"open": True, "error": "1 glyph already in a kerning group on the same side: kgc2 in kgcL (left). Say existing \"move\" (out of that group) or \"keep\" (in both); nothing was created",
+             "existing_needed": True, "conflicts": [{"glyph": "kgc2", "group": "kgcL", "side": "left"}]}, version="0.248", group="kgcN", side="left", glyphs=["kgc2"])
+row50("68j existing needed           ", r)
+row50("68j2 refused, other          ", k50(CG, {"open": True, "error": "'kgcL' is already the name of a kerning group in this font; nothing was created"}, version="0.248", group="kgcL", side="left", glyphs=["kgc2"]))
+row50("68j3 no font                  ", k50(CG, {"open": False}, version="0.248", group="kgcN", side="left", glyphs=["kgc2"]))
+row50("68k answer for another group  ", k50(CG, gmreply(group="kgcX"), version="0.248", group="kgcN", side="left", glyphs=["kgc2"]))
+row50("68l not verified, nothing changed", k50(CG, gmreply(verified=False, created=False, changed=False, reason="the re-read does not confirm it: ['kgcN'] not as expected"), version="0.248", group="kgcN", side="left", glyphs=["kgc2"]))
+row50("68l2 not verified, changed    ", k50(CG, gmreply(verified=False, created=False, changed=True, call_error="kgcL: RuntimeError: boom", reason="FontLab's assignment raised an error (kgcL: RuntimeError: boom); the re-read does not confirm it: ['kgcL'] not as expected"), version="0.248", group="kgcN", side="left", glyphs=["kgc2"], existing="move"))
+row50("68l3 not verified, unknown    ", k50(CG, gmreply(verified=False, created=False, changed=None, reason="the kerning groups could not be read back: x"), version="0.248", group="kgcN", side="left", glyphs=["kgc2"]))
+row50("68m timeout                   ", k50(CG, srv.OutcomeUnknown("The FontLab listener did not answer"), version="0.248", group="kgcN", side="left", glyphs=["kgc2"]))
+print("--- members")
+_gL2 = dict(_gN, name="kgcL", members=["kgc1", "kgc3"], member_count=2, id=5119)
+r = k50(CM, gmreply(group="kgcL", group_after=_gL2, groups_written={"kgcL": _gL2}, created=None, added=["kgc3"], removed=["kgc2"]), version="0.248",
+        group="kgcL", add=["kgc3"], remove=["kgc2"]); row50("68n changed                   ", r)
+print("68o request                      :", k50sent())
+print("68p instruction                  :", r["agent_instruction"][:160])
+r = k50(CM, gmreply(group="kgcL", group_after=_gL2), version="0.248", group="kgcL", remove=["kgc2"]); print("68q remove only, sent:", k50sent()[0][1])
+for _lbl, _kw in (("68r neither list             ", dict(group="kgcL")), ("68r2 empty lists             ", dict(group="kgcL", add=[], remove=[])),
+                  ("68r3 a glyph in both         ", dict(group="kgcL", add=["kgc3"], remove=["kgc3"])), ("68r4 add not a list          ", dict(group="kgcL", add="kgc3")),
+                  ("68r5 bad existing            ", dict(group="kgcL", add=["kgc3"], existing="copy")),
+                  ("68r6 251 names, no approval  ", dict(group="kgcL", add=[f"g{i}" for i in range(200)], remove=[f"h{i}" for i in range(51)]))):
+    row50(_lbl, k50(CM, gmreply(), version="0.248", **_kw))
+row50("68s listener refusal          ", k50(CM, {"open": True, "error": "this would leave 'kgcL' with no member; to remove the group, use remove_kerning_group; nothing was changed"}, version="0.248", group="kgcL", remove=["kgc1", "kgc3"]))
+_tools68 = _re19.findall(r"@_tool\(\)\ndef (\w+)\(", open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
+_d68c, _d68m = srv.create_kerning_group.__doc__, srv.change_kerning_group_members.__doc__
+print("68t tools:", len(_tools68), "| registered:", "create_kerning_group" in _tools68, "change_kerning_group_members" in _tools68,
+      "| params:", list(_inspect.signature(srv.create_kerning_group).parameters), list(_inspect.signature(srv.change_kerning_group_members).parameters))
+print("68u descriptions: no placeholder:", "EXISTING_NOTE" not in _d68c + _d68m, "| never choose:", all("Never choose for the person" in d for d in (_d68c, _d68m)),
+      "| needs 0.248:", all("v0.248" in d for d in (_d68c, _d68m)), "| several masters refused:", all("several masters is refused" in d for d in (_d68c, _d68m)),
+      "| never saves:", all("NEVER saves" in d for d in (_d68c, _d68m)))
+srv._call_listener, srv._call_listener_post = _save68
+print("68z version:", srv.SERVER_VERSION)

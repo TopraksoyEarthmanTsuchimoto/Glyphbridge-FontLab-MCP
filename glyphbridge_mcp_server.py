@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.121)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.123)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.121"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.123"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -2666,6 +2666,146 @@ def remove_group_write(group: Any, pairs: Any) -> dict:
 
 _POLY_MAX_CONTOURS, _POLY_MAX_TOTAL = 20, 2000
 _PATH_OPEN_MIN_POINTS = 2                  # v0.47: an open contour of draw_path (listener 0.126)
+
+
+# v0.123 (listener 0.248): create_kerning_group and change_kerning_group_members, the user's choices of 2026-12-15 (DECISIONS.md; research
+# listener 0.247, 2938-2959, mental-model/topics/kerning.md section 20).
+
+_KGM_MIN_LISTENER = (0, 248)
+_KGM_DONE = (
+    "The change was verified by re-reading both of FontLab's sources: every group written has the expected members and side, the other "
+    "kerning groups and the number of kerning entries are unchanged. The group's kerning entries now apply to its new members and no longer "
+    "to removed ones (members that have their own glyph exceptions keep them). moved lists glyphs taken out of another group (that group's "
+    "kerning no longer applies to them; a group is never left empty); kept_in_both lists glyphs left in another group too: FontLab applies the "
+    "NEWER group to such a glyph, so say so. To undo, call change_kerning_group_members with the opposite lists (and move glyphs back). "
+    + _KGE_COMMON)
+
+
+def _kgm_glyphs(value: Any, label: str, allow_empty: bool) -> list:
+    if value is None and allow_empty:
+        return []
+    if not isinstance(value, (list, tuple)):
+        raise ToolError(f"{label} must be a list of glyph names. Nothing was changed.")
+    out = []
+    for item in value:
+        if not isinstance(item, str) or not _KERN_NAME_RE.match(item.strip() or "!"):
+            raise ToolError(f"{label}: every glyph name must be 1 to 63 characters from A-Z a-z 0-9 . _ -; got {item!r}. Nothing was changed.")
+        out.append(item.strip())
+    if not out and not allow_empty:
+        raise ToolError(f"{label} must name at least one glyph. Nothing was changed.")
+    twice = sorted({n for n in out if out.count(n) > 1})
+    if twice:
+        raise ToolError(f"{label} names a glyph twice: {twice}. Nothing was changed.")
+    return out
+
+
+def _kgm_existing(value: Any) -> Any:
+    if value is None:
+        return None
+    if value not in ("move", "keep"):
+        raise ToolError('existing must be "move" or "keep", or left out. Nothing was changed.')
+    return value
+
+
+def _kgm_large(count: int, confirmed: Any, tool: str) -> None:
+    if confirmed is not None and not isinstance(confirmed, bool):
+        raise ToolError("confirmed_large_write must be true or false (or left out).")
+    if count > _KERN_CONFIRM_ABOVE and confirmed is not True:
+        raise ToolError(f"This request names {count} glyphs, more than the {_KERN_CONFIRM_ABOVE} threshold, and nothing was changed. Ask the "
+                        f"person whether to go ahead; only after they have said yes, call {tool} again with the same arguments and "
+                        "confirmed_large_write=true. Never set that flag without the person's approval.")
+
+
+def _kgm_conflicts(raw: Any) -> list:
+    out = []
+    for c in raw if isinstance(raw, list) else []:
+        if (isinstance(c, dict) and isinstance(c.get("glyph"), str) and _KERN_NAME_RE.match(c["glyph"])
+                and isinstance(c.get("group"), str) and _KERN_NAME_RE.match(c["group"]) and c.get("side") in ("left", "right", "both")):
+            out.append({"glyph": c["glyph"], "group": c["group"], "side": c["side"]})
+    return out
+
+
+def _kgm_moves(raw: Any, key: str) -> list:
+    out = []
+    for m in raw if isinstance(raw, list) else []:
+        if (isinstance(m, dict) and isinstance(m.get("glyph"), str) and _KERN_NAME_RE.match(m["glyph"])
+                and isinstance(m.get(key), str) and _KERN_NAME_RE.match(m[key])):
+            out.append({"glyph": m["glyph"], key: m[key]})
+    return out
+
+
+def _kgm_finish(data: dict, name: str, verb: str, tool: str) -> dict:
+    """The shared reply handling of both tools after the listener answered."""
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if isinstance(data.get("error"), str) and data["error"]:
+        refusal = data["error"][:900].rstrip(" .")
+        tail = "" if _says_nothing_changed(refusal) else " Nothing was changed."
+        if data.get("existing_needed") is True:
+            tail += (" Ask the person whether each listed glyph should be moved out of its group (existing \"move\") or kept in both "
+                     "(existing \"keep\"); never choose for them.")
+        raise ToolError(f"The kerning group was NOT {verb}: {refusal}.{tail}")
+    if data.get("group") != name:
+        _note_change(sure=False)
+        raise ToolError(f"The listener's answer to {tool} did not match the request, so whether the group was {verb} is not known. {_UNSURE_NOTE}")
+    if data.get("verified") is not True:
+        _kge_failed(data, verb[:-1], "creation" if verb == "created" else "change")
+    after = _kge_group_fields(data.get("group_after"))
+    reply = {"group": name, "side": after.get("side"), "members": after.get("members"), "member_count": after.get("member_count"),
+             "id": after.get("id"), "moved": _kgm_moves(data.get("moved"), "from"), "kept_in_both": _kgm_moves(data.get("kept_in_both"), "group")}
+    reply.update(_kge_common(data))
+    return reply
+
+
+def create_group_write(group: Any, side: Any, glyphs: Any, existing: Any = None, confirmed_large_write: Any = None) -> dict:
+    name = _kge_name(group, "group")
+    if side not in ("left", "right", "both"):
+        raise ToolError('side is required and must be "left" (the group\'s glyphs kern as the LEFT glyph of a pair, FontLab\'s Kerning Left), '
+                        '"right" or "both". Ask the person if they have not said. Nothing was changed.')
+    names = _kgm_glyphs(glyphs, "glyphs", False)
+    mode = _kgm_existing(existing)
+    _kgm_large(len(names), confirmed_large_write, "create_kerning_group")
+    _require_listener(_KGM_MIN_LISTENER, "create_kerning_group")
+    payload = {"group": name, "side": side, "glyphs": names}
+    if mode is not None:
+        payload["existing"] = mode
+    data = _write_post("/kerning/group/create", payload, timeout=max(TIMEOUT_SECONDS, 10.0))
+    reply = _kgm_finish(data, name, "created", "create_kerning_group")
+    reply = {"created": True, **reply, "same_name_glyph": data.get("same_name_glyph") is True}
+    instruction = ("The kerning group was created in the current master (master names it). In set_kerning and remove_kerning it is '@' + "
+                   "group; it has no kerning entries yet. " + _KGM_DONE)
+    if reply["same_name_glyph"]:
+        instruction += _KGE_SAME_NAME_GLYPH.replace("new_name is", "group is").replace("{n}", name)
+    reply["agent_instruction"] = instruction + _kge_instruction_tail(reply)
+    _mark_modified(reply, True)
+    return reply
+
+
+def change_members_write(group: Any, add: Any = None, remove: Any = None, existing: Any = None, confirmed_large_write: Any = None) -> dict:
+    name = _kge_name(group, "group")
+    adding = _kgm_glyphs(add, "add", True)
+    dropping = _kgm_glyphs(remove, "remove", True)
+    if not adding and not dropping:
+        raise ToolError("Give at least one glyph in add or remove. Nothing was changed.")
+    both = sorted(set(adding) & set(dropping))
+    if both:
+        raise ToolError(f"A glyph is in both add and remove: {both}. Nothing was changed.")
+    mode = _kgm_existing(existing)
+    _kgm_large(len(adding) + len(dropping), confirmed_large_write, "change_kerning_group_members")
+    _require_listener(_KGM_MIN_LISTENER, "change_kerning_group_members")
+    payload: dict = {"group": name}
+    if adding:
+        payload["add"] = adding
+    if dropping:
+        payload["remove"] = dropping
+    if mode is not None:
+        payload["existing"] = mode
+    data = _write_post("/kerning/group/members", payload, timeout=max(TIMEOUT_SECONDS, 10.0))
+    reply = _kgm_finish(data, name, "changed", "change_kerning_group_members")
+    reply = {"changed": True, **reply, "added": adding, "removed": dropping}
+    reply["agent_instruction"] = "The members of the kerning group were changed in the current master (master names it). " + _KGM_DONE + _kge_instruction_tail(reply)
+    _mark_modified(reply, True)
+    return reply
 
 
 def write_glyph_polygon(name: str, points: Any = None, contours: Any = None) -> dict:
@@ -6501,13 +6641,16 @@ _RENDER_CURVE_STEPS = 16         # straight pieces per curve piece
 _RENDER_GAP_EMS = 0.5            # the gap left for a glyph whose advance width could not be read
 _RENDER_BREAK = "|"
 # v0.121: how to show a picture, shared by render_glyph_line and scan_kerning_collisions (live 2932-2934: ChatGPT Desktop keeps a
-# tool's picture in a folded tool-result card, cannot put it in its answer, and once said it was shown when it was not)
-_PICTURE_SHOW = (
-    "Show the picture in your answer itself. If your app keeps it only inside the tool result (a folded card the person must open), "
-    "say so plainly and tell the person to open that tool result to see it; never say the picture is in your answer when it is not.")
+# tool's picture in a folded tool-result card, cannot put it in its answer, and once said it was shown when it was not).
+# v0.122: moved from the end of agent_instruction to picture_note, the first key of a reply that carries a picture (2935: ChatGPT
+# did not follow it at the end of the instruction; DECISIONS.md 2026-12-15, B)
+_PICTURE_NOTE = (
+    "This reply carries a picture after this text. Show it in your answer; if your app keeps it only inside this tool result (a folded "
+    "card), say so in your answer and tell the person to open that tool result to see it. Never say the picture is in your answer when "
+    "it is not.")
 _RENDER_INSTRUCTION = (
     "The picture is DRAWN by Glyphbridge from FontLab's outlines, advance widths and kerning (no hinting), not rendered by FontLab: say "
-    "'drawn from FontLab's outlines', never 'FontLab shows'. " + _PICTURE_SHOW + " Name every glyph in not_drawn (it left an "
+    "'drawn from FontLab's outlines', never 'FontLab shows'. Name every glyph in not_drawn (it left an "
     "empty gap) and every glyph whose read is unverified. A 'what if' kerning was drawn only: nothing was written. This is a research "
     "build: ask the person whether the picture appeared in the chat, and report their answer.")
 
@@ -6573,9 +6716,11 @@ def _render_png(rows: list, height: int, upm: float) -> tuple:
 
 
 def _picture_reply(reply: dict) -> list:
-    """v0.117: a render_line reply (font fields added by _with_font) as the tool's content: its text part, then the picture."""
+    """v0.117: a render_line reply (font fields added by _with_font) as the tool's content: its text part, then the picture.
+    v0.122: picture_note first in the text part (scan_kerning_collisions comes here only when a picture was drawn)."""
     png = reply.pop("_png")
-    return [TextContent(type="text", text=json.dumps(reply, ensure_ascii=False, indent=2)), Image(data=png, format="png")]
+    text = {"picture_note": _PICTURE_NOTE, **reply}
+    return [TextContent(type="text", text=json.dumps(text, ensure_ascii=False, indent=2)), Image(data=png, format="png")]
 
 
 def render_line(text: Any = None, glyphs: Any = None, kerning: Any = None, height: Any = None) -> dict:
@@ -6806,7 +6951,7 @@ _SCAN_INSTRUCTION = (
     "on your own. A flag with "
     "status 'unverified' rests on an outline read that FontLab did not confirm (unverified_reasons). not_checked lists the glyphs that "
     "could not be measured and why: their pairs were NOT checked, which is not the same as no collision; say so when you report. The "
-    "picture is DRAWN by Glyphbridge from FontLab's outlines (no hinting), not rendered by FontLab. " + _PICTURE_SHOW)
+    "picture is DRAWN by Glyphbridge from FontLab's outlines (no hinting), not rendered by FontLab.")
 
 
 _SCAN_PAIRS_FILE = "glyphbridge_letter_pairs.json"   # v0.120: letter pairs per language (scripts/build_letter_pairs.py, R6)
@@ -7865,6 +8010,68 @@ def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> 
     """
     _note_client(ctx)
     return _with_font(remove_group_write, group, pairs)
+
+
+@_tool()
+def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str | None = None, confirmed_large_write: bool | None = None,
+                         ctx: Context | None = None) -> dict[str, Any]:
+    """Create ONE kerning group (FontLab's kerning class) in the font currently open in FontLab 8, in its current master.
+
+    group is the new group's name (a leading '@' is allowed; 1 to 63 characters from A-Z a-z 0-9 . _ -). side is REQUIRED: "left" (its
+    glyphs are kerned as the LEFT glyph of a pair, FontLab's Kerning Left), "right" or "both"; if the person has not said, ask them. glyphs
+    lists its member glyphs, at least one. Refused before any change: a name that is already a kerning group's or any other class's name, a
+    glyph that is not in the font. A name that is also a glyph's name is allowed (same_name_glyph): '@name' then means the group.
+    A glyph that another kerning group already holds on the same side (left and left, right and right, or either one both) is
+    refused unless existing says what to do: "move" takes it out of that group (FontLab's own default when a person adds it in the
+    Classes panel; refused if it would leave that group empty, or take the glyph out of a both group for a left or right one), "keep"
+    leaves it in both groups (FontLab then applies the NEWER group to it). Never choose for the person: when the reply says existing
+    is needed, tell them which glyphs are in which groups and ask.
+    The new group has no kerning entries: set them with set_kerning ('@' + group). The result is verified by re-reading both of FontLab's
+    sources; the other kerning groups and the kerning entries are checked to be unchanged. After the change FontLab is told that the font
+    changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); fontlab_caught_up says whether a member glyph
+    already carries the group. More than 250 glyphs in one call is refused until the PERSON has approved it; only after a yes repeat the
+    call with confirmed_large_write=true. Edit > Undo was not tested; to undo, remove the group with remove_kerning_group. It changes the
+    current font, the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning
+    table (for example a new, unsaved font). A font with several masters is refused. Needs listener v0.248.
+
+    Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
+    (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
+    after each step: call finish_changes ONCE when the whole task package is finished.
+    """
+    _note_client(ctx)
+    return _with_font(create_group_write, group, side, glyphs, existing, confirmed_large_write)
+
+
+@_tool()
+def change_kerning_group_members(group: str, add: list[str] | None = None, remove: list[str] | None = None, existing: str | None = None,
+                                 confirmed_large_write: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Add glyphs to and / or remove glyphs from ONE kerning group (FontLab's kerning class) of the font currently open in FontLab 8, in its
+    current master. The group keeps its name, side and kerning entries.
+
+    group is the group's name (a leading '@' is allowed); add and remove list glyph names, at least one in either. Read the group first
+    with get_kerning_groups. Refused before any change: a group that is not a kerning group confirmed by both of FontLab's sources, a glyph
+    to add that is not in the font or already a member, a glyph to remove that is not a member, a glyph in both lists, and a change that
+    would leave the group with no member (to remove a group, use remove_kerning_group).
+    A glyph that another kerning group already holds on the same side (left and left, right and right, or either one both) is
+    refused unless existing says what to do: "move" takes it out of that group (FontLab's own default when a person adds it in the
+    Classes panel; refused if it would leave that group empty, or take the glyph out of a both group for a left or right one), "keep"
+    leaves it in both groups (FontLab then applies the NEWER group to it). Never choose for the person: when the reply says existing
+    is needed, tell them which glyphs are in which groups and ask.
+    The group's kerning entries then apply to its new members and no longer to removed ones. The result is verified by re-reading both of
+    FontLab's sources; the other kerning groups and the kerning entries are checked to be unchanged. After the change FontLab is told that
+    the font changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); without that refresh get_kerning was
+    seen giving the members' old values; fontlab_caught_up says whether a member glyph already carries the group. More than 250 glyphs in
+    one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. Edit > Undo was
+    not tested; to undo, call this tool with the opposite lists. It changes the current font, the one whose window is in front; with
+    several fonts open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font). A font with
+    several masters is refused. Needs listener v0.248.
+
+    Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
+    (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
+    after each step: call finish_changes ONCE when the whole task package is finished.
+    """
+    _note_client(ctx)
+    return _with_font(change_members_write, group, add, remove, existing, confirmed_large_write)
 
 
 @_tool()

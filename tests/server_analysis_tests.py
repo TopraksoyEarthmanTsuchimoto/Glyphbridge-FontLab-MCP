@@ -625,6 +625,8 @@ print("r9b master default None:", _sig17.parameters["master"].default is None, "
       "| return annotation:", _sig17.return_annotation)
 print("r9c instruction: drawn not rendered:", "DRAWN by Glyphbridge" in json.loads(c[0].text)["agent_instruction"],
       "| research question:", "ask the person whether the picture appeared in the chat" in json.loads(c[0].text)["agent_instruction"])
+print("r9e v0.122 picture_note: first key:", list(json.loads(c[0].text))[0], "| the note:", json.loads(c[0].text)["picture_note"] == srv._PICTURE_NOTE,
+      "| not in the instruction:", "folded" not in json.loads(c[0].text)["agent_instruction"])
 print("r9d nothing written: only GET outline, GET width and POST /kerning/pairs:", all(p.startswith(("/glyph/outline", "/glyph/width")) or p == "/kerning/pairs" for _m, p, _h in LOG))
 srv._call_listener = _get17
 
@@ -744,7 +746,11 @@ print("s8 content:", [type(x).__name__ for x in c], "| image format", c[1].forma
       "| font fields:", [k for k in json.loads(c[0].text) if k.startswith("font") or k.startswith("master")])
 print("   headers:", sorted(set((m, p.split("?")[0], h.get("X-Glyphbridge-Target-Master")) for m, p, h in LOG)))
 c = srv.scan_kerning_collisions(glyphs=["ha", "hb"])
-print("s8b no flag, no picture:", [type(x).__name__ for x in c], json.loads(c[0].text)["flags_total"])
+print("s8b no flag, no picture:", [type(x).__name__ for x in c], json.loads(c[0].text)["flags_total"], "| picture_note:", "picture_note" in json.loads(c[0].text))
+c = srv.scan_kerning_collisions(glyphs=["ha", "neg"])
+print("s8g v0.122 picture_note: first key:", list(json.loads(c[0].text))[0], "| not in the instruction:", "folded" not in json.loads(c[0].text)["agent_instruction"])
+c = srv.scan_kerning_collisions(glyphs=["ha", "neg"], picture=False)
+print("s8h picture false: content", [type(x).__name__ for x in c], "| picture_note:", "picture_note" in json.loads(c[0].text))
 _sig19 = _inspect.signature(srv.scan_kerning_collisions)
 print("s8c master default None:", _sig19.parameters["master"].default is None, "| note in the description:", srv.MASTER_PARAM_NOTE in srv.scan_kerning_collisions.__doc__,
       "| first statement _note_client:", "_note_client(ctx)" in _inspect.getsource(srv.scan_kerning_collisions).split('"""')[2].strip().split("\n")[0],

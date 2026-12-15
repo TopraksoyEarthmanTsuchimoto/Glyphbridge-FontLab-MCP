@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.246)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.249)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -244,6 +244,13 @@ Routes (GET unless marked POST):
                                 Yes/No dialog in FontLab (default No; since v0.203 it closes by itself as /glyph/delete's does), groups.remove(group) or groups.remove(group, True); verified by re-reading
                                 (gone from both sources, one group fewer); the table's size before and after; then the mark,
                                 the refresh and the member check of the rename
+    POST /kerning/group/create  {"group", "side", "glyphs", "existing"?} (v0.248): creates ONE kerning group of the current master,
+                                groups[group] = (glyphs, side text); a glyph already in a kerning group on an overlapping side is
+                                refused unless existing is "move" (out of the old group, one more assignment) or "keep" (in both);
+                                verified by re-reading both sources (every group written as expected, the others unchanged, the
+                                table's size the same, one group more); then the mark, the refresh and the member check of the rename
+    POST /kerning/group/members {"group", "add"?, "remove"?, "existing"?} (v0.248): adds and / or removes member glyphs of ONE kerning
+                                group, its side kept, with the same assignment, conflict rule and checks; never leaves it empty
     /kerning/pairs?pairs=A:V,T:o  or  ?text=AVATAR
                                 FontLab's effective kerning per pair from the current master's table
                                 (v0.104), class kerning included; source says which kind of entry
@@ -313,6 +320,10 @@ Routes (GET unless marked POST):
                           or remove(N[, True]) on the current master's kerning groups, a group confirmed by items() and getAllGroups();
                           both, len() of the table and the groups, and G's class entry before and after; no mark, no refresh;
                           10 per listener run (v0.199)
+    /debug/trykerngroupset WRITES: name=N&members=a,b&side=left|right|both[&form=short|mode][&glyph=G]: ONE item assignment
+                          groups[N] = (members, side) on the current master's kerning groups, a new group or a confirmed kerning group
+                          on the same side; both sources, len() of the table and the groups, the members' group ids and G's class entry
+                          before and after; no mark, no refresh; 10 per listener run (v0.247)
     /debug/trylib         stage=read&store=packageLib|lib, stage=mutate|assign|remove, all with go=yes: flPackage.packageLib and the
                           legacy fgFont.lib read; one probe key added or removed on a font whose family starts with SR2; one font
                           open; 6 writes and 10 reads per listener run (v0.245)
@@ -444,7 +455,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.246"
+VERSION = "0.249"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -8555,6 +8566,25 @@ def _kge_read(container, pkg):
 def _kge_open(group, verb):
     """(context, None) or (None, reply): the checks shared by both edits, before any change. context: font, count, target, container,
     sizes and the confirmed group entry (before)."""
+    ctx, refusal = _kge_target(verb)
+    if ctx is None:
+        return None, refusal
+    read = ctx["read"]
+    if group not in read["items"] and group not in read["list"]:
+        what = ("is a class of the font but not a kerning group (an OpenType class or a tag)" if group in read["other"]
+                else "is not the name of a kerning group in the current master of this font")
+        return None, {"open": True, "error": f"{group!r} {what}; nothing was {verb}"}
+    before = _kgr_group(group, read["items"], read["list"], None, read["items_twice"] | read["list_twice"])
+    if before.get("confirmed") is not True:
+        return None, {"open": True, "group_before": before,
+                      "error": f"the kerning group {group!r} is not confirmed by both of FontLab's sources ({before.get('mismatch')}); nothing was {verb}"}
+    ctx["before"] = before
+    return ctx, None
+
+
+def _kge_target(verb):
+    """v0.248: the part of _kge_open that needs no group: (context, None) or (None, reply). context: font, count, target, container,
+    both group sources (read) and the sizes of the table and the container."""
     count = None
     try:
         counter = getattr(fl, "CountFonts", None)
@@ -8590,15 +8620,7 @@ def _kge_open(group, verb):
     read = _kge_read(container, target["pkg"])
     if read["items_error"] is not None or read["list_error"] is not None:
         return None, {"open": True, "error": f"the kerning groups could not be read ({read['items_error'] or read['list_error']}); nothing was {verb}"}
-    if group not in read["items"] and group not in read["list"]:
-        what = ("is a class of the font but not a kerning group (an OpenType class or a tag)" if group in read["other"]
-                else "is not the name of a kerning group in the current master of this font")
-        return None, {"open": True, "error": f"{group!r} {what}; nothing was {verb}"}
-    before = _kgr_group(group, read["items"], read["list"], None, read["items_twice"] | read["list_twice"])
-    if before.get("confirmed") is not True:
-        return None, {"open": True, "group_before": before,
-                      "error": f"the kerning group {group!r} is not confirmed by both of FontLab's sources ({before.get('mismatch')}); nothing was {verb}"}
-    return {"font": font, "count": count, "target": target, "container": container, "read": read, "before": before,
+    return {"font": font, "count": count, "target": target, "container": container, "read": read, "before": None,
             "table_before": table_before, "groups_before": groups_before}, None
 
 
@@ -8899,6 +8921,229 @@ class _RecordingPen:
 
     def addComponent(self, glyph_name, transformation):
         self.contours.append({"component": glyph_name, "transformation": list(transformation)})
+
+
+# v0.248 - creating ONE kerning group, and changing the members of ONE, in the current master (the user's choices of 2026-12-15,
+# DECISIONS.md; research listener 0.247, 2938-2959, topics/kerning.md section 20). The font and its table are matched as /kerning/pairs
+# matches them, one master only (_kge_target). The only write is the item assignment proven live in 2940-2949 (FONTLAB-API-RULES.md):
+#     container[name] = (list(members), side text)
+# with the side text items() gives (KernLeft / KernRight / KernBothSide) and at least one member. A glyph that another kerning group
+# already holds on an overlapping side (left and left, right and right, either one both) is refused unless existing is "move" (ONE
+# more assignment per old group: its members without the glyph, its own side text) or "keep" (the glyph stays in both; FontLab then
+# applied the newer group, 2952, 2954). A move that would leave an old group empty, or take a glyph out of a both group for a left or
+# right one, is refused: no empty member list was ever assigned through the API, and FontLab's GUI was not seen doing the second.
+# Verified by re-reading both sources: every group written with its expected members and side, every other kerning group unchanged,
+# the table's size unchanged, the container one larger (create) or the same (change). Then the mark, ONE refresh and the catch-up
+# check of the rename (_kge_after_change): without the refresh the glyphs' group ids lag (2945; caught up after it, 2948). Container
+# members used: items and the assignment; never rename, remove, clear, del, keys, values, the legacy group calls or a save.
+
+_KGM_SIDE_TEXT = {"left": "KernLeft", "right": "KernRight", "both": "KernBothSide"}
+_KGM_MAX_GLYPHS = 1000        # the listener's cap per request; the server asks the person above 250
+_KGM_EXISTING = (None, "move", "keep")
+
+
+def _kgm_names(value, label, allow_empty):
+    """(list of glyph names, None) or (None, error text): a real list of distinct names, each 1 to 63 characters of A-Z a-z 0-9 . _ -."""
+    if value is None and allow_empty:
+        return [], None
+    if not isinstance(value, list) or not all(isinstance(n, str) and _kern_name_ok(n) for n in value):
+        return None, f"{label} must be a list of glyph names, each 1 to 63 characters from A-Z a-z 0-9 . _ -"
+    if not value and not allow_empty:
+        return None, f"{label} must name at least one glyph"
+    if len(value) > _KGM_MAX_GLYPHS:
+        return None, f"{label}: at most {_KGM_MAX_GLYPHS} names in one request"
+    if len(set(value)) != len(value):
+        twice = sorted({n for n in value if value.count(n) > 1})
+        return None, f"{label} names a glyph twice: {twice}"
+    return list(value), None
+
+
+def _kgm_overlap(a, b):
+    return a == "both" or b == "both" or a == b
+
+
+def _kgm_state(read, name):
+    """(sorted members, side) of a kerning group in items(), or None."""
+    entry = (read.get("items") or {}).get(name)
+    return None if entry is None else (sorted(entry["members"]), entry["side"])
+
+
+def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
+    """The shared part of both tools, from the conflict check to the reply: refusals before any change, then the assignments, the
+    re-read, the verdict, the mark, the refresh and the catch-up check. Returns the reply."""
+    read = ctx["read"]
+    conflicts = []
+    for glyph in adding:
+        for other, entry in sorted(read["items"].items()):
+            if other != group and glyph in entry["members"] and _kgm_overlap(entry["side"], side):
+                conflicts.append({"glyph": glyph, "group": other, "side": entry["side"]})
+    for c in conflicts:
+        other = _kgr_group(c["group"], read["items"], read["list"], None, read["items_twice"] | read["list_twice"])
+        if other.get("confirmed") is not True:
+            return _kge_reply(ctx, {"error": f"{c['glyph']!r} is in the kerning group {c['group']!r}, which is not confirmed by both of FontLab's "
+                                             f"sources ({other.get('mismatch')}); nothing was {verb}", "conflicts": conflicts})
+    if conflicts and existing is None:
+        listed = "; ".join(f"{c['glyph']} in {c['group']} ({c['side']})" for c in conflicts)
+        return _kge_reply(ctx, {"error": f"{len(conflicts)} glyph{'' if len(conflicts) == 1 else 's'} already in a kerning group on the same side: "
+                                         f"{listed}. Say existing \"move\" (out of that group) or \"keep\" (in both); nothing was {verb}",
+                                "conflicts": conflicts, "existing_needed": True})
+    plan = [(group, list(new_members), _KGM_SIDE_TEXT[side])]
+    moved, kept = [], []
+    if conflicts and existing == "keep":
+        kept = [{"glyph": c["glyph"], "group": c["group"]} for c in conflicts]
+    if conflicts and existing == "move":
+        for other in sorted({c["group"] for c in conflicts}):
+            entry = read["items"][other]
+            leaving = [c["glyph"] for c in conflicts if c["group"] == other]
+            remaining = [m for m in entry["members"] if m not in leaving]
+            if not remaining:
+                return _kge_reply(ctx, {"error": f"moving {leaving} would leave the kerning group {other!r} with no member; Glyphbridge cannot "
+                                                 f"empty a group yet (use existing \"keep\", or remove_kerning_group); nothing was {verb}",
+                                        "conflicts": conflicts})
+            if entry["side"] == "both" and side != "both":
+                return _kge_reply(ctx, {"error": f"{leaving} would leave {other!r}, a Kerning both group, for a {side} group: the glyph would "
+                                                 f"also lose its class on the other side; use existing \"keep\"; nothing was {verb}",
+                                        "conflicts": conflicts})
+            if entry["fontlab_side"] not in _KGM_SIDE_TEXT.values():
+                return _kge_reply(ctx, {"error": f"the side of {other!r} ({entry['fontlab_side']!r}) is not one this listener writes; nothing was {verb}",
+                                        "conflicts": conflicts})
+            plan.append((other, remaining, entry["fontlab_side"]))
+            moved.extend({"glyph": g, "from": other} for g in leaving)
+    container, kerning, pkg = ctx["container"], ctx["target"]["kerning"], ctx["target"]["pkg"]
+    before_states = {name: _kgm_state(read, name) for name, _m, _t in plan}
+    written, call_error = [], None
+    for name, members, text in plan:
+        try:
+            value = (list(members), text)
+            container[name] = value
+            written.append(name)
+        except Exception as exc:
+            call_error = f"{name}: {type(exc).__name__}: {exc}"
+            break
+    table_after, groups_after = _kern_len(kerning), _kern_len(container)
+    after_read = _kge_read(container, pkg)
+    readable = after_read["items_error"] is None and after_read["list_error"] is None
+    groups_written, all_ok, others_changed = {}, readable, {}
+    if readable:
+        for name, members, text in plan:
+            entry = _kgr_group(name, after_read["items"], after_read["list"], None, after_read["items_twice"] | after_read["list_twice"])
+            want_side = {v: k for k, v in _KGM_SIDE_TEXT.items()}.get(text)
+            ok = (entry.get("confirmed") is True and sorted(entry.get("members") or []) == sorted(members) and entry.get("side") == want_side)
+            groups_written[name] = dict(entry, as_expected=ok)
+            all_ok = all_ok and ok
+        touched = {name for name, _m, _t in plan}
+        for name in sorted((set(read["items"]) | set(after_read["items"])) - touched):
+            b, a = _kgm_state(read, name), _kgm_state(after_read, name)
+            if b != a:
+                others_changed[name] = {"before": None if b is None else {"members": b[0], "side": b[1]},
+                                        "after": None if a is None else {"members": a[0], "side": a[1]}}
+    sizes = all(type(n) is int for n in (ctx["table_before"], table_after, ctx["groups_before"], groups_after))
+    sizes_ok = sizes and table_after == ctx["table_before"] and groups_after == ctx["groups_before"] + (1 if created else 0)
+    verified = bool(call_error is None and all_ok and not others_changed and sizes_ok)
+    changed = (any(_kgm_state(after_read, name) != before_states[name] for name in before_states) or bool(others_changed)) if readable else None
+    target_after = groups_written.get(group) or {}
+    out = _kge_reply(ctx, {"group": group, "side": side, "verified": verified, "changed": changed, "group_after": target_after or None,
+                           "groups_written": groups_written, "moved": moved, "kept_in_both": kept, "conflicts": conflicts,
+                           "other_groups_changed": others_changed, "written": written,
+                           "table_size_before": ctx["table_before"], "table_size_after": table_after,
+                           "groups_before": ctx["groups_before"], "groups_after": groups_after})
+    if call_error is not None:
+        out["call_error"] = call_error
+    if not readable:
+        out["reason"] = "the kerning groups could not be read back: " + str(after_read["items_error"] or after_read["list_error"])
+    elif not verified:
+        bad = [n for n, e in groups_written.items() if not e["as_expected"]]
+        found = ([f"{bad} not as expected"] if bad else []) + ([f"other kerning groups changed: {sorted(others_changed)}"] if others_changed else [])
+        if not sizes_ok:
+            found.append(f"the sizes are not as expected (kerning entries {ctx['table_before']} -> {table_after}, groups {ctx['groups_before']} -> "
+                         f"{groups_after})")
+        out["reason"] = ((f"FontLab's assignment raised an error ({call_error}); " if call_error else "")
+                         + ("the re-read does not confirm it: " + "; ".join(found) if found else "the re-read shows the expected groups"))
+    if changed is not False:
+        # v0.249: added glyphs first, so that the mark and the catch-up check go through a glyph whose group really changed (MT 2979
+        # read an old member after an add); glyphs kept in another group last: FontLab applies the newer group to them (2952, MT 2986),
+        # so their id may rightly be the other group's
+        after_members = target_after.get("members") or list(new_members)
+        kept_names = {k["glyph"] for k in kept}
+        ordered = ([g for g in adding if g in after_members and g not in kept_names] + [m for m in after_members if m not in adding]
+                   + [g for g in adding if g in after_members and g in kept_names])
+        out["fontlab_changed_mark"], out["fontlab_panel_refresh"], out["fontlab_caught_up"] = _kge_after_change(
+            ctx, ordered, side, target_after.get("id"))
+    else:
+        out["fontlab_changed_mark"] = {"called": False, "reason": "nothing changed"}
+        out["fontlab_panel_refresh"] = {"called": False, "reason": "nothing changed"}
+    return out
+
+
+def create_kerning_group(group, side, glyphs, existing=None):
+    """v0.248 - creates ONE kerning group of the current master with its side and at least one member glyph (see the section above).
+    Refused before any change: a bad name, side, glyph list or existing; a name that is already a kerning group's or any class's name;
+    a glyph that is not in the font. A name that is a glyph's name is allowed, as in a rename (same_name_glyph)."""
+    if not _kern_name_ok(group):
+        return _kern_bad("group must be 1 to 63 characters from A-Z a-z 0-9 . _ -")
+    if side not in _KGM_SIDE_TEXT:
+        return _kern_bad('side must be "left", "right" or "both"')
+    names, err = _kgm_names(glyphs, "glyphs", False)
+    if err:
+        return _kern_bad(err)
+    if existing not in _KGM_EXISTING:
+        return _kern_bad('existing must be "move" or "keep", or left out')
+    ctx, refusal = _kge_target("created")
+    if ctx is None:
+        return refusal
+    read = ctx["read"]
+    if group in read["items"] or group in read["list"] or group in read["other"]:
+        what = "a kerning group" if (group in read["items"] or group in read["list"]) else "a class (an OpenType class or a tag)"
+        return _kge_reply(ctx, {"error": f"{group!r} is already the name of {what} in this font; nothing was created"})
+    missing = [n for n in names if n not in ctx["target"]["by_name"]]
+    if missing:
+        return _kge_reply(ctx, {"error": f"not a glyph of the current font: {missing}; nothing was created"})
+    out = _kgm_write(ctx, group, side, names, names, existing, True, "created")
+    if "error" not in out:
+        out["created"] = out["verified"]
+        out["same_name_glyph"] = group in ctx["target"]["by_name"]
+    return out
+
+
+def change_kerning_group_members(group, add, remove, existing=None):
+    """v0.248 - adds glyphs to and / or removes glyphs from ONE kerning group of the current master, keeping its side (see the section
+    above). Refused before any change: a group not confirmed by both sources, a glyph to add that is not in the font or already a member,
+    a glyph to remove that is not a member, a glyph in both lists, a change that leaves the group with no member."""
+    if not _kern_name_ok(group):
+        return _kern_bad("group must be 1 to 63 characters from A-Z a-z 0-9 . _ -")
+    adding, err = _kgm_names(add, "add", True)
+    if err:
+        return _kern_bad(err)
+    dropping, err = _kgm_names(remove, "remove", True)
+    if err:
+        return _kern_bad(err)
+    if not adding and not dropping:
+        return _kern_bad("give at least one glyph in add or remove")
+    both = sorted(set(adding) & set(dropping))
+    if both:
+        return _kern_bad(f"a glyph is in both add and remove: {both}")
+    if existing not in _KGM_EXISTING:
+        return _kern_bad('existing must be "move" or "keep", or left out')
+    ctx, refusal = _kge_open(group, "changed")
+    if ctx is None:
+        return refusal
+    members = ctx["before"].get("members") or []
+    missing = [n for n in adding if n not in ctx["target"]["by_name"]]
+    if missing:
+        return _kge_reply(ctx, {"error": f"not a glyph of the current font: {missing}; nothing was changed"})
+    already = [n for n in adding if n in members]
+    if already:
+        return _kge_reply(ctx, {"error": f"already in {group!r}: {already}; nothing was changed"})
+    absent = [n for n in dropping if n not in members]
+    if absent:
+        return _kge_reply(ctx, {"error": f"not in {group!r}, so they cannot be removed from it: {absent}; nothing was changed"})
+    new_members = [m for m in members if m not in dropping] + adding
+    if not new_members:
+        return _kge_reply(ctx, {"error": f"this would leave {group!r} with no member; to remove the group, use remove_kerning_group; nothing was changed"})
+    out = _kgm_write(ctx, group, ctx["before"]["side"], new_members, adding, existing, False, "changed")
+    if "error" not in out:
+        out["added"], out["removed"] = adding, dropping
+    return out
 
 
 def debug_glyph_contours(name):
@@ -12417,7 +12662,181 @@ def debug_try_shape(name, go, route, stage=None, what="layer", variant="single",
     return result
 
 
+# --------------------------------------------------------------------------
+# /debug/trykerngroupset (v0.247) - RESEARCH, WRITES: can a kerning group be created, or its members replaced, through the modern API?
+# Names only (GE0 1499-1504; FontLab's Python docs read 2026-12-15, test 2937): no documented call creates a group or sets its
+# members; FontLab 7's archive lists only the generic "x.__setitem__(i, y) <==> x[i]=y" on fgKerningGroups. So ONE item assignment
+# per request on the current master's kerning groups (flPackage.kerning(master).groups, an fgKerningGroups):
+#     container[NAME] = (list(MEMBERS), SIDE)
+# the value shaped like the proven items() entry (name, (members, side)) (KG 1374). GATED (go=yes); the one-font gate and master
+# reading of /debug/trykerngroupedit; at most _TRYKGSET_MAX requests per listener run, counted BEFORE the first kerning call.
+#   &name=N&members=a,b&side=left|right|both   create kerning group N, or replace the members of kerning group N (same side only)
+#   &form=short|mode (default short)           the side text: KernLeft / KernRight / KernBothSide (as items() gives it), or
+#                                              KernLeftGroupMode / KernRightGroupMode / KernBothSideGroupMode (fgGroup's docstring)
+#   &glyph=G (optional)                        N's class entry against G, read with get() after, and before when N is already a
+#                                              kerning group: ((N, True), (G, False)) for a left or both group, else ((G, False), (N, True))
+# Refused before any kerning call: a bad name, side, form or member list (1 to _TRYKGSET_MAX_MEMBERS glyph names, none twice); a member
+# or G not a glyph of the font; N the name of a glyph of the font (defect B) or of a class that is not a kerning group. Refused before
+# the assignment: N a kerning group not confirmed by both items() and getAllGroups(), or on another side. Calls: pkg.masters,
+# pkg.master, pkg.getAllGroups() before and after, pkg.kerning(current master) once, kerning.groups (never called), len() of the table
+# and of the container before and after, container.items() before and after, kerning.get(key) for the entry, the members' and the
+# dropped members' legacy kerningLeft / kerningRight read as attributes before and after (a callable is never called), and the ONE
+# assignment. The verdicts come from the re-read only. Not called, ever: any other subscript or del on a native object, rename, remove,
+# clear, keys, values, has_key, asDict, the legacy addGroup / deleteGroup / deleteAllGroups / renameGroup, fgGroups.fromDict, the
+# fgGroup constructor, flPackage.deleteGroups, any kerning setter or remove, font.update(), fontlab.Update(), the mark
+# (notifyChangesApplied) and the panel refresh (notifyPackageContentUpdated); no save.
+_TRYKGSET = {"calls": 0}
+_TRYKGSET_MAX = 10
+_TRYKGSET_MAX_MEMBERS = 20
+_TRYKGSET_SIDES = {"short": {"left": "KernLeft", "right": "KernRight", "both": "KernBothSide"},
+                   "mode": {"left": "KernLeftGroupMode", "right": "KernRightGroupMode", "both": "KernBothSideGroupMode"}}
 
+
+def _trykgset_ids(font, names):
+    """{glyph name: {"kerningLeft", "kerningRight"}} of the legacy glyphs, each read as an attribute (a callable is never called)."""
+    out = {}
+    for n in names:
+        glyph = _find_glyph(font, n)
+        out[n] = (None if glyph is None else
+                  {"kerningLeft": _trykerngroups_attr(glyph, "kerningLeft"), "kerningRight": _trykerngroups_attr(glyph, "kerningRight")})
+    return out
+
+
+def debug_try_kern_group_set(name, members, side, form, glyph, go):
+    import sys as _sys
+    if go != "yes":
+        return {"error": "this probe WRITES: it creates one kerning group or replaces its members, flPackage.kerning(master).groups[name] = "
+                         "(members, side) ONCE, with items(), getAllGroups(), len() and the members' group ids before and after; add &go=yes "
+                         "to run it", "calls_so_far": _TRYKGSET["calls"], "max_calls": _TRYKGSET_MAX}
+    form = form or "short"
+    if form not in _TRYKGSET_SIDES:
+        return {"error": 'form must be "short" (KernLeft ...) or "mode" (KernLeftGroupMode ...)'}
+    if side not in _TRYKGSET_SIDES[form]:
+        return {"error": 'side must be "left", "right" or "both"'}
+    if not _kern_name_ok(name):
+        return {"error": "name must be 1 to 63 characters from A-Z a-z 0-9 . _ -"}
+    wanted = [m.strip() for m in (members or "").split(",")]
+    if not members or not all(_kern_name_ok(m) for m in wanted):
+        return {"error": "members must be glyph names separated by commas, each 1 to 63 characters from A-Z a-z 0-9 . _ -"}
+    if len(wanted) > _TRYKGSET_MAX_MEMBERS:
+        return {"error": f"members: at most {_TRYKGSET_MAX_MEMBERS} names"}
+    if len(set(wanted)) != len(wanted):
+        return {"error": "members: a name is given twice"}
+    if glyph and not _kern_name_ok(glyph):
+        return {"error": "glyph must be 1 to 63 characters from A-Z a-z 0-9 . _ -"}
+    side_text = _TRYKGSET_SIDES[form][side]
+    mod = _sys.modules.get("fontlab") or fl
+    ws, pkg, why = _trysync_target(mod)
+    if ws is None:
+        return {"error": why, "calls_so_far": _TRYKGSET["calls"], "max_calls": _TRYKGSET_MAX}
+    font = fl.CurrentFont()
+    if font is None:
+        return {"open": False}
+    names = set(str(g.name) for g in font.glyphs)
+    missing = [m for m in wanted + ([glyph] if glyph else []) if m not in names]
+    if missing:
+        return {"open": True, "error": f"not a glyph of the current font: {missing}; nothing was assigned", "calls_so_far": _TRYKGSET["calls"]}
+    if name in names:
+        return {"open": True, "error": f"name {name!r} is the name of a glyph of the font (defect B: a plain name pair may then mean the group); "
+                                       "nothing was assigned", "calls_so_far": _TRYKGSET["calls"]}
+    masters, err = _pkg_get(pkg, "masters")
+    if err is not None:
+        return {"open": True, "error": err, "calls_so_far": _TRYKGSET["calls"]}
+    if not isinstance(masters, (list, tuple)) or not all(isinstance(m, str) for m in masters):
+        return {"open": True, "error": f"the package's masters are not a plain list of names ({type(masters).__name__}); nothing was called",
+                "calls_so_far": _TRYKGSET["calls"]}
+    current, err = _pkg_get(pkg, "master")
+    if not isinstance(current, str) or current not in masters:
+        return {"open": True, "error": "the package's current master could not be read as one of its masters" + (f" ({err})" if err else ""),
+                "masters": list(masters), "calls_so_far": _TRYKGSET["calls"]}
+    if _TRYKGSET["calls"] >= _TRYKGSET_MAX:
+        return {"open": True, "error": f"the limit of {_TRYKGSET_MAX} requests per listener run is used up; restart the listener to continue",
+                "calls_so_far": _TRYKGSET["calls"], "max_calls": _TRYKGSET_MAX}
+    all_before, kern_before, twice_before, err = _trysetkern_group_names(pkg)
+    if err is not None:
+        return {"open": True, "error": err + "; nothing was assigned", "calls_so_far": _TRYKGSET["calls"]}
+    if name in all_before and name not in kern_before:
+        return {"open": True, "error": f"{name!r} is a class of the font but not a kerning group; nothing was assigned",
+                "calls_so_far": _TRYKGSET["calls"]}
+    try:
+        kerning_of = pkg.kerning
+    except Exception as exc:
+        return {"open": True, "error": f"flPackage.kerning not reachable: {type(exc).__name__}: {exc}", "calls_so_far": _TRYKGSET["calls"]}
+    if not callable(kerning_of):
+        return {"open": True, "error": "flPackage.kerning is not callable", "calls_so_far": _TRYKGSET["calls"]}
+    _TRYKGSET["calls"] += 1         # counted BEFORE the first kerning call: whatever happens, it is on record
+    cnt = {"calls_so_far": _TRYKGSET["calls"], "max_calls": _TRYKGSET_MAX}
+    try:
+        kerning = kerning_of(current)
+    except Exception as exc:
+        return dict(cnt, open=True, error=f"flPackage.kerning(master) failed: {type(exc).__name__}: {exc}", master_used=current)
+    try:
+        container = kerning.groups
+    except Exception as exc:
+        return dict(cnt, open=True, error=f"the master's kerning groups are not reachable ({type(exc).__name__}: {exc}); nothing was assigned",
+                    master_used=current)
+    if callable(container):
+        return dict(cnt, open=True, error="the master's kerning groups attribute is callable; it was not called; nothing was assigned",
+                    master_used=current)
+    table_len_before, groups_len_before = _trypkgkern_len(kerning), _trypkgkern_len(container)
+    items_before, items_twice, _malformed, err = _kgr_from_items(container)
+    if err is not None:
+        return dict(cnt, open=True, error=err + "; nothing was assigned", master_used=current)
+    existing = name in items_before or name in kern_before
+    group_before = None
+    if existing:
+        group_before = _kgr_group(name, items_before, kern_before, None, items_twice | twice_before)
+        if group_before.get("confirmed") is not True:
+            return dict(cnt, open=True, error=f"the kerning group {name!r} is not confirmed by both of FontLab's sources "
+                                              f"({group_before.get('mismatch')}); nothing was assigned", group_before=group_before, master_used=current)
+        if group_before.get("side") != side:
+            return dict(cnt, open=True, error=f"the kerning group {name!r} is on the {group_before.get('side')} side, not {side}; this probe "
+                                              "does not change a side; nothing was assigned", group_before=group_before, master_used=current)
+    dropped = [m for m in (group_before or {}).get("members") or [] if m not in wanted]
+    ids_before = _trykgset_ids(font, wanted + dropped)
+    entry_key = _trykgedit_key(name, glyph, side) if glyph else None
+    entry_before = _trykgedit_entry(kerning, entry_key) if glyph and existing else None
+    value = (list(wanted), side_text)
+    call_error, called = None, False
+    try:
+        called = True
+        container[name] = value
+    except Exception as exc:
+        call_error = f"{type(exc).__name__}: {exc}"
+    table_len_after, groups_len_after = _trypkgkern_len(kerning), _trypkgkern_len(container)
+    items_after, items_twice_after, _malformed, items_err_after = _kgr_from_items(container)
+    _all_after, kern_after, twice_after, list_err_after = _trysetkern_group_names(pkg)
+    group_after = None
+    if items_after is not None and (name in items_after or (kern_after is not None and name in kern_after)):
+        group_after = _kgr_group(name, items_after, kern_after, list_err_after, (items_twice_after or set()) | (twice_after or set()))
+    others = {}
+    if items_after is not None:
+        for other in sorted((set(items_before) | set(items_after)) - {name}):
+            b, a = items_before.get(other), items_after.get(other)
+            if b != a:
+                others[other] = {"before": b, "after": a}
+    ints = all(type(n) is int for n in (table_len_before, table_len_after, groups_len_before, groups_len_after))
+    out = dict(open=True, name=name, members=wanted, side=side, form=form, side_text=side_text, existed_before=existing,
+               master_used=current, masters=list(masters), call=f"flPackage.kerning(master).groups[{name!r}] = ({wanted!r}, {side_text!r})",
+               called=called, call_error=call_error, group_before=group_before, group_after=group_after,
+               dropped_members=dropped, glyph_group_ids_before=ids_before, glyph_group_ids_after=_trykgset_ids(font, wanted + dropped),
+               other_kerning_groups_changed=others, table_len_before=table_len_before, table_len_after=table_len_after,
+               groups_len_before=groups_len_before, groups_len_after=groups_len_after,
+               kerning_groups_listed_before=len(kern_before), kerning_groups_listed_after=len(kern_after) if kern_after is not None else None,
+               items_error_after=items_err_after, class_list_error_after=list_err_after)
+    out["id_changed"] = (None if not existing or group_after is None else group_after.get("id") != group_before.get("id"))
+    out["assigned"] = bool(call_error is None and group_after is not None and group_after.get("confirmed") is True
+                           and sorted(group_after.get("members") or []) == sorted(wanted) and group_after.get("side") == side
+                           and ints and table_len_after == table_len_before
+                           and groups_len_after == groups_len_before + (0 if existing else 1))
+    if glyph:
+        out = dict(out, glyph=glyph, entry_key_side=side, entry_before=entry_before,
+                   entry_after=_trykgedit_entry(kerning, entry_key) if group_after is not None else None)
+    return dict(out, **cnt, note="RESEARCH: the font in memory may have changed. Compare with FontLab's Classes and KERNING panels; the font "
+                                 "is not marked as changed and the panel is not asked to refresh; nothing is saved by Glyphbridge")
+
+
+# --------------------------------------------------------------------------
 # /debug/trylayer (v0.70) - EXPERIMENT: can a glyph that was never opened in an editor tab get its modern layer through the API?
 import re as _re_tl
 
@@ -20080,6 +20499,14 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/debug/trykerngroupset":       # v0.247: create one kerning group or replace its members (research, gated)
+            try:
+                return _build_response(200, debug_try_kern_group_set((query.get("name") or [""])[0], (query.get("members") or [""])[0],
+                                                                     (query.get("side") or [""])[0], (query.get("form") or [""])[0],
+                                                                     (query.get("glyph") or [""])[0], (query.get("go") or [""])[0]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/debug/trykernrefresh":
             try:
                 return _build_response(200, debug_try_kern_refresh((query.get("stage") or [""])[0], (query.get("go") or [""])[0]))
@@ -20309,6 +20736,26 @@ def _route(method, full_path, body=b""):
             try:
                 result = (rename_kerning_group(payload["group"], payload["new_name"]) if rename
                           else remove_kerning_group(payload["group"], payload["pairs"], seconds))
+                if "bad_request" in result:
+                    return _build_response(400, {"error": result["bad_request"]})
+                return _build_response(200, result)
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path in ("/kerning/group/create", "/kerning/group/members"):     # v0.248
+            create = path == "/kerning/group/create"
+            required = {"group", "side", "glyphs"} if create else {"group"}
+            optional = {"existing"} if create else {"add", "remove", "existing"}
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return _build_response(400, {"error": "request body was not valid JSON"})
+            if not isinstance(payload, dict) or not (required <= set(payload) <= required | optional):
+                return _build_response(400, {"error": "the body must be a JSON object with " + " and ".join(f'"{k}"' for k in sorted(required))
+                                         + ", optionally " + " and ".join(f'"{k}"' for k in sorted(optional)) + ", and nothing else"})
+            try:
+                result = (create_kerning_group(payload["group"], payload["side"], payload["glyphs"], payload.get("existing")) if create
+                          else change_kerning_group_members(payload["group"], payload.get("add"), payload.get("remove"), payload.get("existing")))
                 if "bad_request" in result:
                     return _build_response(400, {"error": result["bad_request"]})
                 return _build_response(200, result)
@@ -20787,6 +21234,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/glyph/polygon": "draw",
                "/glyph/path": "draw", "/font/notdef/warn": ".notdef", "/kerning/set": "kerning", "/kerning/remove": "kerning remove", "/font/create": "create font",
                "/kerning/group/rename": "kerning group rename", "/kerning/group/remove": "kerning group remove",
+               "/kerning/group/create": "kerning group create", "/kerning/group/members": "kerning group members",
                "/glyph/move": "move", "/glyph/component": "component", "/glyph/component/remove": "remove component",
                "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand",
                "/font/intended-collisions": "intended collisions"}
@@ -20909,7 +21357,7 @@ def _act_describe_write(path, payload, code, reply):
         return _act_describe_kerning(payload, code, reply)
     if kind == "kerning remove":
         return _act_describe_kerning_remove(payload, code, reply)
-    if kind in ("kerning group rename", "kerning group remove"):
+    if kind in ("kerning group rename", "kerning group remove", "kerning group create", "kerning group members"):
         return _act_describe_kerning_group(kind, payload, code, reply)
     if kind == "create font":
         return _act_describe_font(payload, code, reply)
@@ -21162,6 +21610,19 @@ def _act_describe_kerning_group(kind, payload, code, reply):
         return f"REFUSED {head}: {_act_text(reply['error'])}", False
     caught = reply.get("fontlab_caught_up") if isinstance(reply.get("fontlab_caught_up"), dict) else {}
     lag = "" if caught.get("caught_up") is True else "; FontLab's panels may lag until a font switch"
+    if kind in ("kerning group create", "kerning group members"):     # v0.248
+        if reply.get("verified") is not True:
+            return f"NOT DONE {head}: {_act_text(reply.get('reason') or reply.get('call_error') or 'not confirmed by the re-read')}", False
+        after = reply.get("group_after") if isinstance(reply.get("group_after"), dict) else {}
+        count = after.get("member_count")
+        moves = reply.get("moved") if isinstance(reply.get("moved"), list) else []
+        kept = reply.get("kept_in_both") if isinstance(reply.get("kept_in_both"), list) else []
+        extra = (f", {len(moves)} moved from another group" if moves else "") + (f", {len(kept)} kept in another group too" if kept else "")
+        if kind == "kerning group create":
+            return f"{head}: created, {_act_text(reply.get('side'))}, {_act_num(count)} members{extra} (verified{lag})", False
+        added = reply.get("added") if isinstance(reply.get("added"), list) else []
+        removed = reply.get("removed") if isinstance(reply.get("removed"), list) else []
+        return f"{head}: {len(added)} added, {len(removed)} removed, now {_act_num(count)} members{extra} (verified{lag})", False
     if kind == "kerning group rename":
         if reply.get("renamed") is True:
             return (f"{head} -> {_act_text(reply.get('new_name'))}: renamed (verified, id {_act_num(reply.get('id_before'))} -> "

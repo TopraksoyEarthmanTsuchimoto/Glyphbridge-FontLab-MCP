@@ -111,7 +111,7 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 ### 2026-12-15: where the pictures are in ChatGPT Desktop (server 0.121; CG 2926–2935)
 
 - **Both picture tools share one sentence: show the picture in the answer; if the app keeps it only in the tool result, say so and tell the person to open it; never claim it is in the answer when it is not (server 0.121).** *Reason:* the user's "Yes. Build v0.121 as described." after ChatGPT kept the picture in a folded card and once said it was shown (2933, 2934).
-- **Both A and B (not yet done):** A, a note in the root README for ChatGPT users that the pictures sit in the folded tool card; B, the picture sentence moved to a short `picture_note` field at the top of the two tools' replies (server 0.122, built after the exact phrase). *Reason:* the user's choice after 2935, where ChatGPT ignored 0.121's sentence; A helps now, B is a cheap experiment.
+- **B, built in server 0.122 (2936); A dropped (the user's choice of 2026-12-15: no README note, the README's ChatGPT text unchanged).** The choice after 2935, both A and B: A, a note in the root README for ChatGPT users that the pictures sit in the folded tool card; B, the picture sentence moved to a short `picture_note` field at the top of the two tools' replies (server 0.122, built after the exact phrase). *Reason:* the user's choice after 2935, where ChatGPT ignored 0.121's sentence; A helps now, B is a cheap experiment.
 
 ### 2026-11-30 and 2026-12-03: on macOS, warn that FontLab's question can stay behind the AI app (Mac fork server 0.100, in 0.102)
 
@@ -288,6 +288,12 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 - *Reason for all:* the user's answers, one question at a time.
 
 ## Kerning
+
+### 2026-12-15: a glyph already in a kerning group on the same side (research listener 0.247; 2938–2957)
+
+- **A tool that puts glyphs into a kerning group refuses a glyph that is already in another kerning group on the same side, naming the glyph and its group, unless the caller says `move` (out of the old group) or `keep` (in both).** *Reason:* the user's choice ("Refuse unless told"), after FontLab's own Classes panel asked Cancel / Keep / Move for such a glyph (2956), while the API assignment kept it in both groups silently (2949); FontLab then applied the newer group to it (2952, 2954; one run). Not chosen: always move (FontLab's default button); refuse with no keep option.
+- **Two tools: `create_kerning_group` (name, side, glyphs) and `change_kerning_group_members` (group, add, remove), each with `existing`.** *Reason:* the user's choice ("Two tools"): it matches how a designer asks, a forgotten member cannot be dropped by accident, and a new group always names its side. Not chosen: one tool replacing the whole member list; one tool that creates a group a typo names.
+- **A `move` that would empty the old group is refused, as are a `move` out of a Kerning both group for a left or right group and removing a group's last member.** *Agent's choice, autonomous mode, not yet reviewed.* *Reason:* no empty member list was ever assigned through the API, and FontLab's GUI was not seen moving a glyph out of a both group; FontLab's own Move leaves an emptied group in place with its kerning (2959), the behaviour to copy once an empty list is proven.
 
 ### 2026-12-14: likely and unlikely collisions (research R6 2902–2905)
 

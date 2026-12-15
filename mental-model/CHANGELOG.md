@@ -4,6 +4,37 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.249 (2026-12-15): the catch-up check reads an added glyph
+
+Built in autonomous mode after the user's "Yes, build it", from MT 2979: after an add, `fontlab_caught_up` read the group's first member, an old one, so it did not show that an added glyph carried the group.
+
+- Listener: after a group create or member change, the mark and the catch-up check go through an added glyph first; glyphs kept in another group (`existing` "keep") come last, since FontLab applies the newer group to them and their id may rightly be the other group's. A removal alone still reads the first member. The server is unchanged (0.123).
+- Tests: five harnesses PASS at 6931 + 239 + 121 + 2284 + 314 lines. New: listener 3285–3285d. The fake glyph ids now give a glyph in two groups the newer (higher id) group, as live (2952, MT 2986). No mutation run (one ordering change). Live: V249 2988–2990 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.248 / server v0.123 (2026-12-15): `create_kerning_group` and `change_kerning_group_members`
+
+Built in autonomous mode after the user's choices of 2026-12-15 ([DECISIONS.md](DECISIONS.md)): "Refuse unless told" and "Two tools". Research: listener 0.247 (2938–2959, [topics/kerning.md](topics/kerning.md) §20).
+
+- Listener: POST `/kerning/group/create` `{"group", "side", "glyphs", "existing"?}` and POST `/kerning/group/members` `{"group", "add"?, "remove"?, "existing"?}`. ONE item assignment `groups[name] = (members, side text)` per group written; a glyph that another kerning group holds on an overlapping side is refused unless `existing` is `move` (one more assignment per old group) or `keep`; a move that would empty a group or take a glyph out of a both group for a left or right one is refused, as is removing a group's last member. Verified by re-reading both sources (every group written, the others unchanged, the table's size, the group count); then the mark, the refresh and the catch-up check of `rename_kerning_group`. OUTPUT lines `kerning group create` and `kerning group members`. `_kge_open`'s font and table checks moved into `_kge_target`, unchanged.
+- Server: two tools, `create_kerning_group` and `change_kerning_group_members` (36 tools); more than 250 glyphs in one call need `confirmed_large_write`; a refusal that needs `existing` tells the agent to ask the person. Need listener 0.248.
+- Tests: five harnesses PASS at 6921 + 239 + 121 + 2284 + 314 lines. New: listener 3271–3284, server section 68. Mutation run on the listener's new code: 16 of 16 caught. The real MCP SDK lists 36 tools. Run live as a script, V248 2960–2969 ([LIVE-TESTS.md](LIVE-TESTS.md)); the `KernBothSide` form these routes send for a both group, by probe, KGB 2970–2975; not yet in an AI app's chat.
+
+## Listener v0.247 (2026-12-15): `/debug/trykerngroupset`, creating a kerning group or replacing its members (research)
+
+Built after the user's "Yes. Build v0.247 as described.", after a names-only reading of FontLab's Python docs (2937) found no documented call that creates a kerning group or sets its members ([topics/kerning.md](topics/kerning.md) §18). Listener only; the server stays 0.122. Run live 2940–2953 ([topics/kerning.md](topics/kerning.md) §20).
+
+- New gated research route `/debug/trykerngroupset?name=N&members=a,b&side=left|right|both[&form=short|mode][&glyph=G]&go=yes` ([topics/server-and-endpoints.md](topics/server-and-endpoints.md) §3): ONE item assignment `flPackage.kerning(master).groups[N] = (members, side)` on the current master, the value shaped like the proven `items()` entry; `form=short` sends `KernLeft` / `KernRight` / `KernBothSide`, `form=mode` the `…GroupMode` names. N is a new name or a kerning group confirmed by both sources on the same side. Before and after: `items()`, `getAllGroups()`, `len()` of the table and of the group container, the members' and dropped members' legacy `kerningLeft` / `kerningRight`, every other kerning group whose members changed, and G's class entry. Exactly one font open; 10 requests per listener run, counted before the first kerning call; no mark, no panel refresh, no save.
+- Refused before any kerning call: a bad name, side, form or member list (1 to 20 glyphs, none twice), a member or G not in the font, N a glyph's name (defect B) or a class that is not a kerning group; before the assignment: N not confirmed, or on another side.
+- Tests: five harnesses PASS at 6794 + 239 + 121 + 2238 + 314 lines. New: listener 3256–3270 (each refusal, a create on each side and in both forms, a replace with a dropped member and its class entry, a member moved or kept in two groups, a lost member, an unknown side, a class list that does not name it, a growing table or group count, both caps, a spy over all cases, a static scan). Mutation run: 14 of 14 caught (the first run left the group-count check alive; case 3261g now covers it).
+
+## Server v0.122 (2026-12-15): the picture sentence first in the reply
+
+Built after the user's "Yes. Build v0.122 as described.", after 2935, where ChatGPT Desktop did not follow 0.121's sentence at the end of the instruction ([DECISIONS.md](DECISIONS.md), 2026-12-15, B). Server only; the listener stays 0.246.
+
+- A reply of `render_glyph_line` or `scan_kerning_collisions` that carries a picture starts with `picture_note`, the sentence of 0.121 reworded (`_PICTURE_NOTE`): the picture follows the text; show it in the answer; if the app keeps it only inside the tool result (a folded card), say so and tell the person to open it; never say it is in the answer when it is not. A scan with no flag or with `picture=false` has no note. The scan's `picture.note` (the layout) is unchanged.
+- `_PICTURE_SHOW` is gone from both tools' `agent_instruction`; the rest of each is unchanged. The tool descriptions are unchanged.
+- Tests: server r9e, s8g, s8h, s8b extended (6740 + 239 + 121 + 2238 + 314 lines); the real MCP SDK lists 34 tools; through the listener as a script, `picture_note` first in a real reply. In ChatGPT Desktop (V122 2936, [LIVE-TESTS.md](LIVE-TESTS.md)): ChatGPT pointed to the pictures in the scan result unasked, but did not say the card is folded.
+
 ## Server v0.121 (2026-12-15): the picture's place told plainly
 
 Built after the user's "Yes. Build v0.121 as described.", after ChatGPT Desktop runs (2932–2934): ChatGPT kept the scan's picture in a folded tool-result card, could not put it in its answer, and once said it was shown when it was not. Server only; the listener stays 0.246.

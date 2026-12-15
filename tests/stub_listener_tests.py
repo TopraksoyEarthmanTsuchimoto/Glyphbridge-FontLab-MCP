@@ -11510,7 +11510,7 @@ def _gp_forbid(where, n):
     raise SystemExit("FORBIDDEN " + where + " member touched: " + n)
 def _gp_ids_now():
     ids = {}
-    for name, g in GP["groups"].items():
+    for name, g in sorted(GP["groups"].items(), key=lambda kv: kv[1]["id"]):  # the newer (higher id) group wins, as live (2952, MT 2985)
         if not g["kern"]: continue
         for m in g["members"]:
             left, right = ids.get(m, (0, 0))
@@ -14202,3 +14202,361 @@ for _a, _v in _ic_fm.items():
     if _v is None:
         if hasattr(_fm, _a): delattr(_fm, _a)
     else: setattr(_fm, _a, _v)
+
+# ================= v0.247: /debug/trykerngroupset (gated research probe that WRITES: ONE item assignment groups[N] = (members, side)) =================
+print("\n==== v0.247 /debug/trykerngroupset ====")
+KS = {"cfg": {}, "groups": {}, "table": {}, "sets": [], "gets": [], "groups_calls": 0, "items_calls": 0, "kerning_args": [],
+      "pkg_all": set(), "pkg_forbidden": [], "k_all": set(), "k_forbidden": [], "g_all": set(), "g_forbidden": [], "next_id": 5130}
+_KS_TEXT_SIDE = {"KernLeft": "left", "KernRight": "right", "KernBothSide": "both",
+                 "KernLeftGroupMode": "left", "KernRightGroupMode": "right", "KernBothSideGroupMode": "both"}
+_KS_SHORT = {"left": "KernLeft", "right": "KernRight", "both": "KernBothSide"}
+def _ks_forbid(where, n):
+    KS[where + "_forbidden"].append(n)
+    raise SystemExit("FORBIDDEN " + where + " member touched: " + n)
+class KSGroups:
+    # the master's kerning group container: only items(), one item assignment (and len()) may be used; no other subscript, no iteration
+    def __getattribute__(self, n):
+        if not n.startswith("_"):
+            KS["g_all"].add(n)
+            if n != "items": _ks_forbid("g", n)
+        return object.__getattribute__(self, n)
+    def __getitem__(self, k): _ks_forbid("g", "__getitem__")
+    def __delitem__(self, k): _ks_forbid("g", "__delitem__")
+    def __iter__(self): _ks_forbid("g", "__iter__")
+    def __contains__(self, k): _ks_forbid("g", "__contains__")
+    def __len__(self): return sum(1 for g in KS["groups"].values() if g["kern"])
+    def items(self):
+        KS["items_calls"] += 1
+        if KS["cfg"].get("items") == "raise_after" and KS["sets"]: raise RuntimeError("items boom")
+        return [(n, (list(g["members"]), g["text"])) for n, g in KS["groups"].items() if g["kern"] and n not in KS["cfg"].get("hide_items", ())]
+    def __setitem__(self, name, value):
+        KS["sets"].append((name, value))
+        m = KS["cfg"].get("set", "ok")
+        if m == "raise": raise RuntimeError("setitem boom")
+        if m == "ignore": return
+        members, text = value
+        old = KS["groups"].get(name)
+        if m == "move":
+            for g in KS["groups"].values():
+                if g["kern"] and g is not old and _KS_TEXT_SIDE.get(g["text"]) == _KS_TEXT_SIDE.get(text):
+                    g["members"] = [x for x in g["members"] if x not in members]
+        gid = old["id"] if old is not None and m != "new_id" else KS["next_id"]
+        if old is None or m == "new_id": KS["next_id"] += 1
+        stored = list(members)[:-1] if m == "drop_one" else list(members)
+        KS["groups"][name] = {"kern": True, "id": gid, "members": stored, "text": "KernSomething" if m == "odd_side" else text}
+        if m == "list_only_items": KS["cfg"]["hide_list"] = (name,)
+        if m == "table_grows": KS["table"][(("ks1", False), ("ks2", False))] = 0.0
+        if m == "extra_group": KS["groups"]["ksX"] = {"kern": True, "id": 5199, "members": ["ks5"], "text": "KernRight"}
+        if m == "then_raise": raise RuntimeError("setitem boom after storing")
+KS_GROUPS = KSGroups()
+class KSKern:
+    def __getattribute__(self, n):
+        if not n.startswith("_"):
+            KS["k_all"].add(n)
+            if n in _GE_K_FORBIDDEN: _ks_forbid("k", n)
+        return object.__getattribute__(self, n)
+    def __getitem__(self, k): _ks_forbid("k", "__getitem__")
+    def __len__(self): return len(KS["table"])
+    @property
+    def groups(self):
+        m = KS["cfg"].get("groups_attr")
+        if m == "raise": raise RuntimeError("groups boom")
+        if m == "callable": return lambda: None
+        return KS_GROUPS
+    def get(self, key):
+        KS["gets"].append(key)
+        if key[0][1] and key[0][0] not in KS["groups"] or key[1][1] and key[1][0] not in KS["groups"]: raise SystemExit("get on a class key of no group")
+        return KS["table"].get(key)
+class KSPackage:
+    def __getattribute__(self, n):
+        if not n.startswith("_"):
+            KS["pkg_all"].add(n)
+            if n in _GE_PKG_FORBIDDEN: _ks_forbid("pkg", n)
+        return object.__getattribute__(self, n)
+    def isNull(self): return False
+    @property
+    def masters(self): return KS["cfg"].get("masters", ["Regular"])
+    @property
+    def master(self): return KS["cfg"].get("master", "Regular")
+    def getAllGroups(self):
+        KS["groups_calls"] += 1
+        if KS["cfg"].get("all_groups") == "raise": raise RuntimeError("getAllGroups boom")
+        if KS["cfg"].get("all_groups") == "raise_after" and KS["sets"]: raise RuntimeError("getAllGroups boom")
+        return [[g["kern"], n, g["id"], 0, list(g["members"])] for n, g in KS["groups"].items() if n not in KS["cfg"].get("hide_list", ())]
+    @property
+    def kerning(self):
+        def _kerning(*args):
+            KS["kerning_args"].append(args)
+            if KS["cfg"].get("kerning_call") == "raise": raise RuntimeError("kerning() boom")
+            return KSKern()
+        return _kerning
+class KSWorkspace:
+    @staticmethod
+    def instance(): return KS_WS
+    def packages(self): return [KS_PKG] * KS["cfg"].get("packages", 1)
+    @property
+    def currentPackage(self): return KS_PKG
+KS_PKG = KSPackage(); KS_WS = KSWorkspace()
+class KSGlyph:
+    def __init__(self, n): self.name = n
+    def _id(self, sides):
+        return next((g["id"] for g in KS["groups"].values() if g["kern"] and self.name in g["members"] and _KS_TEXT_SIDE.get(g["text"]) in sides), 0)
+    @property
+    def kerningLeft(self): return self._id(("left", "both"))
+    @property
+    def kerningRight(self): return self._id(("right", "both"))
+class KSFont:
+    glyphs = [KSGlyph(n) for n in ("ks1", "ks2", "ks3", "ks4", "ks5", ".notdef")]
+_ks_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace")]
+def ks_setup(calls=0, **cfg):
+    KS["cfg"] = dict(cfg)
+    KS["groups"] = {"ksL": {"kern": True, "id": 5121, "members": ["ks1", "ks2"], "text": "KernLeft"},
+                    "ksR": {"kern": True, "id": 5122, "members": ["ks3"], "text": "KernRight"},
+                    "ksF": {"kern": False, "id": 5125, "members": ["ks1"], "text": "KernLeft"}}
+    KS["table"] = {(("ksL", True), ("ks4", False)): -60.0, (("ks1", False), ("ks4", False)): -10.0}
+    for k in ("sets", "gets", "kerning_args"): KS[k] = []
+    KS["groups_calls"] = 0; KS["items_calls"] = 0; KS["next_id"] = 5130
+    ns["_TRYKGSET"]["calls"] = calls
+    count = cfg.get("count", 1)
+    for _m in _tf_mods:
+        _m.flWorkspace = KSWorkspace
+        _m.CountFonts = lambda: count
+        _m.CurrentFont = lambda: KSFont()
+_KSQ = "/debug/trykerngroupset?go=yes"
+_KSK = ("error", "call", "called", "call_error", "existed_before", "assigned", "id_changed", "group_before", "group_after", "dropped_members",
+        "glyph_group_ids_before", "glyph_group_ids_after", "other_kerning_groups_changed", "table_len_before", "table_len_after",
+        "groups_len_before", "groups_len_after", "entry_before", "entry_after", "calls_so_far")
+def ksc(tag, path, keys=None):
+    c, d = call(path)
+    shown = {k: v for k, v in d.items() if k != "note"} if keys is None else {k: d.get(k) for k in keys if k in d}
+    print(tag, ":", c, shown, "| kerning() args", KS["kerning_args"], "| sets", KS["sets"], "| getAllGroups calls", KS["groups_calls"],
+          "| items calls", KS["items_calls"], "| gets", KS["gets"])
+    return c, d
+ks_setup(); ksc("3256 no go: nothing runs          ", "/debug/trykerngroupset?name=ksN&members=ks4,ks5&side=left")
+ks_setup(); ksc("3256a go=maybe: nothing runs      ", "/debug/trykerngroupset?name=ksN&members=ks4,ks5&side=left&go=maybe")
+ks_setup(); c, d = ksc("3257 create left ksN {ks4, ks5}  ", _KSQ + "&name=ksN&members=ks4,ks5&side=left", keys=_KSK)
+print("3257b note: may change, no mark, no save:", "may have changed" in d.get("note", "") and "not marked" in d.get("note", "") and "nothing is saved" in d.get("note", ""),
+      "| side_text", d.get("side_text"), "| form", d.get("form"), "| master", d.get("master_used"))
+ks_setup(); ksc("3258 create right, form=mode      ", _KSQ + "&name=ksN&members=ks4&side=right&form=mode", keys=("call", "assigned", "group_after", "glyph_group_ids_after"))
+ks_setup(); ksc("3258a create both, glyph ks1      ", _KSQ + "&name=ksN&members=ks4,ks5&side=both&glyph=ks1", keys=("call", "assigned", "group_after", "entry_before", "entry_after", "glyph_group_ids_after"))
+ks_setup(); ksc("3259 replace ksL with {ks2, ks5}, glyph ks4", _KSQ + "&name=ksL&members=ks2,ks5&side=left&glyph=ks4", keys=_KSK)
+ks_setup(set="new_id"); ksc("3259a replace: the id changes     ", _KSQ + "&name=ksL&members=ks2,ks5&side=left", keys=("assigned", "id_changed", "group_after"))
+ks_setup(set="move"); ksc("3260 a member of ksL into new ksN (moved)", _KSQ + "&name=ksN&members=ks2&side=left", keys=("assigned", "group_after", "other_kerning_groups_changed", "glyph_group_ids_after"))
+ks_setup(); ksc("3260a a member of ksL into new ksN (in both)", _KSQ + "&name=ksN&members=ks2&side=left", keys=("assigned", "group_after", "other_kerning_groups_changed", "glyph_group_ids_after"))
+ks_setup(); ksc("3260b ks3 (right) into new left ksN", _KSQ + "&name=ksN&members=ks3&side=left", keys=("assigned", "other_kerning_groups_changed", "glyph_group_ids_after"))
+ks_setup(set="ignore"); ksc("3261 FontLab keeps nothing        ", _KSQ + "&name=ksN&members=ks4&side=left", keys=_KSK)
+ks_setup(set="raise"); ksc("3261a the assignment raises (counted)", _KSQ + "&name=ksN&members=ks4&side=left", keys=_KSK)
+ks_setup(set="then_raise"); ksc("3261b raises after storing         ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("call_error", "assigned", "group_after"))
+ks_setup(set="drop_one"); ksc("3261c a member lost              ", _KSQ + "&name=ksN&members=ks4,ks5&side=left", keys=("assigned", "group_after"))
+ks_setup(set="odd_side"); ksc("3261d an unknown side kept        ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "group_after"))
+ks_setup(set="list_only_items"); ksc("3261e class list does not name it  ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "group_after", "kerning_groups_listed_after"))
+ks_setup(set="table_grows"); ksc("3261f the table grows             ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "table_len_before", "table_len_after"))
+ks_setup(set="extra_group"); ksc("3261g a second group appears       ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "groups_len_before", "groups_len_after", "other_kerning_groups_changed"))
+for tag, q in (("3262a bad form                 ", "&name=ksN&members=ks4&side=left&form=long"), ("3262b bad side                 ", "&name=ksN&members=ks4&side=up"),
+               ("3262c no side                  ", "&name=ksN&members=ks4"), ("3262d bad name                 ", "&name=ks:N&members=ks4&side=left"),
+               ("3262e no members               ", "&name=ksN&side=left"), ("3262f an empty member          ", "&name=ksN&members=ks4,,ks5&side=left"),
+               ("3262g a member twice           ", "&name=ksN&members=ks4,ks4&side=left"), ("3262h 21 members               ", "&name=ksN&side=left&members=" + ",".join(["ks4"] * 21)),
+               ("3262i a member not in the font ", "&name=ksN&members=ks4,Q&side=left"), ("3262j glyph not in the font    ", "&name=ksN&members=ks4&side=left&glyph=Q"),
+               ("3262k bad glyph name           ", "&name=ksN&members=ks4&side=left&glyph=g%20h"), ("3262l name is a glyph          ", "&name=ks5&members=ks4&side=left"),
+               ("3262m name is an OpenType class", "&name=ksF&members=ks4&side=left"), ("3262n ksR on another side      ", "&name=ksR&members=ks3,ks4&side=left")):
+    ks_setup(); ksc(tag, _KSQ + q, keys=("error", "group_before", "calls_so_far"))
+ks_setup(hide_items=("ksL",)); ksc("3262o class list only, not items()", _KSQ + "&name=ksL&members=ks2&side=left", keys=("error", "group_before", "calls_so_far"))
+ks_setup(hide_list=("ksL",)); ksc("3262p items() only, not class list", _KSQ + "&name=ksL&members=ks2&side=left", keys=("error", "group_before", "calls_so_far"))
+for tag, over in (("3263a getAllGroups raises      ", dict(all_groups="raise")), ("3263b kerning.groups raises     ", dict(groups_attr="raise")),
+                  ("3263c kerning.groups callable   ", dict(groups_attr="callable")), ("3263d kerning() raises (counted)", dict(kerning_call="raise"))):
+    ks_setup(**over); ksc(tag, _KSQ + "&name=ksN&members=ks4&side=left", keys=("error", "calls_so_far"))
+ks_setup(items="raise_after"); ksc("3264a items() fails after        ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "group_after", "items_error_after", "other_kerning_groups_changed"))
+ks_setup(all_groups="raise_after"); ksc("3264b class list fails after     ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "group_after", "class_list_error_after", "kerning_groups_listed_after"))
+for tag, over in (("3265a no font open        ", dict(count=0)), ("3265b two fonts open      ", dict(count=2)), ("3265c two packages        ", dict(packages=2)),
+                  ("3265d masters not all names", dict(masters=["Regular", 5])), ("3265e current master unlisted", dict(master="Ghost"))):
+    ks_setup(**over); ksc(tag, _KSQ + "&name=ksN&members=ks4&side=left", keys=("open", "error", "calls_so_far"))
+ks_setup(calls=9); ksc("3266 request 10 allowed         ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "calls_so_far", "max_calls"))
+KS["sets"].clear(); KS["kerning_args"].clear(); KS["groups_calls"] = 0; KS["items_calls"] = 0; KS["gets"].clear()
+ksc("3266a request 11 refused        ", _KSQ + "&name=ksM&members=ks5&side=left", keys=("error", "calls_so_far", "max_calls"))
+ks_setup(); _ks_real = ns["debug_try_kern_group_set"]
+ns["debug_try_kern_group_set"] = _pk_boom; ksc("3267 probe raises: HTTP 500     ", _KSQ + "&name=ksN&members=ks4&side=left"); ns["debug_try_kern_group_set"] = _ks_real
+for k in ("pkg_all", "k_all", "g_all"): KS[k] = set()
+for k in ("pkg_forbidden", "k_forbidden", "g_forbidden"): KS[k] = []
+for _q in ("&name=ksN&members=ks4,ks5&side=left&glyph=ks1", "&name=ksL&members=ks2,ks5&side=left&glyph=ks4", "&name=ksN&members=ks3&side=right&form=mode",
+           "&name=ksF&members=ks4&side=left", "&name=ksR&members=ks3&side=left"):
+    ks_setup(); call(_KSQ + _q)
+print("3268 spy over all cases          : forbidden package members:", KS["pkg_forbidden"], "| package members touched anywhere:", sorted(KS["pkg_all"]),
+      "| forbidden kerning members:", KS["k_forbidden"], "| kerning members touched anywhere:", sorted(KS["k_all"]),
+      "| forbidden group container members:", KS["g_forbidden"], "| group container members touched:", sorted(KS["g_all"]))
+_ks_src = src[src.index("# /debug/trykerngroupset (v0.247)"):src.index("# /debug/trylayer (v0.70)")]
+_ks_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _ks_src).splitlines())
+print("3269 static scan                 : pkg members used:", sorted(set(_re83.findall(r"\bpkg\.(\w+)", _ks_code))),
+      "| kerning members used:", sorted(set(_re83.findall(r"\bkerning\.(\w+)", _ks_code))), "| container members used:", sorted(set(_re83.findall(r"\bcontainer\.(\w+)", _ks_code))),
+      "| container[ assignments:", len(_re83.findall(r"\bcontainer\[name\] = value\b", _ks_code)), "| kerning_of( calls:", len(_re83.findall(r"\bkerning_of\(", _ks_code)),
+      "| forbidden syntax:", _re83.findall(r"\.(?:save\w*|close|export\w*|release|remove\w*|update\w*|Update\w*|add\w*|clear\w*|keys|values|has_key|assign\w*|replace\w*|delete\w*|asDict|getPlain\w*|setPlain\w*|scale|rename\w*|autoKern|findGroup|fromDict|set|notify\w*)\(|\bfgGroup\(", _ks_code),
+      "| del statements:", len(_re83.findall(r"\bdel\b", _ks_code)),
+      "| subscripts:", sorted(set(s for s in _re83.findall(r"\b(\w+)\[", _ks_code))),
+      "| counter raised before the first kerning call:", _ks_code.index('_TRYKGSET[""] += 1') < _ks_code.index("kerning_of(current)") < _ks_code.index("container[name] = value"),
+      "| scanned chars > 6000:", len(_ks_src) > 6000)
+print("3270 gate, cap, route, docstring  :", "go != \"yes\"" in _ks_src, "| max requests", ns["_TRYKGSET_MAX"], "| max members", ns["_TRYKGSET_MAX_MEMBERS"],
+      "| route registered once:", src.count('path == "/debug/trykerngroupset"') == 1,
+      "| listed in the module docstring:", "/debug/trykerngroupset" in src[:src.index('"""', 3)], "| version", ns["VERSION"])
+ns["_TRYKGSET"]["calls"] = 0
+for _m, _a, _v in _ks_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.248: POST /kerning/group/create and /kerning/group/members (product routes; the v0.200 fakes, with an assignment) =================
+print("\n==== v0.248 /kerning/group/create and /kerning/group/members ====")
+# The v0.200 fakes (GP), with the group container swapped for one that allows only items(), ONE item assignment per write and len():
+# any other member, a read subscript, del or an iteration aborts. An assignment stores the members and the side text as given.
+_GM_TEXT_SIDE = {"KernLeft": "left", "KernRight": "right", "KernBothSide": "both"}
+GM = {"sets": [], "g_all": set(), "g_forbidden": [], "next_id": 5160}
+def _gm_forbid(n):
+    GM["g_forbidden"].append(n)
+    raise SystemExit("FORBIDDEN group container member touched: " + n)
+class GMGroups:
+    def __getattribute__(self, n):
+        if not n.startswith("_"):
+            GM["g_all"].add(n)
+            if n != "items": _gm_forbid(n)
+        return object.__getattribute__(self, n)
+    def __getitem__(self, k): _gm_forbid("__getitem__")
+    def __delitem__(self, k): _gm_forbid("__delitem__")
+    def __iter__(self): _gm_forbid("__iter__")
+    def __contains__(self, k): _gm_forbid("__contains__")
+    def __len__(self): return sum(1 for g in GP["groups"].values() if g["kern"])
+    def items(self):
+        GP["items_calls"] += 1
+        if GP["cfg"].get("items") == "raise_after" and GM["sets"]: raise RuntimeError("items boom")
+        return [(n, (list(g["members"]), g.get("text") or _GP_MODES[g["side"]])) for n, g in GP["groups"].items() if g["kern"]]
+    def __setitem__(self, name, value):
+        GM["sets"].append((name, value)); GP["order"].append("set " + name)
+        m = GP["cfg"].get("set", "ok")
+        if m == "raise" or (m == "raise_second" and len(GM["sets"]) == 2): raise RuntimeError("setitem boom")
+        if m == "ignore": return
+        members, text = value
+        old = GP["groups"].get(name)
+        gid = old["id"] if old else GM["next_id"]
+        if not old: GM["next_id"] += 1
+        g = {"kern": True, "id": gid, "members": list(members)[:-1] if m == "drop_one" and len(members) > 1 else list(members),
+             "side": _GM_TEXT_SIDE.get(text, "left"), "text": "KernOdd" if m == "odd" else text}
+        GP["groups"][name] = g
+        if m == "touch_other": GP["groups"]["geR"]["members"] = ["ge3"]
+        if m == "table_grows": GP["table"][(("ge2", False), ("ge3", False))] = 0.0
+        if m == "then_raise": raise RuntimeError("setitem boom after storing")
+GM_GROUPS = GMGroups()
+_gm_groups_prop = GPKern.groups
+GPKern.groups = property(lambda self: GM_GROUPS)
+def gm_setup(**cfg):
+    gp_setup(**cfg)
+    GM["sets"] = []; GM["next_id"] = 5160
+    for g in GP["groups"].values(): g.pop("text", None)
+_CR, _MB = "/kerning/group/create", "/kerning/group/members"
+_GMK = ("error", "created", "verified", "changed", "existing_needed", "conflicts", "moved", "kept_in_both", "group_after", "groups_written",
+        "other_groups_changed", "written", "same_name_glyph", "added", "removed", "table_size_before", "table_size_after", "groups_before",
+        "groups_after", "reason", "call_error", "fontlab_changed_mark", "fontlab_panel_refresh", "fontlab_caught_up")
+def gmp(tag, path, payload, keys=_GMK, raw=False):
+    d = gpp(tag, path, payload, keys=keys, raw=raw)
+    print("     sets:", GM["sets"])
+    return d
+print("--- create")
+gm_setup(); d = gmp("3271 create geN, right, [ge1]     ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]})
+print("3271b marked through, refreshed with:", GP["marks"], GP["refreshes"], "| ids after:", GP["glyph_ids"].get("ge1"))
+gm_setup(); gmp("3272 create left [ge2]: in geL     ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"]})
+gm_setup(); gmp("3272a the same, existing keep      ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "keep"})
+gm_setup(); gmp("3272b the same, existing move      ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "move"})
+gm_setup(); gmp("3272c move would empty geL         ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge1", "ge2"], "existing": "move"})
+gm_setup(); gmp("3272d move out of the both group   ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge5"], "existing": "move"})
+gm_setup(); GP["groups"]["geB"]["members"] = ["ge5", "ge4"]; GP["glyph_ids"] = _gp_ids_now()
+gmp("3272d2 move out of a both group of two", _CR, {"group": "geN", "side": "left", "glyphs": ["ge5"], "existing": "move"}, keys=("error",))
+gm_setup(); gmp("3272e keep in the both group       ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge5"], "existing": "keep"}, keys=("created", "kept_in_both", "conflicts"))
+gm_setup(); gmp("3272f a both group over ge3 (right)", _CR, {"group": "geN", "side": "both", "glyphs": ["ge3"]}, keys=("error", "existing_needed", "conflicts"))
+gm_setup(); gmp("3272g both, move from geR           ", _CR, {"group": "geN", "side": "both", "glyphs": ["ge3"], "existing": "move"}, keys=("created", "moved", "groups_written"))
+gm_setup(); gmp("3272h existing given, no conflict   ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"], "existing": "move"}, keys=("created", "moved", "conflicts"))
+gm_setup(); gmp("3273 name of a glyph: allowed      ", _CR, {"group": "ge4", "side": "right", "glyphs": ["ge1"]}, keys=("created", "same_name_glyph"))
+print("--- create refused or failed")
+for tag, body in (("3274a name is a kerning group   ", {"group": "geR", "side": "right", "glyphs": ["ge1"]}),
+                  ("3274b name is an OpenType class ", {"group": "geF", "side": "right", "glyphs": ["ge1"]}),
+                  ("3274c a glyph not in the font   ", {"group": "geN", "side": "right", "glyphs": ["ge1", "Q"]}),
+                  ("3274d bad side                  ", {"group": "geN", "side": "up", "glyphs": ["ge1"]}),
+                  ("3274e no glyph                  ", {"group": "geN", "side": "right", "glyphs": []}),
+                  ("3274f a glyph twice             ", {"group": "geN", "side": "right", "glyphs": ["ge1", "ge1"]}),
+                  ("3274g glyphs not a list         ", {"group": "geN", "side": "right", "glyphs": "ge1"}),
+                  ("3274h bad existing              ", {"group": "geN", "side": "right", "glyphs": ["ge1"], "existing": "copy"}),
+                  ("3274i bad name                  ", {"group": "ge N", "side": "right", "glyphs": ["ge1"]}),
+                  ("3274j missing side              ", {"group": "geN", "glyphs": ["ge1"]}),
+                  ("3274k an extra key              ", {"group": "geN", "side": "right", "glyphs": ["ge1"], "add": ["ge2"]})):
+    gm_setup(); gmp(tag, _CR, body, keys=("error",))
+gm_setup(); gmp("3274l not JSON                     ", _CR, b"{nope", keys=("error",), raw=True)
+for tag, over in (("3275a the assignment raises   ", dict(set="raise")), ("3275b FontLab keeps nothing   ", dict(set="ignore")),
+                  ("3275c stored, then raises     ", dict(set="then_raise")), ("3275d a member lost          ", dict(set="drop_one")),
+                  ("3275e an unknown side kept    ", dict(set="odd")), ("3275f another group changed  ", dict(set="touch_other")),
+                  ("3275g the table grows         ", dict(set="table_grows")), ("3275h items() fails after    ", dict(items="raise_after"))):
+    gm_setup(**over); gmp(tag, _CR, {"group": "geN", "side": "right", "glyphs": ["ge1", "ge2"]},
+                         keys=("created", "verified", "changed", "reason", "call_error", "other_groups_changed", "fontlab_changed_mark"))
+gm_setup(set="raise_second"); gmp("3275i the move's second write raises", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "move"},
+                                  keys=("verified", "changed", "written", "call_error", "reason", "groups_written"))
+gm_setup(refresh_works=False); gmp("3275j FontLab does not catch up   ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("created", "fontlab_caught_up"))
+gm_setup(masters=["Regular", "Bold"]); gmp("3275k two masters: refused        ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("error",))
+gm_setup(count=0); gmp("3275l no font open                ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("open", "error"))
+print("--- members")
+gm_setup(); gmp("3276 geL add ge3 (right in geR)    ", _MB, {"group": "geL", "add": ["ge3"]})
+gm_setup(); gmp("3277 geL remove ge2                ", _MB, {"group": "geL", "remove": ["ge2"]}, keys=("changed", "verified", "group_after", "added", "removed", "fontlab_caught_up"))
+print("3277b ge2's ids after the refresh (0 = no group):", GP["glyph_ids"].get("ge2", (0, 0)))
+gm_setup(); gmp("3278 geL add ge5 (in geB, both)    ", _MB, {"group": "geL", "add": ["ge5"]}, keys=("error", "existing_needed", "conflicts"))
+gm_setup(); gmp("3278a the same, move: refused      ", _MB, {"group": "geL", "add": ["ge5"], "existing": "move"}, keys=("error",))
+gm_setup(); gmp("3278b the same, keep               ", _MB, {"group": "geL", "add": ["ge5"], "existing": "keep"}, keys=("verified", "kept_in_both", "group_after"))
+gm_setup(); GP["groups"]["geM"] = {"kern": True, "id": 5155, "members": ["ge3"], "side": "left"}; GP["glyph_ids"] = _gp_ids_now()
+gmp("3279 geM add ge2, move from geL     ", _MB, {"group": "geM", "add": ["ge2"], "existing": "move"}, keys=("verified", "moved", "groups_written", "other_groups_changed"))
+gm_setup(); gmp("3279a add ge4 and remove ge1 at once", _MB, {"group": "geL", "add": ["ge4"], "remove": ["ge1"]}, keys=("verified", "group_after", "added", "removed"))
+# v0.249: the mark and the catch-up check go through an added glyph (MT 2979 read an old member)
+gm_setup(); gmp("3285 geL add ge4: check reads ge4  ", _MB, {"group": "geL", "add": ["ge4"]}, keys=("verified", "fontlab_changed_mark", "fontlab_caught_up"))
+gm_setup(refresh_works=False); gmp("3285a the same, FontLab lags      ", _MB, {"group": "geL", "add": ["ge4"]}, keys=("verified", "fontlab_caught_up"))
+gm_setup(); gmp("3285b remove only: first member    ", _MB, {"group": "geL", "remove": ["ge1"]}, keys=("verified", "fontlab_caught_up"))
+gm_setup(); gmp("3285c add ge5 kept in geB: old one  ", _MB, {"group": "geL", "add": ["ge5"], "existing": "keep"}, keys=("verified", "kept_in_both", "fontlab_caught_up"))
+gm_setup(); gmp("3285d add ge4 and ge5 (kept): ge4   ", _MB, {"group": "geL", "add": ["ge5", "ge4"], "existing": "keep"}, keys=("verified", "kept_in_both", "fontlab_caught_up"))
+for tag, body in (("3280a remove every member       ", {"group": "geL", "remove": ["ge1", "ge2"]}),
+                  ("3280b add a member already in   ", {"group": "geL", "add": ["ge1"]}),
+                  ("3280c remove a glyph not in it  ", {"group": "geL", "remove": ["ge3"]}),
+                  ("3280d a glyph in both lists     ", {"group": "geL", "add": ["ge3"], "remove": ["ge3"]}),
+                  ("3280e neither list              ", {"group": "geL"}),
+                  ("3280f an unknown group          ", {"group": "geQ", "add": ["ge3"]}),
+                  ("3280g an OpenType class         ", {"group": "geF", "add": ["ge3"]}),
+                  ("3280h a glyph not in the font   ", {"group": "geL", "add": ["Q"]}),
+                  ("3280i add not a list            ", {"group": "geL", "add": "ge3"}),
+                  ("3280j an extra key              ", {"group": "geL", "add": ["ge3"], "side": "left"})):
+    gm_setup(); gmp(tag, _MB, body, keys=("error",))
+print("--- activity lines")
+_dw = ns["_act_describe_write"]
+gm_setup(); d = gpp("3281 (create for the line)", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "move"}, keys=("created",))
+print("3281a", _dw(_CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "move"}, 200, d))
+gm_setup(); d = gpp("3281 (members for the line)", _MB, {"group": "geL", "add": ["ge5"], "existing": "keep"}, keys=("verified",))
+print("3281b", _dw(_MB, {"group": "geL", "add": ["ge5"], "existing": "keep"}, 200, d))
+gm_setup(); d = gpp("3281 (refused for the line)", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"]}, keys=("existing_needed",))
+print("3281c", _dw(_CR, {"group": "geN", "side": "left", "glyphs": ["ge2"]}, 200, d))
+gm_setup(set="ignore"); d = gpp("3281 (not done for the line)", _MB, {"group": "geL", "remove": ["ge2"]}, keys=("verified",))
+print("3281d", _dw(_MB, {"group": "geL", "remove": ["ge2"]}, 200, d))
+print("3281e", _dw(_CR, {"group": "geN"}, 400, {"error": "bad"}), "| logged as writes:", ns["_ACT_WRITES"].get(_CR), "|", ns["_ACT_WRITES"].get(_MB))
+print("--- spies and scans")
+GM["g_all"] = set(); GM["g_forbidden"] = []
+for k in ("pkg_all", "k_all"): GP[k] = set()
+for k in ("pkg_forbidden", "k_forbidden"): GP[k] = []
+for path, body in ((_CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "move"}), (_MB, {"group": "geL", "add": ["ge5"], "existing": "keep"}),
+                   (_MB, {"group": "geL", "remove": ["ge2"]}), (_CR, {"group": "geR", "side": "right", "glyphs": ["ge1"]})):
+    gm_setup(); ns["_route"]("POST", path, json.dumps(body).encode("utf-8"))
+print("3282 spy over all cases          : forbidden package members:", GP["pkg_forbidden"], "| package members touched:", sorted(GP["pkg_all"]),
+      "| forbidden kerning members:", GP["k_forbidden"], "| kerning members touched:", sorted(GP["k_all"]),
+      "| forbidden container members:", GM["g_forbidden"], "| container members touched:", sorted(GM["g_all"]))
+_gm_src = src[src.index("# v0.248 - creating ONE kerning group"):src.index("def debug_glyph_contours(")]
+_gm_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _gm_src).splitlines())
+print("3283 static scan                 : container members used:", sorted(set(_re83.findall(r"\bcontainer\.(\w+)", _gm_code))),
+      "| assignments:", _re83.findall(r"\bcontainer\[[^\]]*\]\s*=[^=][^\n]*", _gm_code),
+      "| forbidden syntax:", _re83.findall(r"\.(?:save\w*|close|export\w*|release|remove|rename|update\w*|Update\w*|add\w*|clear\w*|keys|has_key|asDict|delete\w*|fromDict|set|setPlain\w*|notifyPackage\w*)\(|\bdel\b|\bfont\.update\(", _gm_code),
+      "| the mark, refresh and check through _kge_after_change:", _gm_code.count("_kge_after_change("),
+      "| scanned chars > 9000:", len(_gm_src) > 9000)
+print("3284 routes and docs             : dispatched once:", src.count('if path in ("/kerning/group/create", "/kerning/group/members"):') == 1,
+      "| documented:", "POST /kerning/group/create" in src[:src.index('"""', 3)] and "POST /kerning/group/members" in src[:src.index('"""', 3)],
+      "| version", ns["VERSION"])
+GPKern.groups = _gm_groups_prop
+ns.update(_gp_keep)
+for _m, _a, _v in _gp_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
