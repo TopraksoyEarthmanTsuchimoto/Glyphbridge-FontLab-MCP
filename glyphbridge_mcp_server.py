@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.120)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.121)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.120"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.121"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -6500,9 +6500,14 @@ _RENDER_SAMPLES = 4              # samples a pixel, each way
 _RENDER_CURVE_STEPS = 16         # straight pieces per curve piece
 _RENDER_GAP_EMS = 0.5            # the gap left for a glyph whose advance width could not be read
 _RENDER_BREAK = "|"
+# v0.121: how to show a picture, shared by render_glyph_line and scan_kerning_collisions (live 2932-2934: ChatGPT Desktop keeps a
+# tool's picture in a folded tool-result card, cannot put it in its answer, and once said it was shown when it was not)
+_PICTURE_SHOW = (
+    "Show the picture in your answer itself. If your app keeps it only inside the tool result (a folded card the person must open), "
+    "say so plainly and tell the person to open that tool result to see it; never say the picture is in your answer when it is not.")
 _RENDER_INSTRUCTION = (
     "The picture is DRAWN by Glyphbridge from FontLab's outlines, advance widths and kerning (no hinting), not rendered by FontLab: say "
-    "'drawn from FontLab's outlines', never 'FontLab shows'. Show the picture to the person. Name every glyph in not_drawn (it left an "
+    "'drawn from FontLab's outlines', never 'FontLab shows'. " + _PICTURE_SHOW + " Name every glyph in not_drawn (it left an "
     "empty gap) and every glyph whose read is unverified. A 'what if' kerning was drawn only: nothing was written. This is a research "
     "build: ask the person whether the picture appeared in the chat, and report their answer.")
 
@@ -6801,7 +6806,7 @@ _SCAN_INSTRUCTION = (
     "on your own. A flag with "
     "status 'unverified' rests on an outline read that FontLab did not confirm (unverified_reasons). not_checked lists the glyphs that "
     "could not be measured and why: their pairs were NOT checked, which is not the same as no collision; say so when you report. The "
-    "picture is DRAWN by Glyphbridge from FontLab's outlines (no hinting), not rendered by FontLab: show it to the person.")
+    "picture is DRAWN by Glyphbridge from FontLab's outlines (no hinting), not rendered by FontLab. " + _PICTURE_SHOW)
 
 
 _SCAN_PAIRS_FILE = "glyphbridge_letter_pairs.json"   # v0.120: letter pairs per language (scripts/build_letter_pairs.py, R6)

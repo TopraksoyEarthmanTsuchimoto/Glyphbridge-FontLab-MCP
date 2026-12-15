@@ -108,6 +108,11 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ## Talking to the person
 
+### 2026-12-15: where the pictures are in ChatGPT Desktop (server 0.121; CG 2926–2935)
+
+- **Both picture tools share one sentence: show the picture in the answer; if the app keeps it only in the tool result, say so and tell the person to open it; never claim it is in the answer when it is not (server 0.121).** *Reason:* the user's "Yes. Build v0.121 as described." after ChatGPT kept the picture in a folded card and once said it was shown (2933, 2934).
+- **Both A and B (not yet done):** A, a note in the root README for ChatGPT users that the pictures sit in the folded tool card; B, the picture sentence moved to a short `picture_note` field at the top of the two tools' replies (server 0.122, built after the exact phrase). *Reason:* the user's choice after 2935, where ChatGPT ignored 0.121's sentence; A helps now, B is a cheap experiment.
+
 ### 2026-11-30 and 2026-12-03: on macOS, warn that FontLab's question can stay behind the AI app (Mac fork server 0.100, in 0.102)
 
 - **On macOS, the tools that ask a Yes/No question in FontLab tell the agent to warn the person beforehand, and the unanswered reply repeats it (option A).** *Reason:* the user's choice ("option A will be enough") after 3029 and 3057. Not chosen: bringing the question or FontLab to the front (unresearched, may not be possible, would interrupt typing) and a README note alone. The root README's macOS steps held such a note too; it was removed on 2026-12-03 (the user's choice: the README is for installation, and the agent warns).

@@ -4,6 +4,12 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.121 (2026-12-15): the picture's place told plainly
+
+Built after the user's "Yes. Build v0.121 as described.", after ChatGPT Desktop runs (2932–2934): ChatGPT kept the scan's picture in a folded tool-result card, could not put it in its answer, and once said it was shown when it was not. Server only; the listener stays 0.246.
+
+- `render_glyph_line` and `scan_kerning_collisions` share one sentence, `_PICTURE_SHOW`: show the picture in the answer itself; if the app keeps it only inside the tool result, say so and tell the person to open that result; never say it is in the answer when it is not. It replaces "Show the picture to the person" and "show it to the person".
+
 ## Server v0.120 / listener v0.246 (2026-12-15): likely collisions first, and clashes marked as intended
 
 Built in autonomous mode for the user's choices of 2026-12-14 ([DECISIONS.md](DECISIONS.md): every shown flag drawn, B; two tiers with frequencies, B; languages from the font's characters, D; marks stored in the font, A; a tool of its own, B) and research R6, SR1 and SR2. Stub-tested, checked against the real MCP SDK (34 tools), and run as a script against the listener (V120 2916–2921, [LIVE-TESTS.md](LIVE-TESTS.md)); not yet loaded by an AI app.
