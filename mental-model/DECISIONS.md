@@ -10,7 +10,7 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ### 2026-12-16: each computer's facts stay in its own file
 
-- **A computer's own facts (FontLab version, Demo mode, test files) live in `LOCAL-MACHINE.md`, which git ignores, and agents follow that file. CURRENT-STATUS.md (Environment) is the record of the founding PC.** *Reason:* a fork's agent must not take the founding developer's PC for its own.
+- **A computer's own facts (FontLab version, Demo mode, test files) live in `local/LOCAL-MACHINE.md`, in a folder git ignores, and agents follow that file (an agent that finds none creates it empty, and asks when a task first needs a fact). CURRENT-STATUS.md (Environment) is the record of the founding PC.** *Reason:* a fork's agent must not take the founding developer's PC for its own.
 
 ### 2026-12-08: the installer (installer v1.0; ROADMAP P8)
 

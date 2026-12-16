@@ -16,13 +16,13 @@ Which version each feature needs: [WHAT-WORKS.md](WHAT-WORKS.md). What each rele
 
 ## Environment (verified 2026-11-01)
 
-This is the founding developer's PC. Another machine records its own in `LOCAL-MACHINE.md`.
+This is the founding developer's PC. Another machine records its own in `local/LOCAL-MACHINE.md`.
 
 The founding developer has moved the project to a new Windows 11 PC and to this repository on November 1st 2026. This change has set the project environment as:
 - Python **3.15.2**, with `mcp` **2.2.0** in the repository `venv`.
 - FontLab **8.9.5** (the earlier work was on 8.4.2).
 - The MCP connection works from **Claude Code**, from the **Claude Desktop chat** since 2026-11-18, from **ChatGPT Desktop**, since 2026-11-26 from **Antigravity IDE** and, since 2026-12-16, from **Grok Build's desktop app** (one `fontlab_status` call) ([WHAT-WORKS.md](WHAT-WORKS.md)).
-- FontLab runs in **Demo mode** on the founding PC (the user, 2026-11-11): it does everything a fully functional FontLab does except save files. Research with a File > Save stage cannot be completed there, and the user is told before each research ([AGENTS.md](../AGENTS.md)). FontLab's save question on close (S1) behaves in Demo mode as it did before: it asked after a marked change (912–914) and not after an unmarked one (911). The project may move to a PC where FontLab is fully functional; that PC then records its own `LOCAL-MACHINE.md`.
+- FontLab runs in **Demo mode** on the founding PC (the user, 2026-11-11): it does everything a fully functional FontLab does except save files. Research with a File > Save stage cannot be completed there, and the user is told before each research ([AGENTS.md](../AGENTS.md)). FontLab's save question on close (S1) behaves in Demo mode as it did before: it asked after a marked change (912–914) and not after an unmarked one (911). The project may move to a PC where FontLab is fully functional; that PC then records its own `local/LOCAL-MACHINE.md`.
 
 On 2026-11-01 `--check` gave four `[OK]` lines, and the tests passed on that machine with the deployed listener copy identical; re-checked at the end of that day with listener 0.104 / server 0.33 (Arial open).
 

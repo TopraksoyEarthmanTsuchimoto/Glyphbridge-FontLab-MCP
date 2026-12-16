@@ -29,6 +29,6 @@ The project's short codes and terms, one line each, with a link to where each is
 - **Names only, gated probe, `go=yes`:** the steps that prove a FontLab call: [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10.
 - **Name gate** (`tri`, `edp`, `ocp`, `cpp`, `xt` and a digit): a prefix a probe demands of its test glyph: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §3.
 - **Changed mark:** the call that turns the font's changed icon blue so FontLab asks to save (S1): [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2.
-- **Demo mode:** FontLab without saving; `LOCAL-MACHINE.md` says whether this machine's FontLab is in it.
+- **Demo mode:** FontLab without saving; `local/LOCAL-MACHINE.md` says whether this machine's FontLab is in it.
 - **Watch point:** something seen but not yet explained: [WATCH-POINTS.md](WATCH-POINTS.md).
 - **AGY, `antigravity-client`:** how FontLab's OUTPUT panel names Antigravity's agent program (`agy.exe`) and its MCP client; AGY is also the label of the 2026-11-26 Antigravity test font: [RUNBOOK.md](RUNBOOK.md) step 4c.

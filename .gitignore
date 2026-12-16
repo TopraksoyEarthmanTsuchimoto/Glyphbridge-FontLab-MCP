@@ -26,5 +26,5 @@ venv/
 # Obsidian preferences
 .obsidian/
 
-# Facts about this computer, one file per machine (AGENTS.md)
-LOCAL-MACHINE.md
+# This computer's own facts and files (AGENTS.md)
+local/
