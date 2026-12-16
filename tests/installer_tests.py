@@ -168,6 +168,23 @@ locate_all("4f macOS: Claude's folder, no file yet: made", h, "mac")
 print("    scripts folder (win):", show(os.path.relpath(ins.Places("win", h).scripts, h)))
 print("    scripts folder (mac):", show(os.path.relpath(ins.Places("mac", h).scripts, h)))
 
+h = fresh_home("grokdesktop")
+os.makedirs(os.path.join(h, ".grok", "agent-host-daemon"))
+os.makedirs(os.path.join(h, ".grok", "build-desktop"))
+os.makedirs(os.path.join(h, ".cursor"))
+locate_all("4g Grok Build's desktop app's own folders in ~/.grok: the terminal row is absent (installer 1.0.2)", h)
+h = fresh_home("grokfile")
+touch(os.path.join(h, ".grok", "config.toml"), b"")
+locate_all("4h an existing ~/.grok/config.toml: used", h)
+h = fresh_home("grokpath")
+_which = ins.shutil.which
+ins.shutil.which = lambda name: "C:\\fake\\grok.exe" if name == "grok" else None
+state, where = ins.locate_config(ins.ROWS[3], ins.Places("win", h), use_path=True)
+print("[4i the grok command on the PATH, no ~/.grok yet]", state, show(os.path.relpath(where, h)))
+ins.shutil.which = lambda name: None
+print("[4j no grok command, no ~/.grok]", ins.locate_config(ins.ROWS[3], ins.Places("win", h), use_path=True)[0])
+ins.shutil.which = _which
+
 print()
 print("== 5. running apps")
 procs = ["C:\\Program Files\\WindowsApps\\Claude_1.2.3.0_x64__abc\\app\\Claude.exe",

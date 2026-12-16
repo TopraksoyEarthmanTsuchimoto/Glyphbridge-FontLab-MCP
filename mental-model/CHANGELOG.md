@@ -4,6 +4,35 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.126 (2026-12-16): the kerning suggestion rests on the smallest gaps
+
+Built after the user's "Yes. Build v0.126 as described." The listener is unchanged (0.249). Built on top of the uncommitted 0.124 and 0.125. The user's choice of design (a) ([DECISIONS.md](DECISIONS.md), 2026-12-16; research: [topics/kerning-research.md](topics/kerning-research.md)).
+
+- Server: `measure_pair_spacing`'s `suggested_kerning` is the references' mean kerning plus a quarter (`_MEASURE_SUGGEST_SHARE`) of their mean smallest gap without kerning minus the pair's, rounded to 6 places and then halves away from zero. `target` holds `smallest_gap_unkerned`, `kerning`, the source and each reference's own (it held `mean_limited_gap`). No suggestion, with the reason, when the pair or a reference has ink at no common height (until 0.125 such a pair got one). `depth` changes only `mean_limited_gap` and the profile, as `depth_source`, the description and the instruction now say; the instruction's accuracy sentences are the new rule's.
+- Tests: five harnesses PASS at 6931 + 247 + 121 + 2286 + 328 lines. New hand-worked predictions for every measuring case that prints a suggestion; m17–m19 (a reference pair keeps its kerning, two references, no common height, the number recomputed from the reply's fields); new fixtures for beyond the em, a collision and reaching in; version lines. Mutations on throwaway copies, with an unchanged control: the share 0.5, the references' kerning left out, the kerning quartered too, the depth-limited basis, the no-common-height guard removed; all five caught.
+- Live: as a script on Myriad Pro (3104), then through Claude Code on Myriad Pro and Fenix (3105–3106); every expected value held.
+
+## Server v0.125 (2026-12-16): a kerning read asks above 750 pairs
+
+Built after the user's "Yes. Build v0.125 as described." The listener is unchanged (0.249). The user's choice of 750 ([DECISIONS.md](DECISIONS.md), 2026-12-16).
+
+- Server: a new `_KERN_READ_CONFIRM_ABOVE = 750` for `get_kerning`, its description and its refusal message (text mode: above 751 characters). `_KERN_CONFIRM_ABOVE` stays 250 for writes, removals, group reads and member changes. `measure_pair_spacing`, `render_glyph_line` and `scan_kerning_collisions` read through the same function and behave as before: the first passes the person's approval on from its own limit of 50 pairs, the picture reads at most 59 pairs, the scan passes the approval itself.
+- Tests: five harnesses PASS at 6931 + 239 + 121 + 2286 + 328 lines. The read boundaries of part 19 moved to 750 / 751 (19cn–19dc, 19dm, 19cl2, the description's phrases); the 251 checks of writes and groups are unchanged. Two mutations on a throwaway copy were caught, with an unmutated control: the read limit back to 250 (19cn and 19co changed, and the run stopped at 19cz); the shared limit raised to 750 (27h–27h3 changed, and the run stopped in part 46 at a group read, so the removal checks were not reached). Not run live. Run live later the same day: 3101c–d ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Server v0.124 (2026-12-16): the kerning reply names one master's table
+
+Built after the user's "Yes. Build v0.124 as described." The listener is unchanged (0.249). Found in the documents health check of the same day.
+
+- Server: in `get_kerning`'s `agent_instruction`, "Other masters, feature-based (GPOS lookup) and contextual kerning are NOT covered by this tool." became "Only one master's table was read. Feature-based (GPOS lookup) and contextual kerning are NOT covered by this tool." The tool takes `master` since 0.105; its description had dropped the old claim then, the reply had not, and the test checked only the description.
+- Tests: five harnesses PASS at 6931 + 239 + 121 + 2286 + 328 lines. New: 19c2 and 19c3 (the reply without and with a named master). Changed: line 19c and the lines that print the server version. One mutation (the old sentence back, on a throwaway copy) was caught by 19c2 and 19c3; the unmutated copy passed. Not run live. Run live later the same day: 3101a–b ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Installer v1.0.2 (2026-12-16): the Grok Build (terminal) row needs the terminal app's own mark
+
+Built after the user's "Yes. Build installer v1.0.2 as described." The listener and the server are unchanged (0.249 / 0.123). Found in GB 2995: Grok Build's desktop app makes `~/.grok` itself, so the folder test offered to create `config.toml` for a terminal app that was not installed.
+
+- `install.py`: the Grok Build (terminal) row has no "found" folder on Windows or macOS; it is shown only when `~/.grok/config.toml` exists or the `grok` command is on the PATH. The `~/.cursor/mcp.json` row is unchanged.
+- Tests: five harnesses PASS at 6931 + 239 + 121 + 2284 + 328 lines. New: installer cases 4g–4j (the desktop app's folders only: absent; an existing `config.toml`: used; `grok` on the PATH: new; neither: absent); case 4b's `grok` line changed from `new` to `absent`. No mutation run (one row's data). Live: a dry run on this PC, 2999 ([LIVE-TESTS.md](LIVE-TESTS.md)). Cost: a terminal app installed but not on the PATH, with no config file yet, gets "not found" and the by-hand route.
+
 ## Listener v0.249 (2026-12-15): the catch-up check reads an added glyph
 
 Built in autonomous mode after the user's "Yes, build it", from MT 2979: after an add, `fontlab_caught_up` read the group's first member, an old one, so it did not show that an added glyph carried the group.

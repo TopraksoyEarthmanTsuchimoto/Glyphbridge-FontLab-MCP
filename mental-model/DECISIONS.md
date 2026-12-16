@@ -8,10 +8,14 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 
 ## Principles and working rules
 
+### 2026-12-16: each computer's facts stay in its own file
+
+- **A computer's own facts (FontLab version, Demo mode, test files) live in `LOCAL-MACHINE.md`, which git ignores, and agents follow that file. CURRENT-STATUS.md (Environment) is the record of the founding PC.** *Reason:* a fork's agent must not take the founding developer's PC for its own.
+
 ### 2026-12-08: the installer (installer v1.0; ROADMAP P8)
 
 - **One standard-library Python script, `install.py`, for Windows and macOS; it keeps one row per config file, and each Yes/No question names every app that reads that file.** *Reason:* the user's choice of one general mechanism over a script per system and a rule per app; adding an app is one row.
-- **Grok Build gets two rows: its terminal (`~/.grok/config.toml`) and its desktop app, which shares `~/.cursor/mcp.json` with Cursor.** *Reason:* the user's choice ("Yes, both rows"); designers will mostly use the desktop app, and writing Cursor's file under a question that named only Grok would change an app the person did not choose.
+- **Grok Build gets two rows: its terminal (`~/.grok/config.toml`) and its desktop app, which shares `~/.cursor/mcp.json` with Cursor.** *Reason:* the user's choice ("Yes, both rows"); designers will mostly use the desktop app, and writing Cursor's file under a question that named only Grok would change an app the person did not choose. *Checked 2026-12-16 (GB 2995–2998):* the desktop app is `Cursor.exe` under the name Grok Build and read `~/.cursor/mcp.json`, not `~/.grok/config.toml`; the two-row design stands.
 - **A user's download holds only what runs: `export-ignore` leaves the developer documents, tests and agent files out of GitHub's archives; a clone keeps everything.** *Reason:* the user's choice; the agent files would steer a user's agent into developer procedures. Not chosen: copying the runtime files to a separate install folder.
 - **The root README's budget was raised to fit the installer** ([archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md), budget changes, 2026-12-08). *Reason:* the user's choice over moving the steps by hand to a linked file.
 - Not built, each a later proposal: a Claude Desktop extension (`.mcpb`) as a release file, `uvx` from a published package ([ROADMAP.md](ROADMAP.md) P8.6).
@@ -289,6 +293,23 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 
 ## Kerning
 
+### 2026-12-16: the kerning research scripts are kept in the repository
+
+- **The research scripts are kept in [scripts/kerning-research/](../scripts/kerning-research/README.md), outside the tool and its tests; their outputs, which hold font data, are never committed.** *Reason:* the user's choice ("Yes, copy them"), so the research can be repeated and later kerning work can start from it.
+
+### 2026-12-16: values quoted as test evidence may stay in the documents
+
+- **A few kerning values from a font whose licence is not checked may be quoted in documents and test records; whole kerning tables from such fonts stay out of the repository, and the 2026-12-12 rule on shipped values stands.** *Reason:* the user's choice ("keep them"), on the agent's recommendation: records compared with FontLab cannot be checked without their numbers, and earlier records quote values the same way.
+
+### 2026-12-16: the kerning suggestion rests on the smallest gaps (server 0.126)
+
+- **`measure_pair_spacing` suggests the references' mean kerning plus a quarter of the difference between their mean smallest gap without kerning and the pair's own; the depth-limited mean stays as a measurement.** *Reason:* the user's choice (design (a): replace the basis, not add a second value). On font files the old rule missed designers' kerning on kerned pairs by about twice as much, and a quarter of the smallest-gap difference was the best rule tested that needs no shipped data ([topics/kerning-research.md](topics/kerning-research.md)).
+- **A colliding suggestion is still reported, not moved (the 0.118 choice stands), with no minimum-gap floor.** *Reason:* accepted with the design; a floor at the designers' 5th percentile would have set far more than Myriad Pro's designer did on `T`, `V`, `Y` + `idieresis`.
+
+### 2026-12-16: a kerning read asks above 750 pairs (server 0.125)
+
+- **`get_kerning` asks the person above 750 pairs in one call (250 until server 0.124). Writing and removing kerning, reading kerning groups and changing their members still ask above 250.** *Reason:* the user's choice ("Yes, 750"), from an estimate of reply size (750 pairs about 20,000 tokens, from sample entries, not a real reply); the other limits stay, the write ones because there the question protects the font. That Claude Code cuts a tool reply over 25,000 tokens is the agent's general knowledge, not checked. *Checked 2026-12-16 (3101c–d):* 750 pairs read without approval and 751 were refused; the 750-pair reply (81,086 characters) arrived complete, but Claude Code saved it to a file. Its limit is therefore under 79 KB; what it counts was not established.
+
 ### 2026-12-15: a glyph already in a kerning group on the same side (research listener 0.247; 2938–2957)
 
 - **A tool that puts glyphs into a kerning group refuses a glyph that is already in another kerning group on the same side, naming the glyph and its group, unless the caller says `move` (out of the old group) or `keep` (in both).** *Reason:* the user's choice ("Refuse unless told"), after FontLab's own Classes panel asked Cancel / Keep / Move for such a glyph (2956), while the API assignment kept it in both groups silently (2949); FontLab then applied the newer group to it (2952, 2954; one run). Not chosen: always move (FontLab's default button); refuse with no keep option.
@@ -306,7 +327,7 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 - **Marking a clash as intended is a tool of its own (`mark_intended_collisions`, with `remove`); the scan only reads the marks.** *Reason:* the user's choice (B): the scan stays a read, the write gets its own reply, change mark and save reminder, as the kerning tools do.
 - **The marks live in `flPackage.packageLib` under one Glyphbridge key, as a text the listener writes and reads back; the font is marked changed through a glyph of a marked pair; font-wide, and refused on a font with several masters until run there (decision B).** *Reason:* agent's choice, autonomous mode, not yet reviewed: SR2 2911–2915 (a dict copy assigned back whole reads back, the legacy `lib` does not show it, the write alone leaves `isChanged` false); text values were the only ones tried.
 - **Each flag carries one frequency per language (`likelihood_per_10000`) and `common_in`, not a nested tier per language.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the same information at about 150 characters a flag instead of 400 (measured), and the 50-flag cap exists for token cost.
-- Open: whether the mark survives File > Save and reopening (not testable on this PC, Demo mode).
+- Open: whether the mark survives File > Save and reopening (not testable on the founding PC, Demo mode).
 
 ### 2026-12-14: the collision list built first, `scan_kerning_collisions` (server 0.119; research R5 2890–2896, V119 2897–2901)
 
@@ -315,13 +336,13 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 - **At most 300 glyphs a call.** *Reason:* agent's choice, autonomous mode, not yet reviewed: R5's times leave room below R2's estimate of 600 for a slow font.
 - **The collision list's picture: every flag in a reply, drawn as a bare pair at its current kerning; a flag in context is drawn with `render_glyph_line` on request. The other two lists keep the 2026-12-12 wording (current and suggested kerning).** *Reason:* the user's choice (B) of 2026-12-14: 50 pairs in context do not fit one picture, a collision has no suggested value, and a picture of 10 of 50 left the rest to be judged from numbers; at 90 px Gabriola's `Q:J` clash was a few pixels wide (2897). Built in server 0.120 (V120 2916–2922).
 
-### 2026-12-12: a kerning scan, the design (not built; research R2 2864–2874, R2w 2875)
+### 2026-12-12: a kerning scan, the design (the collision list built, server 0.119; the missed and inconsistent lists not built; research R2 2864–2874, R2w 2875)
 
 - **The first job is inspecting existing kerning: a scan flags pairs whose kerning disagrees with the designer's own look-alike pairs.** *Reason:* the user's choice (A) over learned values for named pairs (B) and kerning a font not yet kerned (C); R1 supports A best, and C has nothing to learn from.
 - **Two lists, possibly missed and possibly inconsistent; each flag shows its look-alike pairs with their values and the value they suggest.** *Reason:* the user's choice; the person judges the evidence, not only the verdict.
 - **The agent names the glyphs, A–Z and a–z by default; a set too large for one call is refused, saying how large a set fits.** *Reason:* the user's choice; R2 measured reading at 0.035–0.09 s per glyph and the scan itself under 0.1 s.
-- **A scan reads without asking; its reply holds at most 50 flags per list, strongest first, with each list's total; more only after the person's yes.** *Reason:* the user's choice; the reads never reach the chat, so the token cost behind the 250-pair rule (2026-10-27) lies in the reply. This changes goal 3 and a non-goal of [PROJECT.md](PROJECT.md) for scans.
-- **Classes: each flag gives the value's source and both glyphs' classes and suggests a glyph : glyph value; where a class applies, the reply says the write creates an exception and that changing the class may be the better fix.** *Reason:* the user's choice; adding a glyph to a class is a write no tool does yet.
+- **A scan reads without asking; its reply holds at most 50 flags per list, strongest first, with each list's total; more only after the person's yes.** *Reason:* the user's choice; the reads never reach the chat, so the token cost behind the 250-pair rule (2026-10-27; 750 for reads since 2026-12-16) lies in the reply. This changes goal 3 and a non-goal of [PROJECT.md](PROJECT.md) for scans.
+- **Classes: each flag gives the value's source and both glyphs' classes and suggests a glyph : glyph value; where a class applies, the reply says the write creates an exception and that changing the class may be the better fix.** *Reason:* the user's choice; adding a glyph to a class is a write no tool does yet. *Checked 2026-12-16:* a tool now does, for kerning groups (`change_kerning_group_members`, server 0.123); this unbuilt design was not revisited.
 - **Only kerned look-alikes are evidence, with agreement among them: an unkerned pair is flagged when a look-alike with nearly the same sides is kerned; a kerned pair is compared only with kerned look-alikes.** *Reason:* the user's choice after R2, replacing the same day's per-flag agreement over all look-alikes: unkerned look-alikes outvoted deliberate kerning in every font (Arial's `A:V −152` flagged for removal), and FontLab cannot tell a deliberate 0 from a forgotten pair; a wrong "add" flag costs the person a glance, a wrong "remove" flag their trust or the font.
 - **Collisions are a third list: pairs whose outlines clash at the current kerning, found from FontLab's outlines; a suggestion that would make a clash is marked; a clash the person marks as intended is not raised again for that font.** *Reason:* the user's choice and words: detecting glyph clashes is one of the agent's primary goals, and a collision may be intentional (R4: Gabriola's `T:R`, and its swash `Q` under `j` and `f`).
 - **Every flag comes with a picture: the pair in a short line of context, at its current and its suggested kerning, drawn from FontLab's outlines.** *Reason:* the user's choice; a designer judges by eye, and Gabriola's flags could not be judged from their numbers (R3). R4 drew such lines with Python's standard library in under 0.1 s; whether a tool's picture shows in the chat is open (a research build).
@@ -341,7 +362,7 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 
 - **A read-only tool computes a pair's horizontal gaps from FontLab's outlines, sidebearings and kerning, and suggests a kerning value.** *Reason:* the user's choices, one question at a time: a suggestion (C, "as powerful as possible"); every 1 unit plus every node and curve-extreme height, the smallest gap to 0.01, rows every 2 % of the em (A); white space limited to a depth, where both glyphs have ink (A); the depth a share of the em, its default from a benchmark (A); the target from named reference pairs, the pair's own glyphs as a stated fallback (A).
 - **Allowed on several masters from the start, an exception to decision B** (the user's choice A): it reads only through two routes run live on two masters. It lifts nothing for `get_glyph_sidebearings` or `get_kerning_groups`, whose own routes have not run there.
-- **The default depth is 12.5 % of the em** (server 0.116). *Reason:* the user's choice, after Arial with its unkerned pairs (2851) and R1, where 12.5 % beat 15 % in every font; it replaced 0.115's 15 %, the agent's choice in autonomous mode, chosen on Arial's kerned pairs only (2849). Details: [topics/spacing.md](topics/spacing.md).
+- **The default depth is 12.5 % of the em** (server 0.116). *Reason:* the user's choice, after Arial with its unkerned pairs (2851) and R1, where 12.5 % beat 15 % in every font; it replaced 0.115's 15 %, the agent's choice in autonomous mode, chosen on Arial's kerned pairs only (2849). Details: [topics/spacing.md](topics/spacing.md). *Since server 0.126 (2026-12-16) the depth no longer drives the suggestion; it sets `mean_limited_gap`.*
 
 ### 2026-12-05: kerning on fonts with several masters is in scope
 
@@ -385,7 +406,7 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 ### 2026-10-27: kerning (v11 session)
 
 - **Read only the pairs a task needs, never the whole kerning table or font.** *Reason:* token cost.
-- **There are no hard limits, but there is a threshold at 250 pairs.** Above it the agent must warn the person, say how many pairs and why, and ask. Only after a yes may it repeat the call with `confirmed_large_read=true`. *Reason:* the user's words: "Let there be no hard limits and let there be a threshold at 250."
+- **There are no hard limits. Since 2026-12-16 a read of kerning pairs asks above 750 (the entry of that date); what else counted against 250 still does.** Above a limit the agent warns the person, says how many and why, asks, and repeats the call with the confirmation only after a yes. The wording of 2026-10-27: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
 
 ## Visual identity
 

@@ -1,5 +1,5 @@
 == 1. version and entries
-header version equals INSTALLER_VERSION: True 1.0.1
+header version equals INSTALLER_VERSION: True 1.0.2
 rows: ['claude', 'chatgpt', 'antigravity', 'grok', 'cursor']
 win entry: {"command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"], "cwd": "C:\\Users\\someone\\Glyphbridge"}
 win cursor entry: {"type": "stdio", "command": "C:\\Users\\someone\\Glyphbridge\\venv\\Scripts\\python.exe", "args": ["C:\\Users\\someone\\Glyphbridge\\glyphbridge_mcp_server.py"]}
@@ -234,7 +234,7 @@ mac entry: {"command": "/Users/someone/Glyphbridge/venv/bin/python", "args": ["/
     claude       file       AppData/Local/Claude-Data/claude_abc/claude_desktop_config.json
     chatgpt      file       .codex/config.toml
     antigravity  new        .gemini/config/mcp_config.json
-    grok         new        .grok/config.toml
+    grok         absent     
     cursor       new        .cursor/mcp.json
 [4c two Claude config files: ambiguous, nothing chosen]
     claude       ambiguous  <tmp>/two/AppData/Local/Claude-Data/claude_abc/claude_desktop_config.json; <tmp>/two/AppData/Roaming/Claude/claude_desktop_config.json
@@ -262,6 +262,20 @@ mac entry: {"command": "/Users/someone/Glyphbridge/venv/bin/python", "args": ["/
     cursor       absent     
     scripts folder (win): Documents/FontLab/FontLab 8/Scripts
     scripts folder (mac): Library/Application Support/FontLab/FontLab 8/Scripts
+[4g Grok Build's desktop app's own folders in ~/.grok: the terminal row is absent (installer 1.0.2)]
+    claude       absent     
+    chatgpt      absent     
+    antigravity  absent     
+    grok         absent     
+    cursor       new        .cursor/mcp.json
+[4h an existing ~/.grok/config.toml: used]
+    claude       absent     
+    chatgpt      absent     
+    antigravity  absent     
+    grok         file       .grok/config.toml
+    cursor       absent     
+[4i the grok command on the PATH, no ~/.grok yet] new .grok/config.toml
+[4j no grok command, no ~/.grok] absent
 
 == 5. running apps
     claude       ['Claude.exe']

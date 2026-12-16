@@ -355,11 +355,12 @@ def short(r, keys=("kerning_used", "kerning_source", "measured_heights", "smalle
 r = run(pairs=[["ha", "hb"]], references=[["ha", "ha"]])
 e = r["results"][0]
 print("m1 rectangles:", short(e))
-print("   predicted : gap 50 + 0 + 60 = 110 at every height, limited 110, target ha:ha 100 -> suggestion -10, closest 110 (then 100)")
+print("   predicted : gap 50 + 0 + 60 = 110 at every height, limited 110, references ha:ha 100 -> 0 + 0.25 x (100 - 110) = -2.5 -> -3 "
+      "(half away from zero; Python's round gives -2), closest 110 (then 107)")
 print("   target    :", e["target"], "| depth", r["depth"], r["depth_source"][:30], "| step", r["step"], "| rows", len(e["profile"]), e["profile"][:2])
 print("   reads     :", [(m, p.split("?")[0]) for m, p, h in LOG])
 r = run(pairs=[["ha", "hb"]])
-print("m1b self-pair fallback:", r["results"][0]["target"]["source"], "| target", r["results"][0]["target"]["mean_limited_gap"], "(ha:ha 100, hb:hb 120) | suggestion", r["results"][0]["suggested_kerning"])
+print("m1b self-pair fallback:", r["results"][0]["target"]["source"], "| target", r["results"][0]["target"]["smallest_gap_unkerned"], "(ha:ha 100, hb:hb 120) | suggestion", r["results"][0]["suggested_kerning"])
 
 # 2. what if
 r = run(pairs=[["ha", "hb", -30]], references=[["ha", "ha"]], profile=False)
@@ -375,7 +376,7 @@ D = 100.0
 mean_lim0 = sum(0 + min(600 - 330, D) + 40 + min(x_left_o(y) - 40, D) for y in range(0, 521)) / 521
 print("m3 T:o       :", short(e))
 print("   predicted : heights 0..520, smallest raw 270 + 40 - 80 = 230 at y 260, mean limited with no kerning (exact circle) %.2f, "
-      "so with -80: %.2f; suggestion 100 - %.2f = %d" % (mean_lim0, mean_lim0 - 80, mean_lim0, srv._round_half_away(100 - mean_lim0)))
+      "so with -80: %.2f; suggestion 0.25 x (100 - 310) = -52.5 -> -53" % (mean_lim0, mean_lim0 - 80))
 print("   current   :", e["current_kerning"], "| checks:", srv._mp_build_glyph("o", GLYPHS["o"], srv.analyze_outline(copy.deepcopy(GLYPHS["o"])))["check"])
 
 # 4. cases that cannot be measured, never a 0
@@ -405,13 +406,18 @@ print("m6 modern     :", short(e), "| open contours left out:", e.get("open_cont
 # 7. rounding halves away from zero; beyond the UPM; a collision; reaching in without touching
 print("m7 _round_half_away:", [srv._round_half_away(v) for v in (2.5, -2.5, 0.5, -0.5, 1.4, -1.6, 10.5, -10.5)], "| Python round:", [round(v) for v in (2.5, -2.5, -10.5)])
 r = run(pairs=[["ha", "hc"]], references=[["ha", "ha"]], profile=False)
-print("m7b half unit:", short(r["results"][0]), "(100 - 110.5 = -10.5 -> -11)")
-r = run(pairs=[["ha", "hb"]], references=[["far", "far"]], profile=False)
-print("m7c beyond the UPM:", r["results"][0]["suggested_kerning"], r["results"][0].get("suggestion_beyond_upm"))
-r = run(pairs=[["ha", "hb"]], references=[["zz", "zz"]], profile=False)
+print("m7b fraction  :", short(r["results"][0]), "(0.25 x (100 - 110.5) = -2.625 -> -3; the exact half is m1)")
+GLYPHS["far2"] = legacy("far2", rect_nodes(2500, 0, 2600, 700), 6000)     # v0.126: self-pair gap 5900
+GLYPHS["deep"] = legacy("deep", rect_nodes(-300, 0, 600, 700), 300)       # v0.126: sidebearings -300 / -300, self-pair gap -600
+r = run(pairs=[["ha", "hb"]], references=[["far2", "far2"]], profile=False)
+print("m7c beyond the UPM:", r["results"][0]["suggested_kerning"], r["results"][0].get("suggestion_beyond_upm"),
+      "(predicted 0.25 x (5900 - 110) = 1447.5 -> 1448, True)")
+r = run(pairs=[["ha", "hb"]], references=[["deep", "deep"]], profile=False)
 print("m7d collision :", short(r["results"][0]), "| note:", r["results"][0].get("collision_note"))
-r = run(pairs=[["lp", "dot"]], references=[["neg", "neg"]], profile=False)
+print("    predicted : 0.25 x (-600 - 110) = -177.5 -> -178, collides (110 - 178 <= 0), limit -109, closest 0 at it")
+r = run(pairs=[["lp", "dot"]], references=[["deep", "deep"]], profile=False)
 print("m7e reaches in:", short(r["results"][0]), "| note:", r["results"][0].get("collision_note"))
+print("    predicted : 0.25 x (-600 - 0) = -150; the dot lands at 150..200 inside lp's open side, 50 from its stem: collides, note")
 _ins = r["agent_instruction"]
 print("m7f collision told (0.118):", "When collides is true, say so with the suggestion" in _ins,
       "| touch or reach past:", "only reach past each other without touching otherwise" in _ins,
@@ -503,8 +509,8 @@ for nm in ("qo", "mqo"):
     e = r["results"][0]
     print("m15", nm, ":", short(e, ("measured_heights", "smallest_gap", "mean_limited_gap", "status", "suggested_kerning")),
           "| row 455:", [x for x in e["profile"] if x["y"] == 455])
-print("    predicted : smallest 50 + 40 = 90 at y 260; row 455: t 0.5, x 300 - 195 = 105, gap 155; mean limited %.2f; suggestion %d"
-      % (q_mean0, srv._round_half_away(100 - q_mean0)))
+print("    predicted : smallest 50 + 40 = 90 at y 260; row 455: t 0.5, x 300 - 195 = 105, gap 155; mean limited %.2f; suggestion "
+      "0.25 x (100 - 90) = 2.5 -> 3" % q_mean0)
 r = run(pairs=[["dome", "ha"]], references=[["ha", "ha"]], step=50)
 e = r["results"][0]
 print("m15 dome:", short(e, ("measured_heights", "smallest_gap", "status")), "| rows 300, 450, 500:", [x for x in e["profile"] if x["y"] in (300, 450, 500)])
@@ -522,10 +528,32 @@ srv._call_listener_post = _post16
 print("m16b UPM 2048: depth", r2["depth"], "| step", r2["step"])
 ins = r["agent_instruction"]
 print("m16c instruction: permission sentence:", "apply it with set_kerning only after the person's permission" in ins,
-      "| unkerned-pairs warning:", "pairs the designer had left unkerned" in ins, "| no '54 units':", "54 units" not in ins,
-      "| names 12.5 %:", "12.5 % of the em" in ins)
+      "| unkerned-pairs warning:", "pairs they had left unkerned" in ins, "| no '54 units':", "54 units" not in ins,
+      "| depth does not move the suggestion:", "does not change the suggestion" in ins)
 print("m16d description: permission sentence:", "only after the person's permission" in srv.measure_pair_spacing.__doc__,
-      "| 12.5 %:", "defaults to 12.5 % of the em" in srv.measure_pair_spacing.__doc__, "| server", srv.SERVER_VERSION)
+      "| 12.5 %:", "defaults to 12.5 % of the em" in srv.measure_pair_spacing.__doc__,
+      "| not the suggestion:", "not the suggestion" in srv.measure_pair_spacing.__doc__, "| server", srv.SERVER_VERSION)
+
+# 17. v0.126: the suggestion rests on the smallest gaps and keeps the references' kerning
+r = run(pairs=[["T", "o"]], references=[["T", "o"]], profile=False)
+e = r["results"][0]
+print("m17 a reference pair:", short(e, ("suggested_kerning", "change_from_current", "collides")), "| target:", e["target"])
+print("    predicted : the pair is its own reference: -80 + 0.25 x (310 - 310) = -80, change 0")
+r = run(pairs=[["ha", "hb"]], references=[["T", "o"], ["ha", "ha"]], profile=False)
+print("m17b two references:", r["results"][0]["suggested_kerning"], "(predicted -40 + 0.25 x (205 - 110) = -16.25 -> -16)")
+GLYPHS["gp"] = legacy("gp", rect_nodes(50, 0, 100, 100) + rect_nodes(50, 500, 100, 600), 150)   # ink only below 100 and above 500
+GLYPHS["mid"] = legacy("mid", rect_nodes(50, 200, 100, 400), 150)                              # ink only between 200 and 400
+r = run(pairs=[["gp", "mid"]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+print("m18 no common height:", e["suggested_kerning"], "|", e["suggestion_withheld"], "| smallest:", e["smallest_gap"], "| collides:", "collides" in e)
+r = run(pairs=[["ha", "hb"]], references=[["gp", "mid"]], profile=False)
+e = r["results"][0]
+print("m18b reference without it:", e["suggested_kerning"], "|", e["suggestion_withheld"])
+r = run(pairs=[["T", "o"]], references=[["ha", "ha"]], profile=False)
+e = r["results"][0]
+t = e["target"]
+print("m19 from the reply's own fields:", srv._round_half_away(t["kerning"] + 0.25 * (t["smallest_gap_unkerned"] - (e["smallest_gap"]["gap"] - e["kerning_used"]))),
+      "== suggested", e["suggested_kerning"])
 
 # ======================= v0.117: render_glyph_line (faked listener replies, the same fonts as above) =======================
 print("\n==== v0.117 render_glyph_line ====")

@@ -23,7 +23,7 @@ License: [LICENSE](LICENSE). Glyphbridge is free, commercial use included, for i
 Make sure you have these installed on your computer before installing Glyphbridge:
 - FontLab 8
 - Python 3.14 or newer (3.15 tested)
-- An AI app that can start a local (stdio) MCP server. Tested: Claude Desktop, ChatGPT Desktop, Antigravity
+- An AI app that can start a local (stdio) MCP server. Tested: Claude Desktop, ChatGPT Desktop, Antigravity, Grok Build's desktop app
 
 ## Install Glyphbridge on Windows (tested)
 
@@ -53,7 +53,7 @@ Run the installer again after downloading a new version: it updates what changed
 4. Register the server in your AI app, with your own folder path, as described for your app below.
 5. Fully quit your AI app (**including its tray icon**) and start it again.
 
-Every app needs the same three values: `command` (the venv's `python.exe`), `args` (the full path of `glyphbridge_mcp_server.py`) and `cwd` (the repository folder).
+Every app needs the same three values: `command` (the venv's `python.exe`), `args` (the full path of `glyphbridge_mcp_server.py`) and `cwd` (the repository folder). The Grok Build blocks leave `cwd` out.
 
 ### Claude Desktop
 
@@ -88,7 +88,21 @@ Use **Work** or **Codex** mode: In ChatGPT Desktop a plain chat has no Glyphbrid
 
 Quit Antigravity (if it is still open), then go to `%USERPROFILE%\.gemini\config\mcp_config.json` and open it in a text editor (it may be empty). The `"mcpServers"` block you need to put there is the same one shown for Claude Desktop. If it is empty, put the block inside top-level braces `{ }`; otherwise add only the `"glyphbridge-fontlab"` entry to its `"mcpServers"`. Start Antigravity and open **⋮ > Settings > Conversations**: under Customizations, **Show breakdown** lists `glyphbridge-fontlab`. Approve each tool when asked.
 
-### Grok Build (not tested yet)
+### Grok Build (the desktop app tested; the `grok` command not tested yet)
+
+Grok Build's desktop app is installed as Cursor (its program is `Cursor.exe`) and reads `%USERPROFILE%\.cursor\mcp.json`, which Cursor reads too. Quit the app, then add this inside the file's top-level braces (make the file if it is missing; if it already has an `"mcpServers"` block, add only the `"glyphbridge-fontlab"` entry to it):
+
+```json
+"mcpServers": {
+  "glyphbridge-fontlab": {
+    "type": "stdio",
+    "command": "C:\\path\\to\\Glyphbridge-FontLab-MCP\\venv\\Scripts\\python.exe",
+    "args": ["C:\\path\\to\\Glyphbridge-FontLab-MCP\\glyphbridge_mcp_server.py"]
+  }
+}
+```
+
+Start the app again: its **MCPs** list shows `glyphbridge-fontlab`. In our test the desktop app did not read `.grok\config.toml`.
 
 For the `grok` command, add this block at the end of `%USERPROFILE%\.grok\config.toml` (make the file if it is missing):
 
@@ -97,8 +111,6 @@ For the `grok` command, add this block at the end of `%USERPROFILE%\.grok\config
 command = "C:\\path\\to\\Glyphbridge-FontLab-MCP\\venv\\Scripts\\python.exe"
 args = ["C:\\path\\to\\Glyphbridge-FontLab-MCP\\glyphbridge_mcp_server.py"]
 ```
-
-Grok Build's desktop app reads `%USERPROFILE%\.cursor\mcp.json` instead, which Cursor reads too: the same entry as for Claude Desktop, with `"type": "stdio"` added and no `cwd`.
 
 ### Other AI apps
 

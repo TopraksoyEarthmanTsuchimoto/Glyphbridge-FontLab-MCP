@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  installer (v1.0.1)
+Glyphbridge-FontLab-MCP  -  installer (v1.0.2)
 ===============================================
 Sets up Glyphbridge on this computer (Windows or macOS) in one run:
 
@@ -38,7 +38,7 @@ import shutil
 import subprocess
 import sys
 
-INSTALLER_VERSION = "1.0.1"   # keep identical to the header line "installer (vX.Y.Z)" (a test compares them)
+INSTALLER_VERSION = "1.0.2"   # keep identical to the header line "installer (vX.Y.Z)" (a test compares them)
 MIN_PYTHON = (3, 14)
 MCP_REQUIREMENT = "mcp==2.2.0"
 MCP_VERSION = "2.2.0"
@@ -54,6 +54,8 @@ FONTLAB_FILES = (LISTENER_FILE, TOGGLE_FILE)
 # "fields": the keys Glyphbridge's entry gets there. "running": (executable name, part of its path or None), lower case.
 # "create": whether the file may be made when it is missing (only where the app's documentation says so, or the app
 # made its folder). "found": folders (relative to the base folders) whose existence shows that the app is installed.
+# The Grok Build (terminal) row has none: ~/.grok is also made by Grok Build's desktop app for its own files (GB 2995),
+# so only an existing config.toml or the "grok" command on the PATH shows the terminal app (installer 1.0.2).
 ROWS = (
     {"key": "claude", "apps": "Claude Desktop", "format": "json", "fields": ("command", "args", "cwd"),
      "win": {"candidates": (("localappdata", "Claude-Data", "*", "claude_desktop_config.json"),
@@ -81,9 +83,9 @@ ROWS = (
              "create": True, "running": (("antigravity ide", None), ("antigravity", None), ("agy", None))},
      "manual": "Start Antigravity once, quit it fully and run the installer again, or add it by hand to ~/.gemini/config/mcp_config.json"},
     {"key": "grok", "apps": "Grok Build (terminal)", "format": "toml", "fields": ("command", "args"),
-     "win": {"candidates": (("home", ".grok", "config.toml"),), "found": (("home", ".grok"),), "create": True,
+     "win": {"candidates": (("home", ".grok", "config.toml"),), "found": (), "create": True,
              "path_command": "grok", "running": (("grok.exe", None),)},
-     "mac": {"candidates": (("home", ".grok", "config.toml"),), "found": (("home", ".grok"),), "create": True,
+     "mac": {"candidates": (("home", ".grok", "config.toml"),), "found": (), "create": True,
              "path_command": "grok", "running": (("grok", None),)},
      "manual": "Add it by hand to ~/.grok/config.toml"},
     {"key": "cursor", "apps": "Grok Build's desktop app and Cursor", "format": "json", "fields": ("type", "command", "args"),

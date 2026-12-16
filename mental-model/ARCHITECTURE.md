@@ -63,7 +63,7 @@ Every write is reported as successful only after a re-read agrees. Drawings are 
 | components | `add_component`, `remove_component` | POST `/glyph/component`, POST `/glyph/component/remove` | [reading](topics/reading.md) |
 | kerning | `get_kerning`, `set_kerning`, `get_kerning_groups`, `remove_kerning`; class sides `@name` in both writes; `rename_kerning_group`, `remove_kerning_group` (a Yes/No in FontLab), `create_kerning_group`, `change_kerning_group_members` | GET/POST `/kerning/pairs`, POST `/kerning/set`, GET/POST `/kerning/groups`, POST `/kerning/remove`, POST `/kerning/group/rename`, POST `/kerning/group/remove`, POST `/kerning/group/create`, POST `/kerning/group/members`; `@name` sides on both (the current master's table of the font in front; with several fonts open, matched by path) | [kerning](topics/kerning.md) |
 | picture | `render_glyph_line` (reads only; a PNG of a line of glyphs drawn by the server from the outlines, the widths and the kerning, 'what if' values drawn only; server 0.117, a research build) | GET `/glyph/outline`, GET `/glyph/width`, POST `/kerning/pairs` | [spacing](topics/spacing.md) §8 |
-| spacing | `measure_pair_spacing` (reads only; the gaps, the depth-limited mean and the suggested kerning computed by the server, server 0.114; default depth 12.5 % since 0.116) | GET `/glyph/outline`, POST `/kerning/pairs` | [spacing](topics/spacing.md) |
+| spacing | `measure_pair_spacing` (reads only; the gaps, the depth-limited mean and the suggested kerning computed by the server, server 0.114; default depth 12.5 % since 0.116; the suggestion rests on the smallest gaps since 0.126) | GET `/glyph/outline`, POST `/kerning/pairs` | [spacing](topics/spacing.md) |
 | collisions | `scan_kerning_collisions` (reads only; every pair of a glyph set checked for a clash at its current kerning, ranked by letter-pair frequency per language, at most 50 flags a reply with a picture; server 0.119–0.120); `mark_intended_collisions` (marks kept in the font's `packageLib`; 0.120 / listener 0.246) | GET `/glyph/outline`, POST `/kerning/pairs`, GET/POST `/font/intended-collisions` | [spacing](topics/spacing.md) §9–10 |
 | transforms | `expand_transformation` (preview first, the person's yes in chat; the recursive change mark) | POST `/glyph/expand` | [transforms-and-undo](topics/transforms-and-undo.md) |
 | listener start | `set_listener_starts_with_fontlab` (a Yes/No in FontLab; the same setting as a Scripts-menu file) | GET/POST `/listener/starts-with-fontlab` | [server-and-endpoints](topics/server-and-endpoints.md) |
@@ -85,7 +85,7 @@ Which version brought each tool and feature: [WHAT-WORKS.md](WHAT-WORKS.md); wha
 README.md, LICENSE, AGENTS.md, CLAUDE.md, CODEX.md, GEMINI.md, .mcp.json, .gitattributes, .gitignore
 glyphbridge_mcp_server.py, glyphbridge_fontlab_mcp_listener.py   (root: tests read them from here)
 Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py   (Scripts-menu file, 0.244)
-install.py      the installer (v1.0; ROADMAP P8)
+install.py      the installer (v1.0.2; ROADMAP P8)
 glyphbridge_letter_pairs.json   letter-pair counts the scan ranks by (scripts/build_letter_pairs.py; server 0.120)
 tests/          run_all.py, five harnesses, expected_*.txt, README.md
 scripts/        capture-fontlab.ps1, fontlab-window.ps1 (Windows; RUNBOOK.md), build_letter_pairs.py

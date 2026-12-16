@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.123)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.126)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.123"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.126"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1526,7 +1526,8 @@ def read_glyph_sidebearings(name: str) -> dict:
 
 
 _KERN_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,63}$")
-_KERN_CONFIRM_ABOVE = 250     # more pairs than this need the person's approval (confirmed_large_read=true); there is no upper limit
+_KERN_READ_CONFIRM_ABOVE = 750  # v0.125: more pairs than this in one get_kerning read need the person's approval (confirmed_large_read=true); no upper limit
+_KERN_CONFIRM_ABOVE = 250     # the same approval for kerning writes and removals (pairs), group reads (groups or names) and member changes (glyphs)
 
 
 def _named_master_wording(text: str) -> str:
@@ -1548,7 +1549,7 @@ _KERN_INSTRUCTION = (
     "'source' says which kind of entry gave the value: 'glyph : glyph' (a direct pair), 'glyph : class' or 'class : glyph' (an exception against a class, "
     "with right_class or left_class naming it), 'class : class' (both classes named), or 'none' (FontLab has no entry: value 0, kerned false). "
     "Report the source as given; never guess whether a value comes from a class. An entry can hold 0 on purpose (kerned false, but a source other than 'none'). "
-    "A result with an 'error' was NOT read: never treat it as zero kerning. Other masters, feature-based (GPOS lookup) and contextual kerning are NOT covered by this tool. "
+    "A result with an 'error' was NOT read: never treat it as zero kerning. Only one master's table was read. Feature-based (GPOS lookup) and contextual kerning are NOT covered by this tool. "
     "Only the pairs you asked for were read; do not request the whole table."
 )
 _KERN_SOURCES = ("glyph : glyph", "glyph : class", "class : glyph", "class : class", "none")
@@ -1710,10 +1711,10 @@ def read_kerning(pairs: Any = None, text: Any = None, confirmed_large_read: Any 
         clean_text = _kern_text(text)
         expected = [None] * (len(clean_text) - 1)
         payload = {"text": clean_text}
-    large = len(expected) > _KERN_CONFIRM_ABOVE
+    large = len(expected) > _KERN_READ_CONFIRM_ABOVE
     if large and confirmed_large_read is not True:
         raise ToolError(
-            f"This request would read {len(expected)} kerning pairs, more than the {_KERN_CONFIRM_ABOVE}-pair threshold, and nothing was read. "
+            f"This request would read {len(expected)} kerning pairs, more than the {_KERN_READ_CONFIRM_ABOVE}-pair threshold, and nothing was read. "
             "Do NOT repeat the call yet. A large read costs many tokens: tell the person how many pairs you want to read and why, and ask whether they approve. "
             "Only after they have said yes, call get_kerning again with the same arguments and confirmed_large_read=true. Never set that flag without the person's approval.")
     # v0.33: listener 0.104 reads the master's table with class-aware keys; older listeners can report false zeros and class values (P0.8)
@@ -6037,6 +6038,9 @@ _MEASURE_MAX_REFERENCES = 10
 _MEASURE_DEPTH_SHARE = 0.125     # v0.116 (the user's choice): the default depth, 12.5 % of the UPM. Arial with its unkerned pairs (2851): held-out
                                  # 54.5 against 65.0 at 15 %; R1 (2852-2861): better than 15 % in Arial, Candara and Gabriola (49.8 / 67.1,
                                  # 42.4 / 61.0, 104.6 / 119.5). v0.115 had 15 %, chosen on Arial's kerned pairs only (2849)
+_MEASURE_SUGGEST_SHARE = 0.25    # v0.126 (the user's choice, design (a) of 2026-12-16): the suggestion takes this share of the difference in
+                                 # smallest gaps. Font files only: median miss on kerned pairs 20.4 and 11.1 per 1000 em (11 and 29 fonts),
+                                 # against 36.8 and 21.7 for the depth-limited mean of v0.114-0.125 (topics/kerning-research.md)
 _MEASURE_STEP_SHARE = 0.02       # the default step of the reported rows: 2 % of the UPM
 _MEASURE_CHECK_TOLERANCE = MARGIN_TOLERANCE   # the profile's extremes against FontLab's sidebearings, as the outline read checks them
 _MEASURE_MAX_HEIGHT = 50000      # font units: a taller glyph is not sliced
@@ -6374,15 +6378,17 @@ _MEASURE_INSTRUCTION = (
     "where both glyphs have ink: the left glyph's white space there (advance width minus its rightmost ink), plus the kerning, plus the "
     "right glyph's white space (its leftmost ink); a negative gap means the glyphs reach past each other at that height. "
     "mean_limited_gap counts each glyph's white space only up to depth behind its outermost ink, so a deep open side (under a T's bar, the "
-    "open side of an L) counts only that far, and a height where a glyph has no ink counts the full depth. suggested_kerning is the "
-    "whole-unit kerning that brings mean_limited_gap to the target, the mean limited gap of the reference pairs at their own kerning "
-    "(target.source says when the pair's own glyphs against themselves were used because no references were given; then say so). It is a "
-    "starting point for the designer, not a verdict: report it with the target, its references and the depth, and apply it "
-    "with set_kerning only after the person's permission. The default depth, 12.5 % of the em, was chosen on three fonts (Arial, "
-    "Candara, Gabriola); there the suggestions were about 2.5 % of the em from the designers' kerning, and in most pairs the designer "
-    "had left unkerned they suggested kerning anyway (of the pairs they said needed kerning, the designer had kerned only 2-16 %): say "
-    "so when the default was used, and tell the person when you report a suggestion for a pair that has no kerning. collides true means the suggestion leaves no horizontal gap at some "
-    "height; collision_limit is the most negative whole value that still leaves one. When collides is true, say so with the "
+    "open side of an L) counts only that far, and a height where a glyph has no ink counts the full depth; it is a measurement only and "
+    "does not change the suggestion. suggested_kerning is the reference pairs' mean kerning plus a quarter of the difference between their "
+    "mean smallest gap without kerning (target.smallest_gap_unkerned; their mean kerning is target.kerning) and this pair's smallest gap "
+    "without kerning (smallest_gap.gap minus kerning_used), in whole units (target.source says when the pair's own glyphs against "
+    "themselves were used because no references were given; then say so). So a reference pair keeps its kerning, and a pair looser than "
+    "the references is not pulled closer than they are. It is a starting point for the designer, not a verdict: report it with the "
+    "target and its references, and apply it with set_kerning only after the person's permission. In tests on letter pairs from font "
+    "files it typically differed from the designers' kerning by 1-2 % of the em on pairs they had kerned, asked for about half their "
+    "value where they had kerned hard, and gave a value to most pairs they had left unkerned, 2 % of the em or more to about 1 in 9 of "
+    "them (punctuation does worse): tell the person when you report a suggestion for a pair that has no kerning. collides true means the "
+    "suggestion leaves no horizontal gap at some height; collision_limit is the most negative whole value that still leaves one. When collides is true, say so with the "
     "suggestion: it leaves no horizontal gap at some height. The outlines then touch or overlap when closest_distance_at_suggestion "
     "(closest_distance when the suggestion is the current value) is 0, and only reach past each other without touching otherwise "
     "(collision_note). Name collision_limit as the most negative kerning that still leaves a horizontal gap. An overlap can be the "
@@ -6490,8 +6496,11 @@ def measure_pairs(pairs: Any = None, text: Any = None, references: Any = None, d
         m = _mp_pair(ga, gb, depth_used)
         if m is None:
             return None, f"the glyphs of the reference {a}:{b} share no height"
-        row = {"pair": [a, b], "kerning": e["value"], "mean_limited_gap": _mp_r(m["mean_limited"] + e["value"])}
-        return (row, ga["reasons"] + [r for r in gb["reasons"] if gb is not ga]), None
+        if m["smallest"] is None:
+            return None, f"the glyphs of the reference {a}:{b} have ink at no common height"
+        gap = m["smallest"][0]                                 # without kerning
+        row = {"pair": [a, b], "kerning": e["value"], "smallest_gap_unkerned": _mp_r(gap)}
+        return (row, gap, ga["reasons"] + [r for r in gb["reasons"] if gb is not ga]), None
 
     shared_target = None
     if refs is not None:
@@ -6500,8 +6509,8 @@ def measure_pairs(pairs: Any = None, text: Any = None, references: Any = None, d
             got, why = reference(a, b)
             if got is None:
                 break
-            rows.append(got[0])
-            reasons.extend(got[1])
+            rows.append(got[:2])
+            reasons.extend(got[2])
         shared_target = (None, why) if why else (rows, reasons)
 
     out, total_rows = [], 0
@@ -6551,32 +6560,35 @@ def measure_pairs(pairs: Any = None, text: Any = None, references: Any = None, d
                 if got is None:
                     rows, target_why = None, why
                     break
-                rows.append(got[0])
-                ref_reasons.extend(got[1])
+                rows.append(got[:2])
+                ref_reasons.extend(got[2])
         if rows is not None:
-            target = sum(r["mean_limited_gap"] for r in rows) / len(rows)
-            entry["target"] = {"mean_limited_gap": _mp_r(target), "source": source, "references": rows}
+            target_gap = sum(gap for _row, gap in rows) / len(rows)          # the references' smallest gaps without kerning
+            target_kern = sum(row["kerning"] for row, _gap in rows) / len(rows)
+            entry["target"] = {"smallest_gap_unkerned": _mp_r(target_gap), "kerning": _mp_r(target_kern), "source": source,
+                               "references": [row for row, _gap in rows]}
             reasons += [r for r in ref_reasons if r not in reasons]
         else:
-            entry["target"] = {"mean_limited_gap": None, "source": source, "why_none": target_why}
+            entry["target"] = {"smallest_gap_unkerned": None, "kerning": None, "source": source, "why_none": target_why}
         entry["status"] = "unverified" if reasons else "verified"
         if reasons:
             entry["unverified_reasons"] = reasons
-        if rows is not None and not reasons:
-            s = _round_half_away(target - m["mean_limited"])
+        if rows is not None and not reasons and m["smallest"] is not None:
+            gap = m["smallest"][0]                                           # without kerning, as the references'
+            # v0.126: the references' kerning, plus a share of how much looser or tighter this pair is than they are.
+            # Rounded to 6 places first, so a solved curve's last digits cannot move an exact half.
+            s = _round_half_away(round(target_kern + _MEASURE_SUGGEST_SHARE * (target_gap - gap), 6))
             entry["suggested_kerning"] = s
             entry["change_from_current"] = s - e["value"]
             if _num(upm) and abs(s) > upm:
                 entry["suggestion_beyond_upm"] = True
-            if m["smallest"] is not None:
-                entry["collides"] = m["smallest"][0] + s <= 0
-                entry["collision_limit"] = math.floor(-m["smallest"][0]) + 1
-            else:
-                entry["collides"] = False
+            entry["collides"] = gap + s <= 0
+            entry["collision_limit"] = math.floor(-gap) + 1
         else:
             entry["suggested_kerning"] = None
             entry["suggestion_withheld"] = ("the measurement is unverified (see unverified_reasons)" if reasons
-                                            else f"no target: {target_why}")
+                                            else f"no target: {target_why}" if rows is None
+                                            else "the two glyphs have ink at no common height, so there is no gap to compare")
         entry["closest_distance"] = _mp_r(_mp_distance(gl, gr, m, k), 1)
         if entry.get("suggested_kerning") is not None and entry["suggested_kerning"] != k:
             entry["closest_distance_at_suggestion"] = _mp_r(_mp_distance(gl, gr, m, entry["suggested_kerning"]), 1)
@@ -6608,7 +6620,7 @@ def measure_pairs(pairs: Any = None, text: Any = None, references: Any = None, d
     reply: dict = {"mode": "pairs" if pairs is not None else "text", "count": len(out),
                    "units_per_em": _tidy_number(upm) if _num(upm) else None, "depth": _tidy_number(depth_used),
                    "depth_source": ("given" if depth is not None else
-                                    f"default: {_MEASURE_DEPTH_SHARE:.1%} of the em, chosen on Arial, Candara and Gabriola, a starting value"),
+                                    f"default: {_MEASURE_DEPTH_SHARE:.1%} of the em; it changes mean_limited_gap, not the suggestion"),
                    "step": _tidy_number(step_used), "results": out}
     instruction = _MEASURE_INSTRUCTION
     if total_rows > _MEASURE_MAX_ROWS and confirmed_large_read is not True:
@@ -7106,7 +7118,7 @@ def scan_collisions(glyphs: Any = None, text: Any = None, first_flag: Any = None
     if not names:
         raise ToolError("None of the characters has a glyph in this font, so nothing could be scanned. Nothing was changed.")
     pairs = [(a, b) for a in names for b in names]
-    # DECISIONS 2026-12-12: a scan reads without asking (its reads never reach the chat), so the 250-pair confirmation of get_kerning,
+    # DECISIONS 2026-12-12: a scan reads without asking (its reads never reach the chat), so the large-read confirmation of get_kerning,
     # which guards the reply's size, is given here by the tool itself; the reply holds at most 50 flags.
     kern = read_kerning(pairs=[list(p) for p in pairs], confirmed_large_read=True)
     kmap = {p: e for p, e in zip(pairs, kern["results"])}
@@ -7707,7 +7719,7 @@ def get_kerning(pairs: list[list[str]] | None = None, text: str | None = None, c
     Give exactly one of: pairs, a list of [left, right] glyph names such as [["A", "V"], ["T", "o"]], or text,
     a string of 2 or more characters such as "AVATAR" whose neighbouring characters are looked up (each character must map to
     exactly one glyph by its primary Unicode, otherwise that pair answers an error). Never ask for the whole kerning table: read only what the task needs.
-    There is no upper limit, but more than 250 pairs (text: more than 251 characters) in one call is refused until the PERSON has approved it:
+    There is no upper limit, but more than 750 pairs (text: more than 751 characters) in one call is refused until the PERSON has approved it:
     warn them that a large read costs many tokens, say how many pairs and why, ask for approval, and only after they said yes repeat the call with
     confirmed_large_read=true. Never set confirmed_large_read=true on your own.
     Values are in font units and are the numbers FontLab applies, read from the kerning table of the current master (or of the master named in master), class (group) kerning
@@ -7739,7 +7751,8 @@ def measure_pair_spacing(pairs: list[list[Any]] | None = None, text: str | None 
 
     references: up to 10 spacing reference pairs the font is already spaced by, such as [["n", "n"], ["o", "o"]] for lowercase,
     [["H", "H"], ["O", "O"]] for capitals or [["H", "o"]] for a mixed pair. Without references the pair's own glyphs against themselves
-    are used (for T:o, T:T and o:o), and the reply says so.
+    are used (for T:o, T:T and o:o), and the reply says so. In tests on font files the self-pairs came closer to the designers' kerning
+    on average than common references such as n:n or H:H, so give references when the person wants a particular spacing.
 
     How it measures: each glyph is sliced at every whole font unit of its height and at the exact height of every node and curve
     extreme; lines and curves are cut exactly. Open contours have no ink and are left out, with a note. The pair is measured over the
@@ -7747,15 +7760,16 @@ def measure_pair_spacing(pairs: list[list[Any]] | None = None, text: str | None 
     minus its rightmost ink) plus the kerning plus the right glyph's white space (its leftmost ink). smallest_gap gives the smallest raw
     gap and its height, refined to 0.01 units; mean_gap the mean over whole-unit heights. mean_limited_gap counts each glyph's white
     space only up to depth behind its outermost ink, so a deep open side (under a T's bar, the open side of an L) counts only that far; a
-    height where a glyph has no ink counts the full depth. depth (font units) defaults to 12.5 % of the em, chosen on three fonts (Arial, Candara, Gabriola), where the
-    suggestions were about 2.5 % of the em from the designers' kerning and suggested kerning for most pairs the designer had left
-    unkerned.
+    height where a glyph has no ink counts the full depth. depth (font units) defaults to 12.5 % of the em; it changes mean_limited_gap
+    and the profile's limited gaps, not the suggestion.
 
-    suggested_kerning: the whole-unit kerning (halves away from zero, as FontLab stores kerning) that brings mean_limited_gap to the
-    target, the mean limited gap of the references at their own kerning; change_from_current says how far that is from the current
-    value; suggestion_beyond_upm flags one set_kerning would refuse. collides true means the suggestion leaves no horizontal gap at some
-    height, and collision_limit is the most negative whole value that still leaves one. closest_distance (and
-    closest_distance_at_suggestion) is the shortest distance in any direction between the two outlines, about 0.1 unit accurate.
+    suggested_kerning: the references' mean kerning plus a quarter of (their mean smallest gap without kerning minus this pair's), in
+    whole font units (halves away from zero, as FontLab stores kerning), so a reference pair keeps its kerning. target gives those two
+    means (smallest_gap_unkerned and kerning) and each reference's own; change_from_current says how far the suggestion is from the
+    current value; suggestion_beyond_upm flags one set_kerning would refuse. collides true means the suggestion leaves no horizontal gap
+    at some height, and collision_limit is the most negative whole value that still leaves one. closest_distance (and
+    closest_distance_at_suggestion) is the shortest distance in any direction between the two outlines, about 0.1 unit accurate. No
+    suggestion is given, with the reason, when the pair or a reference has ink at no common height.
 
     profile (default true): rows at every step font units (default 2 % of the em) of the measured heights, with the raw gap ('no ink'
     where a glyph has none) and the depth-limited gap. More than 500 rows in one reply are left out unless confirmed_large_read is true;

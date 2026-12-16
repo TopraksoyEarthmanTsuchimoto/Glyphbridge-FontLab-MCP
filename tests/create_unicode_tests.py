@@ -1207,7 +1207,7 @@ srv._call_listener, srv._call_listener_post = _save18
 
 
 # ================= server v0.30: get_kerning (faked listener replies) =================
-print("\n==== 19. server 0.30 / 0.31: get_kerning reads selected pairs through POST /kerning/pairs; no upper limit, approval above 250 (faked listener replies) ====")
+print("\n==== 19. server 0.30 / 0.31: get_kerning reads selected pairs through POST /kerning/pairs; no upper limit, approval above 750 since 0.125 (faked listener replies) ====")
 _save19 = (srv._call_listener, srv._call_listener_post)
 K19 = {"version": "0.95", "reply": None, "paths": [], "posts": []}
 def _k19_get(path):
@@ -1252,6 +1252,13 @@ R1 = okreply([{"left": "A", "right": "V", "value": -152.0, "kerned": True}, {"le
 r = k19(R1, pairs=[["A", "V"], ["T", "o"], ["A", "B"], ["o", "o"]]); row19("19a pairs, tidy numbers         ", r)
 print("19b request sent                 :", k19reads(), "| timeout", K19["posts"][0][2], "| other requests", k19other(), "| changes", dict(srv._CHANGES))
 print("19c instruction                  :", r["agent_instruction"])
+# v0.124: the reply names what one call read; it no longer says the tool cannot cover other masters (it takes `master` since 0.105).
+print("19c2 one master's table          :", "Only one master's table was read." in r["agent_instruction"], "| says 'Other masters':", "Other masters" in r["agent_instruction"])
+srv._TARGET["name"] = "Bold"
+_r19c3 = k19(okreply([{"left": "A", "right": "V", "value": -152.0}], master="Bold", master_count=2), pairs=[["A", "V"]])["agent_instruction"]
+srv._TARGET["name"] = None
+print("19c3 the same with master Bold    :", "the kerning table of master Bold" in _r19c3, "only master Bold was read" in _r19c3, "Only one master's table was read." in _r19c3,
+      "| says 'Other masters':", "Other masters" in _r19c3)
 k19(okreply([{"left": "A", "right": "V", "value": 0, "kerned": False}]), pairs=[[" A ", "V "]]); print("19d names are stripped           :", k19reads())
 k19(okreply([{"left": "A", "right": "V", "value": 0, "kerned": False}]), pairs=(("A", "V"),)); print("19e tuple of tuples accepted     :", k19reads())
 TXT = okreply([{"chars": "AV", "left": "A", "right": "V", "value": -152.0, "kerned": True}, {"chars": "V ", "left": "V", "right": "space", "value": -37.0, "kerned": True},
@@ -1318,23 +1325,23 @@ for label, extra in (("19bt table_size 0", dict(table_size=0)), ("19bu table_siz
 r = k19(okreply([{"left": "A", "right": "V", "value": -1.0}], secret_extra=["x"]), pairs=[["A", "V"]]); print("19cg unknown top-level field dropped:", "secret_extra" not in r, "| keys", sorted(r))
 print("19ch no change counters, only the read:", dict(srv._CHANGES), "| other requests", k19other(), "| posts", len(K19["posts"]))
 
-print("--- v0.31: no upper limit, approval above 250")
+print("--- v0.31: no upper limit, approval above 250; 750 since v0.125")
 def many(n): return [{"left": "A", "right": "V", "value": -1.0}] * n
-r = k19(okreply(many(250)), pairs=[["A", "V"]] * 250); print("19cn 250 pairs: no approval needed :", isinstance(r, dict) and r["count"], "| flag in reply", isinstance(r, dict) and "large_read_confirmed" in r, "| requests", len(k19reads()))
-r = k19(okreply(many(251)), pairs=[["A", "V"]] * 251); print("19co 251 pairs: refused            :", r[:420], "| requests (incl. version)", len(K19["paths"]) + len(K19["posts"]))
-r = k19(okreply(many(251)), pairs=[["A", "V"]] * 251, confirmed_large_read=False); print("19cp 251 pairs, flag false: refused:", r[:60], "| requests", len(K19["paths"]) + len(K19["posts"]))
-r = k19(okreply(many(251)), pairs=[["A", "V"]] * 251, confirmed_large_read=True); print("19cq 251 pairs, approved           :", isinstance(r, dict) and (r["count"], r["errors"], r.get("large_read_confirmed")), "| requests", len(k19reads()), "| payload pairs", len(k19reads()[0][1]["pairs"]))
+r = k19(okreply(many(750)), pairs=[["A", "V"]] * 750); print("19cn 750 pairs: no approval needed :", isinstance(r, dict) and r["count"], "| flag in reply", isinstance(r, dict) and "large_read_confirmed" in r, "| requests", len(k19reads()))
+r = k19(okreply(many(751)), pairs=[["A", "V"]] * 751); print("19co 751 pairs: refused            :", r[:420], "| requests (incl. version)", len(K19["paths"]) + len(K19["posts"]))
+r = k19(okreply(many(751)), pairs=[["A", "V"]] * 751, confirmed_large_read=False); print("19cp 751 pairs, flag false: refused:", r[:60], "| requests", len(K19["paths"]) + len(K19["posts"]))
+r = k19(okreply(many(751)), pairs=[["A", "V"]] * 751, confirmed_large_read=True); print("19cq 751 pairs, approved           :", isinstance(r, dict) and (r["count"], r["errors"], r.get("large_read_confirmed")), "| requests", len(k19reads()), "| payload pairs", len(k19reads()[0][1]["pairs"]))
 for label, flag in (("19cr flag is the string yes", "yes"), ("19cs flag is 1", 1), ("19ct flag is a list", [True])):
-    r = k19(okreply(many(251)), pairs=[["A", "V"]] * 251, confirmed_large_read=flag); print(label.ljust(34), ":", str(r)[:90], "| requests", len(K19["paths"]) + len(K19["posts"]))
+    r = k19(okreply(many(751)), pairs=[["A", "V"]] * 751, confirmed_large_read=flag); print(label.ljust(34), ":", str(r)[:90], "| requests", len(K19["paths"]) + len(K19["posts"]))
 r = k19(okreply(many(3)), pairs=[["A", "V"]] * 3, confirmed_large_read=True); print("19cu flag true on a small read     :", r["count"], "| flag in reply", "large_read_confirmed" in r)
 r = k19(okreply(many(3)), pairs=[["A", "V"]] * 3, confirmed_large_read=False); print("19cv flag false on a small read    :", r["count"], "| flag in reply", "large_read_confirmed" in r)
 r = k19(okreply(many(1000)), pairs=[["A", "V"]] * 1000, confirmed_large_read=True); print("19cw 1000 pairs approved           :", r["count"], "| timeout", K19["posts"][0][2])
 r = k19(okreply(many(30000)), pairs=[["A", "V"]] * 30000, confirmed_large_read=True); print("19cx 30000 pairs approved          :", r["count"], "| timeout", K19["posts"][0][2], "| large flag", r.get("large_read_confirmed"))
 r = k19(okreply(many(1)), pairs=[["A", "V"]]); print("19cy small read timeout            :", K19["posts"][0][2], "| not below TIMEOUT_SECONDS", K19["posts"][0][2] >= srv.TIMEOUT_SECONDS)
-r = k19(okreply(many(250)), pairs=[["A", "V"]] * 250); print("19cz 250 pairs timeout             :", K19["posts"][0][2])
-r = k19(okreply(many(250), mode="text"), text="A" * 251); print("19da text of 251 chars = 250 pairs :", isinstance(r, dict) and r["count"])
-r = k19(okreply(many(251), mode="text"), text="A" * 252); print("19db text of 252 chars = 251 pairs :", r[:70], "| requests", len(K19["paths"]) + len(K19["posts"]))
-r = k19(okreply(many(251), mode="text"), text="A" * 252, confirmed_large_read=True); print("19dc same text, approved           :", isinstance(r, dict) and (r["count"], r.get("large_read_confirmed")), "| payload", {k: len(v) for k, v in k19reads()[0][1].items()})
+r = k19(okreply(many(750)), pairs=[["A", "V"]] * 750); print("19cz 750 pairs timeout             :", K19["posts"][0][2])
+r = k19(okreply(many(750), mode="text"), text="A" * 751); print("19da text of 751 chars = 750 pairs :", isinstance(r, dict) and r["count"])
+r = k19(okreply(many(751), mode="text"), text="A" * 752); print("19db text of 752 chars = 751 pairs :", r[:70], "| requests", len(K19["paths"]) + len(K19["posts"]))
+r = k19(okreply(many(751), mode="text"), text="A" * 752, confirmed_large_read=True); print("19dc same text, approved           :", isinstance(r, dict) and (r["count"], r.get("large_read_confirmed")), "| payload", {k: len(v) for k, v in k19reads()[0][1].items()})
 r = k19(okreply(many(2999), mode="text"), text="AV" * 1500, confirmed_large_read=True); print("19dd 3000 characters approved      :", isinstance(r, dict) and r["count"])
 r = k19(okreply(many(300)), pairs=[["A", "V"]] * 299 + [["A", "bad name"]]); print("19de invalid name beats threshold  :", r[:70], "| requests", len(K19["paths"]) + len(K19["posts"]))
 r = k19(okreply(many(300)), pairs=[["A", "V"]] * 300, confirmed_large_read=True, text="AV") if False else k19(okreply(many(300)), pairs=[["A", "V"]] * 300, text="AV", confirmed_large_read=True); print("19df both inputs still refused     :", r[:60])
@@ -1372,7 +1379,7 @@ r = k19(okreply(many(1)), pairs=[["A", "V"]]); print("19di request shape        
 r = k19(okreply(many(1), mode="text"), text="AV"); print("19dj text request shape            :", k19reads()[0][0], k19reads()[0][1], "| only POST", k19other() == [])
 r = k19(okreply(many(2)), pairs=[(" A ", "V "), ("T", " o")]); print("19dk payload: stripped lists       :", k19reads()[0][1])
 r = k19(srv.ToolError("listener says no"), pairs=[["A", "V"]]); print("19dl transport error on POST       :", r)
-print("19dm refusal text mentions       :", all(w in k19(okreply(many(251)), pairs=[["A", "V"]] * 251) for w in ("251 kerning pairs", "250-pair threshold", "nothing was read", "ask whether they approve", "confirmed_large_read=true", "Never set that flag")))
+print("19dm refusal text mentions       :", all(w in k19(okreply(many(751)), pairs=[["A", "V"]] * 751) for w in ("751 kerning pairs", "750-pair threshold", "nothing was read", "ask whether they approve", "confirmed_large_read=true", "Never set that flag")))
 
 print("--- the tool")
 tool_src = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
@@ -1381,15 +1388,15 @@ import re as _re19
 print("19ci static scan                 : posts present", "_call_listener_post" in _body, "| change tracking", bool(_re19.search(r"_note_change|_mark_modified|_CHANGES|finish_changes", _body)),
       "| save", bool(_re19.search(r"\.save\(|save\(", _body)), "| GET listener calls", len(_re19.findall(r"_call_listener\(", _body)), "| requires 0.104", '_require_listener((0, 104), "get_kerning")' in _body, "| posts to the listener", len(_re19.findall(r"_call_listener_post\(", _body)))
 doc = srv.get_kerning.__doc__
-_need = ("exactly one of", "Never ask for the whole", "Needs listener v0.104", "never a zero", "more than 250 pairs", "confirmed_large_read=true", "Never set confirmed_large_read=true on your own", "no upper limit")
+_need = ("exactly one of", "Never ask for the whole", "Needs listener v0.104", "never a zero", "more than 750 pairs", "confirmed_large_read=true", "Never set confirmed_large_read=true on your own", "no upper limit")
 print("19cj docstring has the key phrases:", [w for w in _need if w not in doc] == [], "| missing", [w for w in _need if w not in doc])
 K19["reply"] = okreply([{"left": "A", "right": "V", "value": -152.0}]); K19["version"] = "0.104"
 _w = srv.get_kerning(pairs=[["A", "V"]]); _d = srv.read_kerning(pairs=[["A", "V"]]); print("19ck wrapper equals read_kerning (pairs):", _w == _d)
 K19["reply"] = okreply([{"chars": "AV", "left": "A", "right": "V", "value": -152.0}], mode="text"); print("19cl wrapper equals read_kerning (text) :", srv.get_kerning(text="AV") == srv.read_kerning(text="AV"), "| both None ->", k19(None, pairs=None, text=None)[:40])
-K19["reply"] = okreply([{"left": "A", "right": "V", "value": -1.0}] * 251)
-try: srv.get_kerning(pairs=[["A", "V"]] * 251); _w1 = "no error"
+K19["reply"] = okreply([{"left": "A", "right": "V", "value": -1.0}] * 751)
+try: srv.get_kerning(pairs=[["A", "V"]] * 751); _w1 = "no error"
 except srv.ToolError as e: _w1 = "refused"
-try: _w2 = srv.get_kerning(pairs=[["A", "V"]] * 251, confirmed_large_read=True)["count"]
+try: _w2 = srv.get_kerning(pairs=[["A", "V"]] * 751, confirmed_large_read=True)["count"]
 except srv.ToolError as e: _w2 = "refused"
 print("19cl2 wrapper passes the approval flag :", _w1, "/", _w2)
 print("19cm MIN_LISTENER_VERSION unchanged / server version:", srv.MIN_LISTENER_VERSION, srv.SERVER_VERSION)

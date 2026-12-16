@@ -1,0 +1,5 @@
+# Outputs hold kerning read from installed fonts, some of them commercial: never commit them.
+*.json
+*.png
+*.txt
+__pycache__/

@@ -20,7 +20,7 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 
 Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,750; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 6,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 9,000; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 7,250, `topics/kerning.md` 7,500, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
-**Reference totals:** 32,650 words including the root README, and 30,650 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
+**Reference totals:** 32,650 words including the root README and icons/LOGO.md, and 30,650 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
 ## Linked files (read when the task needs them; no budget unless noted)
 
@@ -34,7 +34,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) | hard rules for FontLab API calls, the proven calls and the legacy calls in use, and dead ends not to retry |
 | [RUNBOOK.md](RUNBOOK.md) | machine setup, restart rules, PowerShell conventions, re-verify steps, ready commands |
 | [WORK-MODES.md](WORK-MODES.md) | supervised and autonomous mode: what an agent does without asking, what stops it (budget 750) |
-| [LIVE-TESTS.md](LIVE-TESTS.md) | the K-series and T-series live tests in full |
+| [LIVE-TESTS.md](LIVE-TESTS.md) | every numbered live test in full, the K- and T-series and the later series |
 | [ROADMAP.md](ROADMAP.md) | work items P0–P8 and LAST; known limits |
 | [CHANGELOG.md](CHANGELOG.md) | one entry per release of the two scripts |
 | [LESSONS.md](LESSONS.md) | incidents and method lessons |
@@ -46,10 +46,13 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [topics/fonts-and-sync.md](topics/fonts-and-sync.md) | new fonts, unsynced layers, guard, auto sync, GUI refresh; research: [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md) |
 | [topics/kerning.md](topics/kerning.md) | how kerning is read and written; the research behind it is in [archive/kerning-research.md](archive/kerning-research.md) |
 | [topics/masters.md](topics/masters.md) | fonts with several masters: which layer the tools use, what a write changes, and where replies and checks fall short (MM, live) |
-| [topics/spacing.md](topics/spacing.md) | `measure_pair_spacing`: how a pair is measured, the suggested kerning, the default depth and its benchmark (PS, live); research for a kerning scan, collisions and pictures (R1–R4) |
+| [topics/spacing.md](topics/spacing.md) | `measure_pair_spacing`: how a pair is measured, the suggested kerning, the default depth and its benchmark (PS, live); research for a kerning scan, collisions and pictures (R1–R6); the built collision scan, `scan_kerning_collisions` |
+| [topics/kerning-research.md](topics/kerning-research.md) | proposing kerning: offline research on installed fonts (its rounds and predictions), live reads (3100, 3102–3106), the accent rule; design (a), the suggestion, built (server 0.126) |
+| [scripts/kerning-research/README.md](../scripts/kerning-research/README.md) | how to rerun the kerning research scripts; not part of the product |
 | [topics/refusals.md](topics/refusals.md) | every case a tool refuses or no tool supports yet: which tools refuse it, which handle it, what would lift it |
 | [topics/transforms-and-undo.md](topics/transforms-and-undo.md) | expanding an element transform (GUI and API, rounding), FontLab's history states, and which change mark lets Edit > Undo reverse an API edit (research only) |
 | [tests/README.md](../tests/README.md) | the test harnesses (kept in `tests/` by decision) |
+| `LOCAL-MACHINE.md` (root, not in the repository) | this computer's facts: FontLab version, Demo mode, test files |
 
 ## Archive
 
@@ -60,13 +63,13 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 - [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md): superseded decisions, entries moved or merged out of DECISIONS.md that are still in force, and the budget history.
 - [archive/WATCH-POINTS-settled.md](archive/WATCH-POINTS-settled.md): watch points settled or dropped, one line each.
 - [archive/refusals-retired-rows.md](archive/refusals-retired-rows.md): rows of the refusal register that no tool refuses any more, with dates and the run that closed them.
-- [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md): text moved out of CURRENT-STATUS.md: finished "Resume here" items and earlier "Last verified" lines.
+- [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md): text moved out of CURRENT-STATUS.md: finished "Resume here" items, earlier "Last verified" lines and, since 2026-12-16, the test-number list.
 - [archive/MAC-SESSION-PLAN-visit-2026-11-30.md](archive/MAC-SESSION-PLAN-visit-2026-11-30.md): the plan of the Mac visit (MC 3000–3084, 2026-11-30 to 2026-12-01), archived on 2026-12-03 with its progress line.
 - [archive/DL4-PLAN-rounds-2026-12-04.md](archive/DL4-PLAN-rounds-2026-12-04.md): the plan of the DL4 research rounds (listener 0.229, 2328–2407), archived on 2026-12-04 with a note of what ran.
 - [archive/MR10-PLAN-run-2026-12-05.md](archive/MR10-PLAN-run-2026-12-05.md): the plan of MR10, writing to a master that is not current (listener 0.231; run 2431–2435, then again as 2456–2479 on 0.232), archived on 2026-12-05 with a note of what ran.
 - [archive/MP1-PLAN-runs-2026-12-07.md](archive/MP1-PLAN-runs-2026-12-07.md): the plans of MP1, MP2 and MP3, the live runs of the `master` parameter (2514–2624), archived on 2026-12-07 with a note of what ran.
 - [archive/ROADMAP-finished-items.md](archive/ROADMAP-finished-items.md): finished ROADMAP items moved word for word: P0.3's design record and P0.4 (2026-12-03).
-- [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word out of the topic file of the same name on 2026-11-26, under its section numbers.
+- [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word on 2026-11-26 out of the topic file it belongs to (`topics/kerning.md` for `kerning-research.md`, not `topics/kerning-research.md`), under its section numbers.
 - [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md): the old module docstrings with the full version history.
 
 ## Where the sections of milestone summary v11 went

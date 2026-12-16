@@ -70,6 +70,7 @@ What was seen in FontLab, in the tools or in agent behaviour and is **not yet ex
 - **`--check` passes a glyph with no layer** (2026-11-30, 3012). The write test printed `[OK]` for `create_glyph` although the reply held `layer_note`, so the self-check did not show that no modern glyph could be reached. Open: should it report that? Settles: the user's choice, then a stub test.
 - **A shorter removal question** (2026-11-30, 3076, [LIVE-TESTS.md](LIVE-TESTS.md)). The group removal question names the font by family and style only, without the file or the number of open fonts the other questions give, so two fonts of one name look alike. Open: should it use the shared wording? Settles: the user's choice, then a stub test.
 - **A black panel in a capture** (2026-12-08, after 2825, [LIVE-TESTS.md](LIVE-TESTS.md)). One capture by `scripts/capture-fontlab.ps1` showed the floating Scripting panel as a black rectangle (`failed=0`); the next showed it normally. Open: did FontLab show it black on screen, or only the capture? Settles: if seen again, compare with a computer-use screenshot of the live screen before anything is moved.
+- **A large reply saved to a file** (2026-12-16, 3101c, [LIVE-TESTS.md](LIVE-TESTS.md)). Claude Code saved a 750-pair `get_kerning` reply (81,086 characters) to a file instead of showing it inline; the file was complete. Open: where its limit lies and what it counts (bytes or tokens); other AI apps. Settles: reads of rising size in one app until one is saved, its size noted.
 
 ## Settled or dropped
 

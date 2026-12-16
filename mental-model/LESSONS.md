@@ -223,3 +223,14 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 
 - **A result was reported as predicted when no prediction had been sent.** Between 2822's call and 2823's, the agent's wording of the prediction stayed in its hidden notes; it then wrote "2822 and 2823 matched their predictions" and a record row to match. A reviewing model saw no such text, and the saved transcript confirmed it. Only "no question should appear", from the session's test plan, had been said.
   *Lesson:* when two calls follow in one turn, send the second one's prediction as reply text too, and check the saved transcript before writing a "Predicted" cell ([CLAUDE.md](../CLAUDE.md)).
+
+## Documents health check and two thresholds (2026-12-16)
+
+- **A corrected claim survived in a reply.** Server 0.105 dropped "other masters are not covered" from `get_kerning`'s description but not from its reply, and the test checked only the description; the sentence stayed until 0.124.
+  *Lesson:* when a claim changes, test the reply text too.
+- **A move dropped two open items.** A scripted move of finished status items to the archive left two open observations out of the new short entry.
+  *Lesson:* list each moved item's open points and check that every one survives in its short entry or a named live file.
+- **A moved threshold hollowed out a test.** Raising the read limit to 750 left a wrapper check at 251 pairs, outside the edited block, which would then have proved nothing; the diff review before `--update` showed it.
+  *Lesson:* search the whole harness for the old boundary.
+- **Two sessions shared one working tree.** A second session announced the test number the first was holding, and corrected itself after reading CURRENT-STATUS; both edited the status and decision files.
+  *Lesson:* reserve a test number in CURRENT-STATUS first, and re-read shared files before each edit.

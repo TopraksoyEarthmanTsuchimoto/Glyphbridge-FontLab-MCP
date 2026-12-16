@@ -59,14 +59,14 @@ testglyph3 verified | FontLab view (raw coordinates agree with FontLab's own geo
 
 ==== v0.114 measure_pair_spacing ====
 m0 default depth share: 0.125 | the hand predictions below use 10 %
-m1 rectangles: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110, 'y': 0}, 'mean_gap': 110, 'mean_limited_gap': 110, 'status': 'verified', 'suggested_kerning': -10, 'change_from_current': -10, 'collides': False, 'collision_limit': -109, 'closest_distance': 110, 'closest_distance_at_suggestion': 100}
-   predicted : gap 50 + 0 + 60 = 110 at every height, limited 110, target ha:ha 100 -> suggestion -10, closest 110 (then 100)
-   target    : {'mean_limited_gap': 100, 'source': 'references', 'references': [{'pair': ['ha', 'ha'], 'kerning': 0, 'mean_limited_gap': 100}]} | depth 100 default: 10.0% of the em, chos | step 20 | rows 36 [{'y': 0, 'gap': 110, 'limited_gap': 110}, {'y': 20, 'gap': 110, 'limited_gap': 110}]
+m1 rectangles: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110, 'y': 0}, 'mean_gap': 110, 'mean_limited_gap': 110, 'status': 'verified', 'suggested_kerning': -3, 'change_from_current': -3, 'collides': False, 'collision_limit': -109, 'closest_distance': 110, 'closest_distance_at_suggestion': 107}
+   predicted : gap 50 + 0 + 60 = 110 at every height, limited 110, references ha:ha 100 -> 0 + 0.25 x (100 - 110) = -2.5 -> -3 (half away from zero; Python's round gives -2), closest 110 (then 107)
+   target    : {'smallest_gap_unkerned': 100, 'kerning': 0, 'source': 'references', 'references': [{'pair': ['ha', 'ha'], 'kerning': 0, 'smallest_gap_unkerned': 100}]} | depth 100 default: 10.0% of the em; it c | step 20 | rows 36 [{'y': 0, 'gap': 110, 'limited_gap': 110}, {'y': 20, 'gap': 110, 'limited_gap': 110}]
    reads     : [('POST', '/kerning/pairs'), ('POST', '/kerning/pairs'), ('GET', '/glyph/outline'), ('GET', '/glyph/outline')]
 m1b self-pair fallback: self-pairs (fallback: no references were given) | target 110 (ha:ha 100, hb:hb 120) | suggestion 0
-m2 what if -30: {'kerning_used': -30, 'kerning_source': 'what if (nothing written)', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 80, 'y': 0}, 'mean_gap': 80, 'mean_limited_gap': 80, 'status': 'verified', 'suggested_kerning': -10, 'change_from_current': -10, 'collides': False, 'collision_limit': -109, 'closest_distance': 80, 'closest_distance_at_suggestion': 100} | current: {'value': 0, 'source': 'none'} | profile left out: True
-m3 T:o       : {'kerning_used': -80, 'kerning_source': 'glyph : class', 'measured_heights': [0, 520], 'smallest_gap': {'gap': 230, 'y': 260}, 'mean_gap': 286.15, 'mean_limited_gap': 105.11, 'status': 'verified', 'suggested_kerning': -85, 'change_from_current': -5, 'collides': False, 'collision_limit': -309, 'closest_distance': 179, 'closest_distance_at_suggestion': 176.6}
-   predicted : heights 0..520, smallest raw 270 + 40 - 80 = 230 at y 260, mean limited with no kerning (exact circle) 185.13, so with -80: 105.13; suggestion 100 - 185.13 = -85
+m2 what if -30: {'kerning_used': -30, 'kerning_source': 'what if (nothing written)', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 80, 'y': 0}, 'mean_gap': 80, 'mean_limited_gap': 80, 'status': 'verified', 'suggested_kerning': -3, 'change_from_current': -3, 'collides': False, 'collision_limit': -109, 'closest_distance': 80, 'closest_distance_at_suggestion': 107} | current: {'value': 0, 'source': 'none'} | profile left out: True
+m3 T:o       : {'kerning_used': -80, 'kerning_source': 'glyph : class', 'measured_heights': [0, 520], 'smallest_gap': {'gap': 230, 'y': 260}, 'mean_gap': 286.15, 'mean_limited_gap': 105.11, 'status': 'verified', 'suggested_kerning': -53, 'change_from_current': 27, 'collides': False, 'collision_limit': -309, 'closest_distance': 179, 'closest_distance_at_suggestion': 193.2}
+   predicted : heights 0..520, smallest raw 270 + 40 - 80 = 230 at y 260, mean limited with no kerning (exact circle) 185.13, so with -80: 105.13; suggestion 0.25 x (100 - 310) = -52.5 -> -53
    current   : {'value': -80, 'source': 'glyph : class', 'right_class': 'o_cls'} | checks: {'profile_left': 40, 'profile_right': 40, 'fontlab_left': 40, 'fontlab_right': 40, 'agrees': True}
 m4 ['ha', 'comp'] -> not measurable: comp: it holds 1 component(s), and FontLab's older read route used for this glyph returns only its own contours, not a component's ink, so a gap would be measured on part of the glyph | has a gap: False
 m4 ['ha', 'empty'] -> not measurable: empty: it has no outline (no contours), so there is no ink to measure | has a gap: False
@@ -74,20 +74,22 @@ m4 ['ha', 'nosuch'] -> not measured: no glyph named 'nosuch' | has a gap: False
 m4 ['quote', 'period'] -> not measurable: the two glyphs share no height (one lies wholly above the other), so there is no horizontal gap | has a gap: False
 m5 unverified: unverified | suggestion None | the measurement is unverified (see unverified_reasons) | off: its outline read is 'unverified'
 m5b unverified reference: unverified | suggestion None | off: its outline read is 'unverified'
-m5c unmeasurable reference: {'mean_limited_gap': None, 'source': 'references', 'why_none': "the reference comp:comp cannot be measured: comp: it holds 1 component(s), and FontLab's older read route used for this glyph returns only its own contours, not a component's ink, so a gap would be measured on part of the glyph"} | no target: the reference comp:comp cannot be measured: comp:
+m5c unmeasurable reference: {'smallest_gap_unkerned': None, 'kerning': None, 'source': 'references', 'why_none': "the reference comp:comp cannot be measured: comp: it holds 1 component(s), and FontLab's older read route used for this glyph returns only its own contours, not a component's ink, so a gap would be measured on part of the glyph"} | no target: the reference comp:comp cannot be measured: comp:
 m5d profile check failing: unverified | ha: its profile does not reproduce FontLab's sidebearings (left 50 against FontLab's 50, right 50 against Font
-m6 modern     : {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 520], 'smallest_gap': {'gap': 90, 'y': 0}, 'mean_gap': 90, 'mean_limited_gap': 90, 'status': 'verified', 'suggested_kerning': 10, 'change_from_current': 10, 'collides': False, 'collision_limit': -89, 'closest_distance': 90, 'closest_distance_at_suggestion': 100} | open contours left out: ['mo']
+m6 modern     : {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 520], 'smallest_gap': {'gap': 90, 'y': 0}, 'mean_gap': 90, 'mean_limited_gap': 90, 'status': 'verified', 'suggested_kerning': 3, 'change_from_current': 3, 'collides': False, 'collision_limit': -89, 'closest_distance': 90, 'closest_distance_at_suggestion': 93} | open contours left out: ['mo']
 m7 _round_half_away: [3, -3, 1, -1, 1, -2, 11, -11] | Python round: [2, -2, -10]
-m7b half unit: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110.5, 'y': 0}, 'mean_gap': 110.5, 'mean_limited_gap': 110.5, 'status': 'verified', 'suggested_kerning': -11, 'change_from_current': -11, 'collides': False, 'collision_limit': -110, 'closest_distance': 110.5, 'closest_distance_at_suggestion': 99.5} (100 - 110.5 = -10.5 -> -11)
-m7c beyond the UPM: 3790 True
-m7d collision : {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110, 'y': 0}, 'mean_gap': 110, 'mean_limited_gap': 110, 'status': 'verified', 'suggested_kerning': -150, 'change_from_current': -150, 'collides': True, 'collision_limit': -109, 'closest_distance': 110, 'closest_distance_at_suggestion': 0} | note: None
-m7e reaches in: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [200, 250], 'smallest_gap': {'gap': 0, 'y': 200}, 'mean_gap': 0, 'mean_limited_gap': 0, 'status': 'verified', 'suggested_kerning': -170, 'change_from_current': -170, 'collides': True, 'collision_limit': 1, 'closest_distance': 0, 'closest_distance_at_suggestion': 70} | note: the right glyph reaches into the left glyph's open side at some height without touching it (closest_distance_at_suggestion is above 0)
+m7b fraction  : {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110.5, 'y': 0}, 'mean_gap': 110.5, 'mean_limited_gap': 110.5, 'status': 'verified', 'suggested_kerning': -3, 'change_from_current': -3, 'collides': False, 'collision_limit': -110, 'closest_distance': 110.5, 'closest_distance_at_suggestion': 107.5} (0.25 x (100 - 110.5) = -2.625 -> -3; the exact half is m1)
+m7c beyond the UPM: 1448 True (predicted 0.25 x (5900 - 110) = 1447.5 -> 1448, True)
+m7d collision : {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [0, 700], 'smallest_gap': {'gap': 110, 'y': 0}, 'mean_gap': 110, 'mean_limited_gap': 110, 'status': 'verified', 'suggested_kerning': -178, 'change_from_current': -178, 'collides': True, 'collision_limit': -109, 'closest_distance': 110, 'closest_distance_at_suggestion': 0} | note: None
+    predicted : 0.25 x (-600 - 110) = -177.5 -> -178, collides (110 - 178 <= 0), limit -109, closest 0 at it
+m7e reaches in: {'kerning_used': 0, 'kerning_source': 'none', 'measured_heights': [200, 250], 'smallest_gap': {'gap': 0, 'y': 200}, 'mean_gap': 0, 'mean_limited_gap': 0, 'status': 'verified', 'suggested_kerning': -150, 'change_from_current': -150, 'collides': True, 'collision_limit': 1, 'closest_distance': 0, 'closest_distance_at_suggestion': 50} | note: the right glyph reaches into the left glyph's open side at some height without touching it (closest_distance_at_suggestion is above 0)
+    predicted : 0.25 x (-600 - 0) = -150; the dot lands at 150..200 inside lp's open side, 50 from its stem: collides, note
 m7f collision told (0.118): True | touch or reach past: True | both values, the person's choice: True
-m8 text: text [('To', 'T', 'o', -85, None), ('ox', 'o', None, None, 'not measured: a character has no glyph')]
+m8 text: text [('To', 'T', 'o', -53, None), ('ox', 'o', None, None, 'not measured: a character has no glyph')]
 m9 51 pairs: ToolError: This request would measure 51 pairs, more than the 50-pair threshold, and nothing was read. Do NOT repeat the | requests sent: 0
 m9b approved: 51
 m9c 521 rows: False | The profiles would add 521 rows, more than 500, so they were
-m9d approved rows: 521 | summaries kept: -85
+m9d approved rows: 521 | summaries kept: -53
 m10 {'pairs': [['ha', 'hb']], 'text': 'ab'} -> ToolError: Give exactly one of pairs (a list of [left, right] glyph names, optionally [left, right, kerning])  | requests: 0
 m10 {} -> ToolError: Give exactly one of pairs (a list of [left, right] glyph names, optionally [left, right, kerning])  | requests: 0
 m10 {'pairs': [['ha', 'hb', 1.5]]} -> ToolError: pair 1: the third item, a 'what if' kerning value, must be a whole number of font units (got 1.5).  | requests: 0
@@ -99,23 +101,29 @@ m10 {'pairs': [['ha', 'hb']], 'profile': 'yes'} -> ToolError: profile must be tr
 m10 {'pairs': [['ha', 'hb']], 'references': [['ha']]} -> ToolError: references: pair 1 must be [left, right], two glyph names of 1 to 63 characters from A-Z a-z 0-9 .  | requests: 0
 m11 font changed: ToolError: The font in front changed while the pairs were being measured, so the
 m11b master changed: ToolError: FontLab's current master changed while the pairs were being measured,
-m12 master named: suggestion -10 | headers: [('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
+m12 master named: suggestion -3 | headers: [('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
 m12b master default None: True | note in the description: True | first statement _note_client: True
-m12c one master: no several-masters sentence: True | server 0.123
+m12c one master: no several-masters sentence: True | server 0.126
 m12d two masters: True | no claim it never ran there: True
 m12e nothing written: only GET outline and POST /kerning/pairs: True
-m13 no-ink rows: {'measured_heights': [0, 600], 'smallest_gap': {'gap': 160, 'y': 0}, 'mean_gap': 160, 'mean_limited_gap': 176.47, 'suggested_kerning': -76} | row 440: [{'y': 440, 'gap': 'no ink', 'limited_gap': 260}]
+m13 no-ink rows: {'measured_heights': [0, 600], 'smallest_gap': {'gap': 160, 'y': 0}, 'mean_gap': 160, 'mean_limited_gap': 176.47, 'suggested_kerning': -15} | row 440: [{'y': 440, 'gap': 'no ink', 'limited_gap': 260}]
     predicted : rsb 100 + lsb 60 = 160 where both have ink; 99 heights (401..499) add the full depth 100: 160 + 9900 / 601 = 176.47
 m14 refined   : {'gap': 199.78, 'y': 389.74} | exact circle: gap 199.83 at y 389.93 (a cubic circle is not exact: the gap agrees within 0.1, the height within 0.5 at this flat minimum)
-m15 qo : {'measured_heights': [0, 520], 'smallest_gap': {'gap': 90, 'y': 260}, 'mean_limited_gap': 126.66, 'status': 'verified', 'suggested_kerning': -27} | row 455: [{'y': 455, 'gap': 155, 'limited_gap': 155}]
-m15 mqo : {'measured_heights': [0, 520], 'smallest_gap': {'gap': 90, 'y': 260}, 'mean_limited_gap': 126.66, 'status': 'verified', 'suggested_kerning': -27} | row 455: [{'y': 455, 'gap': 155, 'limited_gap': 155}]
-    predicted : smallest 50 + 40 = 90 at y 260; row 455: t 0.5, x 300 - 195 = 105, gap 155; mean limited 126.66; suggestion -27
+m15 qo : {'measured_heights': [0, 520], 'smallest_gap': {'gap': 90, 'y': 260}, 'mean_limited_gap': 126.66, 'status': 'verified', 'suggested_kerning': 3} | row 455: [{'y': 455, 'gap': 155, 'limited_gap': 155}]
+m15 mqo : {'measured_heights': [0, 520], 'smallest_gap': {'gap': 90, 'y': 260}, 'mean_limited_gap': 126.66, 'status': 'verified', 'suggested_kerning': 3} | row 455: [{'y': 455, 'gap': 155, 'limited_gap': 155}]
+    predicted : smallest 50 + 40 = 90 at y 260; row 455: t 0.5, x 300 - 195 = 105, gap 155; mean limited 126.66; suggestion 0.25 x (100 - 90) = 2.5 -> 3
 m15 dome: {'measured_heights': [0, 500], 'smallest_gap': {'gap': 150, 'y': 0}, 'status': 'verified'} | rows 300, 450, 500: [{'y': 300, 'gap': 150, 'limited_gap': 150}, {'y': 450, 'gap': 250, 'limited_gap': 250}, {'y': 500, 'gap': 350, 'limited_gap': 250}]
     predicted : heights 0..500 (the arch's top, inside the segment); row 300: 600 - 500 + 50 = 150; row 450: t 0.25, x 400, gap 250; row 500: x 300, gap 350
-m16 default share: 0.125 | UPM 1000: depth 125 | default: 12.5% of the em, chosen on Arial, Candara and Gabriola, a starting value
+m16 default share: 0.125 | UPM 1000: depth 125 | default: 12.5% of the em; it changes mean_limited_gap, not the suggestion
 m16b UPM 2048: depth 256 | step 41
-m16c instruction: permission sentence: True | unkerned-pairs warning: True | no '54 units': True | names 12.5 %: True
-m16d description: permission sentence: True | 12.5 %: True | server 0.123
+m16c instruction: permission sentence: True | unkerned-pairs warning: True | no '54 units': True | depth does not move the suggestion: True
+m16d description: permission sentence: True | 12.5 %: True | not the suggestion: True | server 0.126
+m17 a reference pair: {'suggested_kerning': -80, 'change_from_current': 0, 'collides': False} | target: {'smallest_gap_unkerned': 310, 'kerning': -80, 'source': 'references', 'references': [{'pair': ['T', 'o'], 'kerning': -80, 'smallest_gap_unkerned': 310}]}
+    predicted : the pair is its own reference: -80 + 0.25 x (310 - 310) = -80, change 0
+m17b two references: -16 (predicted -40 + 0.25 x (205 - 110) = -16.25 -> -16)
+m18 no common height: None | the two glyphs have ink at no common height, so there is no gap to compare | smallest: None | collides: False
+m18b reference without it: None | no target: the glyphs of the reference gp:mid have ink at no common height
+m19 from the reply's own fields: -53 == suggested -53
 
 ==== v0.117 render_glyph_line ====
 r1 summary: {'lines': ['ha hb', 'T o'], 'picture': {'width_px': 101, 'height_px': 200, 'format': 'PNG', 'line_height_px': 100}, 'glyphs': {'ha': 'verified', 'hb': 'verified', 'T': 'verified', 'o': 'verified'}, 'pairs': [{'line': 1, 'left': 'ha', 'right': 'hb', 'kerning_used': 0, 'kerning_source': 'none'}, {'line': 2, 'left': 'T', 'right': 'o', 'kerning_used': -80, 'kerning_source': 'glyph : class'}]}
@@ -203,7 +211,7 @@ s8g v0.122 picture_note: first key: picture_note | not in the instruction: True
 s8h picture false: content ['TextContent'] | picture_note: False
 s8c master default None: True | note in the description: True | first statement _note_client: True | return annotation: list[__main__.TextContent | __main__.Image]
 s8d instruction: computed: True | ask before more: True | intent: True | marks named (0.120): True | not checked is not no collision: True
-s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.123
+s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.126
 
 ==== v0.120 likelihood and intended marks ====
 s9 tables: ['de', 'en', 'es', 'fr', 'it'] {'en': 2200371, 'fr': 1537973, 'de': 2015081, 'es': 2395300, 'it': 1663067} | file: glyphbridge_letter_pairs.json
@@ -236,4 +244,4 @@ s11g [['Q', 'J']] {'remove': 'yes'} -> ToolError: remove must be true or false (
 s11g [['Q', 'J'], ['Q', 'J']] {} -> ToolError: pairs may hold at most 200 pairs in one call. Nothing was changed.
    nothing posted by a refusal: True
 s11h the version gate: ToolError: mark_intended_collisions needs listener v0.246 or newer (te | asked for: [((0, 246), 'mark_intended_collisions')] | posted: False
-s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.123
+s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.126

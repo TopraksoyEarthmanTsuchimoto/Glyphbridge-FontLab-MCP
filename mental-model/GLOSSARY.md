@@ -13,7 +13,7 @@ The project's short codes and terms, one line each, with a link to where each is
 
 ## Work items and test series
 
-- **P0 to P5, LAST** (`P0.9`, `P2.7`): work items in [ROADMAP.md](ROADMAP.md); LAST holds the large-glyph tests, postponed to the end.
+- **P0 to P8, LAST** (`P0.9`, `P2.7`): work items in [ROADMAP.md](ROADMAP.md); LAST holds the large-glyph tests, postponed to the end.
 - **K-series** (`K1` to `K16`): the kerning live tests; **T-series** (`T1` to `T13`): the earlier live tests. Both in [LIVE-TESTS.md](LIVE-TESTS.md).
 - **XT, XT2 to XT4** (1953–1981): the research on expanding element transforms and on Edit > Undo of API edits: [topics/transforms-and-undo.md](topics/transforms-and-undo.md). **XT5** (1982–2024): the live checks of `expand_transformation`, in [LIVE-TESTS.md](LIVE-TESTS.md).
 
@@ -29,6 +29,6 @@ The project's short codes and terms, one line each, with a link to where each is
 - **Names only, gated probe, `go=yes`:** the steps that prove a FontLab call: [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10.
 - **Name gate** (`tri`, `edp`, `ocp`, `cpp`, `xt` and a digit): a prefix a probe demands of its test glyph: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §3.
 - **Changed mark:** the call that turns the font's changed icon blue so FontLab asks to save (S1): [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2.
-- **Demo mode:** FontLab without saving, on the current PC: [CURRENT-STATUS.md](CURRENT-STATUS.md) (Environment).
+- **Demo mode:** FontLab without saving; `LOCAL-MACHINE.md` says whether this machine's FontLab is in it.
 - **Watch point:** something seen but not yet explained: [WATCH-POINTS.md](WATCH-POINTS.md).
 - **AGY, `antigravity-client`:** how FontLab's OUTPUT panel names Antigravity's agent program (`agy.exe`) and its MCP client; AGY is also the label of the 2026-11-26 Antigravity test font: [RUNBOOK.md](RUNBOOK.md) step 4c.
