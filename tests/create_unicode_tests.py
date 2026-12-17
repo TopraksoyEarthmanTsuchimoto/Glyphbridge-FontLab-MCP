@@ -4857,3 +4857,32 @@ print("68u descriptions: no placeholder:", "EXISTING_NOTE" not in _d68c + _d68m,
       "| never saves:", all("NEVER saves" in d for d in (_d68c, _d68m)))
 srv._call_listener, srv._call_listener_post = _save68
 print("68z version:", srv.SERVER_VERSION)
+
+# ================= v0.127: reverse_contours and set_start_point =================
+print("\n==== v0.127 reverse_contours, set_start_point ====")
+_save69 = (srv._call_listener, srv._call_listener_post)
+_R69 = [{"index": 0, "node_count": 4, "start": {"x": 0, "y": 0}}]
+_S69 = [dict(_R69[0], node=2, at={"x": 300, "y": 300})]
+_AFTER69 = [{"closed": True, "nodes": [{"x": 0.0, "y": 0.0, "kind": "On", "smooth": False}]}]
+_OK69 = {"open": True, "name": "a", "reordered": True, "changed": True, "nodes_match": True, "after": _AFTER69, "margins": {"advance": 500.0}}
+def c69(label, tool, contours, reply=None, path="/glyph/contours/reverse", version="0.253", expect=1, keys=("reordered", "verified", "changed", "old_start_nodes", "font_modified")):
+    s9_reset(); S9["version"] = version; S9["post"][path] = reply; n = len(S9["posts"])
+    r = s9_try(lambda: srv.write_glyph_reorder(tool, "a", expect, contours))
+    print(label, "->", {k: r[k] for k in keys if k in r} if isinstance(r, dict) else r, "| posts", len(S9["posts"]) - n, "|", fview(srv.finish_change_package()))
+    return r
+r = c69("69a reverse                  ", "reverse_contours", _R69, dict(_OK69))
+print("69b sent, note, undo         ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:], "|", r["note"][:50], "|", r["undo_note"])
+r = c69("69c set start                ", "set_start_point", _S69, dict(_OK69, old_start_nodes=[{"index": 0, "node": 2}]), path="/glyph/contours/start")
+print("69d sent                     ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:])
+c69("69e listener too old          ", "reverse_contours", _R69, dict(_OK69), version="0.252")
+c69("69f node 0                    ", "set_start_point", [dict(_S69[0], node=0)])
+c69("69g node = node_count         ", "set_start_point", [dict(_S69[0], node=4)])
+c69("69h a missing key             ", "set_start_point", _R69)
+c69("69i more entries than contours", "reverse_contours", _R69 * 2)
+c69("69j refused by the listener   ", "reverse_contours", _R69, {"open": True, "reordered": False, "changed": False, "reason": "why: nothing was reversed"})
+c69("69k changed, not confirmed    ", "reverse_contours", _R69, {"open": True, "reordered": False, "changed": True, "reason": "differs", "mismatches": ["m"], "before": _AFTER69, "after": _AFTER69})
+_d69 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in ("reverse_contours", "set_start_point")]
+print("69l descriptions             -> never save:", all("NEVER saves" in d for d in _d69), "| needs 0.253:", all("Needs listener 0.253" in d for d in _d69),
+      "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d69), "| several masters refused:", all("several masters" in d for d in _d69))
+srv._call_listener, srv._call_listener_post = _save69
+print("69z version:", srv.SERVER_VERSION)

@@ -8013,6 +8013,17 @@ class TENode(P81Node, TESpy):
     @y.setter
     def y(s, v): TE["calls"].append(("y", v)); s._r["y"] = float(v)
 class TEContour(P81Contour, TESpy):
+    def reverse(s):     # v0.252
+        TE["calls"].append("reverse")
+        if TE["mode"].get("reverse_raises"): raise RuntimeError("reverse boom")
+        if TE["mode"].get("reverse_noop"): return
+        s.rows = list(reversed(s.rows))
+        if TE["mode"].get("reverse_keeps_start"): s.rows = s.rows[-1:] + s.rows[:-1]
+        if TE["mode"].get("reverse_moves"): s.rows[0]["x"] = s.rows[0]["x"] + 1.0
+    def setStartPoint(s, i):     # v0.252
+        TE["calls"].append(("setStartPoint", i))
+        s.rows = s.rows[i:] + s.rows[:i]
+        return True
     def getNodeAt(s, i):
         if TE["mode"].get("node_raises"): raise RuntimeError("getNodeAt boom")
         return TENode(s, s.rows[i])
@@ -10976,6 +10987,10 @@ GRID_CALLS = {"draw_polygon": ("/glyph/polygon", "drawn", lambda n, nc=1, case="
                                                                                                   **({"shape": 0} if case == "several_shapes" else {}))),
               "remove_contours": ("/glyph/contours/remove", "removed", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
                                                                                                     "contours": [E(0, 4, 0, 0)]}),
+              "reverse_contours": ("/glyph/contours/reverse", "reordered", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
+                                                                                                     "contours": [E(0, 4, 0, 0)]}),
+              "set_start_point": ("/glyph/contours/start", "reordered", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
+                                                                                                  "contours": [dict(E(0, 4, 0, 0), node=2, at={"x": 400, "y": 300})]}),
               "add_component": ("/glyph/component", "placed", lambda n, nc=1, case="": PB0),
               "remove_component": ("/glyph/component/remove", "removed", lambda n, nc=1, case="": {"name": "cpp1", "index": n, "component": "cppsrc", "x": 0, "y": 0})}
 print("grid tools match the table:", sorted(GRID_CALLS) == sorted(ns["_EDIT_ACCEPTS"]), "| cases match:", tuple(GRID_CASES) == ns["_EDIT_CASES"])
@@ -10986,8 +11001,10 @@ for tool, (route, flag, body) in GRID_CALLS.items():
         made = (lambda s=shapes: s() + [_tc_comp("cppsrc")]) if tool == "remove_component" else shapes
         n = len(shapes())
         nc = sum(len(sh._contours) for sh in shapes())
-        tls(made, mode=dict({"build_names_layer": 1, "add_activates": 1}, **({"sync_drops_empty": 1} if tool == "remove_contours" else {})),
+        tls(made, mode=dict({"build_names_layer": 1, "add_activates": 1}, **({"sync_drops_empty": 1} if tool == "remove_contours" else {}),
+                            **({"reverse_keeps_start": 1} if tool == "reverse_contours" else {})),
             legacy=3 if case == "empty" and tool != "remove_component" else 7)
+        if tool == "reverse_contours": TE["mode"]["reverse_keeps_start"] = 1     # v0.253: the contour fake reads TE's modes
         RCD.update(answer="yes", seen=[], during=None)     # v0.210: remove_contours' question answered Yes
         TC["rm_calls"] = 0
         c, d = sbpost(route, body(n, nc, case))
@@ -14717,3 +14734,82 @@ if _gc_fl_saved[1] is None:
 else:
     ns["fl"].CountFonts = _gc_fl_saved[1]
 ns["_forget_request_font"]()
+
+# ================= v0.252: /debug/tryedit stage=reverse and stage=setstart =================
+print("\n==== v0.252 /debug/tryedit reverse, setstart ====")
+_ro_keys = ("edited", "changed", "order", "returned", "mismatches", "side_effect_detected", "error", "calls_so_far")
+_ro_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+RV = QE + "stage=reverse&name=edpa&contour=0"
+SS = QE + "stage=setstart&name=edpa&contour=0"
+te_setup(); te("3307a reverse without go           ", RV)
+te("3307b setstart without go          ", SS + "&node=2")
+te("3307c reverse without contour      ", QE + "stage=reverse&name=edpa&go=yes")
+te("3307d setstart node 0              ", SS + "&node=0&go=yes")
+te("3307e setstart without node        ", SS + "&go=yes")
+te("3307f refresh refused              ", RV + "&refresh=layer.update&go=yes")
+te("3307g shape refused                ", RV + "&shape=0&go=yes")
+te_setup(); d = te("3308 reverse                     ", RV + "&go=yes", keys=_ro_keys)
+print("3308a  after                    :", te_outline(d, "after"))
+te_setup(mode={"reverse_keeps_start": 1}); te("3309 reverse keeping the start   ", RV + "&go=yes", keys=_ro_keys)
+te_setup(mode={"reverse_noop": 1}); te("3310 reverse does nothing        ", RV + "&go=yes", keys=_ro_keys)
+te_setup(mode={"reverse_moves": 1}); te("3311 reverse also moves a node   ", RV + "&go=yes", keys=_ro_keys)
+te_setup(mode={"reverse_raises": 1}); te("3312 reverse raises              ", RV + "&go=yes", keys=_ro_keys)
+te_setup(); d = te("3313 setstart node 2             ", SS + "&node=2&go=yes", keys=_ro_keys)
+print("3313a  after                    :", te_outline(d, "after"))
+te_setup(); te("3314 setstart node 4 of 4        ", SS + "&node=4&go=yes", keys=_ro_keys)
+te("3315 contour 2 of 2              ", QE + "stage=reverse&name=edpa&contour=2&go=yes", keys=_ro_keys)
+print("3316 spies over these cases: forbidden:", TE["forbidden"],
+      "| call statements:", [l.strip() for l in src[src.index("def debug_try_edit("):].split("\n") if _re83.match(r"\s*(?:base\[.returned.\] = _rm_plain\()?target\.(?:reverse|setStartPoint)\(", l)][:3])
+for _m, _a, _v in _ro_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.253: POST /glyph/contours/reverse and /glyph/contours/start =================
+print("\n==== v0.253 reverse_contours, set_start_point ====")
+_r3_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+R3V, R3S = "/glyph/contours/reverse", "/glyph/contours/start"
+_r3_tx = TEShape.__dict__.get("transform")
+TEShape.transform = property(_mv_transform)     # the identity transform fake of v0.153
+def r3_pick(index=0, count=4, start=(0, 0), **kw):
+    return dict({"index": index, "node_count": count, "start": {"x": start[0], "y": start[1]}}, **kw)
+def r3(tag, path, picks, expect=2, name="edpa", mode=None, keys=("reordered", "changed", "reason", "old_start_nodes")):
+    te_setup(mode=dict({"reverse_keeps_start": 1}, **(mode or {})))     # FontLab keeps a closed contour's start (3116)
+    code, d = sbpost(path, {"name": name, "expected_contours": expect, "contours": picks})
+    print(tag, ":", code, {k: d.get(k) for k in keys + ("error",) if k in d}, "| calls", TE["calls"], "| forbidden", TE["forbidden"])
+    return d
+d = r3("3317 reverse one contour        ", R3V, [r3_pick()])
+print("3317a after                     :", [[(n["x"], n["y"]) for n in c["nodes"]] for c in d.get("after", [])])
+r3("3318 reverse both contours      ", R3V, [r3_pick(), r3_pick(1, 3, (50, 50))])
+d = r3("3319 set start node 2           ", R3S, [r3_pick(node=2, at={"x": 400, "y": 300})])
+print("3319a after                     :", [[(n["x"], n["y"]) for n in c["nodes"]] for c in d.get("after", [])])
+r3("3320 wrong contour count        ", R3V, [r3_pick()], expect=1)
+r3("3321 wrong start                ", R3V, [r3_pick(start=(1, 0))])
+r3("3322 wrong at                   ", R3S, [r3_pick(node=2, at={"x": 0, "y": 0})])
+r3("3323 node 4 of 4                ", R3S, [r3_pick(node=4, at={"x": 0, "y": 0})])
+r3("3324 node 0                     ", R3S, [r3_pick(node=0, at={"x": 0, "y": 0})])
+r3("3325 contour named twice        ", R3V, [r3_pick(), r3_pick()])
+r3("3326 an extra key               ", R3V, [r3_pick(node=1)])
+r3("3327 a component                ", R3V, [r3_pick()], expect=1, name="edpcomp")
+r3("3328 a Power Brush shape        ", R3V, [r3_pick()], expect=1, name="edpbrush")
+r3("3329 two shapes                 ", R3V, [r3_pick()], name="edptwo")
+r3("3330 no shape                   ", R3V, [r3_pick()], expect=1, name="edpnone")
+r3("3331 reverse does nothing       ", R3V, [r3_pick()], mode={"reverse_noop": 1})
+r3("3332 reverse raises             ", R3V, [r3_pick()], mode={"reverse_raises": 1})
+r3("3333 reverse also moves a node  ", R3V, [r3_pick()], mode={"reverse_moves": 1}, keys=("reordered", "changed"))
+_r3_src = src[src.index("def reorder_contours("):src.index("def _reorder_route(")]
+_r3_code = "\n".join(l.split("#")[0] for l in _r3_src.split("\n"))
+print("3334 static scan: native calls", _re83.findall(r"\bcontour\.\w+\(", _r3_code), "| forbidden:",
+      _re83.findall(r"\.(?:update|save\w*|removeGlyph|removeContour|addContour|replaceShape|removeShape)\s*\(|font\.update", _r3_code),
+      "| mark titles:", ns["_MARK_TITLES"].get("reverse_contours"), "/", ns["_MARK_TITLES"].get("set_start_point"),
+      "| guard full:", all(k in ns["_GUARD_FULL_KINDS"] for k in ("reverse_contours", "set_start_point")),
+      "| activity:", ns["_ACT_WRITES"].get(R3V), "/", ns["_ACT_WRITES"].get(R3S))
+print("3335 log lines                  :", ns["_act_describe_write"](R3V, {"name": "edpa", "contours": [1]}, 200, {"open": True, "reordered": True}),
+      ns["_act_describe_write"](R3S, {"name": "edpa", "contours": [1, 2]}, 200, {"open": True, "reordered": False, "changed": False, "reason": "no"}))
+if _r3_tx is None: del TEShape.transform
+else: TEShape.transform = _r3_tx
+print("3336 closed, open, start order  :", ns["_reorder_want"](list("abcd"), True), ns["_reorder_want"](list("abcd"), False), ns["_reorder_want"](list("abcd"), True, 2))
+for _m, _a, _v in _r3_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)

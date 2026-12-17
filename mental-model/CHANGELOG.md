@@ -4,13 +4,34 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.254 / server v0.128 (2026-12-17): the two refusals say "nothing was …" once
+
+Found live (3123, 3124). Run again as a script.
+
+## Listener v0.253 / server v0.127 (2026-12-17): `reverse_contours` and `set_start_point`
+
+Two new tools (38), the user's choice; design: [DECISIONS.md](DECISIONS.md). Built in autonomous mode.
+
+- POST `/glyph/contours/reverse` and `/glyph/contours/start`: every entry checked before the first call; success is the exact predicted node order, read back.
+- Refused: several shapes, components, element transforms, Power Brush, several masters, quadratic points; a new start on an open contour.
+- Fixed: a tool refusing a glyph of several shapes would have failed with an error instead (since 0.215; no tool refused them until now).
+- Tests: listener 3317–3336 and two grid rows, server 69a–69l. Run live as a script, 3121–3124 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.252 (2026-12-17): `/debug/tryedit` reverses a contour and sets its start point (research)
+
+P2.2; the user chose these two operations. Names only: ED 961–963 and `/debug/classdir` on 8.9.5 (`reverse()`, `bool setStartPoint(int i)`). The server stays 0.126.
+
+- `stage=reverse&contour=C`: ONE `contour.reverse()`. `stage=setstart&contour=C&node=N`: ONE `contour.setStartPoint(N)`, N above 0, an on-curve node of a closed contour. The same gates, cap, sync and mark as the other stages.
+- The order FontLab gives is not known, so the reply reports it (`order`); any other difference is a mismatch. A call that changes nothing is not `edited`.
+- Tests: listener 3307–3316. Run live 3116–3120 ([LIVE-TESTS.md](LIVE-TESTS.md)): all held, on straight, cubic and open contours (`setstart` on closed ones only).
+
 ## Listener v0.251 (2026-12-17): `get_current_font` counts glyphs from the font package
 
 Goal 6, the count job of `font.glyphs`; built in autonomous mode (agent's choice). The server stays 0.126 and passes the new fields through.
 
 - With exactly one font open, `glyph_count` is `flPackage.glyphsCount` and `glyph_count_source` says "font package"; `legacy_glyph_count` appears only when `len(font.glyphs)` differs.
 - Otherwise `glyph_count` is the legacy count, `glyph_count_source` "older font view", with `glyph_count_fallback_reason`.
-- Tests: listener 3299–3306, with a spy on the fake package and a static scan. Run live 3112–3113 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+- Tests: listener 3299–3306, with a spy on the fake package and a static scan. Run live 3112–3115, a delete included ([LIVE-TESTS.md](LIVE-TESTS.md)).
 
 ## Listener v0.250 (2026-12-17): `/debug/tryfindname`, one `findName` (research)
 

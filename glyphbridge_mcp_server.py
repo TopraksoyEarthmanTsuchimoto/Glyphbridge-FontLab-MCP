@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.126)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.128)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.126"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.128"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -3359,6 +3359,83 @@ def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, s
     _add_guard_fields(result, data)
     _mark_modified(result, True)
     _add_undo_note(result, _ADD_UNDO_NOTE)
+    return result
+
+
+# ---- v0.127: reverse_contours and set_start_point (listener 0.253; the user's choice of 2026-12-17, research 3116-3120) ----
+_REORDER_MIN_LISTENER = (0, 253)
+_REORDER_UNCONFIRMED_INSTRUCTION = (
+    "The re-read outline does NOT match the request, so the change is not confirmed, and the glyph may now be partly changed (see "
+    "mismatches, before and after). Tell the person what happened. Do NOT try to repair it on your own: ask the person how to go on.")
+
+
+def write_glyph_reorder(tool: str, name: str, expected_contours: Any, contours: Any) -> dict:
+    """`tool` "reverse_contours" or "set_start_point"."""
+    clean = name.strip() if isinstance(name, str) else ""
+    if not clean:
+        raise ToolError("Glyph name must not be empty.")
+    if isinstance(expected_contours, bool) or not isinstance(expected_contours, int) or not (1 <= expected_contours <= _MOVE_INDEX_MAX):
+        raise ToolError(f"expected_contours must be a whole number from 1 to {_MOVE_INDEX_MAX}: the number of contours the glyph holds now, "
+                        "as get_glyph_outline reported it.")
+    setting = tool == "set_start_point"
+    keys = {"index", "node_count", "start"} | ({"node", "at"} if setting else set())
+    shape = ('{"index": n, "node_count": n, "start": {"x": x, "y": y}' + (', "node": n, "at": {"x": x, "y": y}' if setting else "") + "}")
+    if not isinstance(contours, (list, tuple)) or not (1 <= len(contours) <= expected_contours):
+        raise ToolError(f"contours must be a list of 1 to expected_contours entries, one per contour: {shape}.")
+    for i, e in enumerate(contours):
+        if not isinstance(e, dict) or set(e) != keys:
+            raise ToolError(f"contours entry {i} must be an object with exactly these keys: {shape}.")
+    checked = _check_removal_entries([{k: e[k] for k in ("index", "node_count", "start")} for e in contours], expected_contours)
+    if setting:
+        for i, (entry, e) in enumerate(zip(checked, contours)):
+            node = e["node"]
+            if isinstance(node, bool) or not isinstance(node, int) or not (1 <= node < entry["node_count"]):
+                raise ToolError(f"contours entry {i}: node must be a whole number from 1 to node_count - 1, the new start node's place in "
+                                "node_list (node 0 is already the start point).")
+            entry["node"], entry["at"] = node, _check_path_xy(e["at"], f"contours entry {i} at")
+    _require_listener(_REORDER_MIN_LISTENER, tool)
+
+    data = _write_post("/glyph/contours/start" if setting else "/glyph/contours/reverse",
+                       {"name": clean, "expected_contours": expected_contours, "contours": checked})
+
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if data.get("found") is False:
+        raise ToolError(f"No glyph named '{clean}' was found.")
+    changed = data.get("changed")
+    indices = sorted(e["index"] for e in checked)
+    if not data.get("reordered"):
+        reason = data.get("reason") or "unknown reason"
+        if changed is not True and changed != "unknown":
+            raise _with_expand_offer(_refusal(clean, "nothing was changed" if setting else "nothing was reversed", reason), data)
+        result = {"name": clean, "reordered": False, "verified": False, "nodes_match": False, "changed": changed, "reason": reason,
+                  "contour_indices": indices, "mismatches": [m for m in data.get("mismatches") or [] if isinstance(m, str)][:20],
+                  "before": _move_view(data.get("before")), "after": _move_view(data.get("after")),
+                  "agent_instruction": _REORDER_UNCONFIRMED_INSTRUCTION}
+        _add_guard_fields(result, data)
+        if changed is True:
+            _mark_modified(result, True)
+        else:
+            _note_change(sure=False)
+            result["font_modified"] = "unknown"
+            result["agent_instruction"] += " " + _SAVE_INSTRUCTION
+        return result
+
+    margins = data.get("margins")
+    result = {"name": clean, "reordered": True, "verified": data.get("nodes_match") is True, "nodes_match": data.get("nodes_match") is True,
+              "contour_indices": indices, "after": _move_view(data.get("after")),
+              "advance_width": _tidy_number(_margin_number(margins, "advance")),
+              "note": ("Every node of the re-read layer is in the expected order, with the same positions, node kinds and smooth flags. Only "
+                       "the order of the named contours changed: the shape drawn and the advance width are as before.")}
+    if setting:
+        back = data.get("old_start_nodes")
+        result["old_start_nodes"] = back
+        result["undo_note"] = ("To put the old start point back, call set_start_point again with the node given in old_start_nodes; "
+                               "Edit > Undo was not tried.")
+    else:
+        result["undo_note"] = "Reversing the same contour again takes this back; Edit > Undo was not tried."
+    _add_guard_fields(result, data)
+    _mark_modified(result, True)
     return result
 
 
@@ -8367,6 +8444,57 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     """
     _note_client(ctx)
     return _with_font(write_glyph_remove_contours, name, expected_contours, contours)
+
+
+@_tool()
+def reverse_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Reverse the direction of contours of one glyph in the font currently open in FontLab 8, without redrawing them.
+
+    Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
+    per contour to reverse: {"index": its index, "node_count": its node_count (control points included), "start": {"x", "y"} of its
+    FIRST node (node_list[0])}, all as get_glyph_outline reported them. Example, reversing contour 1 of a glyph with 2 contours:
+    expected_contours=2, contours=[{"index": 1, "node_count": 4, "start": {"x": 100, "y": 100}}]
+    If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
+
+    No node moves. A closed contour keeps its start point and runs the other way; an OPEN contour's two ends swap. Curve handles stay
+    with their segment. Reversing changes which areas FontLab fills when contours overlap or sit inside each other (in a cubic font an
+    outer contour runs counterclockwise and a counter clockwise): reverse only what the person asked for, or ask first.
+
+    Refused, and nothing changes: a glyph of several shapes or with a component; a shape with an element transform; a Power Brush or other
+    composite shape; an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
+
+    Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
+    back, reverse the same contour again. Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it:
+    the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task
+    package is finished. Needs listener 0.253.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_reorder, "reverse_contours", name, expected_contours, contours)
+
+
+@_tool()
+def set_start_point(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Make another node the start point of closed contours of one glyph in the font currently open in FontLab 8, without redrawing them.
+
+    Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
+    per contour: {"index": its index, "node_count": its node_count (control points included), "start": {"x", "y"} of its FIRST node now,
+    "node": the place in node_list of the node that should become the start (above 0, an on-curve node; control points count), "at":
+    {"x", "y"} of that node}. Example: expected_contours=1, contours=[{"index": 0, "node_count": 4, "start": {"x": 0, "y": 0},
+    "node": 2, "at": {"x": 300, "y": 300}}]
+    If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
+
+    No node moves and the direction stays; only where the contour begins changes. Refused, and nothing changes: an OPEN contour (its
+    start is one of its ends: reverse_contours swaps them); a control point as the new start; a glyph of several shapes or with a
+    component; a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with several masters; a
+    contour with quadratic (off-curve) points.
+
+    Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
+    back, call again with the node given in old_start_nodes. Like every Glyphbridge tool this changes the font in FontLab's memory only
+    and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE
+    when the whole task package is finished. Needs listener 0.253.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_reorder, "set_start_point", name, expected_contours, contours)
 
 
 @_tool()

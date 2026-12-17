@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.251)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.254)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -97,6 +97,9 @@ packageLib under one key as a JSON text (SR2 2911-2915); the write marks the fon
 v0.250: research probe only: /debug/tryfindname, one flPackage.findName(name) for a glyph whose name starts with fn and a digit.
 v0.251: /font/current takes glyph_count from the font package (flPackage.glyphsCount) when exactly one font is open,
 with the legacy len(font.glyphs) as cross-check and fallback.
+v0.252: research probe only: /debug/tryedit stage=reverse (contour.reverse()) and stage=setstart (contour.setStartPoint(N)).
+v0.253: reverse_contours and set_start_point: POST /glyph/contours/reverse and /glyph/contours/start (one plain shape, one master).
+v0.254: the refusals of those two routes end with "nothing was reversed / changed", so the server says it once (3123, 3124).
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -202,6 +205,12 @@ Routes (GET unless marked POST):
                                 v0.216: a component's contour is refused before any other check, naming its source glyph to
                                 edit instead (move_nodes, MS 1870); add_contours' reply names the shape that received the
                                 contours ("shape", MS 1871)
+    POST /glyph/contours/reverse {"name", "expected_contours", "contours": [{"index", "node_count", "start": {x, y}}]} (v0.253):
+                                contour.reverse() on each named contour; a closed contour keeps its start node, an open one swaps its ends
+    POST /glyph/contours/start  the same, each entry also "node" (its place in the contour, above 0, an on-curve node) and "at" {x, y}
+                                (v0.253): contour.setStartPoint(node), closed contours only
+                                Both: one plain shape, no component, no Power Brush, no element transform, one master, no quadratic
+                                points; every entry checked before the first call; verified node by node against the predicted order
     POST /glyph/component       {"name", "component", "x", "y"} (v0.169): ONE component of the glyph "component" into the
                                 EMPTY glyph "name" at a whole-unit offset, through FontLab's recipe build; verified by re-reading;
                                 {"name", "components": [{"component", "x", "y"}, ...], "confirmed_untested_size"} (v0.174): several,
@@ -356,6 +365,8 @@ Routes (GET unless marked POST):
                           holding a fixed square after the glyph's shapes (components moved by an offset, plain shapes without a
                           transform), checking the others and the sources (v0.214); exactly one font open, 8 per
                           listener run (v0.151, P2.2 research)
+                          v0.252: stage=reverse&contour=C (contour.reverse()) and stage=setstart&contour=C&node=N
+                          (contour.setStartPoint(N), N an on-curve node of a closed contour); the reply's order names the new node order
     /debug/tryexpand      name=xt...&shape=I&how=noarg|own: ONE shape.applyTransform() or shape.applyTransform(<its own transform>)
                           on plain shape I that carries a transform (no Power Brush anywhere, autoLayer off); raw nodes, matrix, ink
                           boxes and sidebearings before, after and after the sync, the outcome classified; exactly one font open,
@@ -461,7 +472,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.251"
+VERSION = "0.254"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1126,6 +1137,7 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
                 "trycomponent": "Glyphbridge component", "trycomponent_light": "Glyphbridge component", "add_component": "Glyphbridge add component",
                 "remove_component": "Glyphbridge remove component", "kerning_group": "Glyphbridge kerning group",
                 "remove_contours": "Glyphbridge remove contours", "tryexpand": "Glyphbridge expand",
+                "reverse_contours": "Glyphbridge reverse contours", "set_start_point": "Glyphbridge set start point",
                 "expand": "Glyphbridge expand transformation", "intended": "Glyphbridge intended collisions"}
 # v0.221: kinds whose mark is recursive, notifyChangesApplied(title, <glyph>, True): FontLab then records a history state on the glyph,
 # its layer and its shapes, so Edit > Undo can reverse the API change (an expansion: 1972-1974). Every other kind keeps the standard
@@ -1382,7 +1394,7 @@ def _guard_mark(font, name, how, result, no_mark=None):
 
 
 _GUARD_FULL_KINDS =("draw_polygon", "draw_path", "layer_created", "move_nodes", "add_component", "remove_component", "add_contours",
-                    "remove_contours", "expand")   # v0.153: move_nodes keeps the node count, so the full check cannot see a lost move; v0.207: add_contours; v0.210: remove_contours
+                    "remove_contours", "expand", "reverse_contours", "set_start_point")   # v0.153: move_nodes keeps the node count, so the full check cannot see a lost move; v0.207: add_contours; v0.210: remove_contours
 _GUARD_LIGHT_KINDS = ("width", "sidebearings", "trycomponent_light")   # v0.185: the templayer probe with sync=light (Power Brush research, F1)
 
 
@@ -3700,13 +3712,18 @@ _EDIT_ACCEPTS = {
     "remove_contours": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False, "shape_transform": False,
                         "component_transform": False},
     # Its own checks (empty route, temporary-layer route of v0.186): the glyph it places a component into.
+    "reverse_contours": {"empty": False, "one_plain_shape": True, "several_shapes": False, "component": False, "composite": False,
+                         "shape_transform": False, "component_transform": False},
+    "set_start_point": {"empty": False, "one_plain_shape": True, "several_shapes": False, "component": False, "composite": False,
+                        "shape_transform": False, "component_transform": False},
     "add_component": {"empty": True, "one_plain_shape": True, "several_shapes": True, "component": True, "composite": True, "shape_transform": True,
                       "component_transform": True},
     # Its own checks (v0.179): a glyph that holds the case's shapes PLUS the component to be removed.
     "remove_component": {"empty": True, "one_plain_shape": True, "several_shapes": True, "component": True, "composite": False, "shape_transform": True,
                          "component_transform": True},
 }
-_EDIT_DONE = {"move_nodes": "moved", "add_contours": "added", "remove_contours": "removed"}
+_EDIT_DONE = {"move_nodes": "moved", "add_contours": "added", "remove_contours": "removed", "reverse_contours": "reversed",
+              "set_start_point": "changed"}
 
 
 def _edit_case_refusal(tool, case, detail):
@@ -3834,13 +3851,183 @@ def _edit_case_check(tool, layer, state):
     if not _EDIT_ACCEPTS[tool][case]:
         if case == "several_shapes":
             comps = state.get("components") if isinstance(state, dict) else None
-            text = _several_shapes_text(int(detail), comps)
-            out = {"reason": _edit_case_refusal(tool, case, text), "edit_case": case, "shapes": int(detail)}
+            text = _several_shapes_text(int(str(detail).split()[0]), comps)     # v0.253: detail is "N shapes, M of them plain"
+            out = {"reason": _edit_case_refusal(tool, case, text), "edit_case": case, "shapes": int(str(detail).split()[0])}
             if type(comps) is int:
                 out["component_shapes"] = comps
             return None, out
         return None, {"reason": _edit_case_refusal(tool, case, detail), "edit_case": case}
     return {"case": case, "shape": shape, "detail": detail}, None
+
+
+# --------------------------------------------------------------------------
+# v0.253: reverse_contours and set_start_point (P2.2; the user's choice of 2026-12-17: two tools). Research: /debug/tryedit
+# stage=reverse and stage=setstart, 3116-3120: reverse() keeps a closed contour's start node and swaps an open contour's ends,
+# curve handles staying with their segment; setStartPoint(i) makes node i (counted in the contour's node list, handles included) the
+# first. So the order after the call is known, and success is that exact order. No dialog: each is taken back by the same tools.
+# Only one plain shape, one master, no quadratic points, and a new start point on closed contours only. Never saves.
+# --------------------------------------------------------------------------
+
+def _reorder_want(nodes, closed, start_node=None):
+    """The node list after contour.setStartPoint(start_node), or, without it, after contour.reverse()."""
+    if start_node is not None:
+        return nodes[start_node:] + nodes[:start_node]
+    if closed:
+        return nodes[:1] + nodes[1:][::-1]
+    return nodes[::-1]
+
+
+def reorder_contours(tool, name, expected_contours, picks):
+    """`tool` "reverse_contours" or "set_start_point". `picks`: dicts {index, node_count, start: (x, y)} and, for set_start_point,
+    "node" and "at": (x, y); no index twice (the route checked the form). Every check runs before the first call."""
+    done = _EDIT_DONE[tool]
+    base = {"open": True, "name": name, "reordered": False, "changed": False, "route": "modern", "expected_contours": expected_contours,
+            "contours_requested": sorted(p["index"] for p in picks)}
+    ctx, refusal = _modern_edit_target(name)
+    if ctx is None:
+        out = _public_refusal(refusal)
+        out.pop("set", None)
+        out["reordered"] = False
+        return out
+    w, font = ctx["w"], ctx["font"]
+    state, layer = _tryshape_modern_state(w)
+    base["state_before"] = state
+    if layer is None:
+        return dict(base, reason=f"the glyph has no modern active layer: nothing was {done}")
+    info, refusal = _edit_case_check(tool, layer, state)
+    if info is None:
+        return dict(base, **refusal)
+    before = _move_snapshot(name)
+    if "error" in before:
+        return dict(base, reason=f"the outline could not be read ({before['error']}): nothing was {done}")
+    existing, err = _tl_call(lambda: layer.getContours())
+    if err is not None or type(existing) not in (list, tuple) or len(existing) != len(before["contours"]):
+        return dict(base, reason=f"layer.getContours() disagrees with the outline just read: nothing was {done}")
+    problems = _remove_contours_problems(before, expected_contours, picks)
+    if problems:
+        return dict(base, problems=problems[:20], reason=(f"the request does not match the glyph as it is now, nothing was {done}: "
+                                                          + " | ".join(problems[:6]) + _READ_AGAIN_HINT))
+    want = [dict(c, nodes=[dict(n) for n in c["nodes"]]) for c in before["contours"]]
+    for i, p in enumerate(picks):
+        ci = p["index"]
+        cur = before["contours"][ci]
+        nodes, closed = cur["nodes"], cur["closed"]
+        if closed not in (True, False):
+            problems.append(f"entry {i}: whether contour {ci} is closed could not be read")
+            continue
+        if any(n.get("kind") == "Off" for n in nodes):
+            problems.append(f"entry {i}: contour {ci} holds quadratic (off-curve) points, which {tool} does not support yet")
+            continue
+        k = p.get("node")
+        if tool == "set_start_point":
+            if not closed:
+                problems.append(f"entry {i}: contour {ci} is open; a new start point is supported on closed contours only")
+                continue
+            if k >= len(nodes) or nodes[k].get("kind") != "On":
+                problems.append(f"entry {i}: node {k} is not an on-curve node of contour {ci} ({len(nodes)} nodes)")
+                continue
+            ax, ay = p["at"]
+            if abs(nodes[k]["x"] - ax) > _MOVE_FROM_TOLERANCE or abs(nodes[k]["y"] - ay) > _MOVE_FROM_TOLERANCE:
+                problems.append(f"entry {i}: contour {ci} node {k} is at ({_mv_text(nodes[k]['x'])}, {_mv_text(nodes[k]['y'])}), not at the "
+                                f"given at ({_mv_text(ax)}, {_mv_text(ay)})")
+                continue
+        want[ci]["nodes"] = _reorder_want(want[ci]["nodes"], closed, k)
+        if want[ci]["nodes"] == before["contours"][ci]["nodes"]:
+            problems.append(f"entry {i}: contour {ci} would read the same afterwards, so there is nothing to do")
+    if problems:
+        return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + f": nothing was {done}")     # v0.254
+    touched, step = False, "the first call"
+    try:
+        for p in picks:
+            contour = existing[p["index"]]
+            if tool == "reverse_contours":
+                step, touched = f"contour {p['index']}: contour.reverse()", True
+                contour.reverse()
+            else:
+                step, touched = f"contour {p['index']}: contour.setStartPoint({p['node']})", True
+                contour.setStartPoint(p["node"])
+    except Exception as exc:
+        base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+    result = dict(base)
+    if touched:
+        result["display_refreshed"] = _repaint_viewport()
+    after_state, _l = _tryshape_modern_state(w)
+    result["state_after"] = after_state
+    after = _move_snapshot(name)
+    if "error" in after:
+        result["changed"] = "unknown" if touched else False
+        result["mismatches"] = [f"the outline could not be read afterwards ({after['error']})"]
+    else:
+        result["after"] = after["contours"]
+        result["changed"] = after["contours"] != before["contours"]
+        result["mismatches"] = _move_compare(after["contours"], want)
+        if after_state.get("shapes") != 1:
+            result["mismatches"].append(f"the layer reads {after_state.get('shapes')!r} shapes afterwards, 1 expected")
+    result["nodes_match"] = not result["mismatches"] and "error" not in result
+    result["reordered"] = bool(result["nodes_match"])
+    if tool == "set_start_point":     # where each old start node sits now: the "node" that takes the call back
+        result["old_start_nodes"] = [{"index": p["index"], "node": len(before["contours"][p["index"]]["nodes"]) - p["node"]} for p in picks]
+    if not result["reordered"]:
+        result["before"] = before["contours"]
+        result["expected_after"] = want
+        why = result.get("error") or "the re-read outline does not match the request"
+        result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
+    if result["changed"] is not False:
+        _guard_mark(font, name, tool, result, no_mark=None)
+    m = _edit_margins(ctx)
+    if m is not None:
+        result["margins"] = m
+    return result
+
+
+def _reorder_route(tool, body):
+    """(status, reply) of POST /glyph/contours/reverse and /glyph/contours/start."""
+    keys = {"index", "node_count", "start"} | ({"node", "at"} if tool == "set_start_point" else set())
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, {"error": "request body was not valid JSON"}
+    if not isinstance(payload, dict) or set(payload) != {"name", "expected_contours", "contours"}:
+        return 400, {"error": 'the body must be an object with exactly "name", "expected_contours" and "contours"'}
+    name, expect, entries = payload["name"], payload["expected_contours"], payload["contours"]
+    if not isinstance(name, str) or not name.strip():
+        return 400, {"error": '"name" must be a non-empty string'}
+    if isinstance(expect, bool) or not isinstance(expect, int) or not (1 <= expect <= _MOVE_INDEX_MAX):
+        return 400, {"error": f'"expected_contours" must be a whole number from 1 to {_MOVE_INDEX_MAX}'}
+    if not isinstance(entries, list) or not (1 <= len(entries) <= expect):
+        return 400, {"error": '"contours" must be a list of 1 to expected_contours entries, one per contour'}
+
+    def _whole(v, lo, hi):
+        return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+    def _xy(v):
+        if not isinstance(v, dict) or set(v) != {"x", "y"}:
+            return None
+        out = (v["x"], v["y"])
+        if any(isinstance(n, bool) or not isinstance(n, (int, float)) or n != n or abs(n) > 20000 for n in out):
+            return None
+        return (float(out[0]), float(out[1]))
+
+    picks, seen = [], set()
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or set(e) != keys:
+            return 400, {"error": f"contours entry {i}: an object with exactly " + ", ".join(f'"{k}"' for k in sorted(keys))}
+        if not _whole(e["index"], 0, _MOVE_INDEX_MAX) or not _whole(e["node_count"], 1, _MOVE_INDEX_MAX + 1) or _xy(e["start"]) is None:
+            return 400, {"error": f'contours entry {i}: "index" and "node_count" must be whole numbers and "start" an object {{"x", "y"}}'}
+        if e["index"] in seen:
+            return 400, {"error": f"contours entry {i}: contour {e['index']} is named twice"}
+        seen.add(e["index"])
+        pick = {"index": e["index"], "node_count": e["node_count"], "start": _xy(e["start"])}
+        if tool == "set_start_point":
+            if not _whole(e["node"], 1, _MOVE_INDEX_MAX) or _xy(e["at"]) is None:
+                return 400, {"error": f'contours entry {i}: "node" must be a whole number above 0 (node 0 is already the start point) and '
+                                      '"at" an object {"x", "y"}'}
+            pick["node"], pick["at"] = e["node"], _xy(e["at"])
+        picks.append(pick)
+    try:
+        return 200, reorder_contours(tool, name.strip(), expect, picks)
+    except Exception as exc:
+        return 500, {"error": str(exc)}
 
 
 # --------------------------------------------------------------------------
@@ -5385,6 +5572,10 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
 #                                follows the shape count, since 0 contours before and after compare equal
 #   stage=replace               a fixed closed triangle (100, 0) (300, 0) (200, 300) in a new flShape (built and checked detached),
 #                                then layer.replaceShape(old_shape, new_shape)
+#   stage=reverse&contour=C        v0.252 (names only 961 / 962: "reverse()", "bool setStartPoint(int i)"): contour.reverse() on contour C
+#   stage=setstart&contour=C&node=N  v0.252: contour.setStartPoint(N), N > 0, an on-curve node of a closed contour. Neither stage takes
+#                                shape= or refresh=. What order FontLab gives is not known, so the reply reports it (order: direction
+#                                "same" or "reversed", and the old index of the new first node); any other change is a mismatch
 # The reply has the outline before and after, the expected outline, mismatches, the glyph count before and after, and
 # side_effect_detected. A change goes through _guard_mark (Update(<flGlyph>), the sync check, the changed mark), as every write does.
 # v0.152 (step B2, live 968-983: the modern sidebearings lagged after an edit until a GUI event): &refresh=R, one name of
@@ -5422,12 +5613,13 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
 
 _TRYEDIT_MAX = 8
 _TRYEDIT = {"calls": 0}
-_TRYEDIT_STAGES = ("movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape")
+_TRYEDIT_STAGES = ("movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse", "setstart")
 _TRYEDIT_DELTA_MAX = 200
 _TRYEDIT_INDEX_MAX = 5000
 _TRYEDIT_CALLS = {"movenode": "node.x = x + dx, then node.y = y + dy", "addcontour": "shape.shapeData.addContour(contour)",
                   "removecontour": "shape.shapeData.removeContour(contour)", "removeshape": "layer.removeShape(shape, False)",
-                  "replace": "layer.replaceShape(old_shape, new_shape)", "addshape": "layer.addShape(new_shape)"}
+                  "replace": "layer.replaceShape(old_shape, new_shape)", "addshape": "layer.addShape(new_shape)",
+                  "reverse": "contour.reverse()", "setstart": "contour.setStartPoint(node)"}
 _TRYEDIT_NOTE = ("RESEARCH: compare with get_glyph_outline and with FontLab's own view of the glyph; nothing is saved by Glyphbridge; "
                  "quit FontLab WITHOUT saving afterwards, or delete the edp glyphs")
 _TRYEDIT_REFRESH = {"contour.update": ("contour", "update"), "shape.update": ("shape", "update"), "shapedata.update": ("shapedata", "update"),
@@ -5823,10 +6015,26 @@ def _tryedit_addshape(base, ctx, layer, state, name, mod, qp, args):
     return result
 
 
+def _tryedit_order(before, after):
+    """v0.252: {"direction": "same" | "reversed", "old_index_of_new_first": k} when `after` holds exactly the nodes of `before`
+    (position, kind, smooth) in that cyclic order and the closed flag is unchanged, otherwise None."""
+    def key(n):
+        return (round(float(n["x"]), 3), round(float(n["y"]), 3), n.get("kind"), bool(n.get("smooth")))
+    b, a = [key(n) for n in before.get("nodes") or []], [key(n) for n in after.get("nodes") or []]
+    count = len(b)
+    if not count or len(a) != count or before.get("closed") is not after.get("closed"):
+        return None
+    for direction, step, starts in (("same", 1, (0,)), ("reversed", -1, range(count)), ("same", 1, range(1, count))):
+        for k in starts:
+            if all(a[i] == b[(k + step * i) % count] for i in range(count)):
+                return {"direction": direction, "old_index_of_new_first": k}
+    return None
+
+
 def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, refresh=None, kind=None, mark=None, shape=None):
     import sys as _sys
     if stage not in _TRYEDIT_STAGES:
-        return {"error": 'stage must be "movenode", "addcontour", "removecontour", "removeshape", "replace" or "addshape"'}
+        return {"error": 'stage must be "movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse" or "setstart"'}
     if (not isinstance(name, str) or not (4 <= len(name) <= 40) or not name.startswith("edp")
             or any(ch not in _TRYCREATE_NAME_CHARS for ch in name)):
         return {"error": 'name must start with "edp" and be 4 to 40 characters from A-Z a-z 0-9 . _ -'}
@@ -5861,7 +6069,15 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
         for label, raw in (("contour", contour), ("refresh", refresh)):
             if raw is not None and str(raw).strip():
                 return {"error": f"{label} is not for stage=addshape: it adds one new shape holding a fixed square"}
-    if stage in ("movenode", "removecontour"):
+    if stage in ("reverse", "setstart"):     # v0.252
+        if refresh is not None and str(refresh).strip():
+            return {"error": f"refresh is not for stage={stage}"}
+    if stage == "setstart":
+        v, err = _tryedit_int(node, "node", 1, _TRYEDIT_INDEX_MAX)
+        if err is not None:
+            return {"error": err}
+        args["node"] = v
+    if stage in ("movenode", "removecontour", "reverse", "setstart"):
         v, err = _tryedit_int(contour, "contour", 0, _TRYEDIT_INDEX_MAX)
         if err is not None:
             return {"error": err}
@@ -5890,7 +6106,9 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
                 "removecontour": "removes one contour from the glyph's shape",
                 "removeshape": "removes the glyph's one shape, only when it is empty (0 contours)",
                 "replace": "replaces the glyph's shape with a fixed triangle",
-                "addshape": "adds a new plain shape holding a fixed square after the glyph's shapes"}[stage]
+                "addshape": "adds a new plain shape holding a fixed square after the glyph's shapes",
+                "reverse": "reverses the direction of one contour of the glyph",
+                "setstart": "makes one node the start point of a closed contour of the glyph"}[stage]
         if shape_idx is not None:     # v0.213
             what = (what.replace("node of the glyph", f"node of shape {shape_idx} of the glyph") if stage == "movenode"
                     else what.replace("the glyph's shape", f"shape {shape_idx} of the glyph"))
@@ -5990,6 +6208,24 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
             sd = shape.shapeData
             step, touched = "shape.shapeData.removeContour(contour)", True
             sd.removeContour(contours[ci])
+        elif stage in ("reverse", "setstart"):     # v0.252
+            ci = args["contour"]
+            if ci >= len(contours):
+                return dict(base, error=f"contour {ci} does not exist ({where} has {len(contours)}): nothing was touched")
+            target = contours[ci]
+            edited_contour = target
+            if stage == "reverse":
+                step, touched = "contour.reverse()", True
+                target.reverse()
+            else:
+                ni = args["node"]
+                if before["contours"][ci].get("closed") is not True:
+                    return dict(base, error=f"contour {ci} is not closed: nothing was touched")
+                rows = before["contours"][ci]["nodes"]
+                if ni >= len(rows) or rows[ni].get("kind") != "On":
+                    return dict(base, error=f"node {ni} is not an on-curve node of contour {ci} ({len(rows)} nodes): nothing was touched")
+                step, touched = "contour.setStartPoint(node)", True
+                base["returned"] = _rm_plain(target.setStartPoint(ni))
         elif stage == "removeshape":     # v0.208: only an EMPTY shape (ED5 1699, gone after the sync: ED7), so no drawn contour can be lost
             if len(contours) != 0 or state.get("nodes") != 0:
                 return dict(base, error=(f"the shape is not empty (layer.getContours() gives {len(contours)} contour(s), the layer reads "
@@ -6041,6 +6277,12 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
         result["smooth_changed"] = []
     else:
         result["changed"] = after["contours"] != before["contours"]
+        if stage in ("reverse", "setstart"):     # v0.252: a reordering of the contour's own nodes is reported, not predicted
+            ci = args["contour"]
+            order = _tryedit_order(before["contours"][ci], after["contours"][ci]) if ci < len(after["contours"]) else None
+            result["order"] = order if order is not None else "not a reordering of the contour's nodes"
+            if order is not None:
+                want[ci] = after["contours"][ci]
         result["mismatches"], result["smooth_changed"] = _tryedit_compare(after["contours"], want)
     if refresh_info is not None:
         mid = refresh_info.pop("_mid")
@@ -6066,6 +6308,8 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
                                               or after_state.get("shapes") != (0 if stage == "removeshape" else 1) or _state_has_components(after_state)
                                               or result.get("refresh_changed_outline") is True)
     result["edited"] = bool("error" not in result and not result["mismatches"] and not result["side_effect_detected"])
+    if stage in ("reverse", "setstart") and result["changed"] is False:     # v0.252: a call that did nothing is no edit
+        result["edited"] = False
     synced_before_read = False
     if result["changed"] is not False:
         if args.get("mark") == "no":     # v0.209: the sync still runs, only the changed mark is skipped
@@ -21135,6 +21379,9 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": str(exc)})
 
+        if path in ("/glyph/contours/reverse", "/glyph/contours/start"):     # v0.253
+            return _build_response(*_reorder_route("reverse_contours" if path.endswith("reverse") else "set_start_point", body))
+
         if path == "/glyph/contours/remove":    # v0.210: remove_contours
             try:
                 payload = json.loads(body.decode("utf-8")) if body else {}
@@ -21434,6 +21681,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/kerning/group/create": "kerning group create", "/kerning/group/members": "kerning group members",
                "/glyph/move": "move", "/glyph/component": "component", "/glyph/component/remove": "remove component",
                "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand",
+               "/glyph/contours/reverse": "reverse contours", "/glyph/contours/start": "set start",
                "/font/intended-collisions": "intended collisions"}
 _ACT_READS = {"/glyph/outline": "outline", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
@@ -21624,6 +21872,13 @@ def _act_describe_write(path, payload, code, reply):
         size = f"{len(many)} contour{'' if len(many) == 1 else 's'}" if isinstance(many, list) else "size unreadable"
         if reply.get("added") is True:
             return f"{head}: {size} (verified, nodes match{sync})", not unsynced
+        changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
+        return f"NOT DONE {head} ({size}): {why}{changed}", False
+    if kind in ("reverse contours", "set start"):     # v0.253
+        many = payload.get("contours") if isinstance(payload, dict) else None
+        size = f"{len(many)} contour{'' if len(many) == 1 else 's'}" if isinstance(many, list) else "size unreadable"
+        if reply.get("reordered") is True:
+            return f"{head}: {size} (verified, node order{sync})", not unsynced
         changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
         return f"NOT DONE {head} ({size}): {why}{changed}", False
     if kind == "remove contours":  # v0.210: the count from the request, success and the dialog from the reply

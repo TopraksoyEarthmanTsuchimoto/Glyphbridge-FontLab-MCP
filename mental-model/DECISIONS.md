@@ -255,6 +255,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - *Reason for all:* the user's answers, one question at a time.
 - **After MS (listener 0.216 / server 0.95): a component's contour is refused before any other check, naming the source glyph to edit instead; `add_contours` always reports in `shape` the shape that received the contours** (MS 1870, 1871). *Reason:* the stale-request advice sent the agent into a loop of reading and retrying, and the agent should never have to work out where its contours went; the user's choice A, 2026-11-26.
 
+### 2026-12-17: `reverse_contours` and `set_start_point` (research 3116–3120; built listener 0.253 / server 0.127)
+
+- **Two tools, contours named as `remove_contours` names them.** *Reason:* the user's choice (2026-12-17).
+- **No FontLab question; one plain shape, one master, no quadratic points, a new start on closed contours only; node 0 refused.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the same tools take each change back, and only what the research saw is accepted.
+
 ### 2026-11-25: `remove_contours`, the third edit tool (research listener 0.207–0.209, ED5–ED7 1694–1719; built listener 0.210 / server 0.91)
 
 - **Removing every contour is allowed and leaves the glyph empty, with no shape (C); each contour named by `index`, `node_count` and `start`, with `expected_contours`, any mismatch refusing the whole call (B); FontLab asks Yes/No on every call (B); the same cases as `add_contours` (`_EDIT_ACCEPTS`), the glyph checked again after the Yes, contours highest index first, verified as `add_contours` is plus 0 shapes after the sync when all go, the removed contours returned.** Each choice with its reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason for all:* the user's answers, one question at a time.
