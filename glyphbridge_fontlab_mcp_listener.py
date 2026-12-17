@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.249)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.251)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -94,6 +94,9 @@ its POST turns it on or off after a Yes in FontLab, through the Scripts-menu fil
 v0.245: research probe only: /debug/trylib, where a mark can live in the font (SR2; the names: SR1 2906-2910).
 v0.246: GET and POST /font/intended-collisions: the pairs whose clash the person marked as intended, kept in the font's
 packageLib under one key as a JSON text (SR2 2911-2915); the write marks the font changed through a glyph of a marked pair.
+v0.250: research probe only: /debug/tryfindname, one flPackage.findName(name) for a glyph whose name starts with fn and a digit.
+v0.251: /font/current takes glyph_count from the font package (flPackage.glyphsCount) when exactly one font is open,
+with the legacy len(font.glyphs) as cross-check and fallback.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -286,6 +289,9 @@ Routes (GET unless marked POST):
     /debug/trymetrics     width and sidebearing experiments (glyph names starting with "tri"); v0.240: guides=yes passes True as
                           setSB's third argument (move_guidelines), with one font open and a cap per run
     /debug/tryadvancewidth   names-only check, then one gated flGlyph.advanceWidth read (glyph names starting with "tri")
+    /debug/tryfindname    name=fn1...&go=yes: ONE flPackage.findName(name); the result's type and isNull, then name and
+                          advanceWidth only when it is an flGlyph and isNull is false; the legacy glyph and
+                          its bridge wrapper are read AFTER the call, as a control (v0.250)
     /debug/trydialogtimeout  how=slot|python&seconds=3..50&go=yes: UI only, no font call: ONE test Yes/No dialog (default No)
                           with a single-shot QTimer owned by it, connected to the dialog's reject() slot (slot) or to a Python
                           function that calls reject() (python); elapsed time, result and clicked button; 10 per listener run (v0.201);
@@ -455,7 +461,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.249"
+VERSION = "0.251"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -913,6 +919,7 @@ def get_current_font_info():
     except Exception as exc:
         result["glyph_count"] = None
         result.setdefault("errors", []).append(f"glyph_count: {exc}")
+    result.update(_package_glyph_count(_REQUEST_FONT["count"], result["glyph_count"]))
 
     info = font.info
     for out_name, attr in _INFO_FIELDS.items():
@@ -972,6 +979,31 @@ def _package_names(font, count):
         return out
     except Exception as exc:
         return {"package_names_unavailable": f"the font's package could not be read ({type(exc).__name__}: {exc})"}
+
+
+def _package_glyph_count(count, legacy):
+    """v0.251: glyph_count from flPackage.glyphsCount, only when exactly one font is open (_trysync_target); the legacy count is
+    the cross-check (legacy_glyph_count when it differs) and, with a reason, the fallback. READ ONLY. Never raises."""
+    fallback = {"glyph_count_source": "older font view"}
+    try:
+        import sys as _sys
+        mod = _sys.modules.get("fontlab") or fl
+        if type(count) is not int or count != 1:
+            return dict(fallback, glyph_count_fallback_reason="the font package's count is used only when exactly one font is open")
+        ws, pkg, why = _trysync_target(mod)
+        if ws is None:
+            return dict(fallback, glyph_count_fallback_reason=f"the font's package could not be reached: {why}")
+        value, err = _pkg_get(pkg, "glyphsCount")
+        if err is not None:
+            return dict(fallback, glyph_count_fallback_reason=err)
+        if type(value) is not int or value < 0:
+            return dict(fallback, glyph_count_fallback_reason=f"glyphsCount is not a count ({type(value).__name__})")
+        out = {"glyph_count": value, "glyph_count_source": "font package"}
+        if value != legacy:
+            out["legacy_glyph_count"] = legacy
+        return out
+    except Exception as exc:
+        return dict(fallback, glyph_count_fallback_reason=f"the font's package could not be read ({type(exc).__name__}: {exc})")
 
 
 def get_glyph_names():
@@ -15112,6 +15144,162 @@ def _modern_wrapper(glyph, font):
     return w, "built"
 
 
+# /debug/tryfindname (v0.250) - RESEARCH for goal 6, the font.glyphs row: can flPackage.findName(name) stand in for the
+# legacy scan? Names only: 1907, 1908. This route makes ONE findName call. It does not add, delete, update or save.
+# Gates: a name of 3 to 40 characters from A-Z a-z 0-9 . _ - starting with fn and a digit; go=yes; exactly one font
+# (_trysync_target). 10 per listener run, counted before the call. Readings before and after are taken around that call
+# alone: len of the legacy glyphs, and the package's glyphsCount, isChanged and hasChanges. The result is typed; an object
+# is read for isNull only, and for name and advanceWidth only when its type is flGlyph and isNull is false. LAST, as the
+# control, the legacy scan supplies name, width and the bridge wrapper's advanceWidth, so no wrapper is built for this
+# glyph by this request before findName. What the later reads and the control do is outside side_effect_detected. No
+# subscript and no iteration of the package or of the result.
+_TRYFINDNAME_MAX = 10
+_TRYFINDNAME = {"calls": 0}
+_TRYFINDNAME_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
+
+
+def _tryfindname_snapshot(font, pkg):
+    """The side-effect readings: legacy glyph count, and three package attributes. A failed read is text, never a guess."""
+    snap = {}
+    try:
+        snap["glyph_count"] = len(font.glyphs)
+    except Exception as exc:
+        snap["glyph_count"] = None
+        snap["glyph_count_error"] = f"{type(exc).__name__}: {exc}"
+    for attr in ("glyphsCount", "isChanged", "hasChanges"):
+        value, err = _pkg_get(pkg, attr)
+        snap[attr] = err if err is not None else _tryfont_plain(value)
+    return snap
+
+
+def _tryfindname_legacy(font, name):
+    """The existing scan, as the control beside findName. Reads the legacy name and width, then the wrapper's advanceWidth."""
+    try:
+        glyph = _find_glyph(font, name)
+    except Exception as exc:
+        return {"found": None, "error": f"{type(exc).__name__}: {exc}"}
+    if glyph is None:
+        return {"found": False}
+    out = {"found": True}
+    try:
+        out["name"] = str(glyph.name)
+    except Exception as exc:
+        out["name_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        width = _num(glyph.width)
+        if width is None:
+            out["width_error"] = "glyph.width did not return a number"
+        else:
+            out["width"] = width
+    except Exception as exc:
+        out["width_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        wrapper, how = _modern_wrapper(glyph, font)
+        out["wrapper"] = how
+        advance = _num(wrapper.advanceWidth)
+        if advance is None:
+            out["advance_error"] = "advanceWidth did not return a number"
+        else:
+            out["advance_width"] = advance
+    except Exception as exc:
+        out["wrapper_error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def _tryfindname_result(found):
+    """Type first. name and advanceWidth only for an flGlyph whose isNull is false. Nothing else is read."""
+    if found is None:
+        return {"kind": "none"}
+    out = {"kind": "object", "type": type(found).__name__}
+    is_null, err = _pkg_get(found, "isNull")
+    if err is not None:
+        out["isNull_error"] = err
+        return out
+    plain = _tryfont_plain(is_null)
+    out["isNull"] = plain
+    if out["type"] != "flGlyph" or plain is not False:
+        return out
+    got, err = _pkg_get(found, "name")
+    if err is not None:
+        out["name_error"] = err
+    elif not isinstance(got, str):
+        out["name_error"] = f"name is a {type(got).__name__}, not text"
+    else:
+        out["name"] = got
+    got, err = _pkg_get(found, "advanceWidth")
+    if err is not None:
+        out["advance_error"] = err
+    else:
+        advance = _num(got)
+        if advance is None:
+            out["advance_error"] = "advanceWidth did not return a number"
+        else:
+            out["advance_width"] = advance
+    return out
+
+
+def debug_try_find_name(name, go):
+    """ONE flPackage.findName(name). Research only: nothing is added, deleted, updated or saved."""
+    result = {"name": name, "call": "flPackage.findName", "calls_so_far": _TRYFINDNAME["calls"],
+              "max_calls": _TRYFINDNAME_MAX, "find_performed": False}
+    if (not isinstance(name, str) or not 3 <= len(name) <= 40 or not name.startswith("fn") or not name[2].isdigit()
+            or any(ch not in _TRYFINDNAME_CHARS for ch in name)):
+        return dict(result, refused=True,
+                    error="name must be 3 to 40 ASCII letters, digits, dot, underscore or hyphen, starting with fn and a digit")
+    if go != "yes":
+        return dict(result, error="this calls flPackage.findName once; add &go=yes to run it",
+                    plan="one flPackage.findName(name) on the current package, with the legacy glyph's name and width beside it")
+    import sys as _sys
+    mod = _sys.modules.get("fontlab") or fl
+    ws, pkg, why = _trysync_target(mod)
+    if ws is None:
+        return dict(result, refused=True, error=why)
+    try:
+        font = mod.CurrentFont()
+    except Exception as exc:
+        return dict(result, refused=True, error=f"CurrentFont() failed ({type(exc).__name__}: {exc})")
+    if font is None:
+        return dict(result, refused=True, open=False, error="no font open")
+    before = _tryfindname_snapshot(font, pkg)
+    if before.get("glyph_count") is None:
+        return dict(result, refused=True, before=before,
+                    error="glyph count before the call failed: " + before.get("glyph_count_error", ""))
+    if _TRYFINDNAME["calls"] >= _TRYFINDNAME_MAX:
+        return dict(result, refused=True, open=True, before=before, error="per-listener-run call limit reached")
+    _TRYFINDNAME["calls"] += 1  # counted before the one findName call
+    result["calls_so_far"] = _TRYFINDNAME["calls"]
+    result["find_performed"] = True
+    found, call_error = None, None
+    try:
+        found = pkg.findName(name)  # exactly one call
+    except Exception as exc:
+        call_error = f"{type(exc).__name__}: {exc}"
+    after = _tryfindname_snapshot(font, pkg)  # right after the call: nothing else has been read yet
+    if call_error is not None:
+        result["call_error"] = call_error
+        found_report = {"kind": "error"}
+    else:
+        found_report = _tryfindname_result(found)
+    legacy = _tryfindname_legacy(font, name)  # the control, last: it builds or reuses the bridge wrapper
+    side = None
+    if before.get("glyph_count") is not None and after.get("glyph_count") is not None:
+        side = before["glyph_count"] != after["glyph_count"]
+        for attr in ("glyphsCount", "isChanged", "hasChanges"):
+            if before.get(attr) != after.get(attr):
+                side = True
+    matches = {}
+    if found_report.get("name") is not None and isinstance(legacy.get("name"), str):
+        matches["name"] = found_report["name"] == legacy["name"]
+    if "advance_width" in found_report and "width" in legacy:
+        matches["advance_width_legacy"] = found_report["advance_width"] == legacy["width"]
+    if "advance_width" in found_report and "advance_width" in legacy:
+        matches["advance_width_bridge"] = found_report["advance_width"] == legacy["advance_width"]
+    result.update(open=True, legacy=legacy, found=found_report, before=before, after=after, side_effect_detected=side)
+    if matches:
+        result["matches"] = matches
+    return result
+
+
 _TRYADVANCEWIDTH_MAX = 10
 _TRYADVANCEWIDTH = {"calls": 0}
 
@@ -20189,6 +20377,15 @@ def _route(method, full_path, body=b""):
                 return _build_response(200, debug_try_metrics(names[0].strip(), _q("go"), _q("stage", "read"), _q("what", "width"),
                                                              _q("route", "legacy"), _q("value"), _q("value2"), _q("update", "default"), _q("notify", "no"),
                                                              _q("target"), _q("member"), _q("members"), _q("arg"), _q("guides", "no")))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/tryfindname":    # v0.250: one flPackage.findName (research, gated)
+            names = query.get("name")
+            if not names or not names[0].strip():
+                return _build_response(400, {"error": "provide ?name=fn1...&go=yes"})
+            try:
+                return _build_response(200, debug_try_find_name(names[0].strip(), (query.get("go") or [""])[0]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

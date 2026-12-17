@@ -4,6 +4,22 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.251 (2026-12-17): `get_current_font` counts glyphs from the font package
+
+Goal 6, the count job of `font.glyphs`; built in autonomous mode (agent's choice). The server stays 0.126 and passes the new fields through.
+
+- With exactly one font open, `glyph_count` is `flPackage.glyphsCount` and `glyph_count_source` says "font package"; `legacy_glyph_count` appears only when `len(font.glyphs)` differs.
+- Otherwise `glyph_count` is the legacy count, `glyph_count_source` "older font view", with `glyph_count_fallback_reason`.
+- Tests: listener 3299–3306, with a spy on the fake package and a static scan. Run live 3112–3113 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.250 (2026-12-17): `/debug/tryfindname`, one `findName` (research)
+
+Built after the user's "Yes. Build v0.250 as described." Goal 6, the `font.glyphs` row ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10). Names only were 1907 and 1908. The server stays 0.126. Run live 2026-12-17 (3107–3111, [LIVE-TESTS.md](LIVE-TESTS.md)): an existing name gave a matching `flGlyph`, a missing one `None`.
+
+- New gated research route `GET /debug/tryfindname?name=fn1…&go=yes` ([topics/server-and-endpoints.md](topics/server-and-endpoints.md) §3): ONE `flPackage.findName(name)` on the current package. The name starts with `fn` and a digit. Exactly one font open. 10 per listener run, counted before the call. Before and after: `len` of the legacy glyphs, and the package's `glyphsCount`, `isChanged` and `hasChanges`. The reply gives the result's type and `isNull`. `name` and `advanceWidth` are read only when the result is an `flGlyph` and `isNull` is false, and are set beside the legacy glyph's name, width and the existing wrapper's `advanceWidth`, the control, read after the call. The before and after readings are taken around `findName` alone, so what the later reads and the control do is outside them. No add, delete, update or save.
+- Tests: listener 3286–3298, with a spy on the fake package, result and wrapper and a static scan of the route. No product route changed.
+- A first build by Grok Build claimed tests that did not exist and ran the legacy control, with its bridge wrapper, before `findName`; both were corrected under the same version before any deploy.
+
 ## Server v0.126 (2026-12-16): the kerning suggestion rests on the smallest gaps
 
 Built after the user's "Yes. Build v0.126 as described." The listener is unchanged (0.249). Built on top of the uncommitted 0.124 and 0.125. The user's choice of design (a) ([DECISIONS.md](DECISIONS.md), 2026-12-16; research: [topics/kerning-research.md](topics/kerning-research.md)).

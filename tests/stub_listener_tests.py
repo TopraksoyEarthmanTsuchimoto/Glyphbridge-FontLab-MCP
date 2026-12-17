@@ -14560,3 +14560,160 @@ for _m, _a, _v in _gp_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)
     else: setattr(_m, _a, _v)
+
+# --- v0.250: /debug/tryfindname, one flPackage.findName (research for goal 6) ---
+print("--- v0.250 findName probe")
+FN = {"events": [], "touched": {}, "forbidden": [], "cfg": {}}
+def _fn_bad(kind):
+    def f(self, *a):
+        FN["forbidden"].append((type(self).__name__, kind)); raise SystemExit("FORBIDDEN " + kind)
+    return f
+class _FNSpy:
+    """Records every attribute read from the listener; a subscript, iteration, len or `in` aborts."""
+    def __getattribute__(self, a):
+        if not a.startswith("_"):
+            FN["touched"].setdefault(object.__getattribute__(self, "_who"), set()).add(a)
+        return object.__getattribute__(self, a)
+    __getitem__ = _fn_bad("subscript"); __setitem__ = _fn_bad("item assignment"); __iter__ = _fn_bad("iteration")
+    __len__ = _fn_bad("len"); __contains__ = _fn_bad("in")
+    def __bool__(self): return True
+class _FNLegacy:
+    name = "fn1a"; id = 7
+    @property
+    def width(self):
+        FN["events"].append("legacy width"); return 437.0
+def _fn_bridge_init(self, *a):
+    if a: FN["events"].append("bridge wrapper built")
+    object.__setattr__(self, "_who", "wrapper" if a else "found")
+_FNGlyph = type("flGlyph", (_FNSpy,), {"__init__": _fn_bridge_init, "name": "fn1a", "advanceWidth": 437.0, "fgGlyphId": 7, "isValid": True,
+                                       "isNull": lambda self: FN["cfg"].get("null", False)})
+_FNOther = type("fgGlyph", (_FNSpy,), {"_who": "found", "name": "fn1a", "advanceWidth": 437.0, "isNull": lambda self: False})
+class _FNPkg(_FNSpy):
+    _who = "package"; glyphsCount = 1; hasChanges = False
+    isNull = lambda self: False
+    @property
+    def isChanged(self):
+        return FN["cfg"].get("changed", False)
+    def findName(self, n):
+        FN["events"].append("findName")
+        how = FN["cfg"].get("find", "glyph")
+        if how == "raise": raise RuntimeError("findName boom")
+        if how == "none": return None
+        if how == "other": return _FNOther()
+        if how == "dirty": FN["cfg"]["changed"] = True
+        return _FNGlyph()
+_fn_pkg = _FNPkg()
+class _FNFont:
+    path = "fn-stub"
+    @property
+    def glyphs(self):
+        return [_FNLegacy()]
+class _FNWS:
+    currentPackage = _fn_pkg
+    def packages(self):
+        return [_fn_pkg] * FN["cfg"].get("packages", 1)
+_fn_mod = sys.modules.get("fontlab") or ns["fl"]     # what the route reads; earlier cases swap the module
+_fn_saved = {a: getattr(_fn_mod, a, None) for a in ("CountFonts", "CurrentFont", "flWorkspace", "flGlyph")}
+_fn_mod.CountFonts = lambda: FN["cfg"].get("fonts", 1)
+_fn_mod.CurrentFont = lambda: _FNFont()
+_fn_mod.flWorkspace = types.SimpleNamespace(instance=lambda: _FNWS())
+_fn_mod.flGlyph = _FNGlyph
+def fnc(tag, query="?name=fn1a&go=yes", keys=("error", "found", "matches", "side_effect_detected", "calls_so_far"), reset=True, **cfg):
+    if reset:
+        ns["_TRYFINDNAME"]["calls"] = 0
+    ns["_MODERN_CACHE"].clear()
+    FN["events"] = []; FN["cfg"] = cfg
+    st, d = call("/debug/tryfindname" + query)
+    print(tag, st, {k: d[k] for k in keys if k in d}, "| events:", FN["events"])
+    return d
+fnc("3286 no go: nothing called          ", "?name=fn1a")
+for _q in ("?name=A&go=yes", "?name=fna&go=yes", "?name=fn1%20a&go=yes", "?name=fn1" + "a" * 38 + "&go=yes", "?go=yes"):
+    fnc("3287 bad or missing name           ", _q, keys=("refused", "error", "calls_so_far"))
+d = fnc("3288 found: findName first         ")
+print("3288a control                      :", d["legacy"], "| before == after:", d["before"] == d["after"])
+fnc("3289 missing name: None            ", "?name=fn1gone&go=yes", find="none")
+fnc("3290 a null object: isNull only    ", find="glyph", null=True, keys=("found", "matches"))
+fnc("3291 another type: isNull only     ", find="other", keys=("found", "matches"))
+fnc("3292 findName raises               ", find="raise", keys=("call_error", "found", "side_effect_detected", "calls_so_far"))
+fnc("3293 two fonts: refused, no call   ", fonts=2, keys=("refused", "error", "calls_so_far"))
+fnc("3293a two packages: refused        ", packages=2, keys=("refused", "error", "calls_so_far"))
+fnc("3294 findName changes isChanged    ", find="dirty", keys=("side_effect_detected",))
+ns["_TRYFINDNAME"]["calls"] = 9
+fnc("3295 the 10th call runs            ", reset=False, keys=("calls_so_far",))
+fnc("3295a the 11th: no call, no control", reset=False, keys=("refused", "error", "calls_so_far", "legacy"))
+FN["touched"] = {}; FN["forbidden"] = []
+for _cfg in ({}, {"find": "none"}, {"find": "other"}, {"null": True}, {"find": "raise"}):
+    ns["_TRYFINDNAME"]["calls"] = 0; ns["_MODERN_CACHE"].clear(); FN["cfg"] = _cfg; call("/debug/tryfindname?name=fn1a&go=yes")
+print("3296 spy over all cases            : forbidden:", FN["forbidden"], "|", {k: sorted(v) for k, v in sorted(FN["touched"].items())})
+_fn_src = src[src.index("# /debug/tryfindname (v0.250)"):src.index("_TRYADVANCEWIDTH_MAX = 10")]
+_fn_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _fn_src).splitlines())
+print("3297 static scan                   : pkg members:", _re83.findall(r"\bpkg\.(\w+)", _fn_code),
+      "| found members:", _re83.findall(r"\bfound\.(\w+)", _fn_code),
+      "| pkg or found subscripted or iterated:", _re83.findall(r"\b(?:pkg|found)\[|\bin (?:pkg|found)\b", _fn_code),
+      "| forbidden calls:", _re83.findall(r"[\w\)\]]+\.(?:save\w*|update\w*|Update\w*|add\w*|remove\w*|delete\w*|create\w*|release|close|export\w*|clear\w*)\(|\bdel\b", _fn_code),
+      "| findName calls:", _fn_code.count(".findName("), "| scanned chars > 3000:", len(_fn_src) > 3000)
+print("3298 routes and docs               : dispatched once:", src.count('if path == "/debug/tryfindname":') == 1,
+      "| documented:", "/debug/tryfindname" in src[:src.index('"""', 3)], "| version", ns["VERSION"])
+for _a, _v in _fn_saved.items():
+    if _v is None:
+        if hasattr(_fn_mod, _a): delattr(_fn_mod, _a)
+    else: setattr(_fn_mod, _a, _v)
+
+# ================= v0.251: /font/current takes glyph_count from the font package =================
+print("\n==== v0.251 /font/current glyph_count ====")
+_gc_mod = sys.modules.get("fontlab") or ns["fl"]
+_gc_saved = {k: getattr(_gc_mod, k, None) for k in ("CurrentFont", "CountFonts", "flWorkspace")}
+GC = {"touched": []}
+class GCPkg:
+    """a package that records every member read beyond the allowed ones, and any subscript or iteration."""
+    _ok = ("glyphsCount", "isNull", "path", "psn", "ffn", "tfn", "tsn", "sgn")
+    def __init__(self, n): self._n = n
+    def __getattr__(self, name):
+        if name == "glyphsCount":
+            if isinstance(self._n, Exception): raise self._n
+            return self._n
+        if name == "isNull": return False
+        if name in self._ok: return "x"
+        GC["touched"].append(name); raise AttributeError(name)
+    def __getitem__(self, k): GC["touched"].append("[]"); raise RuntimeError("subscript")
+    def __iter__(self): GC["touched"].append("iter"); raise RuntimeError("iteration")
+def gc(tag, fonts, n, packages=1):
+    font = FHFont("Unnamed1", "Regular", "")
+    font.glyphs = [object(), object(), object()]
+    pkg = GCPkg(n)
+    class _Ws:
+        currentPackage = pkg
+        def packages(self): return [pkg] * packages
+    class _WS:
+        @staticmethod
+        def instance(): return _Ws()
+    _gc_mod.CurrentFont, _gc_mod.CountFonts, _gc_mod.flWorkspace = (lambda: font), (lambda: fonts), _WS
+    ns["fl"].CurrentFont, ns["fl"].CountFonts = _gc_mod.CurrentFont, _gc_mod.CountFonts
+    ns["_forget_request_font"]()
+    GC["touched"].clear()
+    c, d = call("/font/current")
+    print(tag, ":", c, {k: v for k, v in d.items() if "glyph_count" in k}, "| touched", GC["touched"])
+_gc_fl_saved = (ns["fl"].CurrentFont, getattr(ns["fl"], "CountFonts", None))
+gc("3299 one font, counts agree            ", 1, 3)
+gc("3300 one font, package count differs   ", 1, 4)
+gc("3301 two fonts: legacy                 ", 2, 9)
+gc("3302 two packages: legacy              ", 1, 9, packages=2)
+gc("3303 glyphsCount raises: legacy        ", 1, RuntimeError("boom"))
+gc("3304 glyphsCount not a count: legacy   ", 1, "3")
+gc("3305 glyphsCount zero-argument method  ", 1, lambda: 3)
+_gc_src = src[src.index("def _package_glyph_count("):src.index("def get_glyph_names(")]
+_gc_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\n]|\\.)*"', '""', _gc_src.split('"""', 2)[2]).splitlines())
+print("3306 static scan: calls on pkg/ws", _re83.findall(r"\b(?:pkg|ws|value)\.?\w*\(", _gc_code),
+      "| members read", _re83.findall(r'_pkg_get\(pkg, "(\w+)"\)', _gc_src), "| subscripts", _re83.findall(r"\b(?:pkg|ws|value)\[", _gc_code),
+      "| loops", _re83.findall(r"\bfor\b", _gc_code))
+for _k, _v in _gc_saved.items():
+    if _v is None:
+        if hasattr(_gc_mod, _k): delattr(_gc_mod, _k)
+    else:
+        setattr(_gc_mod, _k, _v)
+ns["fl"].CurrentFont = _gc_fl_saved[0]
+if _gc_fl_saved[1] is None:
+    if hasattr(ns["fl"], "CountFonts"): del ns["fl"].CountFonts
+else:
+    ns["fl"].CountFonts = _gc_fl_saved[1]
+ns["_forget_request_font"]()
