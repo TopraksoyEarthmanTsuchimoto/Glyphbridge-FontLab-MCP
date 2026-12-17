@@ -62,6 +62,9 @@ What was seen in FontLab, in the tools or in agent behaviour and is **not yet ex
 
 - **A drag and a locked guide on a sidebearing change** (2026-12-07, AN2; facts: [topics/geometry.md](topics/geometry.md) §8c). Open: whether dragging the sidebearing line moves what the typed value moves; what `setSB` does with a locked guide. Settles: one drag, and one tool write on a glyph with a locked guide.
 - **Accented glyphs read `unverified`** (2026-12-12, R2 2872, R2w 2875; [LIVE-TESTS.md](LIVE-TESTS.md)). Arial's `Igrave`, `Iacute`, `Icircumflex`, `Idieresis` and their lowercase read `unverified`: the nodes' box did not match the modern left sidebearing and ink width; R2w left out 152 of Gabriola's 854 base glyphs as `unverified`, cause not looked at. Open: whether an accent wider than its base, a component, or something else causes it. Settles: `get_glyph_outline` on `Iacute` and `I`, against FontLab's sidebearings in the GUI.
+- **A GUI-made glyph's fractional width** (2026-12-17, 3109, [LIVE-TESTS.md](LIVE-TESTS.md)). Font > New Glyph > Create in a new font: the legacy `width` read 333.333…, `advanceWidth` 333, FontLab's screen 333. Open: whether every Create gives a fraction, and what `get_glyph_width` reports for it. Settles: `get_glyph_width` on such a glyph.
+- **Create against Create Blank** (2026-12-17, 3109–3111). In the same new font, Create gave one glyph width 333.33, Create Blank gave two glyphs width 500. Open: why. Settles: the same name made both ways in two new fonts.
+- **`hasChanges` after GUI and script changes** (2026-12-17, 3107–3111). The package's `hasChanges` read false after script changes (3107–3108) and true after a glyph made in the GUI (3109); `isChanged` read false both times. Cause not isolated. Settles: one read after each kind of change alone.
 
 ## Agents and clients
 

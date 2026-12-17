@@ -163,6 +163,10 @@ Condensed on 2026-12-14; the merged text in full: [archive/DECISIONS-ARCHIVE.md]
 
 ## Fonts
 
+### 2026-12-17: `get_current_font` counts glyphs from the font package with one font open (listener 0.251)
+
+- **`glyph_count` is `flPackage.glyphsCount` when exactly one font is open, otherwise the legacy count, and the reply names which.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the live runs cover only one font open (3107–3115).
+
 ### 2026-11-27 and 2026-11-28: fonts with several masters (research MM 2046–2062, MR–MR9 2070–2148; first build listener 0.224 / server 0.100, run live MM2 2149–2184)
 
 Facts: [topics/masters.md](topics/masters.md). Condensed on 2026-12-07; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Tidied on 2026-12-07").
