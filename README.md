@@ -33,7 +33,7 @@ When the three requirements are ready, choose one of these options:
 
 **Option 2:** use the installer:
 
-1. Open the [Releases page](https://github.com/TopraksoyEarthmanTsuchimoto/Glyphbridge-FontLab-MCP/releases), download **Source code (zip)** under Assets of the newest release (at the top), and unzip it, for example to `Documents\GitHub\Glyphbridge-FontLab-MCP`.
+1. Open the [Releases page](https://github.com/TopraksoyEarthmanTsuchimoto/Glyphbridge-FontLab-MCP/releases), download **Source code (zip)** under Assets of the newest release, and unzip it, for example to `Documents\GitHub\Glyphbridge-FontLab-MCP`.
 2. If FontLab 8 is newly installed and has never been started, start it once and quit it. The installer needs FontLab's Scripts folder, and it tells you if the folder is missing.
 3. Fully quit your AI apps (**including their tray icons**).
 4. Open PowerShell in that folder and run `py install.py`. It sets up the server's Python, copies the two FontLab files and asks Yes/No for each AI app it finds. It keeps a backup of every file it changes. `py install.py --dry-run` only shows what it would do.
