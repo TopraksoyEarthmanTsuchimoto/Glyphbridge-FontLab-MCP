@@ -93,7 +93,7 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ### 2026-11-03: several open fonts
 
-- **`get_kerning` with several fonts open** (listener 0.112 / server 0.37, tests 265–268): it uses the current package only when its `path` is not empty and equals the current font's path, and otherwise refuses with the reason. *Supersedes* "kerning reads need exactly one open font" (2026-11-01, archived). *Reason:* the user approved it after T5 (262–264) showed that both views follow the font window in front and that `path` tells the fonts apart.
+- **`get_kerning` with several fonts open uses the current package only when it is shown to be the font in front's: by its id (since listener 0.267), else by the same non-empty path; otherwise it refuses with the reason.** *Reason:* the user's approval after T5 (262–264); the id: 2026-12-23. The entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Superseded on 2026-12-23").
 - **Goal: every operation works with 2, 3 or more fonts open, without confusion.** Closing the other fonts is the last resort, only where it is the only way to a goal. Then the tool tells the person to close them, and why: a limitation of how FontLab is built, shown by research, which Glyphbridge cannot work around. Until research has shown that, the message says the case is not supported yet. *Reason:* the user's choice, within the design rule of honest messages ([PROJECT.md](PROJECT.md)).
 
 ### October 2026: v8 session (exact day not recorded)
@@ -122,16 +122,14 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ### 2026-11-21 and 2026-11-24: speak only about real issues; the `.notdef` notice (built, listener 0.203 / server 0.83–0.84)
 
-Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Merged and condensed on 2026-11-24").
-- **Glyphbridge raises only what stands in the way of the person's progress, at the moment it matters; chores are never pushed.** *Reason:* the user's goal of 2026-11-24: guidance only when issues show up, no chores unless needed to make progress.
-- **No read tool shows a `.notdef` dialog** (`get_current_font`, `get_glyph_outline(".notdef")`, `check_notdef`). *Reason:* the user's choice (2026-11-21): the dialog blocked FontLab and the call, repeated the chat, and made agents avoid `get_current_font`.
-- **What is raised depends on the font's state, not the person's skill:** a missing `.notdef` always, clearly; an empty one only in a mature font, as a likely oversight. Each reaches the person once per font, through the chat (the agent's instruction) and one line in FontLab's OUTPUT panel, the place for Glyphbridge warnings (2026-11-13). An empty `.notdef` in a font still in progress (not mature, or maturity unknown) is not raised: the automatic checks tell the agent to say nothing, nothing is noted in FontLab, and `create_font` does not mention it. **Mature:** the font has all 26 uppercase and 26 lowercase English letters (by Unicode, U+0041–005A and U+0061–007A) and at least one of them is drawn (a node or a component on its modern layer). *Reason:* the user's choices; maturity over kerning (a monospaced font may be finished without it) and a glyph count (placeholders); the drawn check stops at the first drawn letter and runs only when `.notdef` is empty.
-- **`check_notdef` answers about an empty `.notdef` only when the person asked;** an agent that calls it on its own says nothing about one in a font in progress. *Reason:* a question deserves an answer; an unasked check is still a chore.
-- **The agent adapts the explanation:** by default one sentence and an offer to say more; none for a person who shows font-production experience; an empty `.notdef` is never presented as an error. *Reason:* the user's choice; no skill profile is stored.
-- **The one `.notdef` dialog kept: deleting it.** `delete_glyph(".notdef")` gets its own confirmation text (every font needs it as glyph 0), default No. *Reason:* the person is at a decision point in FontLab already.
-- **"Already noted" is remembered per font by its package `fgId`, not its file path.** *Reason:* all unsaved fonts shared one slot, and the agent was then told a notice had been shown for a font that never had one (found 2026-11-21).
-- **`GLYPHBRIDGE_NOTDEF_WARN=0` switches the automatic checks off; it is a setting for scripts and automation,** documented in [topics/server-and-endpoints.md](topics/server-and-endpoints.md) only; `check_notdef` still answers on request. *Reason:* the user's choice (a line in the root README was too insignificant); with fonts in progress left alone, designers have nothing to switch off.
-- Open: whether a missing `.notdef` is a real issue depends on what FontLab's export does without one (not seen live; an export is probably blocked in Demo mode).
+Merged on 2026-11-24, condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Condensed on 2026-12-23").
+- **Glyphbridge raises only what stands in the way of the person's progress, at the moment it matters; chores are never pushed.** *Reason:* the user's goal of 2026-11-24.
+- **No read tool shows a `.notdef` dialog.** *Reason:* it blocked FontLab, repeated the chat and made agents avoid `get_current_font`. The one dialog kept: `delete_glyph(".notdef")`, with its own text, default No.
+- **A missing `.notdef` is always raised, clearly; an empty one only in a mature font, as a likely oversight, never as an error; in a font in progress, or of unknown maturity, nothing is said.** Each reaches the person once per font (told apart by the package's `fgId`), in chat and as one OUTPUT line. **Mature:** all 26 uppercase and 26 lowercase English letters (by Unicode), at least one of them drawn. *Reason:* the user's choices, over kerning or a glyph count as the sign.
+- **`check_notdef` answers about an empty `.notdef` only when the person asked.** *Reason:* a question deserves an answer; an unasked check is still a chore.
+- **The agent adapts the explanation:** one sentence and an offer to say more; none for a person who shows font-production experience. No skill profile is stored.
+- **`GLYPHBRIDGE_NOTDEF_WARN=0` switches the automatic checks off, for scripts and automation only** ([topics/server-and-endpoints.md](topics/server-and-endpoints.md)).
+- Open: whether a missing `.notdef` is a real issue depends on what FontLab's export does without one (not seen live).
 
 ### 2026-11-26: fonts of the same name in the change reports (server 0.96–0.97)
 
@@ -139,16 +137,11 @@ Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive
 
 ### 2026-11-24: both counts, through a change log
 
-- **The change count is kept on both sides; the listener's record decides.** Supersedes nothing: it refines option (i) of 2026-11-21. *Reason:* the user's choice after the discussion of 2026-11-24. The listener knows what FontLab executed, per font and client; only the server knows which replies never came back.
-- **The mechanism: a change log with an ID per write.** The server sends a unique ID with each write, and a server-run ID made once per server process. The listener logs what it executed (ID, font `fgId`, client, kind, one sequence number per listener run, a run ID). The server keeps the IDs that got no reply and a bookmark per font. *Reason:* one mechanism resolves every disagreement, saving development time (the user's aim).
-- **Five general rules:**
-  1. The listener decides whether a change happened; an unanswered ID is asked about.
-  2. When in doubt, remind; changes are matched by ID, never added together.
-  3. Unknown is said, never zero.
-  4. Bookmarks, no reset.
-  5. Another client's changes are named, not hidden.
-- **The user's choices (2026-11-24), one question at a time:** the log keeps the last **1,000 entries** per listener run (about 1 MB, estimated, to be measured), each font's running total always kept, older entries reported as dropped; **one sequence number per listener run**, so the server keeps one bookmark; a server process without a bookmark **reminds once about earlier changes still in the log**, saying they may already be saved. *Reason:* a new session and a replaced server process look the same to the server, and staying silent would bring back TO 1582.
-- **A write counts one change per listener request, as the log records it** (server 0.99, after XT5 2024, where an expansion of three glyphs gave 23 against 25). *Reason:* rule 1, the listener's record decides; the kerning writes and `add_component`'s list already counted so.
+Condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Condensed on 2026-12-23"). How it works: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2.
+- **The change count is kept on both sides, matched by an ID per write; the listener's record decides.** *Reason:* the listener knows what FontLab executed, per font and client; only the server knows which replies never came back.
+- **Five general rules:** (1) the listener decides whether a change happened, and an unanswered ID is asked about; (2) when in doubt, remind, and match changes by ID, never add them together; (3) unknown is said, never zero; (4) bookmarks, no reset; (5) another client's changes are named, not hidden.
+- **The log keeps the last 1,000 entries per listener run, each font's total always; one sequence number per run; a server without a bookmark reminds once about earlier changes, saying they may already be saved.** *Reason:* the user's choices; staying silent would bring back TO 1582.
+- **A write counts one change per listener request** (server 0.99, after XT5 2024). *Reason:* rule 1.
 
 ### 2026-11-21: dialogs and AI apps' time limits (research TO, TO2, SC, CD 1577–1598; built, listener 0.203 / server 0.83)
 
@@ -162,39 +155,34 @@ Condensed on 2026-12-14; the merged text in full: [archive/DECISIONS-ARCHIVE.md]
 
 ## Fonts
 
-### 2026-12-23: a font's names are the ones Font Info shows, everywhere (goal 6; listener 0.267–0.268 / server 0.134–0.135)
+### 2026-12-23: a font's names are the ones Font Info shows, everywhere (goal 6; listener 0.267–0.268 / server 0.134–0.136)
 
 - **Family, style, Full and PostScript names, and the glyph count, come from the font package matched by `fgFont.id`; the older view is the fallback, named as such.** No name is called "not set". *Reason:* the user's choice over the two font tools alone: the old family stayed after a rename (3260).
 - **Unsaved fonts are told apart by their id; a rename is not a switch; the Full name on the tab is given when the label does not match it.** *Reason:* the user's request to handle both side effects; the form is the agent's, not yet reviewed.
 
 ### 2026-11-27 and 2026-11-28: fonts with several masters (research MM 2046–2062, MR–MR9 2070–2148; first build listener 0.224 / server 0.100, run live MM2 2149–2184)
 
-Facts: [topics/masters.md](topics/masters.md). Condensed on 2026-12-07; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Tidied on 2026-12-07").
+Facts: [topics/masters.md](topics/masters.md). Condensed on 2026-12-07 and 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Condensed on 2026-12-23").
 
 **Which master**
-- **B as the base: a write goes to the current master, and the reply names it. A tool not yet seen on a font with two masters refuses on such a font until a run has shown what it does.** *Reason:* MM saw five write tools change only the current master; FontLab stays the oracle for the rest.
-- **Masters by name (choice d): tools address a master by name, by default FontLab's current master; glyph layers are looked up by that name, not `activeLayer`, and kerning uses that master's own table.** *Reason:* selecting a glyph without the current master's layer moved FontLab's current master while other glyphs kept theirs, so glyph and kerning tools would have written different masters (2085–2088).
-- **Refined 2026-11-28 (the build approval): reads look a master's layer up by name and change nothing; a write to the current master first makes its layer the glyph's active one (`flLayer.setActive()`).** *Reason:* some calls act on the active layer only (`flGlyph.setSB`); layers added through the API need a sync at once (MR7–MR9).
-- **Goal: writes to chosen masters, and structural edits (contours, components) on every master at once; researched first.** *Reason:* a contour added to one master breaks interpolation (2059).
+- **A write goes to FontLab's current master, or to the one the call names; the reply names it. Masters are addressed by name, never through `activeLayer`; kerning uses that master's own table. A tool not yet seen on two masters refuses there until a run has shown what it does.** *Reason:* FontLab stays the oracle; selecting a glyph without the current master's layer moved FontLab's master while other glyphs kept theirs (2085–2088).
+- **Reads change nothing; a write to the current master first makes its layer the active one.** *Reason:* some calls act on the active layer only (MR7–MR9).
+- **Goal: writes to chosen masters, and structural edits on every master at once; researched first.** *Reason:* a contour added to one master breaks interpolation (2059).
 
 **Telling the person**
-- **The agent tells the person once per conversation per font which master it works on, again when the current master changes between calls, and always when FontLab carries a write to another master; the facts stay in every reply (choice b).** *Reason:* speak when it matters (2026-11-21); FontLab carried a width to an empty master layer (2056).
-- **Refined 2026-11-28, after MM2 (choices b and i): a write is refused once, with nothing changed, while FontLab's current master has not been named to the agent for that font: when it changed since the last call (b), and when none has been named yet in this server process (i). The agent tells the person, then repeats the call.** *Reason:* the person heard of a change of master only after the write that met it (2182); the cost is one extra call after a switch.
-- **Refined 2026-12-07 (after DU 2697–2714): `delete_glyph` and `set_glyph_unicode` stay without the master check and without a refusal.** *Reason:* neither writes to a particular master; one run each left the other glyphs read unchanged ([topics/masters.md](topics/masters.md) §12).
+- **The agent names the master once per conversation per font, again when it changes, and always when FontLab carries a write to another master (2056). A write is refused once, with nothing changed, while FontLab's current master has not been named to the agent (refined 2026-11-28); `delete_glyph` and `set_glyph_unicode` are exempt (refined 2026-12-07).** *Reason:* the person heard of a change of master only after the write that met it (2182); the two exempt tools write to no particular master.
 
-**The `master` parameter**
-- **Refined 2026-12-05 (the build approval of listener 0.233 / server 0.105): (1) one mechanism: the named master replaces the current one where the layer is chosen; (2) ten tools: the six glyph writes that run on two masters, `get_glyph_outline`, `get_glyph_width`, `get_kerning` and glyph : glyph `set_kerning`; (3) no master check when a master is named; (4) a font with one master accepts its own name; (5) a failure about the master is reported, not blocked.** *Reason:* one mechanism reuses every route's checks; the person's request already names the master; a block would keep state for a case never seen.
-- **Refined 2026-12-07 (after V108): a write with `master` makes no layer switch. It writes to the named master's layer directly; `set_glyph_sidebearings` moves the outline by one layer transform, then the width, from the box of the nodes, not `inkBox()`. A write that still moves FontLab's master refuses on such a glyph instead.** *Reason:* the switch itself moved FontLab's master (2559, 2590c); a refusal would block the commonest request, the glyph the person is looking at; `inkBox()` lags after a node edit (2473).
-- **Built 2026-12-07 (the agent's choices in autonomous mode, confirmed by the user that day):** (a) on a master that is not current `set_glyph_sidebearings` takes layers of plain shapes with identity transforms only; (b) its shift and width are whole units, and the reply says `sidebearings_rounded` when that differs; (c) naming FontLab's current master behaves as no name; (d) a `master` parameter needs listener 0.239. *Reason:* (a) `applyTransform` on other shapes was never probed; (b) as the width and drawing tools write; (c) aligning to the current master cannot move it; (d) an older listener switches layers.
+**The `master` parameter** (refined 2026-12-05 and 2026-12-07)
+- **One mechanism: the named master replaces the current one where the layer is chosen, without the master check; naming the current master behaves as no name; a font with one master accepts its own name; a failure about the master is reported, not blocked.** *Reason:* every route's checks are reused, and the request already names the master.
+- **A write with `master` switches no layer; one that would still move FontLab's master refuses.** *Reason:* the switch itself moved FontLab's master (2559, 2590c).
+- **On a master that is not current, `set_glyph_sidebearings` takes plain shapes with identity transforms only, in whole units.** *Reason:* `applyTransform` on other shapes was never probed.
 
 **Reading, sync and new glyphs**
-- **Refined 2026-12-05 (the build approval of listener 0.234): on a font with several masters no legacy route stands in where the modern one gave no answer; with a master named, it may only on a font with exactly one master.** *Reason:* FontLab's legacy view can show another master (2074), so a fallback could read or write the wrong one under the right name.
-- **Refined 2026-12-07 (option A; listener 0.236 / server 0.108): an outline read of a layer that is not the glyph's active one takes FontLab's horizontal values from that layer's own ink box and advance width; when the box disagrees with the nodes the read stays `unverified` with the lag note.** *Reason:* the user's choice over skipping the horizontal check there; that it applies also with no master named is the agent's choice, confirmed by the user.
-- **Sync check (choice ii): the legacy node comparison is skipped, the font is marked after a verified edit, and the reply says the legacy check does not apply; the sync advice ("open the glyph, then any request") is corrected.** *Reason:* the legacy view showed another master (2074, 2076a), and `font.update()` lost nothing (2078, 2079).
-- **A new glyph gets a layer for every master, as FontLab's Font > New Glyph does (choice a).** *Reason:* a missing layer refuses drawing (2062), risks the Add Component crash ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §9) and can split the current master (2085–2087).
-- **Refined 2026-12-05 (after the MR10 repeat): whether layer counts leave out service layers such as `#instance` ([topics/masters.md](topics/masters.md) §9) is decided later, after a research run on a font with one master.** *Reason:* layers are looked up by name, so nothing built needs the answer.
-
-- *Reason for all:* the user's answers, one question at a time.
+- **No legacy route stands in where the modern one gave no answer on a font with several masters** (refined 2026-12-05). *Reason:* the legacy view can show another master (2074). For the same reason the legacy sync comparison is skipped there, and the reply says so.
+- **An outline read of a layer that is not active takes its horizontal values from that layer; when they disagree with the nodes it stays `unverified`** (refined 2026-12-07).
+- **A new glyph gets a layer for every master, as FontLab's Font > New Glyph does.** *Reason:* a missing layer refuses drawing, risks the Add Component crash ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §9) and can split the current master.
+- **Whether layer counts leave out service layers such as `#instance` is decided later, after a run on a font with one master.**
+- *Reason for the rest:* the user's answers, one question at a time.
 
 ### 2026-11-13: a package is told apart by its fgId (listener 0.150 / server 0.62)
 
@@ -239,25 +227,23 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-11-26 and 2026-11-27: a tool that expands element transforms (research listener 0.218–0.220, XT–XT4 1952–1981; built listener 0.221 / server 0.98, run live XT5 1982–2024)
 
-- **Glyphbridge is to offer FontLab's Expand Transformation as a tool. It must be feature rich, and agents must offer it at the moment it helps, explaining in plain words what it does and why it may be needed.** *Reason:* the user's requirements; an expansion is permanent unless Undo reaches it ([topics/transforms-and-undo.md](topics/transforms-and-undo.md)).
-- **When the agent offers it:** (1) an edit tool meets a shape with a transform: the agent offers to expand first (choice A); editing through the transform is a later research item (B); (2) the person asks for it; (3) in passing, once per glyph per conversation, for a glyph the task touches: a scale of 80–120 % on either axis (100 % excluded), a rotation or slant up to 15°, or a pure offset (no scale, rotation or slant) whose horizontal and vertical parts are each at most 10 % of the em; components are not mentioned; (4) tidiness: optional, as a suggestion, never as a warning.
-- **Components are refused in the first build; their expansion is researched later.**
-- **The first build:** a preview; scope one shape, a glyph's transformed plain shapes, or a list of glyphs; the old transform in every reply; Undo through the recursive mark; a rounding report. **Scheduled enhancements:** restoring a returned transform; a font-wide finder.
-- **Approval in chat only, no FontLab dialog; a list of more than 30 glyphs needs explicit approval** (the Undo check this rested on passed, XT5 1990, 1991).
-- **Every offer states three facts:** what becomes permanent, the largest rounding shift, how to take it back; the background adapts as for `.notdef` (2026-11-21).
-- *Reason:* the user's answers, one question at a time (2026-11-27).
+Condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Condensed on 2026-12-23").
+- **Glyphbridge offers FontLab's Expand Transformation as a tool, and agents offer it when it helps, in plain words.** *Reason:* the user's requirements; an expansion is permanent unless Undo reaches it ([topics/transforms-and-undo.md](topics/transforms-and-undo.md)).
+- **When it is offered:** (1) an edit tool meets a shape with a transform (editing through the transform is later research); (2) the person asks; (3) in passing, once per glyph per conversation, for a glyph the task touches: a scale of 80–120 % on either axis (100 % excluded), a rotation or slant up to 15°, or a pure offset of at most 10 % of the em each way; (4) tidiness: a suggestion, never a warning.
+- **Every offer states** what becomes permanent, the largest rounding shift and how to take it back.
+- **Approval in chat only, no FontLab dialog; a list of more than 30 glyphs needs explicit approval.** *Reason:* Edit > Undo reverses it (XT5 1990, 1991).
+- **Components are refused for now.** Scheduled: restoring a returned transform; a font-wide finder.
+- *Reason for the rest:* the user's answers, one question at a time (2026-11-27).
 
 ### 2026-11-25 and 2026-11-26: several shapes in the three edit tools (research listener 0.213–0.214, ED8–ED10 1807–1856; built listener 0.215 / server 0.94)
 
-- **Contours keep `get_glyph_outline`'s glyph-wide numbers; a contour drawn by a component is refused.** *Reason:* the agent edits with the numbers it reads; a component's contours are its source glyph's own (ED8 1815, 1825), so editing one would change every glyph that uses the source.
-- **`add_contours` adds into the only plain shape; with two or more plain shapes it needs `shape`, the element index.** *Reason:* one numbering for the agent, and an explicit choice only where the glyph leaves one to make.
-- **Two or more plain shapes are included** (after ED9 1833–1839). *Reason:* the user's choice once the probe had edited either of two plain shapes.
-- **Beside the edited shape only components moved by an offset and plain shapes without a transform; anything else refuses the whole call.** *Reason:* only those were seen live; lifting the rest needs a probe run of its own.
-- **`remove_contours` may empty one plain shape among several; verified only if that shape is gone after the sync and every other shape and source is unchanged.** *Reason:* the one-shape rule (choice C, 2026-11-25) applied to several shapes; an emptied shape beside others was not seen before the build.
-- **A glyph of components only gets ONE new plain shape after them for `add_contours`** (research first: ED10 1849, 1850). *Reason:* the user's choice after the probe added such a shape without touching the components or their sources.
-- **Every edit also checks the other shapes (kind, source, offset, contour count) and every component's source glyph; a change there makes the call unverified, nothing restored.** *Reason:* the edit tools' rule of no automatic restore (2026-11-15), extended to the shapes a call must not touch.
-- *Reason for all:* the user's answers, one question at a time. The same rules hold for the seven newer edit tools since 0.264 / 0.133.
-- **After MS (listener 0.216 / server 0.95): a component's contour is refused before any other check, naming the source glyph to edit instead; `add_contours` always reports in `shape` the shape that received the contours** (MS 1870, 1871). *Reason:* the stale-request advice sent the agent into a loop of reading and retrying, and the agent should never have to work out where its contours went; the user's choice A, 2026-11-26.
+Condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Condensed on 2026-12-23"). The same rules hold for the seven newer edit tools since 0.264 / 0.133.
+- **Contours keep `get_glyph_outline`'s glyph-wide numbers; a contour drawn by a component is refused before any other check, naming the source glyph to edit instead.** *Reason:* a component's contours are its source's own, so an edit would change every glyph that uses it (ED8 1815, 1825); a stale-request hint had sent the agent into a loop (MS 1870).
+- **`add_contours` adds into the only plain shape, needs `shape` with two or more, makes ONE new plain shape in a glyph of components only, and always reports in `shape` where the contours went.** *Reason:* an explicit choice only where the glyph leaves one to make.
+- **Beside the edited shape only components moved by an offset and plain shapes without a transform; anything else refuses the whole call.** *Reason:* only those were seen live.
+- **`remove_contours` may empty one plain shape among several; verified only if that shape is gone after the sync and everything else is unchanged.**
+- **Every edit also checks the other shapes and every component's source; a change there makes the call unverified, nothing restored.** *Reason:* no automatic restore (2026-11-15).
+- *Reason for the rest:* the user's answers, one question at a time.
 
 ### 2026-12-23: `replace_contours` (research 3203–3210; built listener 0.262 / server 0.132)
 

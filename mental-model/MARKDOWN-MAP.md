@@ -18,7 +18,7 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,500 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 3,250 |
 
-Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,750; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 6,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 9,000; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 7,250, `topics/kerning.md` 7,500, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
+Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 1,750; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 6,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 9,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 7,250, `topics/kerning.md` 7,500, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
 **Reference totals:** 32,650 words including the root README and icons/LOGO.md, and 30,650 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
@@ -70,6 +70,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 - [archive/MP1-PLAN-runs-2026-12-07.md](archive/MP1-PLAN-runs-2026-12-07.md): the plans of MP1, MP2 and MP3, the live runs of the `master` parameter (2514–2624), archived on 2026-12-07 with a note of what ran.
 - [archive/ROADMAP-finished-items.md](archive/ROADMAP-finished-items.md): finished ROADMAP items moved word for word: P0.3's design record and P0.4 (2026-12-03).
 - [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word on 2026-11-26 out of the topic file it belongs to (`topics/kerning.md` for `kerning-research.md`, not `topics/kerning-research.md`), under its section numbers.
+- [archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md](archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md): passages of WHAT-WORKS.md, FONTLAB-API-RULES.md and mental-model/README.md as they stood before the tidy-up of 2026-12-23.
 - [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md): the old module docstrings with the full version history.
 
 ## Where the sections of milestone summary v11 went

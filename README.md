@@ -2,7 +2,7 @@
 
 Lets AI agents read and edit fonts open in **FontLab 8** through the Model Context Protocol (MCP). Two parts work together: a **listener** that runs inside FontLab, and an **MCP server** that your AI app starts.
 
-What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values, kerning pairs and kerning groups; create and delete glyphs; set widths, sidebearings and codepoints; set and remove kerning between two glyphs or kerning classes; create, rename and remove kerning groups and change their members; measure the white space between two glyphs and get a suggested kerning value; draw a line of glyphs as a picture, at its current kerning or at values you want to try; scan a set of glyphs for pairs that collide, and mark the clashes you intend (a swash, a joining script) so that later scans leave them out; draw straight and cubic outlines, closed or open; move nodes and add or remove contours in an existing outline; place and remove components; expand element transformations; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
+What an agent can do today: read glyph outlines, widths, sidebearings, Unicode values, kerning pairs and kerning groups; create and delete glyphs; set widths, sidebearings and codepoints; set and remove kerning between two glyphs or kerning classes; create, rename and remove kerning groups and change their members; measure the white space between two glyphs and get a suggested kerning value; draw a line of glyphs as a picture, at its current kerning or at values you want to try; scan a set of glyphs for pairs that collide, and mark the clashes you intend (a swash, a joining script) so that later scans leave them out; draw straight and cubic outlines, closed or open; in an existing outline, move, insert and remove nodes, turn lines into curves and back, make nodes smooth, and add, remove, reverse or redraw contours; place and remove components; expand element transformations; create a new font. **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
 
 License: [LICENSE](LICENSE). Glyphbridge is free, commercial use included, for individuals, schools, non-profits and organizations with fewer than 10 people. A larger organization needs a separate license: see the contact page in the LICENSE. It is source-available, not open source in the OSI sense: you may change it and share copies and forks at no charge, but not sell it, or post an unmodified copy as a download of its own: link to the [official installation page](https://glyphbridge.manheart-earthman.download/installation/) instead.
 
@@ -10,10 +10,10 @@ License: [LICENSE](LICENSE). Glyphbridge is free, commercial use included, for i
 
 - **Edit > Undo does not take back a change made through Glyphbridge**, except an expanded transformation. To undo a change, ask the agent to change it back, or close the font without saving.
 - **Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
-- **Fonts with several masters:** some tools are not available yet: drawing paths into a glyph that already has a layer, removing contours, placing and removing components, expanding transformations, reading sidebearings, removing kerning, class kerning, reading, creating, changing, renaming and removing kerning groups, and marking collisions as intended (on such a font, a scan lists every collision, marked or not).
+- **Fonts with several masters:** some tools are not available yet: drawing paths into a glyph that already has a layer, removing, reversing or redrawing contours, inserting, removing or converting nodes, placing and removing components, expanding transformations, reading sidebearings, removing kerning, class kerning, reading, creating, changing, renaming and removing kerning groups, and marking collisions as intended (on such a font, a scan lists every collision, marked or not).
 - **Closing without saving:** FontLab usually asks whether to save; however there may be occasions where it could skip.
 - **Components:** glyphs that use an edited glyph as a component may not follow the change until that glyph is edited in FontLab.
-- **Kerning:** kerning is read and written in the current master, or in a master the agent names (between two glyphs only); feature (GPOS) kerning is not. With several fonts open, the kerning tools, the spacing pictures, the collision scan and its marks need a font saved to a file.
+- **Kerning:** kerning is read and written in the current master, or in a master the agent names (between two glyphs only); feature (GPOS) kerning is not. On macOS, with several fonts open, this may need a font saved to a file (not tested there with the newest version).
 - **Spacing pictures and collision scans** are drawn by Glyphbridge from FontLab's outlines and kerning, without hinting, not by FontLab itself. A composite glyph that FontLab reads through its older route is left out, and the reply names it. Whether the marks of intended collisions survive saving and reopening the font has not been tested yet.
 - **Several fonts open:** the tools work on the font whose window is in front. Keep it in front while the agent works.
 - **Installation:** the installer is new and not yet tried on macOS; the steps by hand work on both systems. The listener must be started each time FontLab starts, unless you turn on its automatic start (below).
@@ -53,7 +53,7 @@ Run the installer again after downloading a new version: it updates what changed
 4. Register the server in your AI app, with your own folder path, as described for your app below.
 5. Fully quit your AI app (**including its tray icon**) and start it again.
 
-Every app needs the same three values: `command` (the venv's `python.exe`), `args` (the full path of `glyphbridge_mcp_server.py`) and `cwd` (the repository folder). The Grok Build blocks leave `cwd` out.
+Every app needs the same three values: `command` (the venv's `python.exe`), `args` (the full path of `glyphbridge_mcp_server.py`) and `cwd` (the repository folder). The Grok Build block leaves `cwd` out.
 
 ### Claude Desktop
 
@@ -88,7 +88,7 @@ Use **Work** or **Codex** mode: In ChatGPT Desktop a plain chat has no Glyphbrid
 
 Quit Antigravity (if it is still open), then go to `%USERPROFILE%\.gemini\config\mcp_config.json` and open it in a text editor (it may be empty). The `"mcpServers"` block you need to put there is the same one shown for Claude Desktop. If it is empty, put the block inside top-level braces `{ }`; otherwise add only the `"glyphbridge-fontlab"` entry to its `"mcpServers"`. Start Antigravity and open **⋮ > Settings > Conversations**: under Customizations, **Show breakdown** lists `glyphbridge-fontlab`. Approve each tool when asked.
 
-### Grok Build (the desktop app tested; the `grok` command not tested yet)
+### Grok Build (the desktop app)
 
 Grok Build's desktop app is installed as Cursor (its program is `Cursor.exe`) and reads `%USERPROFILE%\.cursor\mcp.json`, which Cursor reads too. Quit the app, then add this inside the file's top-level braces (make the file if it is missing; if it already has an `"mcpServers"` block, add only the `"glyphbridge-fontlab"` entry to it):
 
@@ -103,14 +103,6 @@ Grok Build's desktop app is installed as Cursor (its program is `Cursor.exe`) an
 ```
 
 Start the app again: its **MCPs** list shows `glyphbridge-fontlab`. In our test the desktop app did not read `.grok\config.toml`.
-
-For the `grok` command, add this block at the end of `%USERPROFILE%\.grok\config.toml` (make the file if it is missing):
-
-```toml
-[mcp_servers.glyphbridge-fontlab]
-command = "C:\\path\\to\\Glyphbridge-FontLab-MCP\\venv\\Scripts\\python.exe"
-args = ["C:\\path\\to\\Glyphbridge-FontLab-MCP\\glyphbridge_mcp_server.py"]
-```
 
 ### Other AI apps
 
