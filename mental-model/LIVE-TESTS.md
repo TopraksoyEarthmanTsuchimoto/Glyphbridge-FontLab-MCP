@@ -4590,3 +4590,49 @@ On the user's go for the switch and tests 3337–3344. Their predictions were in
 | 3349 | 3345 after the wording fix | the same refusal, "nothing was changed" once | Held |
 
 The restore after a failure partway ran live for the first time (3339). Not run: three masters, curves as an expanded shape, a target with `#instance`, a source that is empty on one master.
+
+### CM series, the component build: 3350–3357 (2026-12-23, listener 0.275 / server 0.139, probe `/debug/trymmcomp`, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+On the user's go; the predictions were in the turn-ending reply before the run. The font of 3333–3349, and for 3352 a new `create_font` font with one master (`mx4s` a square of 200, `mx4c` a square of 100, width 600; Encoding None, seen in a screenshot after the run). Every glyph named was read on both masters before and after each step.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3350 | `stage=tempbuild`, `mx3s` beside the contour of `mx3c`, `Regular` current | True, the temporary layer empty right after the build (75 %); restored | Held; nothing appeared on the working layer or on `Bold` either; `restored` true. Run twice, the same: the second was meant as 3351, but the click on `Bold` had not landed |
+| 3351 | the same, `Bold` made current by a click | the same (85 %) | Held |
+| 3352 | control: the same build on one master | one component on the temporary layer (95 %) | Held: a component of `mx4s`, naming the layer `gb_temp_component`, before and after `autoLayer = False`; restored |
+| 3353 | `stage=detached`, `mx3g`: `shapeData.componentGlyph`, then `componentLayer`, on a new `flShape()` | reads back as a component (45 %) | **Missed:** no error, and both assignments ignored: both names still `""`, `isComponent` false |
+| 3354–3357 | the shape added beside a contour, on one and on two masters; a new glyph afterwards | — | Not run: they needed 3353 |
+
+### CM series, the shapes set aside: 3358–3368 (2026-12-23, listener 0.276 / server 0.139, probe `/debug/trymmcomp`, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+On the user's go; the predictions of 3358–3367 were in the turn-ending reply before the run, that of 3368 in the middle of the turn, before the call. The fonts of 3350–3353; targets set to width 500, sources 600 (`mx3c` on `Bold` kept 600). Masters switched by desktop control; every glyph named was read on every master before and after each step. 3361 ran before 3360, on the same fresh glyph.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3358 | one master, `aside`, `mx4d` (a contour, then a component) | identical, same order (80 %) | Held; synced |
+| 3359 | the same, `fail=emptied` | restored (85 %) | Held |
+| 3360 | one master, `asideplace`, `mx4s` (200, 0) beside the contour of `mx4c` | contour first, component x 200–400, width kept (75 %) | Held; the build set the width to 600, 500 written back; seen in FontLab's font window |
+| 3361 | the same, `fail=built`, then `fail=back1` | restored (85 %) | Held; the second was weak: with one shape, all of it was already back |
+| 3362 | two masters, `Regular`: `aside`, `mx3c` | identical, `Bold` unchanged (85 %) | Held |
+| 3363 | `Regular`: `asideplace`, `mx3g` (200, 0) into `mx3c` | x 200–400, `Bold` unchanged (75 %) | Held |
+| 3364 | the same on `Bold` | x 200–440, `Regular` unchanged (85 %) | Held |
+| 3365 | `Bold`, `mx3e` (a component, then a contour), `mx3g` (250, 300): `fail=built`, `fail=back1`, then the placement | restored twice, then placed last (80 %) | Held; each restore removed one shape and put both back |
+| 3366 | `Bold`, `mx3d`, open in its window, with `#instance` and an anchor `a1` (297, 451) added by hand: `mx3g` (200, 0) | placed, the anchor unmoved (60 %) | Placed as wanted, `#instance` kept, **but the anchor missed:** the layer had none right after `buildAuto()`; FontLab's screen showed `a1` until the next tab switch |
+| 3367 | `create_glyph` `mx3i`, everything read again | all still components (85 %) | Held |
+| 3368 | the product tool: `add_component` `mx3s` (0, 0) into `mx3i`, empty but for an anchor added by hand, `Bold`; control: the anchor survived a tab switch and a refused call | `verified`, the anchor gone (85 %) | **As predicted, a defect:** `placed`, `verified`, no word of the anchor; it was gone from FontLab's window |
+
+### CM series, the tool beside existing content: 3369–3375 (2026-12-23, listener 0.277 / server 0.140, run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+The fonts of 3358–3368. Predictions in the middle of the turn, before the calls; anchors added by hand (desktop control). Every glyph read on both masters before and after each call.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3369 | `Bold`: `add_component` `mx3g` (0, 400) into `mx3b` (two components, one a circle) | placed last, 240 wide, `Regular` unchanged (90 %) | Held, `verified`, marked |
+| 3370 | `Bold`, the list form: `mx3s` (0, 300), `mx3t` (300, 300) beside the contour of `mx3f` | both placed in order (85 %) | Held |
+| 3371 | `Bold`: `mx3i`, a component and an anchor | refused, the anchor stays (95 %) | Held; the anchor seen after a tab switch |
+| 3372 | one master: `mx4s` (0, 500) beside the content of `mx4d`, with an anchor | placed, the anchor stays (80 %) | Held; the anchor seen after a tab switch |
+| 3373 | `Regular`: `mx3g` (300, 0) beside a circle drawn in `mx3h`, width 0 | x 300–500, the curve unchanged, `Bold` empty (90 %) | Held; the build set the width to 600, 0 written back |
+| 3374 | `Regular`: `mx3g` (0, 0) into `mx3i`, empty there, its anchor on `Bold` only | allowed (90 %) | Held; the anchor on `Bold` not looked at again |
+| 3375 | `create_glyph` `mx3j`, everything read again | nothing else changed (90 %) | Held |
+
+Not run: guides, hints, three masters, `Bold`'s refusal beside a Power Brush shape, a failure in the tool itself (its restore is the probe's, 3359–3365), other AI apps.

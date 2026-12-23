@@ -3059,6 +3059,11 @@ ac38("44k state outside the list        ", dict(RESTORED44, component_states=[{"
 ac38("44l outcome unknown               ", dict(RESTORED44, changed="unknown", restore=None), keys=K44)
 ac38("44m the empty route is unchanged   ", dict(OK38, placement="empty layer"), keys=K44)
 ac38("44n beside, the build set the width", dict(OK44, width_set_by_build=500.0, cleanup={"width_restored": True}), keys=K44)
+r = ac38("44p several masters: the only copy kept", dict(RESTORED44, changed=True, layers_after=["Bold", "Regular", "gb_temp_component"],
+         restore={"restored": False, "removed_from_working_layer": 1, "put_back": 2, "error": "RuntimeError: addShape boom", "temporary_layer_kept": True}), keys=K44)
+print("44q  the instruction guards the copy ->", "may hold the only copy" in r.get("agent_instruction", ""), "| not after a restore:", "only copy" not in srv._COMP_RESTORED_INSTRUCTION)
+ac38("44r refused for an anchor           ", {"open": True, "placement": "empty layer", "placed": False, "reason": "the glyph holds 1 anchor on this layer: nothing was changed"}, keys=K44)
+print("44s description: anchors refused:", "no ANCHORS or guides" in _d38 and "listener 0.277" in _d38, "| no old limit left:", "must be EMPTY" not in _d38 and "refused there" not in _d38)
 print("44o remove_component points back:", "listener 0.186 places components also into a glyph that is not empty" in srv.remove_component.__doc__,
       "| add_component: not-empty route documented:", "A glyph that is NOT empty" in srv.add_component.__doc__, "| listener named:", "listener 0.186" in srv.add_component.__doc__)
 

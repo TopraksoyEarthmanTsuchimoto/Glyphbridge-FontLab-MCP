@@ -4,6 +4,24 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.277 / server v0.140 (2026-12-23): components beside existing content on several masters, and anchors no longer lost
+
+- **Lifted on several masters:** `add_component` beside what a glyph holds, single and list form, on FontLab's current master (3369, 3370, 3373). The glyph's shapes wait on the temporary layer while FontLab builds on the emptied layer (3358–3367); after a failure that layer is dropped only when the glyph reads as before, and the reply says when it may hold the only copy. Not beside a Power Brush or other composite shape there.
+- **Fixed:** `add_component` into a glyph holding only anchors deleted them and said `verified` (3368; in every version since 0.169). Now a layer with anchors or guides is refused wherever the build runs on it: an empty glyph, and any glyph on several masters (the user's choice). Beside other content on one master anchors stay (3372).
+- `/debug/mmtrial` has no tool on trial.
+- Tests: listener 3672c, 3674, 3687–3690, server 44p–s; 15 of 15 mutations caught, one after a test was added.
+
+## Listener v0.276 (2026-12-23): the shapes set aside, the build on the emptied master layer (research)
+
+- **`/debug/trymmcomp`, two gated stages:** `stage=aside` puts the shapes of the current master's layer on a temporary layer too, empties the master layer and puts them back; `stage=asideplace` runs the component build on the emptied layer in between. `&fail=emptied|built|back1` fails there on purpose, to see the restore.
+- The restore drops the temporary layer only when the master layer reads as before; otherwise it stays, since it may hold the only copy, and the reply says so. Refused: Power Brush and other composite shapes, an empty glyph, anchors or guides that cannot be read. Anchors, guides and hints are read before and after. 30 calls per listener run. For users nothing changes; the server stays 0.139.
+- Tests: listener 3681–3686; 17 of 17 mutations caught, one after a test was added. Run live 3358–3367: the route works on one and two masters and the restore put the shapes back each time; the build deletes the layer's anchors (3366), in the product tool too (3368).
+
+## Listener v0.275 (2026-12-23): a component beside existing content on several masters (research)
+
+- **`/debug/trymmcomp`** (gated, research): `stage=tempbuild` records the temporary-layer build of 3339 state by state and puts the glyph back; `stage=detached` makes a shape outside every glyph and assigns `shapeData.componentGlyph` and `componentLayer`; `stage=direct` adds that shape with one `layer.addShape`. Glyphs named `mx` and a digit in a font never saved; 20 per listener run. For users nothing changes; the server stays 0.139.
+- Tests: listener 3675–3680; 10 of 10 mutations caught. Run live 3350–3353: on two masters the build leaves the temporary layer empty; a new shape ignores `componentGlyph`. `stage=direct` was not run.
+
 ## Listener v0.274 / server v0.139 (2026-12-23): components and expansion on several masters
 
 - **Lifted on several masters:** `add_component` into a glyph that is empty on the current master, `remove_component` and `expand_transformation` (3337–3344, 3346–3348). The other masters stay as they are; the descriptions say what differing masters mean for interpolation.

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.274)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.277)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -123,6 +123,10 @@ that every other master's layer stayed as it was, and add_component accepts one 
 v0.274: add_component into an empty glyph, remove_component and expand_transformation run on FontLab's current master of a font with several
 masters (live 3337-3344). add_component beside what a glyph holds is refused there: FontLab's build left no component on the temporary
 layer (3339, the glyph put back); only that route is still on trial.
+v0.275: research probe only: /debug/trymmcomp (why that build left nothing, and a component made without a build).
+v0.276: research probe only: /debug/trymmcomp stage=aside and asideplace (the shapes set aside, the build on the emptied master layer).
+v0.277: add_component beside what a glyph holds also on several masters (the shapes set aside, 3358-3367); a glyph with anchors or guides
+is refused wherever the build runs on its own layer: the build deletes the anchors, and the tool had not said so (3368).
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -493,6 +497,13 @@ Routes (GET unless marked POST):
                           the sizes, and ONE get per entry (@ = a group) with explicit keys; then ONE getAllGroups() and the glyphs'
                           kerningLeft / kerningRight; only in a font never saved whose glyphs, .notdef aside, are all named mx
                           and a digit; 20 per listener run
+    /debug/trymmcomp      stage=tempbuild|detached|direct&source=mx..[&target=mx..][&x=X&y=Y]&go=yes: component research on several masters
+                          (v0.275): the temporary-layer build recorded state by state and put back; a shape made a component by
+                          assigning shapeData.componentGlyph, outside every glyph; that shape added to the working layer with ONE
+                          addShape. Glyphs named mx and a digit in a font never saved; 30 per listener run. v0.276:
+                          stage=aside&target=mx.. (the shapes set aside on a temporary layer and put back, no build),
+                          stage=asideplace&target=..&source=..&x=X&y=Y (the build on the emptied layer in between), each with
+                          [&fail=emptied|built|back1], a failure on purpose to see the restore
     /debug/tryshapebox    stage=shapebox|dependencies&name=X: read only; ONE shape.inkBox() per element, or ONE
                           flGlyph.isUnbindedDependecies(); exactly one font open; 12 per stage and listener run (v0.129, P1.1 research)
     /debug/trynotify      stage=state|call|ids&name=X[&which=W][&on=class|instance][&id_from=object|fg]: S1 and KERNING panel research; the changed
@@ -541,7 +552,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.274"
+VERSION = "0.277"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -2600,8 +2611,8 @@ _MM_NOT_RUN = ("this tool has not yet been run on a font with several masters (t
 # font that was never saved. No FontLab call but font.path.
 _MM_TRIAL = {"on": False}
 # The ten outline tools of 0.269 (3277-3302), the kerning tools of 0.271 (3317-3326) and those of 0.273 (3337-3344) passed, but for
-# add_component beside existing content (3339), which asks _mm_trial_ok itself. A tool joins with mm="trial".
-_MM_TRIAL_TOOLS = ("add_component beside existing content",)
+# add_component beside existing content (3339), which works another way since 0.277: no tool is on trial. A tool joins with mm="trial".
+_MM_TRIAL_TOOLS = ()
 
 
 def _mm_test_name(name):
@@ -2713,6 +2724,456 @@ def debug_mm_kern(go, entries, glyphs):
     return {"open": True, "current_master": target["master"], "masters": masters, "class_list": {"error": lerr} if lerr is not None else
             {n: [g["id"], g["members"]] for n, g in found.items()}, "glyph_ids": ids, "calls_so_far": _MMKERN["calls"], "max_calls": _MMKERN_MAX,
             "note": "RESEARCH: read only"}
+
+
+# --------------------------------------------------------------------------
+# /debug/trymmcomp (v0.275) - RESEARCH for add_component beside existing content on several masters, after 3339: buildAuto() on the
+# temporary layer returned True and the layer did not hold the component. One stage per request, all of it inside the request:
+#   tempbuild  the build of _add_beside on the temporary layer, every state recorded (after addLayer, after buildAuto(), after
+#              autoLayer = False; also whether the build changed the working layer or another master); nothing is moved to the working
+#              layer and the glyph is ALWAYS put back (_beside_restore)
+#   detached   no glyph is touched: flShape(), then its shapeData.componentGlyph = <source> and .componentLayer = <the source's layer>,
+#              each read back through a fresh handle. Whether componentGlyph can be written is what it asks (documented only as "string")
+#   direct     that shape, refused unless it reads as a component of the source on that layer; then transform = the offset, and ONE
+#              working_layer.addShape(shape); re-read as add_component does; a failure is put back. 3353: a new shape ignores the names
+#   aside      (v0.276) no build: the working layer's shapes put on a temporary layer too (addShape), checked there, removed from the
+#              working layer (removeShape), put back in order, the temporary layer dropped
+#   asideplace (v0.276) the same, and while the working layer is EMPTY the recipe build on it (as 3337): the build never clears a
+#              shape itself (1268). The component joins the shapes on the temporary layer last, so all go back in order
+#   fail=<point> raises there on purpose, to see the restore run. The restore (_aside_restore) keeps the temporary layer
+#   whenever the working layer does not read as before: it may hold the only copy
+# Only glyphs named mx and a digit, in a font never saved. Never called: font.update(), save, setGlyphComponents, addComponent, killAuto.
+# --------------------------------------------------------------------------
+
+_MMCOMP = {"calls": 0}
+_MMCOMP_MAX = 30
+_MMCOMP_STAGES = {"tempbuild": "adds a temporary layer to the target, builds the component on it, records every state and puts the glyph back",
+                  "detached": "makes a shape outside every glyph and assigns shapeData.componentGlyph and shapeData.componentLayer",
+                  "direct": "makes that shape and adds it to the target's working layer with one layer.addShape",
+                  "aside": "sets the target's shapes aside on a temporary layer, empties the working layer and puts them back (no build)",
+                  "asideplace": "sets the target's shapes aside, builds the component on the emptied working layer and puts them back before it"}
+_MMCOMP_FAILS = {"aside": ("emptied", "back1"), "asideplace": ("emptied", "built", "back1")}
+
+
+def _mmcomp_shape_state(shape):
+    """What a shape says about being a component, read through a fresh shapeData. Read only. Never raises."""
+    out = {}
+    v, err = _tl_call(lambda: _call0(shape, "isComponent"))
+    out["shape_is_component"] = v if (err is None and type(v) is bool) else f"<error: {err or type(v).__name__}>"
+    sd, err = _tl_call(lambda: shape.shapeData)
+    if err is not None or sd is None:
+        return dict(out, shape_data_error=err or "shapeData is None")
+    for key, attr, kind in (("data_is_component", "isComponent", bool), ("component_glyph", "componentGlyph", str),
+                            ("component_layer", "componentLayer", str)):
+        v, err = _tl_call(lambda a=attr: _call0(sd, a))
+        out[key] = v if (err is None and type(v) is kind) else f"<error: {err or type(v).__name__}>"
+    return out
+
+
+def _mmcomp_detached(mod, source, layer_name):
+    """(shape or None, steps): a new shape made a component of `source` on `layer_name` by assignment, outside every glyph. The shape is
+    returned only when it then reads as exactly that. Never raises."""
+    steps = []
+    shape_cls = getattr(mod, "flShape", None)
+    if shape_cls is None:
+        return None, [{"call": "flShape()", "error": "the fontlab module has no flShape class"}]
+    shape, err = _tl_call(lambda: shape_cls())
+    if err is not None or shape is None:
+        return None, [{"call": "flShape()", "error": err or "it returned None"}]
+    steps.append(dict({"call": "flShape()"}, **_mmcomp_shape_state(shape)))
+    for attr, value in (("componentGlyph", source), ("componentLayer", layer_name)):
+        row = {"call": f"shape.shapeData.{attr} = {value!r}"}
+        try:
+            setattr(shape.shapeData, attr, value)
+        except Exception as exc:
+            steps.append(dict(row, error=f"{type(exc).__name__}: {exc}", **_mmcomp_shape_state(shape)))
+            return None, steps
+        steps.append(dict(row, **_mmcomp_shape_state(shape)))
+    last = steps[-1]
+    ok = last.get("shape_is_component") is True and last.get("component_glyph") == source and last.get("component_layer") == layer_name
+    return (shape if ok else None), steps
+
+
+def _layer_extras(layer):
+    """v0.276: what a layer holds beside its shapes: {"anchors": [...], "guidelines": [...], "hints", "tth"}; a value that cannot be read
+    is "<error: ...>", a list that cannot be read {"error"}. Read only. Never raises."""
+    def _val(fn, kinds):
+        v, err = _tl_call(fn)
+        return v if (err is None and isinstance(v, kinds)) else f"<error: {err or type(v).__name__}>"
+    out = {}
+    for key in ("anchors", "guidelines"):
+        items, err = _tl_call(lambda k=key: _call0(layer, k))
+        if err is not None or type(items) is not list:
+            out[key] = {"error": err or f"not a plain list ({type(items).__name__})"}
+        elif key == "anchors":
+            out[key] = [{"name": _val(lambda a=a: _call0(a, "name"), str), "x": _val(lambda a=a: float(_call0(a, "point").x()), float),
+                         "y": _val(lambda a=a: float(_call0(a, "point").y()), float)} for a in items]
+        else:
+            out[key] = [{"name": _val(lambda g=g: _call0(g, "name"), str), "angle": _val(lambda g=g: float(_call0(g, "angle")), float)} for g in items]
+    for key, attr in (("hints", "hasHints"), ("tth", "hasTTH")):
+        out[key] = _val(lambda a=attr: _call0(layer, a), bool)
+    return out
+
+
+def _aside_holds(view, existing, exactly=False):
+    """True when the view starts with the elements of `existing`, in order, and holds their contours; exactly: and nothing else."""
+    if not _tl_ok(view):
+        return False
+    rows, want = view["elements"], existing["elements"]
+    if len(rows) < len(want) or not all(_trycomp_same_element(rows[i], want[i]) for i in range(len(want))):
+        return False
+    return (len(rows) == len(want) and view["contours"] == existing["contours"]) if exactly else _trycomp_holds(view["contours"], existing["contours"])
+
+
+def _aside_shapes(layer):
+    shapes, err = _tl_call(lambda: layer.shapes)
+    if err is not None or type(shapes) is not list:
+        raise RuntimeError(f"layer.shapes is not a plain list ({err or type(shapes).__name__})")
+    return list(shapes)
+
+
+def _aside_restore(w, working_name, existing, width_before, layers_before, auto_before):
+    """v0.276: put the working layer back after a failure while its shapes were set aside. The temporary layer is dropped ONLY when the
+    working layer reads exactly as before; otherwise it stays, because it may hold the only copy. Never raises."""
+    out = {"restored": False}
+    try:
+        lay = _beside_layers(w, working_name)
+        if lay is None or lay[1] is None:
+            return dict(out, error="the working layer could not be found", temporary_layer_kept=lay is None or lay[2] is not None)
+        wl, tl = lay[1], lay[2]
+        if _trycomp_auto_state(wl) != auto_before:
+            wl.autoLayer = auto_before["auto_layer"]
+            wl.recipe = auto_before["recipe"]
+            out["auto_layer_and_recipe_set_back"] = True
+        if not _aside_holds(_tl_view(wl, True), existing, exactly=True):
+            if tl is None or not _aside_holds(_tl_view(tl, True), existing):
+                return dict(out, error="the working layer does not read as before, and no temporary layer holds its shapes unchanged: nothing more was touched",
+                            temporary_layer_kept=tl is not None)
+            n = 0
+            for sh in reversed(_aside_shapes(wl)):
+                wl.removeShape(sh, False)
+                n += 1
+            for sh in _aside_shapes(tl)[:len(existing["elements"])]:
+                wl.addShape(sh)
+            out.update(removed_from_working_layer=n, put_back=len(existing["elements"]))
+        if lay[3] != working_name:
+            wl.setActive()
+        if _trycomp_width(w) != width_before:
+            w.advanceWidth = width_before
+            out["width_restored"] = True
+        if not _aside_holds(_tl_view(wl, True), existing, exactly=True):
+            return dict(out, error="the working layer still does not read as before", temporary_layer_kept=tl is not None)
+        if tl is not None:
+            w.removeLayer(tl)
+            out["temp_layer_removed"] = True
+        lay2 = _beside_layers(w, working_name)
+        out["restored"] = bool(lay2 is not None and lay2[1] is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name
+                               and _aside_holds(_tl_view(lay2[1], True), existing, exactly=True)
+                               and _trycomp_auto_state(lay2[1]) == auto_before and _trycomp_width(w) == width_before)
+    except Exception as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"
+        lay = _beside_layers(w, working_name)
+        out["temporary_layer_kept"] = lay is None or lay[2] is not None
+    return out
+
+
+def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fail, existing, width_before, layers_before, others, count_before):
+    """The stages aside and asideplace of /debug/trymmcomp (v0.276), after the checks of _mmcomp_on_target. Never raises."""
+    working_name, n0, place = base["working_layer"], len(existing["elements"]), stage == "asideplace"
+    layer = _beside_layers(w, working_name)[1]
+    auto_before, extras = _trycomp_auto_state(layer), _layer_extras(layer)
+    base["extras_before"] = extras
+    tel, why = _trycomp_elements(layer), None
+    if n0 == 0:
+        why = "it is empty on this master, so there is nothing to set aside"
+    elif isinstance(tel, dict) or any(e.get("is_component") is not True and e.get("is_composite") is not False for e in tel):
+        why = "it holds a Power Brush or other composite shape"
+    elif isinstance(extras["anchors"], dict) or isinstance(extras["guidelines"], dict):
+        why = f"its anchors or guides could not be read ({extras})"
+    elif str(auto_before.get("recipe")).startswith("<error"):
+        why = "its recipe could not be read"
+    qt_cls = None
+    if why is None and place:
+        qt_cls, qt_src = _trycomp_qtransform_class(mod)
+        why = qt_src if qt_cls is None else None
+    if why is not None:
+        return dict(base, error=f"the target cannot be used: {why}; nothing was changed")
+    done, result, step = [], dict(base), f"w.addLayer(flLayer({_TL_TEMP_NAME!r}))"
+
+    def _layers():
+        lay = _beside_layers(w, working_name)
+        if lay is None or lay[1] is None or lay[2] is None:
+            raise RuntimeError(f"the glyph holds the layers {lay[0] if lay else 'unreadable'}")
+        return lay
+
+    def _need(ok, what):
+        if not ok:
+            raise RuntimeError(what)
+
+    def _point(name):
+        done.append(name)
+        if fail == name:
+            raise RuntimeError("the failure asked for with fail=" + name)
+
+    def _empty(wl):
+        for sh in reversed(_aside_shapes(wl)):
+            wl.removeShape(sh, False)
+        _need(_aside_shapes(wl) == [], "the working layer still holds shapes")
+
+    try:
+        w.addLayer(getattr(mod, "flLayer")(_TL_TEMP_NAME))
+        done.append("temp_added")
+        lay = _layers()
+        if lay[3] != working_name:
+            step = "working_layer.setActive()"
+            lay[1].setActive()
+            _need(_layers()[3] == working_name, "the working layer is not active")
+        wl, tl = _layers()[1:3]
+        step = "temporary_layer.addShape(<each shape of the working layer>)"
+        for sh in _aside_shapes(wl):
+            tl.addShape(sh)
+        _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the temporary layer does not hold the shapes as they were")
+        _need(_aside_holds(_tl_view(wl, True), existing, exactly=True), "the working layer changed when its shapes were added to the temporary layer")
+        done.append("set_aside")
+        step = "working_layer.removeShape(<each>, False)"
+        _empty(wl)
+        _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes on the temporary layer changed when the working layer was emptied")
+        _point("emptied")
+        if place:
+            step = "working layer: recipe, autoLayer = True, buildAuto(), autoLayer = False"
+            wl.recipe = source
+            wl.autoLayer = True
+            ret = wl.buildAuto()
+            wl.autoLayer = False
+            wl.recipe = auto_before["recipe"]
+            result["extras_after_build"] = _layer_extras(wl)
+            result["width_after_build"] = _trycomp_width(w)
+            _need(ret is True, f"buildAuto() returned {ret!r}, not True")
+            built, shapes = _trycomp_elements(wl), _aside_shapes(wl)
+            result["built"] = built
+            _need(not isinstance(built, dict) and len(built) == len(shapes) == 1 and built[0].get("is_component") is True
+                  and built[0].get("component_glyph") == source, "the working layer does not hold the one component after the build")
+            _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes on the temporary layer changed during the build")
+            _point("built")
+            step = "the component's offset and source layer"
+            shapes[0].transform = qt_cls(1.0, 0.0, 0.0, 1.0, float(offset[0]), float(offset[1]))
+            if built[0].get("component_layer") != sources[source]["layer"]:
+                shapes[0].shapeData.componentLayer = sources[source]["layer"]
+            step = "temporary_layer.addShape(<the component>), then the working layer emptied"
+            tl.addShape(shapes[0])
+            _empty(wl)
+            view = _tl_view(tl, True)
+            _need(_aside_holds(view, existing) and len(view["elements"]) == n0 + 1, "the temporary layer does not hold the shapes and the component")
+        step = "working_layer.addShape(<each shape of the temporary layer>)"
+        for i, sh in enumerate(_aside_shapes(tl)):
+            wl.addShape(sh)
+            if i == 0:
+                _point("back1")
+        width_now = _trycomp_width(w)
+        if width_now != width_before:
+            step = "w.advanceWidth = the width before"
+            w.advanceWidth = width_before
+        step = "checking the working layer before the temporary layer is dropped"
+        view = _tl_view(wl, True)
+        _need(_aside_holds(view, existing, exactly=not place) and len(view["elements"]) == n0 + (1 if place else 0), "the working layer does not read as wanted")
+        done.append("all_back")
+        step = "w.removeLayer(<the temporary layer>)"
+        w.removeLayer(tl)
+        done.append("temp_removed")
+    except Exception as exc:
+        result["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+        result["restore"] = _aside_restore(w, working_name, existing, width_before, layers_before, auto_before)
+    lay2 = _beside_layers(w, working_name)
+    wl2 = lay2[1] if lay2 is not None else None
+    view = _tl_view(wl2, True) if wl2 is not None else {"elements": {"error": "no working layer"}, "contours": {"error": "no working layer"}}
+    result.update(steps_done=done, elements_after=view["elements"], extras_after=None if wl2 is None else _layer_extras(wl2))
+    checks = {
+        "layers": lay2 is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name,
+        "shapes_kept": _aside_holds(view, existing, exactly=not place or "error" in result),
+        "auto_layer_and_recipe": wl2 is not None and _trycomp_auto_state(wl2) == auto_before,
+        "anchors_guides_hints": result["extras_after"] == extras,
+        "width": _trycomp_width(w) == width_before,
+    }
+    if "restore" in result and result["restore"]["restored"] and not checks["anchors_guides_hints"]:
+        result["restore"].update(restored=False, error="the shapes are back, but the anchors, guides or hints differ")
+    if others is not None:
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, base))
+    if place and "error" not in result:
+        rows, box = view["elements"], sources[source]["box"]
+        last = rows[n0] if (_tl_ok(view) and len(rows) == n0 + 1) else {}
+        want = {"left": box["left"] + offset[0], "right": box["right"] + offset[0], "top": box["top"] + offset[1], "bottom": box["bottom"] + offset[1]}
+        checks["component"] = (last.get("is_component") is True and last.get("component_glyph") == source and last.get("component_layer") == sources[source]["layer"]
+                               and _trycomp_offset_ok(last.get("matrix"), *offset) and _comp_box_at(last.get("ink_box"), want) is True)
+    if place:
+        result["source_unchanged"] = _mmcomp_source_same(source, sources)
+    result.update(checks=checks, as_wanted=bool("error" not in result and all(v is True for v in checks.values())),
+                  glyph_count_unchanged=_tryedit_glyph_count(font) == count_before, display_refreshed=_repaint_viewport(), note=_TRYCOMP_NOTE)
+    if lay2 is None or lay2[2] is not None:
+        result["temporary_layer_warning"] = (f"the layer {_TL_TEMP_NAME!r} is still in the glyph and may hold the only copy of its shapes: do not "
+                                             "create a glyph or restart the listener before it is looked at")
+    placed = place and result["as_wanted"]
+    _guard_mark(font, target, "trycomponent", result, no_mark=None if placed else "nothing new was placed")
+    return result
+
+
+def debug_mm_comp(stage, target, source, go, x=None, y=None, fail=None):
+    if stage not in _MMCOMP_STAGES:
+        return {"error": f"stage must be one of {', '.join(_MMCOMP_STAGES)}"}
+    if (stage != "aside" and not _mm_test_name(source)) or (stage != "detached" and (not _mm_test_name(target) or target == source)):
+        return {"error": "source and target: two different glyphs named mx and a digit (stage=detached takes a source only, stage=aside a target only)"}
+    if fail and fail not in _MMCOMP_FAILS.get(stage, ()):
+        return {"error": f"fail: stage={stage} takes {' or '.join(_MMCOMP_FAILS.get(stage, ())) or 'none'}"}
+    offset = []
+    for label, text in (("x", x), ("y", y)):
+        if stage not in ("direct", "asideplace"):
+            break
+        try:
+            offset.append(int(text))
+        except (TypeError, ValueError):
+            return {"error": f"{label} must be a whole number"}
+        if abs(offset[-1]) > _TRYCOMP_DELTA_MAX:
+            return {"error": f"{label} must be between -{_TRYCOMP_DELTA_MAX} and {_TRYCOMP_DELTA_MAX}"}
+    if go != "yes":
+        return {"error": f"stage={stage} {_MMCOMP_STAGES[stage]}. Add &go=yes to run it."}
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    path, err = _tl_call(lambda: font.path)
+    if err is not None or path not in (None, ""):
+        return {"open": True, "error": "only in a font that was never saved (no file path)"}
+    if _MMCOMP["calls"] >= _MMCOMP_MAX:
+        return {"open": True, "error": f"the probe already ran {_MMCOMP_MAX} times in this listener run; restart the listener to repeat it"}
+    _MMCOMP["calls"] += 1
+    base = {"open": True, "stage": stage, "source": source, "calls_so_far": _MMCOMP["calls"], "max_calls": _MMCOMP_MAX}
+    if fail:
+        base["fail"] = fail
+    sources, bad = _comp_sources([source] if stage != "aside" else [])
+    if sources is None:
+        return dict(base, error=bad[1])
+    if stage != "aside":
+        base["source_layer"] = sources[source]["layer"]
+    import sys as _sys
+    mod = _sys.modules.get("fontlab") or fl
+    count_before = _tryedit_glyph_count(font)
+    if stage == "detached":
+        shape, steps = _mmcomp_detached(mod, source, sources[source]["layer"])
+        return dict(base, steps=steps, reads_as_component=shape is not None, source_unchanged=_mmcomp_source_same(source, sources),
+                    glyph_count_unchanged=_tryedit_glyph_count(font) == count_before)
+    return _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, count_before, fail)
+
+
+def _mmcomp_source_same(source, sources):
+    snap = _tryedit_snapshot(source)
+    return bool("error" not in snap and snap["contours"] == sources[source]["snapshot"]["contours"])
+
+
+def _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, count_before, fail=None):
+    """The stages tempbuild and direct, and the checks before aside and asideplace, of /debug/trymmcomp, after the checks of debug_mm_comp."""
+    ctx, refusal = _modern_edit_target(target, mm="ok")
+    if ctx is None:
+        return dict(base, target=target, error=_public_refusal(refusal).get("reason") or "the target cannot be used")
+    w = ctx["w"]
+    state, layer = _tryshape_modern_state(w)
+    working_name = state.get("layer_name")
+    base.update(target=target, master=ctx.get("master"), masters=ctx.get("masters"), working_layer=working_name)
+    lay = _beside_layers(w, working_name)
+    why = "its layers could not be read" if (layer is None or lay is None) else _comp_layers_problem(w, lay[0], working_name, lay[3], ctx.get("masters"))
+    if why is None and _trycomp_auto_state(layer).get("auto_layer") is not False:
+        why = "autoLayer is not off"
+    existing = _tl_view(layer, True) if why is None else {}
+    if why is None and not _tl_ok(existing):
+        why = "its elements or outline could not be read in full"
+    width_before = _trycomp_width(w)
+    if why is None and not isinstance(width_before, float):
+        why = "its width could not be read"
+    if why is not None:
+        return dict(base, error=f"the target cannot be used: {why}; nothing was changed")
+    layers_before, others = lay[0], _mm_others(w, ctx)
+    base.update(layers_before=layers_before, elements_before=existing["elements"], width_before=width_before)
+    if stage in _MMCOMP_FAILS:
+        return _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fail, existing, width_before, layers_before, others, count_before)
+
+    def _seen(tl=None):
+        """The state between two calls: the temporary layer, and whether anything else moved."""
+        lay_now = _beside_layers(w, working_name)
+        wl_now = lay_now[1] if lay_now is not None else None
+        out = {"layers": lay_now[0] if lay_now else "unreadable", "active": lay_now[3] if lay_now else "unreadable", "width": _trycomp_width(w),
+               "working_layer_same": wl_now is not None and _tl_view(wl_now, True) == existing,
+               "other_masters_same": None if others is None else _mm_others_same(others, _mm_others(w, ctx))}
+        if tl is not None:
+            out["temporary_layer"] = _tl_view(tl, True)
+        return out
+
+    steps, result = [], dict(base)
+    if stage == "tempbuild":
+        step = f"w.addLayer(flLayer({_TL_TEMP_NAME!r}))"
+        try:
+            w.addLayer(getattr(mod, "flLayer")(_TL_TEMP_NAME))
+            lay = _beside_layers(w, working_name)
+            if lay is None or lay[1] is None or lay[2] is None:
+                raise RuntimeError(f"the glyph holds the layers {lay[0] if lay else 'unreadable'} after addLayer")
+            tl = lay[2]
+            if lay[3] != working_name:
+                step = "working_layer.setActive()"
+                lay[1].setActive()
+            steps.append(dict({"after": step}, **_seen(tl)))
+            step = "temporary layer: recipe, autoLayer = True, buildAuto()"
+            tl.recipe = source
+            tl.autoLayer = True
+            ret = tl.buildAuto()
+            steps.append(dict({"after": step, "returned": ret if (ret is None or isinstance(ret, (bool, int))) else f"<{type(ret).__name__}>"}, **_seen(tl)))
+            step = "temporary layer: autoLayer = False"
+            tl.autoLayer = False
+            steps.append(dict({"after": step}, **_seen(tl)))
+        except Exception as exc:
+            result["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+        result["restore"] = _beside_restore(w, working_name, existing, width_before, layers_before)
+        marked = "nothing was kept: the probe put the glyph back"
+    else:
+        qt_cls, qt_src = _trycomp_qtransform_class(mod)
+        if qt_cls is None:
+            return dict(base, error=f"{qt_src}: nothing was changed")
+        shape, steps = _mmcomp_detached(mod, source, sources[source]["layer"])
+        if shape is None:
+            return dict(base, steps=steps, error="the detached shape does not read as a component of the source: it was not added, nothing was changed")
+        step = "shape.transform = QTransform(1, 0, 0, 1, x, y)"
+        added = False
+        try:
+            shape.transform = qt_cls(1.0, 0.0, 0.0, 1.0, float(offset[0]), float(offset[1]))
+            step = "working_layer.addShape(shape)"
+            added = True
+            layer.addShape(shape)
+            steps.append(dict({"after": step}, **_seen()))
+        except Exception as exc:
+            result["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+        lay2 = _beside_layers(w, working_name)
+        view = _tl_view(lay2[1], True) if (lay2 is not None and lay2[1] is not None) else {"elements": {"error": "no working layer"}, "contours": []}
+        rows, n0, box = view["elements"], len(existing["elements"]), sources[source]["box"]
+        last = rows[n0] if (_tl_ok(view) and len(rows) == n0 + 1) else {}
+        want = {"left": box["left"] + offset[0], "right": box["right"] + offset[0], "top": box["top"] + offset[1], "bottom": box["bottom"] + offset[1]}
+        result["elements_after"] = rows
+        result["checks"] = checks = {
+            "layers": lay2 is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name,
+            "existing_kept": bool(last) and all(_trycomp_same_element(rows[i], existing["elements"][i]) for i in range(n0)),
+            "component": last.get("is_component") is True and last.get("component_glyph") == source and last.get("component_layer") == sources[source]["layer"],
+            "offset": bool(last) and _trycomp_offset_ok(last.get("matrix"), *offset),
+            "box": bool(last) and _comp_box_at(last.get("ink_box"), want) is True,
+            "contours_held": _tl_ok(view) and _trycomp_holds(view["contours"], existing["contours"]),
+            "width": _trycomp_width(w) == width_before,
+        }
+        if others is not None:
+            checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
+        result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
+        marked = None
+        if not result["placed"]:
+            marked = "the component was not confirmed"
+            if added:
+                result["restore"] = _beside_restore(w, working_name, existing, width_before, layers_before)
+        result["display_refreshed"] = _repaint_viewport()
+    result.update(steps=steps, source_unchanged=_mmcomp_source_same(source, sources), glyph_count_unchanged=_tryedit_glyph_count(font) == count_before,
+                  other_masters_same_after=None if others is None else _mm_others_same(others, _mm_others(w, ctx)), note=_TRYCOMP_NOTE)
+    _guard_mark(font, target, "trycomponent", result, no_mark=marked)
+    return result
 
 
 def _mm_who(master):
@@ -5816,6 +6277,9 @@ def add_component(name, component, x, y):
         return dict(base, reason=("the glyph reads no element, but its shape or component count is not 0, so whether it is empty cannot be "
                                   "told: nothing was changed"))
     base["placement"] = "empty layer"     # v0.186
+    why = _build_loses_problem(layer)     # v0.277
+    if why is not None:
+        return dict(base, reason=why)
     auto_before = _trycomp_auto_state(layer)
     base["auto_before"] = auto_before
     if auto_before.get("auto_layer") is not False or str(auto_before.get("recipe")).startswith("<error"):
@@ -6031,6 +6495,9 @@ def add_components(name, entries, confirmed):
         return _done(dict(base, reason=("the glyph reads no element, but its shape or component count is not 0, so whether it is empty "
                                         "cannot be told: nothing was changed")))
     base["placement"] = "empty layer"     # v0.186
+    why = _build_loses_problem(layer)     # v0.277
+    if why is not None:
+        return _done(dict(base, reason=why))
     auto_before = _trycomp_auto_state(layer)
     base["auto_before"] = auto_before
     if auto_before.get("auto_layer") is not False or str(auto_before.get("recipe")).startswith("<error"):
@@ -6406,9 +6873,108 @@ def _beside_restore(w, working_name, existing, width_before, layers_before):
     return out
 
 
-_BESIDE_MM = ("on a font with several masters (this one has {n}) add_component places components only into a glyph that is empty on the "
-              "current master, and this glyph is not: in testing FontLab's build left no component on the temporary layer this route "
-              "needs. A person can add the component in FontLab itself: nothing was changed")
+_ASIDE_BRUSH = ("on a font with several masters (this one has {n}) add_component sets the glyph's shapes aside while FontLab builds the "
+                "component, and that has not been tested with a Power Brush or other composite shape, which this glyph holds: nothing was changed")
+
+
+def _build_loses_problem(layer):
+    """v0.277: None when FontLab's component build may run on this layer, else the refusal. buildAuto() deletes a layer's anchors (3366,
+    3368: the tool had said verified); with guides it was never run. Read only. Never raises."""
+    extras = _layer_extras(layer)
+    held = []
+    for key, word in (("anchors", "anchor"), ("guidelines", "guide")):
+        if isinstance(extras[key], dict):
+            return f"the glyph's {word}s could not be read ({extras[key]['error']}), and FontLab's component build deletes a layer's anchors: nothing was changed"
+        if extras[key]:
+            held.append(f"{len(extras[key])} {word}{'' if len(extras[key]) == 1 else 's'}")
+    if not held:
+        return None
+    return (f"the glyph holds {' and '.join(held)} on this layer, and FontLab's component build deletes a layer's anchors (seen live; not tested "
+            "with guides), so nothing was changed. A person can remove them first, noting where they are, and put them back after the component is placed")
+
+
+def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done):
+    """v0.277, several masters: `entries` placed after what the working layer holds, the route proven in 3358-3367. FontLab's build leaves
+    nothing on a temporary layer there (3339, 3350, 3351), so it runs on the master's own layer, emptied first: the shapes are added to the
+    temporary layer, checked there, and removed from the working layer (a build on a layer with shapes loses them, 1268); the components
+    join them on the temporary layer; then all go back in order. The temporary layer is dropped only when the working layer reads as
+    wanted. Raises RuntimeError naming the step; the caller then runs _aside_restore."""
+    names, n0, step = [e["component"] for e in entries], len(existing["elements"]), "adding the temporary layer"
+
+    def _need(ok, what):
+        if not ok:
+            raise RuntimeError(what)
+
+    def _empty(wl):
+        for sh in reversed(_aside_shapes(wl)):
+            wl.removeShape(sh, False)
+        _need(_aside_shapes(wl) == [], "the glyph's layer still holds shapes")
+
+    try:
+        w.addLayer(getattr(mod, "flLayer")(_TL_TEMP_NAME))
+        done.append("temp_added")
+        lay = _beside_layers(w, working_name)
+        _need(lay is not None and lay[1] is not None and lay[2] is not None, f"the glyph holds the layers {lay[0] if lay else 'unreadable'}")
+        if lay[3] != working_name:
+            step = "working_layer.setActive()"
+            lay[1].setActive()
+            lay = _beside_layers(w, working_name)
+            _need(lay is not None and lay[1] is not None and lay[2] is not None and lay[3] == working_name, "the glyph's layer is not active")
+        wl, tl = lay[1], lay[2]
+        done.append("working_active")
+        step = "setting the shapes aside"
+        for sh in _aside_shapes(wl):
+            tl.addShape(sh)
+        _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the temporary layer does not hold the shapes as they were")
+        done.append("set_aside")
+        step = "emptying the glyph's layer"
+        _empty(wl)
+        _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes set aside changed when the glyph's layer was emptied")
+        done.append("emptied")
+        step = "the build on the emptied layer"
+        wl.recipe = "+".join(names)
+        wl.autoLayer = True
+        t_build = time.perf_counter()
+        ret = wl.buildAuto()
+        base["build_seconds"] = round(time.perf_counter() - t_build, 3)
+        base["build_returned"] = ret if (ret is None or isinstance(ret, (bool, int, float, str))) else f"<{type(ret).__name__}>"
+        wl.autoLayer = False
+        wl.recipe = base["auto_before"]["recipe"]
+        _need(ret is True, f"buildAuto() returned {base['build_returned']!r}, not True")
+        built, shapes = _trycomp_elements(wl), _aside_shapes(wl)
+        _need(not isinstance(built, dict) and len(built) == len(shapes) == len(names), f"the layer does not hold {len(names)} element(s) after the build")
+        wrong = [i for i, e in enumerate(built) if e.get("is_component") is not True or e.get("component_glyph") != names[i]]
+        _need(not wrong, f"the built components are not the list in order (first difference at position {wrong[0] if wrong else None})")
+        _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes set aside changed during the build")
+        done.append("build")
+        step = "the offsets and source layers"
+        for i, e in enumerate(entries):
+            if not _trycomp_offset_ok(built[i].get("matrix"), e["x"], e["y"]):
+                shapes[i].transform = qt_cls(1.0, 0.0, 0.0, 1.0, float(e["x"]), float(e["y"]))
+            if built[i].get("component_layer") != sources[names[i]]["layer"]:
+                shapes[i].shapeData.componentLayer = sources[names[i]]["layer"]
+        done.append("offsets_and_layers")
+        step = "putting the components after the shapes set aside"
+        for sh in shapes:
+            tl.addShape(sh)
+        _empty(wl)
+        view = _tl_view(tl, True)
+        _need(_aside_holds(view, existing) and len(view["elements"]) == n0 + len(names), "the temporary layer does not hold the shapes and the components")
+        step = "putting everything back"
+        for sh in _aside_shapes(tl):
+            wl.addShape(sh)
+        width_now = _trycomp_width(w)
+        if width_now != width_before:
+            base["width_set_by_build"] = width_now
+            w.advanceWidth = width_before
+        view = _tl_view(wl, True)
+        _need(_aside_holds(view, existing) and len(view["elements"]) == n0 + len(names), "the glyph's layer does not read as wanted")
+        done.append("moved")
+        step = "w.removeLayer(<the temporary layer>)"
+        w.removeLayer(tl)
+        done.append("temp_removed")
+    except Exception as exc:
+        raise RuntimeError(f"{step}: " + (str(exc) if type(exc) is RuntimeError else f"{type(exc).__name__}: {exc}"))
 
 
 def _add_beside(base, name, ctx, state, layer, tel, entries):
@@ -6417,8 +6983,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     w, font = ctx["w"], ctx["font"]
     names = [e["component"] for e in entries]
     base = dict(base, placement="temporary layer")
-    if ctx.get("masters") and not _mm_trial_ok(font, name):     # v0.274
-        return dict(base, multi_master_refused=True, reason=_BESIDE_MM.format(n=len(ctx["masters"])))
+    aside = bool(ctx.get("masters"))     # v0.277: several masters
     working_name = state.get("layer_name")
     lay = _beside_layers(w, working_name)
     if lay is None:
@@ -6438,6 +7003,13 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
         if not comp_ok and not (e.get("is_component") is False and type(e.get("is_composite")) is bool):
             return dict(base, reason=(f"element {e.get('index')} of the glyph cannot be read as a contour shape, a component or a Power Brush "
                                       f"shape (is_component {e.get('is_component')!r}, is_composite {e.get('is_composite')!r}): nothing was changed"))
+    if aside:
+        if any(e.get("is_component") is False and e.get("is_composite") is True for e in tel):
+            return dict(base, reason=_ASIDE_BRUSH.format(n=len(ctx["masters"])))
+        why = _build_loses_problem(layer)
+        if why is not None:
+            return dict(base, reason=why)
+        base["shapes_set_aside"], extras = True, _layer_extras(layer)
     existing = _tl_view(layer, True)
     base["existing_before"] = existing["elements"]
     if not _tl_ok(existing):
@@ -6464,76 +7036,81 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     others = _mm_others(w, ctx)     # v0.273
     done, step = [], f"w.addLayer(flLayer({_TL_TEMP_NAME!r}))"
     try:
-        w.addLayer(layer_cls(_TL_TEMP_NAME))
-        done.append("temp_added")
-        step = "finding the temporary layer"
-        lay = _beside_layers(w, working_name)
-        if lay is None or lay[1] is None or lay[2] is None or len(lay[0]) != len(layers_before) + 1:
-            raise RuntimeError(f"the glyph holds the layers {lay[0] if lay else 'unreadable'} after addLayer")
-        wl, tl = lay[1], lay[2]
-        if lay[3] != working_name:
-            step = "working_layer.setActive()"
-            wl.setActive()
+        if aside:
+            step = "the shapes set aside"
+            _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done)
+        else:
+            w.addLayer(layer_cls(_TL_TEMP_NAME))
+            done.append("temp_added")
+            step = "finding the temporary layer"
             lay = _beside_layers(w, working_name)
-            if lay is None or lay[3] != working_name:
-                raise RuntimeError(f"the active layer is {lay[3] if lay else 'unreadable'!r} after setActive()")
-        done.append("working_active")
-        step = "temporary layer: recipe = the components joined by +"
-        tl.recipe = "+".join(names)
-        done.append("recipe")
-        step = "temporary layer: autoLayer = True"
-        tl.autoLayer = True
-        done.append("auto_on")
-        step = "temporary layer: buildAuto()"
-        t_build = time.perf_counter()
-        ret = tl.buildAuto()
-        base["build_seconds"] = round(time.perf_counter() - t_build, 3)
-        done.append("build")
-        base["build_returned"] = ret if (ret is None or isinstance(ret, (bool, int, float, str))) else f"<{type(ret).__name__}>"
-        if ret is not True:
-            raise RuntimeError(f"it returned {base['build_returned']!r}, not True")
-        step = "temporary layer: autoLayer = False"
-        tl.autoLayer = False
-        done.append("auto_off")
-        step = "checking the built components against the list"
-        built = _trycomp_elements(tl)
-        shapes, err = _tl_call(lambda: tl.shapes)
-        if isinstance(built, dict) or err is not None or type(shapes) is not list or len(shapes) != len(entries) or len(built) != len(entries):
-            raise RuntimeError(f"the temporary layer does not hold {len(entries)} elements as a plain list after the build")
-        wrong = [i for i, e in enumerate(built) if e.get("is_component") is not True or e.get("component_glyph") != names[i]]
-        if wrong:
-            raise RuntimeError(f"the built components are not the list in order (first difference at position {wrong[0]}: "
-                               f"{built[wrong[0]].get('component_glyph')!r}, not {names[wrong[0]]!r})")
-        done.append("order_checked")
-        for i, e in enumerate(entries):
-            if not _trycomp_offset_ok(built[i].get("matrix"), e["x"], e["y"]):
-                step = f"shape.transform = QTransform(1, 0, 0, 1, x, y) on component {i}"
-                shapes[i].transform = qt_cls(1.0, 0.0, 0.0, 1.0, float(e["x"]), float(e["y"]))
-            step = f"shapeData.componentLayer on component {i}"
-            sd, err = _tl_call(lambda s=shapes[i]: s.shapeData)
-            if err is not None or sd is None:
-                raise RuntimeError(f"its shapeData could not be read ({err or 'None'})")
-            named, err = _tl_call(lambda: _call0(sd, "componentGlyph"))
-            if err is not None or named != names[i]:
-                raise RuntimeError(f"it names {named!r}, not {names[i]!r}")
-            if built[i].get("component_layer") != sources[names[i]]["layer"]:
-                sd.componentLayer = sources[names[i]]["layer"]
-        done.append("offsets_and_layers")
-        step = 'temporary layer: recipe = ""'
-        tl.recipe = ""
-        done.append("recipe_cleared")
-        for i, sh in enumerate(shapes):
-            step = f"working_layer.addShape(<component {i}>)"
-            wl.addShape(sh)
-        done.append("moved")
-        step = "w.removeLayer(<the temporary layer>)"
-        w.removeLayer(tl)
-        done.append("temp_removed")
+            if lay is None or lay[1] is None or lay[2] is None or len(lay[0]) != len(layers_before) + 1:
+                raise RuntimeError(f"the glyph holds the layers {lay[0] if lay else 'unreadable'} after addLayer")
+            wl, tl = lay[1], lay[2]
+            if lay[3] != working_name:
+                step = "working_layer.setActive()"
+                wl.setActive()
+                lay = _beside_layers(w, working_name)
+                if lay is None or lay[3] != working_name:
+                    raise RuntimeError(f"the active layer is {lay[3] if lay else 'unreadable'!r} after setActive()")
+            done.append("working_active")
+            step = "temporary layer: recipe = the components joined by +"
+            tl.recipe = "+".join(names)
+            done.append("recipe")
+            step = "temporary layer: autoLayer = True"
+            tl.autoLayer = True
+            done.append("auto_on")
+            step = "temporary layer: buildAuto()"
+            t_build = time.perf_counter()
+            ret = tl.buildAuto()
+            base["build_seconds"] = round(time.perf_counter() - t_build, 3)
+            done.append("build")
+            base["build_returned"] = ret if (ret is None or isinstance(ret, (bool, int, float, str))) else f"<{type(ret).__name__}>"
+            if ret is not True:
+                raise RuntimeError(f"it returned {base['build_returned']!r}, not True")
+            step = "temporary layer: autoLayer = False"
+            tl.autoLayer = False
+            done.append("auto_off")
+            step = "checking the built components against the list"
+            built = _trycomp_elements(tl)
+            shapes, err = _tl_call(lambda: tl.shapes)
+            if isinstance(built, dict) or err is not None or type(shapes) is not list or len(shapes) != len(entries) or len(built) != len(entries):
+                raise RuntimeError(f"the temporary layer does not hold {len(entries)} elements as a plain list after the build")
+            wrong = [i for i, e in enumerate(built) if e.get("is_component") is not True or e.get("component_glyph") != names[i]]
+            if wrong:
+                raise RuntimeError(f"the built components are not the list in order (first difference at position {wrong[0]}: "
+                                   f"{built[wrong[0]].get('component_glyph')!r}, not {names[wrong[0]]!r})")
+            done.append("order_checked")
+            for i, e in enumerate(entries):
+                if not _trycomp_offset_ok(built[i].get("matrix"), e["x"], e["y"]):
+                    step = f"shape.transform = QTransform(1, 0, 0, 1, x, y) on component {i}"
+                    shapes[i].transform = qt_cls(1.0, 0.0, 0.0, 1.0, float(e["x"]), float(e["y"]))
+                step = f"shapeData.componentLayer on component {i}"
+                sd, err = _tl_call(lambda s=shapes[i]: s.shapeData)
+                if err is not None or sd is None:
+                    raise RuntimeError(f"its shapeData could not be read ({err or 'None'})")
+                named, err = _tl_call(lambda: _call0(sd, "componentGlyph"))
+                if err is not None or named != names[i]:
+                    raise RuntimeError(f"it names {named!r}, not {names[i]!r}")
+                if built[i].get("component_layer") != sources[names[i]]["layer"]:
+                    sd.componentLayer = sources[names[i]]["layer"]
+            done.append("offsets_and_layers")
+            step = 'temporary layer: recipe = ""'
+            tl.recipe = ""
+            done.append("recipe_cleared")
+            for i, sh in enumerate(shapes):
+                step = f"working_layer.addShape(<component {i}>)"
+                wl.addShape(sh)
+            done.append("moved")
+            step = "w.removeLayer(<the temporary layer>)"
+            w.removeLayer(tl)
+            done.append("temp_removed")
     except Exception as exc:
         base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
     result = dict(base, steps_done=list(done))
     if "error" in result and done:
-        result["restore"] = _beside_restore(w, working_name, existing, width_before, layers_before)
+        result["restore"] = (_aside_restore(w, working_name, existing, width_before, layers_before, auto_before) if aside
+                             else _beside_restore(w, working_name, existing, width_before, layers_before))
     elif "error" not in result:
         width_now = _trycomp_width(w)
         if width_now != width_before:
@@ -6580,6 +7157,8 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     }
     if others is not None:
         checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
+    if aside:
+        checks["anchors_guides_hints_unchanged"] = wl2 is not None and _layer_extras(wl2) == extras
     result["checks"] = checks
     result["existing_kept"] = checks["existing_kept"]
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
@@ -22791,6 +23370,12 @@ def _route(method, full_path, body=b""):
         if path == "/debug/mmkern":          # v0.271: several-masters research
             try:
                 return _build_response(200, debug_mm_kern(*[(query.get(k) or [""])[0] for k in ("go", "entries", "glyphs")]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/trymmcomp":       # v0.275: several-masters research
+            try:
+                return _build_response(200, debug_mm_comp(*[(query.get(k) or [""])[0] for k in ("stage", "target", "source", "go", "x", "y", "fail")]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

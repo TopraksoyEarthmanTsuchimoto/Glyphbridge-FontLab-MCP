@@ -8779,6 +8779,10 @@ class TCGlyphComponent(TESpy):
 class TCLayer(TELayer):
     def __init__(s, name, shapes, glyph): TELayer.__init__(s, name, shapes); s._glyph = glyph
     def componentsCount(s): return sum(1 for sh in s._shapes if sh._component)
+    def anchors(s): return []          # v0.277
+    def guidelines(s): return []
+    def hasHints(s): return False
+    def hasTTH(s): return False
     def setGlyphComponents(s, comps, width, pkg, colorize, flags):
         TC["calls"].append(("setGlyphComponents", len(comps), width, type(pkg).__name__, colorize, flags))
         m = TC["mode"]
@@ -9213,6 +9217,7 @@ def _tc_build(s):
     if m.get("build_raises"): raise RuntimeError("buildAuto boom")
     if m.get("build_needs_auto") and not s.__dict__.get("_auto", False): return False
     if m.get("build_false"): return False
+    if m.get("build_empty"): return True          # v0.275 case: True, and the layer stays empty (3339)
     for name in s.__dict__.get("_recipe", "").split("+"):
         sh = TCShape(TCSRC[name]._contours, component="cppsrc2" if m.get("build_other_name") else name)     # v0.169 case
         if m.get("build_other_name"): sh.shapeData._owner = "cppsrc2"
@@ -10783,6 +10788,172 @@ m273({}, ab, "3674b a list, not on trial      ", PL2, lambda: [_contour()])
 m273({}, ac, "3674c empty, not on trial       ", P0, keys=_quiet)
 m273({}, rmc, "3674d remove, not on trial      ", dict(R0, index=0, component="cppsrc", x=0), keys=_quiet)
 M273["trial"] = True
+# ---- v0.275: /debug/trymmcomp (research): the temporary-layer build recorded and put back; a component made by assigning shapeData.componentGlyph
+print("\n==== v0.275 /debug/trymmcomp ====")
+class MCData(TCShapeData):              # componentGlyph as an attribute that can be written (or not: cg_raises, cg_ignored)
+    @property
+    def componentGlyph(s): return s._glyph
+    @componentGlyph.setter
+    def componentGlyph(s, v):
+        TC["calls"].append(("componentGlyph=", v))
+        if TC["mode"].get("cg_raises"): raise AttributeError("componentGlyph is read-only")
+        if TC["mode"].get("cg_ignored"): return
+        s._glyph = v
+        if not TC["mode"].get("cg_plain"): s._shape._component = True; s._shape._contours = TCSRC[v]._contours
+    def isComponent(s): return s._shape._component
+    _cl = ""
+    @property
+    def componentLayer(s): return s._cl
+    @componentLayer.setter
+    def componentLayer(s, v):
+        TC["calls"].append(("componentLayer=", v))
+        if not TC["mode"].get("cl_ignored"): s._cl = v
+class MCShape(TCShape):
+    def __init__(s, *a, **k):
+        TCShape.__init__(s, *a, **k)
+        if not a and not k: TC["calls"].append("flShape()"); s.shapeData = MCData("", 1, s._contours); s.shapeData._shape = s
+QM = "/debug/trymmcomp?"
+def mc(tag, q, shapes=lambda: [_contour()], mode=None, path="", keep_calls=False, auto=False, extra=None):
+    tls(shapes, mode=dict({"build_names_layer": 1, "add_activates": 1}, **(mode or {})), legacy=7, auto=auto, extra=extra)
+    if not keep_calls: ns["_MMCOMP"]["calls"] = 0
+    keep = (ns["_mm_test_name"], TsFont.path, [(m, m.flShape) for m in _tf_mods])
+    ns["_mm_test_name"] = lambda n: isinstance(n, str) and n.startswith("cpp"); TsFont.path = path
+    for m in _tf_mods: m.flShape = MCShape
+    try: c, d = call(QM + q)
+    finally:
+        ns["_mm_test_name"], TsFont.path = keep[0], keep[1]
+        for m, v in keep[2]: m.flShape = v
+    TC_FORBIDDEN.extend(TE["forbidden"])
+    print(tag, ":", c, {k: d[k] for k in ("error", "reads_as_component", "placed", "checks", "restore", "calls_so_far", "source_unchanged", "glyph_count_unchanged", "other_masters_same_after") if k in d})
+    for s in d.get("steps") or []:
+        tl_ = s.get("temporary_layer")
+        print("      step:", {k: v for k, v in s.items() if k != "temporary_layer"}, "| temp: " + ("-" if tl_ is None else str(_nk_rows(tl_["elements"]) if isinstance(tl_["elements"], list) else tl_["elements"])))
+    print("      calls:", [x if isinstance(x, str) else x[0] for x in TC["calls"] if x != "inkBox" and not (isinstance(x, tuple) and x[0] == "QTransform")], "| marks", TE["marks"], "| updates", TE["updates"],
+          "| working now:", _nk_rows(ns["_tl_view"](P72["layers"]["cpp1"], True)["elements"]), "| other layers:", [l.name for l in P72.get("extra", {}).get("cpp1") or []])
+    return d
+_TB, _DE, _DI = "stage=tempbuild&target=cpp1&source=cppsrc", "stage=detached&source=cppsrc", "stage=direct&target=cpp1&source=cppsrc&x=120&y=-40"
+for tag, q in (("3675a no stage              ", "source=cppsrc&go=yes"), ("3675b tempbuild without go  ", _TB), ("3675c detached without go   ", _DE), ("3675d direct without go     ", _DI),
+               ("3675e go must be exactly yes", _DI + "&go=Yes"), ("3675f a real glyph as target", "stage=direct&target=A&source=cppsrc&x=0&y=0&go=yes"), ("3675g a real glyph as source", "stage=detached&source=A&go=yes"),
+               ("3675h target is the source  ", "stage=tempbuild&target=cppsrc&source=cppsrc&go=yes"), ("3675i x is text             ", "stage=direct&target=cpp1&source=cppsrc&x=a&y=0&go=yes"),
+               ("3675j y too far             ", "stage=direct&target=cpp1&source=cppsrc&x=0&y=1001&go=yes")): mc(tag, q)
+mc("3675k a saved font          ", _DI + "&go=yes", path="C:/x.vfc")
+ns["_MMCOMP"]["calls"] = ns["_MMCOMP_MAX"]; mc("3675l the cap               ", _DE + "&go=yes", keep_calls=True)
+mc("3676a tempbuild, it builds   ", _TB + "&go=yes")
+mc("3676b tempbuild, True but nothing built (3339)", _TB + "&go=yes", mode={"build_empty": 1})
+mc("3676c the build lands on the working layer", _TB + "&go=yes", mode={"build_working": 1})
+mc("3676d buildAuto returns False", _TB + "&go=yes", mode={"build_false": 1})
+mc("3676e removeLayer raises     ", _TB + "&go=yes", mode={"removelayer_raises": 1})
+mc("3676f autoLayer already on   ", _TB + "&go=yes", auto=True)
+mc("3676g a second layer already ", _TB + "&go=yes", extra=[TCTempLayer("other")])
+mc("3677a detached, writable     ", _DE + "&go=yes")
+mc("3677b detached, read-only    ", _DE + "&go=yes", mode={"cg_raises": 1})
+mc("3677c detached, ignored      ", _DE + "&go=yes", mode={"cg_ignored": 1})
+mc("3677d the name kept, no component", _DE + "&go=yes", mode={"cg_plain": 1})
+mc("3677e the layer name ignored ", _DE + "&go=yes", mode={"cl_ignored": 1})
+mc("3678a direct beside a contour", _DI + "&go=yes")
+mc("3678b direct beside a component", _DI + "&go=yes", lambda: [_tc_comp("cppsrc2", -200, 0)])
+mc("3678c direct into an empty glyph", _DI + "&go=yes", lambda: [])
+for tag, mode in (("3678d not a component: never added", {"cg_plain": 1}), ("3678e read-only: never added     ", {"cg_raises": 1}), ("3678f addShape raises            ", {"add_raises": 1}),
+                  ("3678g the offset is ignored      ", {"tx_ignored": 1})): mc(tag, _DI + "&go=yes", mode=mode)
+for tag, q in (("3679a tempbuild", _TB), ("3679b direct   ", _DI)):
+    for _tg, _af in (("others the same  ", {}), ("another changed  ", {"advance_width": 510.0})): m273(_af, mc, tag + ", two masters, " + _tg, q + "&go=yes")
+_s275 = src[src.index("_MMCOMP = {"):src.index("def _mm_who(master):")]
+# ---- v0.276: stage=aside and asideplace: the shapes set aside, the build on the emptied layer; the restore never drops the only copy
+print("\n==== v0.276 /debug/trymmcomp stage=aside, asideplace ====")
+class MCPin:
+    def __init__(s, name, x, y): s.name = name; s.point = types.SimpleNamespace(x=lambda: x, y=lambda: y)
+_mc_attrs = {a: TCLayer.__dict__.get(a) for a in ("addShape", "removeShape", "buildAuto", "anchors", "guidelines", "hasHints", "hasTTH")}
+_mc_rml = P72Mod.__dict__.get("removeLayer")
+def _mc_all(): return [P72["layers"]["cpp1"]] + list(P72.get("extra", {}).get("cpp1") or [])
+def _mc_add(s, sh):
+    m = TC["mode"]; r = _mc_attrs["addShape"](s, sh); TC["adds"] = TC.get("adds", 0) + 1
+    if m.get("steals"):                                     # a shape lives on one layer only: adding it moves it
+        for l in _mc_all():
+            if l is not s: l._shapes = [k for k in l._shapes if k is not sh]
+    if m.get("add_lost_from") and TC["adds"] >= m["add_lost_from"]: s._shapes = [k for k in s._shapes if k is not sh]; return r
+    if m.get("add_fail_from") and TC["adds"] >= m["add_fail_from"]: s._shapes = [k for k in s._shapes if k is not sh]; raise RuntimeError("addShape boom")
+    return r
+def _mc_rm(s, sh, recursive=True):
+    r = _mc_attrs["removeShape"](s, sh, recursive)
+    if TC["mode"].get("rm_all"):
+        for l in _mc_all(): l._shapes = [k for k in l._shapes if k is not sh]
+    return r
+def _mc_build(s):
+    r = _mc_attrs["buildAuto"](s); m = TC["mode"]
+    TC["empty_at_build"] = len(s._shapes) - (0 if m.get("build_empty") or m.get("build_false") else 1) == 0
+    if m.get("build_wipes_temp"):
+        for l in _mc_all()[1:]: l._shapes = []
+    if m.get("build_drops_anchor"): s._pins = []
+    return r
+def _mc_removelayer(s, layer):
+    TC["dropped_when"] = [k for k in P72["layers"]["cpp1"]._shapes]
+    r = _mc_rml(s, layer)
+    if TC["mode"].get("drop_loses"): P72["layers"]["cpp1"]._shapes = []
+    return r
+TCLayer.addShape, TCLayer.removeShape, TCLayer.buildAuto = _mc_add, _mc_rm, _mc_build
+TCLayer._pins = None
+def _mc_pins(s):
+    if TC["mode"].get("pins_raise"): raise RuntimeError("anchors boom")
+    if TC["mode"].get("no_pins"): return []
+    return list(s._pins if s._pins is not None else ([MCPin("top", 250.0, 400.0)] if s is P72["layers"].get("cpp1") else []))
+TCLayer.anchors = _mc_pins; TCLayer.guidelines = lambda s: [] if TC["mode"].get("no_guides") else [types.SimpleNamespace(name="g", angle=0.0)]; TCLayer.hasHints = lambda s: False; TCLayer.hasTTH = lambda s: False
+P72Mod.removeLayer = _mc_removelayer
+def ma(tag, q, shapes=lambda: [_contour(), _tc_comp("cppsrc2", -200, 0)], **kw):
+    TC.update(adds=0, empty_at_build=None, dropped_when=None)
+    d = mc(tag, q + "&go=yes", shapes, **kw)
+    print("      ->", {k: d.get(k) for k in ("as_wanted", "steps_done", "checks", "restore", "temporary_layer_warning") if k in d}, "| working empty at the build:", TC["empty_at_build"],
+          "| shapes on the working layer when the temporary one was dropped:", None if TC["dropped_when"] is None else len(TC["dropped_when"]), "| anchors after:", (d.get("extras_after") or {}).get("anchors"))
+    return d
+_AS, _AP = "stage=aside&target=cpp1", "stage=asideplace&target=cpp1&source=cppsrc&x=300&y=20"
+mc("3681a aside without go       ", _AS); mc("3681b asideplace without go  ", _AP); mc("3681c aside, a real glyph    ", "stage=aside&target=A&go=yes")
+mc("3681d asideplace without x   ", "stage=asideplace&target=cpp1&source=cppsrc&y=0&go=yes"); mc("3681e a wrong failure point  ", _AS + "&fail=built&go=yes")
+mc("3681f fail on another stage  ", _DI + "&fail=back1&go=yes")
+ma("3682a aside                  ", _AS); ma("3682b aside, one contour     ", _AS, lambda: [_contour()])
+ma("3682c an empty glyph         ", _AS, lambda: []); ma("3682d a Power Brush shape    ", _AS, lambda: [_contour(), TCBrush()]); ma("3682e anchors unreadable     ", _AS, mode={"pins_raise": 1})
+ma("3684c the build drops the anchor, then a failure", _AP + "&fail=built", mode={"build_drops_anchor": 1})
+ma("3683a asideplace             ", _AP); ma("3683b asideplace, one contour", _AP, lambda: [_contour()]); ma("3683c a Power Brush shape    ", _AP, lambda: [TCBrush()])
+for _p in ("emptied", "back1"): ma(f"3684a aside, fail={_p:<8}   ", _AS + "&fail=" + _p)
+for _p in ("emptied", "built", "back1"): ma(f"3684b asideplace, fail={_p:<8}", _AP + "&fail=" + _p)
+for tag, mode in (("3685a adding to a layer moves the shape", {"steals": 1}), ("3685b removing from a layer removes everywhere", {"rm_all": 1}), ("3685c the build leaves nothing", {"build_empty": 1}),
+                  ("3685d buildAuto returns False", {"build_false": 1}), ("3685e the build raises", {"build_raises": 1}), ("3685f the build wipes the temporary layer", {"build_wipes_temp": 1}),
+                  ("3685g the build drops the anchor", {"build_drops_anchor": 1}), ("3685h the build sets the width", {"build_width": 1}), ("3685i removeLayer raises", {"removelayer_raises": 1}),
+                  ("3685j the offset is ignored", {"tx_ignored": 1}), ("3685k every addShape fails from the 4th on", {"add_fail_from": 4}), ("3685n every addShape is ignored from the 4th on", {"add_lost_from": 4}), ("3685l removeShape does nothing", {"rm_ignored": 1}),
+                  ("3685m dropping the temporary layer loses the shapes", {"drop_loses": 1})): ma(tag, _AP, mode=mode)
+for _tg, _af in (("others the same  ", {}), ("another changed  ", {"advance_width": 510.0})):
+    m273(_af, ma, "3686a aside, two masters, " + _tg, _AS); m273(_af, ma, "3686b asideplace, two masters, " + _tg, _AP)
+# ---- v0.277: the tool itself: the shapes set aside on several masters; a glyph with anchors or guides refused where the build runs on its layer
+print("\n==== v0.277 POST /glyph/component: several masters beside content, anchors and guides ====")
+_two = lambda: [_contour(), _tc_comp("cppsrc2", -200, 0)]
+P7, L7 = dict(PB0, x=300, y=20), PL2
+def mt(tag, payload, shapes=_two, mode=None, after=None, masters=True, **kw):
+    TC.update(adds=0, empty_at_build=None, dropped_when=None)
+    md = dict({"no_pins": 1, "no_guides": 1}, **(mode or {}))
+    d = m273(after or {}, ab, tag, payload, shapes, mode=md, **kw) if masters else ab(tag, payload, shapes, mode=md, **kw)
+    print("      =>", {k: d.get(k) for k in ("placed", "shapes_set_aside", "restore", "reason", "width_set_by_build", "advance_width_after") if k in d}, "| checks not true:", [k for k, v in (d.get("checks") or {}).items() if v is not True],
+          "| states", [s["state"] for s in d.get("component_states") or []], "| empty at the build:", TC["empty_at_build"], "| on the layer at the drop:", None if TC["dropped_when"] is None else len(TC["dropped_when"]))
+    return d
+mt("3687a one, beside two           ", P7); mt("3687b a list, beside two       ", L7); mt("3687c a Power Brush shape       ", P7, lambda: [_contour(), TCBrush()])
+mt("3687d another master changed    ", P7, after={"advance_width": 510.0}); mt("3687e the build sets the width  ", P7, mode={"build_width": 1})
+mt("3687f the build names another layer: corrected", P7, prep=_rename_working)
+for tag, mode in (("3688a adding moves the shape    ", {"steals": 1}), ("3688b removing removes everywhere", {"rm_all": 1}), ("3688c the build leaves nothing  ", {"build_empty": 1}), ("3688d buildAuto returns False   ", {"build_false": 1}),
+                  ("3688e the build raises          ", {"build_raises": 1}), ("3688f the build wipes the temporary layer", {"build_wipes_temp": 1}), ("3688g another glyph is built    ", {"build_other_name": 1}),
+                  ("3688h removeLayer raises        ", {"removelayer_raises": 1}), ("3688i the offset is ignored     ", {"tx_ignored": 1}), ("3688j addShape fails from the 4th on", {"add_fail_from": 4}),
+                  ("3688k addShape is ignored from the 4th on", {"add_lost_from": 4}), ("3688l removeShape does nothing  ", {"rm_ignored": 1}), ("3688m the drop loses the shapes ", {"drop_loses": 1}),
+                  ("3688n setActive ignored         ", {"setactive_ignored": 1})): mt(tag, P7, mode=mode)
+_pin, _gui = {"no_pins": 0}, {"no_guides": 0}
+mt("3689a an anchor, beside, masters", P7, mode=_pin); mt("3689b a guide, beside, masters  ", P7, mode=_gui); mt("3689c both                      ", P7, mode=dict(_pin, **_gui)); mt("3689d anchors unreadable        ", P7, mode={"pins_raise": 1})
+mt("3689e an anchor, empty, one master", P7, lambda: [], mode=_pin, masters=False, legacy=3); mt("3689f a list, empty, one master ", L7, lambda: [], mode=_pin, masters=False, legacy=3)
+mt("3689g an anchor, empty, masters ", P7, lambda: [], mode=_pin, legacy=3); mt("3689h an anchor, beside, one master: placed", P7, lambda: [_contour()], mode=_pin, masters=False)
+print("3690 the trial has no tool:", ns["_MM_TRIAL_TOOLS"], "| the anchor check in each route, before the first write:", [src[src.index(a):src.index(b)].count("_build_loses_problem(layer)") for a, b in
+      (("def add_component(name, component, x, y):", "def add_components(name"), ("def add_components(name", "def _comp_one_layer_problem("), ("def _add_beside(", "def _replace_points("))],
+      (lambda f: f.index("_build_loses_problem(layer)") < f.index("layer.recipe = component"))(src[src.index("def add_component(name, component, x, y):"):]))
+for a, v in _mc_attrs.items():
+    if v is None: delattr(TCLayer, a)
+    else: setattr(TCLayer, a, v)
+del TCLayer._pins; P72Mod.removeLayer = _mc_rml
+print("3680 forbidden call syntax:", _re83.findall(r"(?:font|glyph|w|layer|tl)\.update\s*\(|\.(?:save\w*|export\w*|close|release|removeGlyph|setGlyphComponents|addComponent|killAuto|clone|decomposite)\s*\(|create_layer=True", _s275),
+      "| addShape calls:", _s275.count("layer.addShape(shape)\n"), "| counter before the source is read:", _s275.index('_MMCOMP["calls"] += 1') < _s275.index("_comp_sources([source]"),
+      "| documented:", "/debug/trymmcomp      stage=tempbuild|detached|direct" in src, "| dispatched:", src.count('if path == "/debug/trymmcomp":'), "| forbidden members touched:", TC_FORBIDDEN)
 _s187 =src[src.index("def add_component(name, component, x, y):"):src.index("def _comp_one_layer_problem(")]
 print("2584g asked in both forms before the route:", _s187.count("why = _comp_one_layer_problem(w, state, "),
       [_s187.index("why = _comp_one_layer_problem(w, state, ", _s187.index(f)) < _s187.index("if tel:", _s187.index(f))

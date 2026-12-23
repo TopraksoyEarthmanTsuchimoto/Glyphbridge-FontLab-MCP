@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.139)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.140)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.139"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.140"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -4283,9 +4283,12 @@ _COMP_RESTORED_INSTRUCTION = (
 _COMP_NOT_RESTORED_INSTRUCTION = (
     "Placing did NOT succeed, and the glyph could NOT be confirmed as it was before the call: it may hold some of the components, or a "
     "temporary layer named gb_temp_component (see restore, layers_after, component_states and components_after). Tell the person, in plain "
-    "words, what happened and what the glyph holds now. Do NOT repair, remove or repeat anything on your own: ask the person first.")
+    "words, what happened and what the glyph holds now. Do NOT repair, remove or repeat anything on your own: ask the person first. If the "
+    "layer gb_temp_component is still there, it may hold the only copy of the glyph's shapes: until the person has looked at it, do not "
+    "create or delete a glyph and do not restart the listener.")
 _COMP_RESTORE_KEYS = ("restored", "components_removed", "working_layer_made_active", "temp_auto_layer_off", "temp_layer_removed",
-                      "width_restored", "error")
+                      "width_restored", "error",
+                      "removed_from_working_layer", "put_back", "temporary_layer_kept")     # v0.140: the shapes set aside (listener 0.277)
 
 
 def _comp_placement(result: dict, data: dict) -> None:
@@ -9096,9 +9099,11 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
         target since listener 0.187, before only for a glyph that is not empty); if it is not empty, its automatic layer must be off
         and it must hold only contours, components and Power Brush shapes (needs listener 0.186);
       - every component glyph must exist and hold only plain contours (no component of its own, no Power Brush or other composite shape);
-      - in a font with several masters (listener 0.274) the glyph needs one layer for each master, and it must be EMPTY on FontLab's
-        current master: placing beside existing content is refused there;
-      - no scale, rotation, mirroring or anchors; glyph names must not contain "+";
+      - in a font with several masters the glyph needs one layer for each master (an empty glyph: listener 0.274; beside existing
+        content: listener 0.277, and not beside a Power Brush or other composite shape);
+      - no ANCHORS or guides on the glyph's layer when the glyph is empty or the font has several masters (listener 0.277): FontLab's
+        build deletes the anchors. Tell the person which glyph was refused and why; older listeners delete them without saying so;
+      - no scale, rotation, mirroring or placing by anchors; glyph names must not contain "+";
       - in the list form no component glyph name may contain an underscore ("_"): FontLab's recipe build of several glyphs reads it as
         a ligature of its parts and drops the glyph or places the parts instead (seen live). Place such a glyph with the single form.
 
@@ -9123,9 +9128,10 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
     their offsets and source layers, adds them to the glyph's own layer after what it holds, and removes the temporary layer again.
     Success (placed: true, verified: true, existing_kept: true) means everything the glyph held before is unchanged and first, followed by
     exactly the listed components in order, each at its offset and drawn where expected; the glyph has its one layer again, and the
-    advance width, the component glyphs and the glyph count are unchanged. If this route fails partway, the tool puts the glyph back as
-    it was (it removes the components it added and the temporary layer, and writes the width back) and reads it again: restore.restored
-    true means the glyph is confirmed as before and nothing was placed; otherwise the glyph may hold part of it or the temporary layer
+    advance width, the component glyphs and the glyph count are unchanged. In a font with several masters the temporary layer holds
+    the glyph's shapes instead, while FontLab builds on the emptied layer; they go back first, then the components (listener 0.277). If this
+    route fails partway, the tool puts the glyph back as it was (it removes the components it added and the temporary layer, and writes the
+    width back) and reads it again: restore.restored true means the glyph is confirmed as before and nothing was placed; otherwise the glyph may hold part of it or the temporary layer
     (see restore, layers_after, component_states, components_after).
 
     If the re-read of an EMPTY glyph does NOT confirm it (placed: false), the glyph may hold part of it. In the list form placing stops at the first failure;
@@ -9193,7 +9199,7 @@ def remove_component(name: str, index: int | None = None, component: str | None 
     glyph holds. Nothing is restored automatically. Tell the person; repair or repeat only with their agreement.
 
     Limits seen in testing: FontLab's Edit > Undo offers nothing to take a removal back (seen live once: Undo was greyed out). To put
-    a component back, use add_component (listener 0.186 places components also into a glyph that is not empty, in a font with one master).
+    a component back, use add_component (listener 0.186 places components also into a glyph that is not empty; with several masters, listener 0.277).
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.

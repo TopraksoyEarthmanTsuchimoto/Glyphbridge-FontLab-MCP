@@ -16,3 +16,11 @@ The rows as they stood, with "stub-tested only" replaced by the live run and the
 | Case | Refused by | Handled by | What would lift it | Evidence |
 |---|---|---|---|---|
 | Intended collisions on a font with several masters | `mark_intended_collisions` and the scan's marks read (listener 0.246; the scan then reports the marks as not read) | none | a run on two masters (decision B) | [spacing.md](../topics/spacing.md) §9 |
+
+## Moved on 2026-12-23, after CM 3369–3375 ([LIVE-TESTS.md](../LIVE-TESTS.md))
+
+`add_component` beside existing content, the last tool in the row, runs on several masters since listener 0.277.
+
+| Case | Refused by | Handled by | What would lift it | Evidence |
+|---|---|---|---|---|
+| A tool not yet run on a font with several masters (decision B, 0.224) | `add_component` beside existing content only: the build fails there (3339, refused live 3345) | every other glyph and kerning tool, on FontLab's current master: MM 2046–2062; since 0.274 `add_component` into an empty glyph, `remove_component`, `expand_transformation` (CM 3337–3348); since listener 0.270 the ten outline tools (MX 3274–3305); since 0.272 `get_kerning_groups`, `remove_kerning`, class sides, the four group tools and `mark_intended_collisions` (MK 3317–3332) | another way to build the component, then a live run on two masters | [masters.md](../topics/masters.md) §15–17 |
