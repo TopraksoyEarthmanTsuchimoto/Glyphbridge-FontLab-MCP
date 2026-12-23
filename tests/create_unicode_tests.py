@@ -4541,7 +4541,7 @@ _sig63 = {n: _inspect.signature(getattr(s63, n)) for n in _tools63}
 print("63a the ten and the nine tools take master (default None):", all("master" in s.parameters and s.parameters["master"].default is None for s in _sig63.values()),
       "| the note in all:", all((s63.MASTER_PARAM_SHORT if n in _nine63 else s63.MASTER_PARAM_NOTE) in (getattr(s63, n).__doc__ or "") for n in _tools63),
       "| placeholder left anywhere:", sum("MASTER_PARAM" in (f.__doc__ or "").replace("MASTER_PARAM_NOTE", "") or "MASTER_SHORT" in (f.__doc__ or "") for f in vars(s63).values() if callable(f)))
-_others63 = ("create_glyph", "check_glyph_unicode", "remove_component", "remove_kerning", "add_component", "delete_glyph")
+_others63 = ("create_glyph", "check_glyph_unicode", "remove_kerning", "delete_glyph")
 print("63b tools without it:", [n for n in _others63 if "master" in _inspect.signature(getattr(s63, n)).parameters],
       "| get_kerning no longer says other masters are not covered:", "Other masters, feature-based" not in (s63.get_kerning.__doc__ or ""))
 for _tag, _v in (("none", None), ("a name", "Bold"), ("a name with a space", "Bold Italic"), ("empty", ""), ("spaces", "  "), ("a number", 5),
@@ -4623,6 +4623,46 @@ for _n in _nine63:
     print("63n", _n.ljust(22), "| 0.279:", _seen63[0], "| 0.278:", _seen63[1], "| none named:", _seen63[2])
 print("63o described: only-the-current-master left:", [n for n in _nine63 if "current master only" in getattr(s63, n).__doc__], "| its own listener:", all("Needs listener 0.279" in getattr(s63, n).__doc__ for n in _nine63),
       "| the undo hint:", "name the same master again" in s63.MASTER_PARAM_NOTE, "| every name in _TARGET_LATE is a function:", all(callable(getattr(s63, n, None)) for n in s63._TARGET_LATE))
+_comp63 = (("one component", ("a", "b", 1, 2), {}), ("a list", ("a",), {"components": [{"component": "b", "x": 1, "y": 2}]}))
+for _t63, _a63, _k63 in _comp63:         # v0.145 (listener 0.288): add_component, both forms
+    _seen63 = []
+    for _v, _m in (("0.288", "Regular"), ("0.287", "Regular"), ("0.287", None)):
+        _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": _v}, {})
+        try: s63.add_component(*_a63, **_k63, **({"master": _m} if _m else {})); _t = "no refusal"
+        except ToolError as e: _t = str(e)
+        _seen63.append([(q[1], q[2]) for q in _O.reqs if q[1] != "/version"] or _t[:86])
+    print("63p add_component,", _t63, "| 0.288:", _seen63[0], "| 0.287:", _seen63[1], "| none named:", _seen63[2])
+_d63 = s63.add_component.__doc__
+print("63q described: the parameter:", "master (optional, listener 0.288)" in _d63, "| once per master:", "call once per master" in _d63, "| no longer the current one only:", "current master only, each" not in _d63,
+      "| names are functions:", all(callable(getattr(s63, n, None)) for n in s63._TARGET_LATER), "| default None:", _inspect.signature(s63.add_component).parameters["master"].default is None)
+# v0.146 (listener 0.290): remove_component, both forms, and expand_transformation, whose preview carries the master to the expansion
+_M63 = {"m11": 1.0, "m12": 0.0, "m21": 0.0, "m22": 1.0, "dx": 10.0, "dy": 0.0}
+_g63 = [{"name": "a", "shapes": [{"index": 0, "matrix": _M63}]}]
+_more63 = (("remove_component, one", s63.remove_component, ("a", 1, "b", 1, 2), {}), ("remove_component, a list", s63.remove_component, ("a",), {"components": [{"index": 1, "component": "b", "x": 1, "y": 2}]}),
+           ("expand, a preview", s63.expand_transformation, (["a"], True), {}), ("expand, the write", s63.expand_transformation, (_g63,), {}))
+_O.replies[("POST", "/glyph/expand")] = ({"open": True, "refused": True, "reason": "a: x"}, h59("Bold", 2))
+for _t63, _f63, _a63, _k63 in _more63:
+    _seen63 = []
+    for _v, _m in (("0.290", "Regular"), ("0.289", "Regular"), ("0.289", None)):
+        _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": _v}, {})
+        try: _f63(*_a63, **_k63, **({"master": _m} if _m else {})); _t = "no refusal"
+        except ToolError as e: _t = str(e)
+        _seen63.append([(q[1], q[2]) for q in _O.reqs if q[1] != "/version"] or _t[:86])
+    print("63r", _t63.ljust(24), "| 0.290:", _seen63[0], "| 0.289:", _seen63[1], "| none named:", _seen63[2])
+_O.replies[("GET", "/version")] = ({"version": "0.290"}, {})
+_O.replies[("POST", "/glyph/expand")] = ({"open": True, "preview": True, "results": [{"name": "a", "changed": False, "shapes": [{"index": 0, "matrix": _M63, "largest_rounding_shift": 0.0, "contours": [0], "expected": []}]}]}, h59("Bold", 2))
+_p63, _q63 = s63.expand_transformation(["a"], True, master="Regular"), s63.expand_transformation(["a"], True)
+print("63s a preview on Regular: apply_with", _p63["apply_with"], "| told:", "about master 'Regular'" in _p63["agent_instruction"], "| no master named:", _q63["apply_with"], "about master" in _q63["agent_instruction"])
+_O.replies[("POST", "/glyph/expand")] = ({"open": True, "refused": True, "reason": "a: x"}, h59("Bold", 2))
+_two63 = _p63["apply_with"] + [{"name": "b", "shapes": [{"index": 0, "matrix": _M63}]}]
+for _t63, _g, _m in (("the same master", _p63["apply_with"], "Regular"), ("no master", _p63["apply_with"], None), ("another master", _p63["apply_with"], "Bold"), ("one entry without it", _two63, "Regular"),
+                     ("a preview without a master, then one named", _q63["apply_with"], "Regular"), ("a wrong value", [dict(_g63[0], master=5)], "Regular")):
+    _O.reqs.clear()
+    try: s63.expand_transformation(_g, **({"master": _m} if _m else {})); _t = "no refusal"
+    except ToolError as e: _t = str(e)
+    print("63t expand after a preview on Regular,", _t63, "->", [(q[1], q[2]) for q in _O.reqs if q[1] == "/glyph/expand"], "|", _t[:190])
+print("63u described:", ["listener 0.290" in f.__doc__ and "current master only" not in f.__doc__ for f in (s63.remove_component, s63.expand_transformation)], "| add_component sends back to remove_component with the master:", "remove_component with the same master" in s63.add_component.__doc__,
+      "| last parameter before ctx:", [list(_inspect.signature(f).parameters)[-2:] for f in (s63.remove_component, s63.expand_transformation)], "| apply_with not changed by the check:", "master" in _p63["apply_with"][0])
 print("63z versions:", s63.SERVER_VERSION, s63._TARGET_MIN_LISTENER, "| routes the same as the listener's:", sorted(s63._TARGET_ROUTES) == sorted(ns["_TARGET_ROUTES"]))
 
 print()

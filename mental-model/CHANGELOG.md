@@ -4,6 +4,26 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.290 / server v0.146 (2026-12-23): `remove_component` and `expand_transformation` on a named master
+
+- **Both take `master`** (the user's request). They work on that master's layer found by name; nothing is made active. The advance width checked, and for a removal written back, is that layer's.
+- **Preview and expansion stay on one master:** a preview that names a master puts it into each entry of `apply_with`; an expansion that names another master, or none, is refused before anything is sent. A preview without a master carries none, as before.
+- An older listener refuses the parameter, with nothing sent. The kerning group tools still work on the current master only.
+- Tests: listener 3718a–f, 3719a–c, server 63r–63u; 11 of 11 mutations caught. Run live 3488–3496, all as predicted.
+
+## Listener v0.289 (2026-12-23): boxes that catch up are no change to another master
+
+- **Fixed:** `add_component` reported a component as not placed although it was, when FontLab's ink boxes of another master caught up during the call (3483). The check that the other masters are unchanged now leaves the boxes out; it compares nodes, sources, matrices, widths, and for `add_component` anchors and guides. The same check serves `remove_component` and `expand_transformation`.
+- The check of what the written layer held before still compares boxes ([WATCH-POINTS.md](WATCH-POINTS.md)).
+- Tests: listener 3717; 3 of 3 mutations caught. Run live 3487: no such catch-up occurred again, so the fix itself is stub-tested only.
+
+## Listener v0.288 / server v0.145 (2026-12-23): `add_component` on a named master
+
+- **`add_component` takes `master`** (the user's request), in both forms, into an empty glyph and beside what it holds. FontLab's build runs on that master's layer, found by name; its sources are read on that master too. No layer switch: where the temporary layer becomes the active one, the layer that was active before is made active again, not the named one. The width is read from and written to the named layer.
+- `verified` also needs the active layer to be the one before the call, and every other master unchanged. Refused as before: a glyph without one layer for each master; also when the active layer is none of a master's.
+- An older listener refuses the parameter, with nothing sent. `remove_component` and `expand_transformation` still work on the current master only.
+- Tests: listener 3716a–r, server 63p, 63q; 15 of 15 mutations caught. Run live 3478–3486: FontLab's build fills a master's layer that is not active; one false alarm (3483), fixed in 0.289.
+
 ## Listener v0.287 / server v0.144 (2026-12-23): composites follow an edit on a master that is not current
 
 - **Fixed (run live 3468–3476):** after an outline edit with `master` naming a master that is not FontLab's current one, glyphs using the edited glyph as a component kept its old outline (3441, 3445, 3446). The twelve outline edits (the two drawing tools, `move_nodes`, `add_contours`, `remove_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`) now make one `shape.applyTransform()` per plain shape before the usual `fontlab.Update` (3459–3467).

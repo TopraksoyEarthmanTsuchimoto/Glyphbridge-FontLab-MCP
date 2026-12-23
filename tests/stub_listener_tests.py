@@ -9864,7 +9864,7 @@ print("2465 spies over the cases:", TC_FORBIDDEN, "| static scan:",
       "| every refusal before the first write:", _acl.rindex("nothing was changed") < _acl.index('layer.recipe = "+".join(names)'),
       "| write statements:", [len(_re83.findall(r"(?m)^\s+" + x, _acl)) for x in (r'layer\.recipe = "\+"\.join\(names\)$', r"layer\.autoLayer = True$",
                                                                                  r"ret = layer\.buildAuto\(\)$", r"layer\.autoLayer = False$",
-                                                                                 r"shapes\[i\]\.transform = ", r'layer\.recipe = ""$', r"w\.advanceWidth = width_before$")],
+                                                                                 r"shapes\[i\]\.transform = ", r'layer\.recipe = ""$', r"holder\.advanceWidth = width_before$")],
       "| soft limit:", ns["_COMP_SOFT_LIMIT"], "| route documented:", '"components": [{"component", "x", "y"}, ...], "confirmed_untested_size"' in src)
 # ---- v0.175: an underscore name is refused before anything is touched (FontLab reads "a_b" as a ligature, AC2u 1216-1235), states by
 # source name when the build leaves a different number of elements (build_drop: the fake drops the element at that index), components_after.
@@ -10077,7 +10077,7 @@ P72Mod.advanceWidth = _p72_adv
 _srcac178 = "\n".join(l for l in src[src.index("# POST /glyph/component (v0.169)"):src.index('# POST /glyph/component with "components" (v0.174)')].split("\n")
                       if not l.lstrip().startswith("#"))
 _acf178 = _srcac178[_srcac178.index("def add_component("):]
-print("2492 single form: the write-back before the re-read:", _acf178.index("w.advanceWidth = width_before") < _acf178.index("width_after = _trycomp_width(w)"),
+print("2492 single form: the write-back before the re-read:", _acf178.index("holder.advanceWidth = width_before") < _acf178.index("width_after = _trycomp_width(holder)"),
       "| only when the recipe was set:", 'if "recipe" in done and width_now != width_before:' in _acf178,
       "| width_unchanged still checked:", '"width_unchanged": width_after == width_before' in _acf178,
       "| spies:", TC_FORBIDDEN)
@@ -10768,7 +10768,7 @@ def m273(after, call, *a, **k):
     def _others(w, ctx):
         if not ctx.get("masters"): return None
         M273["reads"].append(ctx["master"]); return {"Regular": dict({"elements": [], "contours": [], "advance_width": 500.0}, **(after if len(M273["reads"]) > 1 else {}))}
-    def _layers(w, names, working, active, masters): M273["layers"] += 1; M273["masters"] = masters; return None
+    def _layers(w, names, working, active, masters, home=None): M273["layers"] += 1; M273["masters"] = masters; return None
     ns.update(_modern_edit_target=_target, _mm_others=_others, _comp_layers_problem=_layers, _mm_trial_ok=lambda font, name: M273.get("trial", True))
     try: d = call(*a, **k)
     finally: ns.update(keep)
@@ -11126,6 +11126,88 @@ pt("3708n a guide moves when the layer is dropped, its angle stays", P7, _two, m
 pt("3708o the restore ends in another order: not called restored", P7, _two, own=lambda: ([_pa("bottom", 250, 0), _pa("top", 999, 999)], []), mode={"build_false": 1}, masters=True)
 pt("3709a one master, beside: the drop loses the anchors", P7, _one, mode={"drop_loses_pins": 1}); pt("3709b one master, beside: a guide moves", P7, _one, mode={"drop_moves_guide": 1}); pt("3709c one master, beside: unreadable, still placed", P7, _one, mode={"anchors_tuple": 1})
 pt("3708m an empty glyph, the build leaves nothing", P7, mode={"build_empty": 1}, legacy=3)
+# v0.288: a named master that is not current: cpp1's working layer "test_font" is named, its layer "Regular" is active and stays so. Every
+# layer has a width of its own here; the glyph's is that of the active one; a build sets its layer's to 777.
+print("\n==== v0.288 POST /glyph/component on a named master ====")
+T288 = {}
+_k288 = {n: ns[n] for n in ("_modern_edit_target", "_targeted", "_glyph_layer")}
+_w288 = {(c, n): c.__dict__.get(n) for c, n in ((TCLayer, "advanceWidth"), (P72Mod, "advanceWidth"), (P72Mod, "addLayer"), (P72Mod, "findLayer"), (TCLayer, "buildAuto"))}
+def _e288(name, create_layer=False, mm=None):
+    ctx, r = _k288["_modern_edit_target"](name, create_layer, mm)
+    if ctx is not None and mm == "ok" and T288.get("on"): ctx.update(masters=["Regular", "test_font"], master="test_font", targeted=True, layer=P72["layers"][name])
+    return ctx, r
+def _lw(s): return T288["w"].get(s.name, 0.0)
+def _lws(s, v):
+    TC["calls"].append(("layer width", s.name, v))
+    if TC["mode"].get("width_set_raises"): raise RuntimeError("width boom")
+    T288["w"][s.name] = v
+def _gw(s): return _lw(s.activeLayer) if s.name == "cpp1" else 0.0
+def _gws(s, v): TC["calls"].append(("GLYPH width", v)); T288["w"][s.activeLayer.name] = v
+def _al288(s, layer):
+    r = _w288[(P72Mod, "addLayer")](s, layer)
+    if not TC["mode"].get("stays_active"): P72["active_of"][s.name] = layer
+    return r
+def _fl288(s, m): return next((l for l in s.layers if l.name == m), None)
+def _ba288(s):
+    r = _w288[(TCLayer, "buildAuto")](s); T288["w"][s.name] = 777.0
+    if TC["mode"].get("build_moves_active"): P72["active_of"]["cpp1"] = s
+    if TC["mode"].get("build_other"): T288["w"]["Regular"] = 1.0
+    return r
+def on288(tag, payload, shapes=_no, own=_none, mode=None, active="Regular", legacy=7):
+    reg = TCLayer("Regular", [_contour()], None); reg._anchors, reg._guidelines = [_pa("top", 5, 5)], []
+    T288.update(on=True, w={"Regular": 500.0, "test_font": 640.0})
+    def prep():
+        lay = P72["layers"]["cpp1"]; lay._anchors, lay._guidelines = own(); qc.QPointF = PPt; P72["extra"]["cpp1"] = [reg]
+        P72["active_of"] = {"cpp1": reg if active == "Regular" else TCLayer(active, [], None) if active else None}
+        if active and active != "Regular": P72["extra"]["cpp1"].append(P72["active_of"]["cpp1"])
+    ns.update(_modern_edit_target=_e288, _targeted=lambda: "test_font", _glyph_layer=lambda w: P72["layers"].get(w.name))
+    TCLayer.advanceWidth, P72Mod.advanceWidth, P72Mod.addLayer, P72Mod.findLayer, TCLayer.buildAuto = property(_lw, _lws), property(_gw, _gws), _al288, _fl288, _ba288
+    TC.update(adds=0, pin_adds=0, empty_at_build=None, dropped_when=None)
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out): d = ab(tag, payload, shapes, mode=dict({"b_source": 1, "add_activates": 0}, **(mode or {})), prep=prep, legacy=legacy)
+        lay = P72["layers"]["cpp1"]; act = P72["active_of"]["cpp1"]
+        print(tag, ":", {q: d.get(q) for q in ("placed", "changed", "placement", "width_set_by_build", "advance_width_after", "reason", "restore", "cleanup", "error") if q in d}, "| not true:", [q for q, v in (d.get("checks") or {}).items() if v is not True])
+        print("      widths", T288["w"], "| active", act.name if act is not None else None, "| Regular", len(reg._shapes), _ps([ns["_pin_row"]("anchors", a) for a in reg._anchors]), "| working", [("comp", sh.shapeData.componentGlyph()) if sh._component else "plain" for sh in lay._shapes],
+              _ps([ns["_pin_row"]("anchors", a) for a in _pl(lay, "anchors")]), "| layers left", [l.name for l in P72["extra"]["cpp1"]], "| widths set", [x for x in TC["calls"] if isinstance(x, tuple) and "width" in x[0]], "| setActive", [x[1] for x in TC["calls"] if isinstance(x, tuple) and x[0] == "setActive"])
+    finally:
+        T288["on"] = False; ns.update(_k288)
+        for (c, n), v in _w288.items():
+            if v is None: delattr(c, n)
+            else: setattr(c, n, v)
+    return d
+for tag, pl in (("one ", P7), ("list", L7)):
+    on288(f"3716a {tag}, empty", pl, legacy=3); on288(f"3716b {tag}, beside two shapes", pl, _two); on288(f"3716c {tag}, empty, own anchors", pl, own=_own, legacy=3)
+    on288(f"3716d {tag}, empty, buildAuto returns False", pl, mode={"build_false": 1}, legacy=3); on288(f"3716e {tag}, beside, buildAuto returns False: restored", pl, _two, own=_own, mode={"build_false": 1})
+    on288(f"3716f {tag}, empty, the build moves the active layer", pl, mode={"build_moves_active": 1}, legacy=3)
+    on288(f"3716g {tag}, empty, the build touches the other master's width", pl, mode={"build_other": 1}, legacy=3)
+    on288(f"3716h {tag}, the width cannot be written back", pl, mode={"width_set_raises": 1}, legacy=3)
+    on288(f"3716i {tag}, a service layer active: refused", pl, active="#instance"); on288(f"3716j {tag}, the named layer itself is active (FontLab split state)", pl, active=None)
+on288("3716k beside, addLayer leaves the active layer alone", P7, _two, mode={"stays_active": 1}); on288("3716l beside, setActive ignored", P7, _two, mode={"setactive_ignored": 1})
+on288("3716m beside, setActive raises", P7, _two, mode={"setactive_raises": 1}); on288("3716n beside, the build leaves nothing", P7, _two, mode={"build_empty": 1}); on288("3716o empty, the build leaves nothing", P7, mode={"build_empty": 1}, legacy=3)
+on288("3716p beside, the build touches the other master's width", P7, _two, mode={"build_other": 1}); on288("3716q beside, a width that cannot be written back", P7, _two, mode={"width_set_raises": 1})
+print("3716r the route takes a master:", ("POST", "/glyph/component") in ns["_TARGET_ROUTES"], len(ns["_TARGET_ROUTES"]), "| the remove and expand routes too (v0.290):", all(("POST", r) in ns["_TARGET_ROUTES"] for r in ("/glyph/component/remove", "/glyph/expand")))
+# v0.290: remove_component on a named master that is not current: the same two layers and widths as 3716
+def rm288(tag, payload, shapes, mode=None):
+    k = ab
+    def post(url, body): return _sb290("/glyph/component/remove", body)
+    globals()["sbpost"] = post
+    try: d = on288(tag, payload, shapes, mode=mode)
+    finally: globals()["sbpost"] = _sb290
+    print("      removed", d.get("removed"), "| states", [e["state"] for e in d.get("entry_states") or []], "| width changed by it", d.get("width_changed_by_removal"), "| reason", (d.get("reason") or "none")[:140])
+_sb290 = sbpost
+_rs290 = TCLayer.removeShape
+def _rsw290(s, sh, *a):
+    r = _rs290(s, sh, *a)
+    if TC["mode"].get("rm_width"): T288["w"][s.name] = 111.0
+    if TC["mode"].get("rm_w_other"): T288["w"]["Regular"] = 1.0
+    return r
+TCLayer.removeShape = _rsw290
+R290, RL290 = {"name": "cpp1", "index": 1, "component": "cppsrc2", "x": -200, "y": 0}, {"name": "cpp1", "components": [{"index": 1, "component": "cppsrc2", "x": -200, "y": 0}]}
+rm288("3718a one, beside a contour", R290, _two); rm288("3718b a list", RL290, _two); rm288("3718c the removal changes the width: written back on the named layer", R290, _two, mode={"rm_width": 1})
+rm288("3718d the width cannot be written back", R290, _two, mode={"rm_width": 1, "width_set_raises": 1}); rm288("3718e the other master's width changes", R290, _two, mode={"rm_w_other": 1})
+rm288("3718f the wrong offset", dict(R290, x=-201), _two)
+TCLayer.removeShape = _rs290
 TCLayer.addAnchor = _p_add0; del TCLayer.removeAnchor, TCLayer.clearAnchors
 _s280 = src[src.index("_PIN_KINDS = {"):src.index("def _pins_clean(")] + src[src.index("def _pins_put_back("):src.index("def _aside_holds(view")]
 print("3701 never called:", _re83.findall(r"\.(?:clone\w*|release|remove\w*|clear\w*|createAnchor|update\w*|save\w*)\s*\(", _s280), "| dispatched:", '"fail", "pins", "how", "clean")]' in src)
@@ -12861,6 +12943,22 @@ def xe_shapes(tag, d):
                   s["rounded_nodes"][:2], "| halves", s["half_cases"], "| contours", s["contours"],
                   "| expected", [[(n["x"], n["y"]) for n in c["nodes"]] for c in s["expected"]])
 G = lambda name, *shapes: {"name": name, "shapes": [{"index": i, "matrix": xm(m)} for i, m in shapes]} if shapes else {"name": name}
+# v0.290: a named master that is not current: only the written layer's width counts, and the expansion runs on that layer
+def x290(tag, active_w=None, layer_w=None):
+    xe_setup(); lay = P72["layers"]["xt1a"]; keep = {n: ns[n] for n in ("_modern_edit_target", "_targeted", "_glyph_layer", "_mm_others", "_trycomp_width")}
+    act = XTLayer("Regular", [XTShape([te_contour(TE_SQ)], m=XT_S)]); wid = {"n": {}}
+    def tgt(name, create_layer=False, mm=None):
+        ctx, r = keep["_modern_edit_target"](name, create_layer, mm)
+        if ctx is not None and mm == "ok": ctx.update(targeted=True, layer=lay, masters=["Regular", "test_font"], master="test_font")
+        return ctx, r
+    def width(o):          # each reading of an object's width in turn: the glyph's (its active layer's), the written layer's
+        key = "layer" if o is lay else "glyph"; seq = (layer_w if key == "layer" else active_w) or [500.0]; i = wid["n"].get(key, 0); wid["n"][key] = i + 1
+        return seq[min(i, len(seq) - 1)]
+    ns.update(_modern_edit_target=tgt, _targeted=lambda: "test_font", _glyph_layer=lambda w: P72["layers"].get(w.name), _mm_others=lambda w, ctx: {"Regular": {"elements": [], "contours": [], "advance_width": 1.0}}, _trycomp_width=width)
+    try: d = xe(tag, {"glyphs": [G("xt1a", (0, XT_S))]}, setup=False)
+    finally: ns.update(keep)
+    print("      the named layer:", [(sh._tx.dx(), sh._tx.m11(), [r["x"] for r in sh._contours[0].rows]) for sh in lay._shapes], "| the other:", [sh._tx.m11() for sh in act._shapes], "| widths read", wid["n"])
+x290("3719a expand on a named master"); x290("3719b the glyph's own width changes, the layer's does not", active_w=[500.0, 700.0]); x290("3719c the layer's width changes", layer_w=[500.0, 700.0])
 # the request's form
 for tag, body in (("3060a not JSON                     ", None), ("3060b glyphs missing                ", {"preview": True}),
                   ("3060c an unknown key                ", {"glyphs": [G("xt1a")], "preview": True, "go": 1}),
@@ -16364,6 +16462,12 @@ class E3W:
         return None if m == "Light" else m
 _w3 = E3W(); _k3 = ns["_tl_view"]; ns["_tl_view"] = lambda layer, brush=False: ("view", layer, brush)
 print("3671 the other masters read:", ns["_mm_others"](_w3, {"masters": ["Regular", "Bold", "Light", "Boom"], "master": "Bold"}), "| asked", _w3.asked, "| one master:", ns["_mm_others"](_w3, {})); ns["_tl_view"] = _k3
+_v17 = lambda box=(0, 10), dx=0.0, node=1.0, w=500.0, src="acute", el=True, cont=True: {"Bold": {"elements": [{"index": 0, "is_component": True, "component_glyph": src, "component_layer": "Bold", "matrix": {"dx": dx}, "ink_box": {"top": box[0], "bottom": box[1]}}] if el else {"error": "x"},
+                                                       "contours": [{"nodes": [{"x": node}]}] if cont else {"error": "y"}, "auto": {}, "advance_width": w}, "Light": None}
+_s17 = ns["_mm_others_same"]
+print("3717 the other masters, a box that caught up:", _s17(_v17(), _v17(box=(0, 12))), "| the same:", _s17(_v17(), _v17()), "| an offset:", _s17(_v17(), _v17(dx=1.0)), "| a node:", _s17(_v17(), _v17(node=2.0)), "| a width:", _s17(_v17(), _v17(w=501.0)),
+      "| a source:", _s17(_v17(), _v17(src="grave")), "| a layer gone:", _s17(_v17(), dict(_v17(), Bold=None)), "| a layer added:", _s17(_v17(), dict(_v17(), Light=_v17()["Bold"])),
+      "| unreadable after:", _s17(_v17(), _v17(el=False)), "| both times:", _s17(_v17(cont=False), _v17(cont=False)), "| an error:", _s17({"Bold": {"error": "z"}}, {"Bold": {"error": "z"}}), "| the views untouched:", (lambda v: (_s17(v, v), "ink_box" in v["Bold"]["elements"][0])[1])(_v17()))
 _c3 = _t9_font; MMFONT = _T9Font(""); mm_setup(); mm_told(None); c, r = T("mm_a", mm="ok"); print("3673 the context names every master:", c.get("masters"), "| the others:", None if not c.get("masters") else sorted(ns["_mm_others"](c["w"], c)))
 mm_setup(masters=("Regular",), master="Regular"); c, r = T("mm_a", mm="ok"); print("3673b one master: none named:", c.get("masters")); MMFONT = _c3; ns.update(_t9_saved)
 for m, _u in _t9_upd: m.Update = _u

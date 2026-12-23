@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.287)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.290)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -66,7 +66,7 @@ v0.232: the legacy display refresh is back in create_glyph, delete_glyph, set_gl
 (_SKIP_LEGACY_REFRESH False, the user's choice of 2026-12-05: the Power Brush risk is accepted and told to the person); it is
 skipped again only while a changed glyph may be unsynced (the guard of v0.87).
 v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): a request may name a master in
-X-Glyphbridge-Target-Master, on the routes of nineteen tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
+X-Glyphbridge-Target-Master, on the routes of twenty-two tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
 FontLab's current master where the layer is chosen (_glyph_masters, the kerning table). The master check (v0.225) is skipped, and
 the reply names master_requested and current_master. Details at _REQUEST_TARGET. (Until 0.237 a write switched the glyph's
 active layer for the call; see v0.238.)
@@ -143,6 +143,9 @@ v0.286: the outline read compares a component's nodes with its source's nodes (s
 edit on a master that is not current (3441, 3445). /debug/tryfollow (research): which one call brings such composites up to date.
 v0.287: after an edit of the outline on a master that is not current, one shape.applyTransform() per plain shape before the sync, so that
 glyphs using this one as a component follow (3459-3467); composites_refresh in the reply says whether it ran.
+v0.288: add_component takes a named master: built on that master's layer found by name; the glyph's active layer is put back as it was.
+v0.289: the check that the other masters are unchanged leaves out FontLab's ink boxes: they can catch up during a call (3483).
+v0.290: remove_component and expand_transformation take a named master: its layer found by name, no layer switch.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -576,7 +579,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.287"
+VERSION = "0.290"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -958,7 +961,7 @@ def _master_unconfirmed(master, count):
 
 
 # v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05", the user's choices 2-5): the master a tool
-# call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the tools that take a master (ten; nineteen since v0.279) accept it
+# call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the tools that take a master (ten; nineteen since v0.279, twenty since v0.288, twenty-two since v0.290) accept it
 # (_TARGET_ROUTES; _route refuses it on any other route, and refuses a name the font in front has no master of, before the route runs).
 # With it:
 #   * _glyph_masters hands back the named master in place of FontLab's current one (current_master keeps FontLab's), so reads find its
@@ -982,7 +985,9 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             # v0.279, run live 3376-3388
                             ("GET", "/glyph/sidebearings"), ("POST", "/glyph/contours/reverse"), ("POST", "/glyph/contours/start"),
                             ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
-                            ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth")})
+                            ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
+                            ("POST", "/glyph/component"),      # v0.288
+                            ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand")})      # v0.290
 # v0.278, RESEARCH: {(method, path): tool} of tools that take no master yet. Such a route accepts one only while /debug/mmtrial is on, and
 # only for a test glyph (_mm_trial_ok, checked in _modern_edit_target before the glyph's modern side is touched). The nine outline tools
 # passed (3376-3388) and joined _TARGET_ROUTES in v0.279: no tool is on trial.
@@ -3254,11 +3259,12 @@ def _aside_shapes(layer):
     return list(shapes)
 
 
-def _aside_restore(w, working_name, existing, width_before, layers_before, auto_before, pins_back=None):
+def _aside_restore(w, working_name, existing, width_before, layers_before, auto_before, pins_back=None, holder=None, home=None):
     """v0.276: put the working layer back after a failure while its shapes were set aside. The temporary layer is dropped ONLY when the
     working layer reads exactly as before; otherwise it stays, because it may hold the only copy. pins_back (v0.280, research): called with
     the working layer before that, puts its anchors and guides back or raises. Never raises."""
     out = {"restored": False}
+    holder, home = holder if holder is not None else w, home or working_name      # v0.288: _comp_home
     try:
         lay = _beside_layers(w, working_name)
         if lay is None or lay[1] is None:
@@ -3279,10 +3285,10 @@ def _aside_restore(w, working_name, existing, width_before, layers_before, auto_
             for sh in _aside_shapes(tl)[:len(existing["elements"])]:
                 wl.addShape(sh)
             out.update(removed_from_working_layer=n, put_back=len(existing["elements"]))
-        if lay[3] != working_name:
-            wl.setActive()
-        if _trycomp_width(w) != width_before:
-            w.advanceWidth = width_before
+        if lay[3] != home:
+            _comp_activate(w, home)
+        if _trycomp_width(holder) != width_before:
+            holder.advanceWidth = width_before
             out["width_restored"] = True
         if not _aside_holds(_tl_view(wl, True), existing, exactly=True):
             return dict(out, error="the working layer still does not read as before", temporary_layer_kept=tl is not None)
@@ -3292,9 +3298,9 @@ def _aside_restore(w, working_name, existing, width_before, layers_before, auto_
             w.removeLayer(tl)
             out["temp_layer_removed"] = True
         lay2 = _beside_layers(w, working_name)
-        out["restored"] = bool(lay2 is not None and lay2[1] is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name
+        out["restored"] = bool(lay2 is not None and lay2[1] is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == home
                                and _aside_holds(_tl_view(lay2[1], True), existing, exactly=True)
-                               and _trycomp_auto_state(lay2[1]) == auto_before and _trycomp_width(w) == width_before)
+                               and _trycomp_auto_state(lay2[1]) == auto_before and _trycomp_width(holder) == width_before)
     except Exception as exc:
         out["error"] = f"{type(exc).__name__}: {exc}"
         lay = _beside_layers(w, working_name)
@@ -4827,7 +4833,8 @@ def remove_components(name, entries, form):
             if "error" in snap:
                 return _done(dict(base, reason=f"the outline of the component glyph {src!r} could not be read ({snap['error']}): nothing was changed"))
             sources[src] = snap
-    width_before = _trycomp_width(w)
+    holder = _comp_home(ctx, w, None)[0]      # v0.290: whose advanceWidth is the written layer's
+    width_before = _trycomp_width(holder)
     count_before = _tryedit_glyph_count(font)
     base["advance_width_before"], base["glyph_count_before"] = width_before, count_before
     if not isinstance(width_before, float) or isinstance(count_before, str):
@@ -4853,11 +4860,11 @@ def remove_components(name, entries, form):
             break
     result = dict(base, removed_calls=list(called), calls_returned=returned)
     cleanup = {}
-    width_now = _trycomp_width(w)
+    width_now = _trycomp_width(holder)
     if called and width_now != width_before:
         result["width_changed_by_removal"] = width_now
         try:
-            w.advanceWidth = width_before
+            holder.advanceWidth = width_before
             cleanup["width_restored"] = True
         except Exception as exc:
             cleanup["width_restored"] = f"failed: {type(exc).__name__}: {exc}"
@@ -4871,7 +4878,7 @@ def remove_components(name, entries, form):
     result["auto_after"] = auto_after
     boxes2 = _trycomp_all_boxes(layer2)
     snap_after = _tryedit_snapshot(name)
-    width_after = _trycomp_width(w)
+    width_after = _trycomp_width(holder)
     result["advance_width_after"] = width_after
     result["glyph_count_after"] = _tryedit_glyph_count(font)
     removed_set = set(called)
@@ -6811,7 +6818,8 @@ def add_component(name, component, x, y):
     base["state_before"] = state
     if layer is None:
         return dict(base, reason="the glyph has no modern active layer: nothing was changed")
-    why = _comp_one_layer_problem(w, state, ctx.get("masters"))      # v0.187: both routes, before the route is chosen (NB 1353)
+    holder, home = _comp_home(ctx, w, state.get("layer_name"))      # v0.288
+    why = _comp_one_layer_problem(w, state, ctx.get("masters"), home if ctx.get("targeted") else None)      # v0.187: both routes, before the route is chosen (NB 1353)
     if why is not None:
         return dict(base, reason=why)
     tel = _trycomp_elements(layer)
@@ -6858,7 +6866,7 @@ def add_component(name, component, x, y):
     src_before = _tryedit_snapshot(component)
     if "error" in src_before:
         return dict(base, reason=f"the outline of {component!r} could not be read ({src_before['error']}): nothing was changed")
-    width_before = _trycomp_width(w)
+    width_before = _trycomp_width(holder)
     count_before = _tryedit_glyph_count(font)
     base["advance_width_before"], base["glyph_count_before"] = width_before, count_before
     if not isinstance(width_before, float) or isinstance(count_before, str):
@@ -6923,11 +6931,11 @@ def add_component(name, component, x, y):
         gone, err = _tl_call(lambda: len(_pins_clean(layer, _PINS_NONE, "remove")))
         if gone or err is not None:
             cleanup["source_anchors_removed"] = gone if err is None else f"failed: {err}"
-    width_now = _trycomp_width(w)
+    width_now = _trycomp_width(holder)
     if "recipe" in done and width_now != width_before:
         result["width_set_by_build"] = width_now
         try:
-            w.advanceWidth = width_before
+            holder.advanceWidth = width_before
             cleanup["width_restored"] = True
         except Exception as exc:
             cleanup["width_restored"] = f"failed: {type(exc).__name__}: {exc}"
@@ -6944,7 +6952,7 @@ def add_component(name, component, x, y):
     result["ink_box"] = box_after
     result["ink_box_expected"] = want_box
     src_after = _tryedit_snapshot(component)
-    width_after = _trycomp_width(w)
+    width_after = _trycomp_width(holder)
     result["advance_width_after"] = width_after
     result["glyph_count_after"] = _tryedit_glyph_count(font)
     checks = {
@@ -6960,6 +6968,8 @@ def add_component(name, component, x, y):
         "glyph_count_unchanged": result["glyph_count_after"] == count_before,
     }
     checks["no_anchors_or_guides_added"] = layer2 is not None and _pins_equal(_PINS_NONE, _pins_read(layer2))     # v0.283
+    if ctx.get("targeted"):
+        checks["active_layer_unchanged"] = home is not None and _comp_home(ctx, w, None)[1] == home      # v0.288
     if others is not None:
         checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx)) and _pins_others_same(others_pins, _pins_others(w, ctx))
     result["checks"] = checks
@@ -7039,7 +7049,8 @@ def add_components(name, entries, confirmed):
     base["state_before"] = state
     if layer is None:
         return _done(dict(base, reason="the glyph has no modern active layer: nothing was changed"))
-    why = _comp_one_layer_problem(w, state, ctx.get("masters"))      # v0.187: both routes, before the route is chosen (NB 1353)
+    holder, home = _comp_home(ctx, w, state.get("layer_name"))      # v0.288
+    why = _comp_one_layer_problem(w, state, ctx.get("masters"), home if ctx.get("targeted") else None)      # v0.187: both routes, before the route is chosen (NB 1353)
     if why is not None:
         return _done(dict(base, reason=why))
     tel = _trycomp_elements(layer)
@@ -7088,7 +7099,7 @@ def add_components(name, entries, confirmed):
         if "error" in snap:
             return _done(dict(base, reason=f"the outline of {src!r} could not be read ({snap['error']}): nothing was changed"))
         sources[src] = {"layer": sstate.get("layer_name"), "box": src_box, "snapshot": snap}
-    width_before = _trycomp_width(w)
+    width_before = _trycomp_width(holder)
     count_before = _tryedit_glyph_count(font)
     base["advance_width_before"], base["glyph_count_before"] = width_before, count_before
     if not isinstance(width_before, float) or isinstance(count_before, str):
@@ -7158,11 +7169,11 @@ def add_components(name, entries, confirmed):
         gone, err = _tl_call(lambda: len(_pins_clean(layer, _PINS_NONE, "remove")))
         if gone or err is not None:
             cleanup["source_anchors_removed"] = gone if err is None else f"failed: {err}"
-    width_now = _trycomp_width(w)
+    width_now = _trycomp_width(holder)
     if "recipe" in done and width_now != width_before:
         result["width_set_by_build"] = width_now      # v0.178: what FontLab's build left, before the write-back
         try:
-            w.advanceWidth = width_before
+            holder.advanceWidth = width_before
             cleanup["width_restored"] = True
         except Exception as exc:
             cleanup["width_restored"] = f"failed: {type(exc).__name__}: {exc}"
@@ -7177,7 +7188,7 @@ def add_components(name, entries, confirmed):
     result["auto_after"] = auto_after
     rows2, why2 = _tryshapebox_boxes(layer2) if layer2 is not None else (None, "no layer")
     boxes2 = [r["ink_box"] for r in rows2] if rows2 is not None else None
-    width_after = _trycomp_width(w)
+    width_after = _trycomp_width(holder)
     result["advance_width_after"] = width_after
     result["glyph_count_after"] = _tryedit_glyph_count(font)
     same_count = not isinstance(tel2, dict) and len(tel2) == len(entries)
@@ -7224,6 +7235,8 @@ def add_components(name, entries, confirmed):
     if boxes2 is None:
         result["ink_boxes_error"] = why2
     checks["no_anchors_or_guides_added"] = layer2 is not None and _pins_equal(_PINS_NONE, _pins_read(layer2))     # v0.283
+    if ctx.get("targeted"):
+        checks["active_layer_unchanged"] = home is not None and _comp_home(ctx, w, None)[1] == home      # v0.288
     if others is not None:
         checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx)) and _pins_others_same(others_pins, _pins_others(w, ctx))
     result["checks"] = checks
@@ -7322,9 +7335,28 @@ def _beside_layers(w, working_name):
         return None
     works = [e for e in lays if e["name"] == working_name]
     temps = [e for e in lays if e["name"] == _TL_TEMP_NAME]
-    st, _a = _tryshape_modern_state(w)
+    active, err = _tl_call(lambda: w.activeLayer)      # v0.288: the real one, also when the request names a master that is not current
     return ([e["name"] for e in lays], works[0]["layer"] if len(works) == 1 else None, temps[0]["layer"] if len(temps) == 1 else None,
-            st.get("layer_name"))
+            _layer_name(active) if err is None and active is not None else None)
+
+
+def _comp_home(ctx, w, working_name):
+    """v0.288: (the object whose advanceWidth is the working layer's, the name of the layer that is active before the call and must be after
+    it). On the current master the glyph and its working layer, as before; on a named master that is not current that layer itself and
+    whatever layer is active. Read only. Never raises."""
+    if ctx.get("targeted") is not True:
+        return w, working_name
+    active, err = _tl_call(lambda: w.activeLayer)
+    return ctx["layer"], (_layer_name(active) if err is None and active is not None else None)
+
+
+def _comp_activate(w, home):
+    """v0.288: ONE setActive() on the glyph's layer named `home`. Raises RuntimeError when there is not exactly one."""
+    lays = _tl_layers(w)
+    found = [] if isinstance(lays, dict) else [e["layer"] for e in lays if e["name"] == home]
+    if len(found) != 1:
+        raise RuntimeError(f"the glyph has no single layer {home!r} to make active again")
+    found[0].setActive()
 
 
 def _mm_others(w, ctx):
@@ -7341,15 +7373,22 @@ def _mm_others(w, ctx):
 
 
 def _mm_others_same(before, after):
-    """v0.273: True only when every other master was read in full both times and nothing differs."""
-    return bool(before == after and all(v is None or ("error" not in v and _tl_ok(v)) for v in before.values()))
+    """v0.273: True only when every other master was read in full both times and nothing differs. v0.289: the elements' ink boxes are left
+    out of the comparison. FontLab works them out from what is compared (the nodes, the elements' sources and matrices), they lag after
+    a node edit and can catch up while another master is written (3483)."""
+    def _bare(views):
+        return {m: v if v is None or not isinstance(v.get("elements"), list) else
+                dict(v, elements=[{k: x for k, x in e.items() if k != "ink_box"} for e in v["elements"]]) for m, v in views.items()}
+    return bool(_bare(before) == _bare(after)
+                and all(v is None or ("error" not in v and _tl_ok(v)) for views in (before, after) for v in views.values()))
 
 
-def _comp_layers_problem(w, names, working_name, active, masters):
+def _comp_layers_problem(w, names, working_name, active, masters, home=None):
     """v0.273: None when the glyph's layers are what add_component works on, otherwise what they are. One master (masters None): exactly
     one layer, the active one (rule A, NB 1353). Several: one layer per master, the working one active, and beside them only FontLab's own
-    service layers (isService True, as #instance, FW 2487). Read only. Never raises."""
-    if working_name == _TL_TEMP_NAME or active != working_name:
+    service layers (isService True, as #instance, FW 2487). v0.288, home: the active layer's name when the working one is a named master
+    that is not current; it must be another master's layer. Read only. Never raises."""
+    if working_name == _TL_TEMP_NAME or active != (home or working_name) or (home is not None and home not in (masters or ())):
         return f"it has {names}, active {active!r}"
     if not masters:
         return None if names == [working_name] else f"it has {names}, active {active!r}"
@@ -7364,7 +7403,7 @@ def _comp_layers_problem(w, names, working_name, active, masters):
     return None
 
 
-def _comp_one_layer_problem(w, state, masters=None):
+def _comp_one_layer_problem(w, state, masters=None, home=None):
     """v0.187: None when the glyph has exactly one layer and it is the active one, otherwise the refusal reason. Both routes and both
     forms of add_component ask it before the route is chosen: in NB 1353 an empty active layer beside a full one took the empty route,
     and the build named that layer as the source's layer. The user's choice (rule A). Read only. Never raises."""
@@ -7372,7 +7411,7 @@ def _comp_one_layer_problem(w, state, masters=None):
     lay = _beside_layers(w, working_name)
     if lay is None:
         return "the glyph's layers could not be read: nothing was changed"
-    why = _comp_layers_problem(w, lay[0], working_name, lay[3], masters)     # working_name is the active layer's name (state)
+    why = _comp_layers_problem(w, lay[0], working_name, lay[3], masters, home)     # working_name is the active layer's name (state), home aside
     if why is not None:
         need = "one layer for each master and no other" if masters else "exactly one layer, the active one"
         return f"add_component needs a glyph with {need} ({why}): nothing was changed"
@@ -7472,13 +7511,14 @@ def _pins_restorer(w, working_name, mod, before, enums, done):
     return _back
 
 
-def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done, pins):
+def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done, pins, holder=None, home=None):
     """v0.277, several masters: `entries` placed after what the working layer holds, the route proven in 3358-3367. FontLab's build leaves
     nothing on a temporary layer there (3339, 3350, 3351), so it runs on the master's own layer, emptied first: the shapes are added to the
     temporary layer, checked there, and removed from the working layer (a build on a layer with shapes loses them, 1268); the components
     join them on the temporary layer; then all go back in order. The temporary layer is dropped only when the working layer reads as
     wanted. Raises RuntimeError naming the step; the caller then runs _aside_restore. v0.283: `pins`, the layer's anchors and guides, wait
     there too, and the anchors the build brings from the sources are removed. Also the route of an empty glyph that holds some."""
+    holder, home = holder if holder is not None else w, home or working_name      # v0.288: _comp_home
     names, n0, step = [e["component"] for e in entries], len(existing["elements"]), "adding the temporary layer"
 
     def _need(ok, what):
@@ -7495,11 +7535,11 @@ def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width
         done.append("temp_added")
         lay = _beside_layers(w, working_name)
         _need(lay is not None and lay[1] is not None and lay[2] is not None, f"the glyph holds the layers {lay[0] if lay else 'unreadable'}")
-        if lay[3] != working_name:
-            step = "working_layer.setActive()"
-            lay[1].setActive()
+        if lay[3] != home:
+            step = "working_layer.setActive()" if home == working_name else f"making the layer {home!r} active again"
+            _comp_activate(w, home)
             lay = _beside_layers(w, working_name)
-            _need(lay is not None and lay[1] is not None and lay[2] is not None and lay[3] == working_name, "the glyph's layer is not active")
+            _need(lay is not None and lay[1] is not None and lay[2] is not None and lay[3] == home, "the glyph's layer is not active")
         wl, tl = lay[1], lay[2]
         done.append("working_active")
         step = "setting the shapes aside"
@@ -7550,10 +7590,10 @@ def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width
         step = "putting everything back"
         for sh in _aside_shapes(tl):
             wl.addShape(sh)
-        width_now = _trycomp_width(w)
+        width_now = _trycomp_width(holder)
         if width_now != width_before:
             base["width_set_by_build"] = width_now
-            w.advanceWidth = width_before
+            holder.advanceWidth = width_before
         view = _tl_view(wl, True)
         _need(_aside_holds(view, existing) and len(view["elements"]) == n0 + len(names), "the glyph's layer does not read as wanted")
         if pins != _PINS_NONE:
@@ -7577,10 +7617,11 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     base = dict(base, placement="temporary layer")
     aside = bool(ctx.get("masters")) or not tel     # v0.277: several masters; v0.283: an empty glyph with anchors or guides
     working_name = state.get("layer_name")
+    holder, home = _comp_home(ctx, w, working_name)      # v0.288
     lay = _beside_layers(w, working_name)
     if lay is None:
         return dict(base, reason="the glyph's layers could not be read: nothing was changed")
-    why = _comp_layers_problem(w, lay[0], working_name, lay[3], ctx.get("masters"))
+    why = _comp_layers_problem(w, lay[0], working_name, lay[3], ctx.get("masters"), home if ctx.get("targeted") else None)
     if why is not None:
         need = "one layer for each master and no other" if ctx.get("masters") else "exactly one layer, the active one"
         return dict(base, reason=f"a glyph that is not empty needs {need} ({why}): nothing was changed")
@@ -7609,7 +7650,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     sources, bad = _comp_sources(names)
     if sources is None:
         return dict(base, component_found=bad[0], reason=bad[1])
-    width_before = _trycomp_width(w)
+    width_before = _trycomp_width(holder)
     count_before = _tryedit_glyph_count(font)
     base["advance_width_before"], base["glyph_count_before"] = width_before, count_before
     if not isinstance(width_before, float) or isinstance(count_before, str):
@@ -7631,7 +7672,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     try:
         if aside:
             step = "the shapes set aside"
-            _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done, pins)
+            _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done, pins, holder, home)
         else:
             w.addLayer(layer_cls(_TL_TEMP_NAME))
             done.append("temp_added")
@@ -7705,14 +7746,14 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     result = dict(base, steps_done=list(done))
     if "error" in result and done:
         result["restore"] = (_aside_restore(w, working_name, existing, width_before, layers_before, auto_before,
-                                              _pins_restorer(w, working_name, mod, pins, pin_enums, done)) if aside
+                                              _pins_restorer(w, working_name, mod, pins, pin_enums, done), holder, home) if aside
                              else _beside_restore(w, working_name, existing, width_before, layers_before))
     elif "error" not in result:
-        width_now = _trycomp_width(w)
+        width_now = _trycomp_width(holder)
         if width_now != width_before:
             result["width_set_by_build"] = width_now
             try:
-                w.advanceWidth = width_before
+                holder.advanceWidth = width_before
                 result["cleanup"] = {"width_restored": True}
             except Exception as exc:
                 result["cleanup"] = {"width_restored": f"failed: {type(exc).__name__}: {exc}"}
@@ -7726,7 +7767,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     rows2 = view2["elements"]
     tel2 = _trycomp_elements(wl2) if wl2 is not None else {"error": "no working layer"}
     auto_after = _trycomp_auto_state(wl2) if wl2 is not None else {"error": "no working layer"}
-    width_after = _trycomp_width(w)
+    width_after = _trycomp_width(holder)
     result["advance_width_after"] = width_after
     result["glyph_count_after"] = _tryedit_glyph_count(font)
     n0 = len(existing["elements"])
@@ -7741,7 +7782,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
                     "state": "placed" if ok_i else ("not reached" if "moved" not in done else "unknown")})
     result["component_states"] = per
     checks = {
-        "layers": lay2 is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name,
+        "layers": lay2 is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == home,
         "existing_kept": bool(readable and len(rows2) >= n0 and all(_trycomp_same_element(rows2[i], existing["elements"][i]) for i in range(n0))),
         "components": bool(readable and len(rows2) == n0 + len(entries) and all(p["state"] == "placed" for p in per)),
         "contours_held": bool(readable and _trycomp_holds(view2["contours"], existing["contours"])),
@@ -23213,7 +23254,7 @@ def _expand_check(name, shapes_req):
                 return None, f"the outline of the component glyph {src!r} could not be read ({snap['error']})"
             sources[src] = snap
     return {"w": w, "font": font, "layer": layer, "state": state, "tel": tel, "shapes": shapes, "counts": counts, "outline": outline,
-            "plan": plan, "sources": sources, "auto": auto, "width": _trycomp_width(w), "glyph_count": _tryedit_glyph_count(font),
+            "plan": plan, "sources": sources, "auto": auto, "width": _trycomp_width(_comp_home(ctx, w, None)[0]), "glyph_count": _tryedit_glyph_count(font),
             "ctx": ctx, "others": _mm_others(w, ctx)}, None
 
 
@@ -23259,7 +23300,7 @@ def _expand_verify(name, chk, layer):
         now = _tryedit_snapshot(src)
         if "error" in now or now["contours"] != snap["contours"]:
             bad.append(f"the component glyph {src!r} changed or could not be read")
-    if _trycomp_width(chk["w"]) != chk["width"]:
+    if _trycomp_width(_comp_home(chk["ctx"], chk["w"], None)[0]) != chk["width"]:      # v0.290: the written layer's
         bad.append("the advance width changed")
     if _trycomp_auto_state(layer) != chk["auto"]:
         bad.append("autoLayer or the recipe changed")

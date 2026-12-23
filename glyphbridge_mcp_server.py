@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.144)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.146)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.144"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.146"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -137,10 +137,15 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             # v0.141 (listener 0.279): nine more tools
                             ("GET", "/glyph/sidebearings"), ("POST", "/glyph/contours/reverse"), ("POST", "/glyph/contours/start"),
                             ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
-                            ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth")})
+                            ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
+                            ("POST", "/glyph/component"),      # v0.145 (listener 0.288)
+                            ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand")})      # v0.146 (listener 0.290)
 _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener whose routes of these nine tools take a master
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
+# v0.145, v0.146: the oldest listener whose route takes a master, by the function a tool runs
+_TARGET_LATER = {"write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
+                 "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290)}
 _TARGET_REPLY_KEYS = ("current_master_unchanged", "current_master_note")      # v0.109 (listener 0.238): no switch, so no switch-back
 _TARGET_REPLIES: list = []                     # the master read-back fields of each listener reply in the current tool call
 
@@ -182,7 +187,7 @@ def _acquire_call_lock() -> None:
 
 
 def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
-    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117; thirteen since v0.119; twenty-two since v0.141). With no master named the call is exactly as before.
+    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117; thirteen since v0.119; twenty-two since v0.141; twenty-three since v0.145; twenty-five since v0.146). With no master named the call is exactly as before.
     v0.106: the whole call, the version check and _TARGET included, holds _CALL_LOCK."""
     name = _clean_master_param(master)
     if name is None:
@@ -191,6 +196,8 @@ def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
     try:
         if getattr(fn, "__name__", "") in _TARGET_LATE:     # v0.141
             _require_listener(_TARGET_LATE_MIN_LISTENER, "The master parameter of this tool")
+        elif getattr(fn, "__name__", "") in _TARGET_LATER:     # v0.145
+            _require_listener(_TARGET_LATER[fn.__name__], "The master parameter of this tool")
         else:
             _require_listener(_TARGET_MIN_LISTENER, "The master parameter")
         _TARGET.update(value=quote(name, safe=""), name=name)
@@ -4086,12 +4093,25 @@ def _expand_listener(path_data: dict, preview: bool) -> dict:
     return _write_post("/glyph/expand", path_data)
 
 
+def _expand_master_check(glyphs: Any) -> Any:
+    """v0.146: `glyphs` without the "master" a preview's apply_with carries, or a ToolError when this call names another master or none:
+    the transforms were read, and the person asked, for that master."""
+    if not isinstance(glyphs, (list, tuple)) or not any(isinstance(g, dict) and "master" in g for g in glyphs):
+        return glyphs
+    for g in glyphs:
+        wanted = g.get("master") if isinstance(g, dict) else None
+        if wanted != _TARGET["name"]:
+            raise ToolError(f"expand_transformation: nothing was changed: apply_with was read on {'master ' + repr(wanted) if wanted else 'no named master'}, "
+                            f"and this call names {'master ' + repr(_TARGET['name']) if _TARGET['name'] else 'none'}. Pass the master of the preview.")
+    return [{k: v for k, v in g.items() if k != "master"} for g in glyphs]
+
+
 def expand_glyph_transforms(glyphs: Any, preview: Any = None, confirmed_large_write: Any = None) -> dict:
     for label, flag in (("preview", preview), ("confirmed_large_write", confirmed_large_write)):
         if flag is not None and not isinstance(flag, bool):
             raise ToolError(f"{label} must be true or false (or left out).")
     preview = preview is True
-    checked = _check_expand_glyphs(glyphs, preview)
+    checked = _check_expand_glyphs(_expand_master_check(glyphs), preview)
     if not preview and len(checked) > _EXPAND_CONFIRM_ABOVE and confirmed_large_write is not True:
         raise ToolError(
             f"{len(checked)} glyphs would be expanded, more than {_EXPAND_CONFIRM_ABOVE}: nothing was changed. Show the person the list (each "
@@ -4139,8 +4159,12 @@ def expand_glyph_transforms(glyphs: Any, preview: Any = None, confirmed_large_wr
     if preview:
         result["apply_with"] = [{"name": v["name"], "shapes": [{"index": s["index"], "matrix": s["old_transform"]} for s in v["shapes"]]}
                                 for v in views]     # 6 decimals: the listener compares within 0.0001
+        if _TARGET["name"] is not None:      # v0.146
+            for entry in result["apply_with"]:
+                entry["master"] = _TARGET["name"]
         result["font_modified"] = False
-        result["agent_instruction"] = _EXPAND_PREVIEW_INSTRUCTION + (_EXPAND_LARGE_PREVIEW if len(views) > _EXPAND_CONFIRM_ABOVE else "")
+        result["agent_instruction"] = _EXPAND_PREVIEW_INSTRUCTION + (_EXPAND_LARGE_PREVIEW if len(views) > _EXPAND_CONFIRM_ABOVE else "") + (
+            f" This preview is about master {_TARGET['name']!r}: say so, and name the same master in the expansion." if _TARGET["name"] is not None else "")
         return result
     result["expanded"] = stopped is None
     result["stopped_at"] = stopped
@@ -9137,7 +9161,7 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None
 
 @_tool()
 def expand_transformation(glyphs: list[Any], preview: bool | None = None, confirmed_large_write: bool | None = None,
-                          ctx: Context | None = None) -> dict[str, Any]:
+                          master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Make the element transform of plain shapes permanent in the font open in FontLab 8, as FontLab's Element > Expand
     Transformation does: each node takes the position FontLab draws, and the shape's transform becomes the identity.
 
@@ -9162,8 +9186,12 @@ def expand_transformation(glyphs: list[Any], preview: bool | None = None, confir
     transform; FontLab's auto layer switched on. Every glyph of a call is checked before the first change; one refused glyph refuses the
     whole call.
 
-    SEVERAL MASTERS (listener 0.274): the preview and the expansion work on FontLab's current master only, and the other masters keep their
-    transforms: tell the person when their font has several masters (master_count in the reply), and offer the same on the others.
+    SEVERAL MASTERS (listener 0.274): the preview and the expansion work on ONE master, FontLab's current one or the one named in master,
+    and the other masters keep their transforms: tell the person when their font has several masters (master_count in the reply), and
+    offer the same on the others, one preview and one expansion per master.
+    master (optional, listener 0.290): the font master to work on, by name. Leave it out unless the person names one or asks for every
+    master. Name the SAME master in the preview and in the expansion: apply_with then carries it, and an expansion that names another
+    one, or none, is refused. FontLab stays on its own master; tell the person which master was used.
 
     Afterwards every node is read back: expanded: true and verified: true mean each expanded shape's nodes are where the preview said,
     its transform is the identity, and every other contour, shape, component source, the advance width and the glyph count are
@@ -9175,12 +9203,12 @@ def expand_transformation(glyphs: list[Any], preview: bool | None = None, confir
     Needs listener 0.221.
     """
     _note_client(ctx)
-    return _with_font(expand_glyph_transforms, glyphs, preview, confirmed_large_write)
+    return _with_font_master(master, expand_glyph_transforms, glyphs, preview, confirmed_large_write)
 
 
 @_tool()
 def add_component(name: str, component: str | None = None, x: int = 0, y: int = 0, components: list | None = None,
-                  confirmed_untested_size: bool = False, ctx: Context | None = None) -> dict[str, Any]:
+                  confirmed_untested_size: bool = False, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Place components in the glyph `name` of the font currently open in FontLab 8, an empty glyph or one that already holds contours,
     components or Power Brush shapes: ONE glyph `component` at offset (x, y), or SEVERAL at once with `components`, a list of
     {"component": glyph name, "x": whole number, "y": whole number} (x and y default to 0). Give one form or the other, never both.
@@ -9205,9 +9233,13 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
       - in the list form no component glyph name may contain an underscore ("_"): FontLab's recipe build of several glyphs reads it as
         a ligature of its parts and drops the glyph or places the parts instead (seen live). Place such a glyph with the single form.
 
-    SEVERAL MASTERS (listener 0.274): the components are placed on FontLab's current master only, each showing its glyph's outline on that
-    master, and the other masters stay as they are. When a glyph's masters do not hold the same components, FontLab may no longer
-    interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    SEVERAL MASTERS (listener 0.274): the components are placed on ONE master, FontLab's current one or the one named in master, each
+    showing its glyph's outline on that master; the other masters stay as they are. When a glyph's masters do not hold the same components,
+    FontLab may no longer interpolate between them: tell the person when their font has several masters (master_count in the reply). For
+    the same accent on every master, call once per master, naming it; the offset usually differs, since the outlines do.
+    master (optional, listener 0.288): the font master to work on, by name. Leave it out unless the person names one or asks for every
+    master. FontLab stays on its own master. When master and current_master in the reply differ, tell the person which one was used.
+    To take components back, call remove_component with the same master.
 
     SIZE: up to 30 components in one call have been tested (2 to 5, 15 and 30). More than 30 is allowed but is unknown territory: the
     first call then changes nothing and returns needs_confirmation with an agent_instruction. Tell the person how many components it
@@ -9257,17 +9289,17 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
     if components is not None:
         if component is not None or x != 0 or y != 0:
             raise ToolError("Give either component (with x and y) or components (a list), not both.")
-        return _with_font(write_glyph_components, name, components, confirmed_untested_size)
+        return _with_font_master(master, write_glyph_components, name, components, confirmed_untested_size)
     if component is None:
         raise ToolError("Give component (one glyph name) or components (a list of {\"component\", \"x\", \"y\"}).")
     if confirmed_untested_size is not False:
         raise ToolError("confirmed_untested_size belongs to the components list, not to a single component.")
-    return _with_font(write_glyph_component, name, component, x, y)
+    return _with_font_master(master, write_glyph_component, name, component, x, y)
 
 
 @_tool()
 def remove_component(name: str, index: int | None = None, component: str | None = None, x: float = 0, y: float = 0,
-                     components: list | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                     components: list | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove components from the glyph `name` of the font currently open in FontLab 8: ONE component with index, component, x and y,
     or SEVERAL at once with `components`, a list of {"index", "component", "x", "y"}. Give one form or the other, never both.
 
@@ -9278,14 +9310,18 @@ def remove_component(name: str, index: int | None = None, component: str | None 
     the call (the tool removes from the highest index down, so the others do not shift); give each index once. There is no size limit.
 
     For now, only this is supported (anything else is refused and NOTHING changes):
-      - the glyph must have its layer on FontLab's current master;
+      - the glyph must have its layer on the master worked on;
       - the glyph's automatic layer must be off (an automatic glyph is FontLab's to rebuild);
       - the other elements may be contours or components; a glyph holding a Power Brush or other composite shape is refused.
     A recipe FontLab keeps on the glyph's layer is left as it is and reported (recipe_kept).
 
-    SEVERAL MASTERS (listener 0.274): the components are removed on FontLab's current master only, and the other masters keep theirs. When a
-    glyph's masters do not hold the same components, FontLab may no longer interpolate between them: tell the person when their font has
-    several masters (master_count in the reply).
+    SEVERAL MASTERS (listener 0.274): the components are removed on ONE master, FontLab's current one or the one named in master, and the
+    other masters keep theirs. When a glyph's masters do not hold the same components, FontLab may no longer interpolate between them:
+    tell the person when their font has several masters (master_count in the reply). To remove a component on every master, read the
+    glyph and call once per master, naming it: indexes and offsets can differ.
+    master (optional, listener 0.290): the font master to work on, by name; read the glyph with the same master first. Leave it out unless
+    the person names one or asks for every master. FontLab stays on its own master. When master and current_master in the reply
+    differ, tell the person which one was used.
 
     Afterwards the glyph is read back: success (removed: true, verified: true) means the named components are gone and every other
     element is exactly where and what it was (its source or contours, matrix and drawn box), and the component glyphs, the advance width
@@ -9310,11 +9346,11 @@ def remove_component(name: str, index: int | None = None, component: str | None 
         if not isinstance(components, list) or not components:
             raise ToolError("components must be a non-empty list of {\"index\", \"component\", \"x\", \"y\"}.")
         entries = [_check_remove_entry(c, f"components[{i}]") for i, c in enumerate(components)]
-        return _with_font(write_glyph_remove_components, name, entries, "list")
+        return _with_font_master(master, write_glyph_remove_components, name, entries, "list")
     if index is None or component is None:
         raise ToolError("Give index and component (with x and y, as get_glyph_outline shows them), or components (a list).")
     entry = _check_remove_entry({"index": index, "component": component, "x": x, "y": y}, "the request")
-    return _with_font(write_glyph_remove_components, name, [entry], "single")
+    return _with_font_master(master, write_glyph_remove_components, name, [entry], "single")
 
 
 @_tool()

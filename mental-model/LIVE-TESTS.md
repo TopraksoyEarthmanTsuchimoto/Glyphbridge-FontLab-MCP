@@ -4828,3 +4828,40 @@ Finished tools only. The predictions stood in a finished reply before the run. T
 | 3477 | `Regular` seen in FontLab's grid | the letters show the new acute; thumbnails may lag | Partly: `mx23c` shows the new counter of `mx23s`; the change of the acute is too small to tell in the grid |
 
 After a node move the composites read `unverified` though in step: FontLab's ink box lags (as 3458). Not run live: `remove_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `set_smooth` and the drawing tools with the refresh; a glyph where the step does not run (nodes off whole units, a transform); several shapes; through an AI app.
+
+### AM series, `add_component` on a named master: 3478–3487 (2026-12-23, listener 0.288, 3487 on 0.289 / server 0.145 run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+Finished tools only. The predictions for 3478–3486 stood in a finished reply before the run. The font of 3435, `Regular` current, new glyphs with three empty layers. Before and after each call four glyphs were read on every master.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3478 | `oacute.alt` on `Light`: `o` (0, 0), `acutecomb` (189, 0) | `verified`, "empty layer", width 540 (65 %) | Held |
+| 3479 | the same on `Bold` (169, 0) | `verified`, 590 (65 %) | Held |
+| 3480 | control: on `Regular`, the current master (173, 0) | `verified`, 540 (95 %) | Held |
+| 3481 | `odieresis.alt` on all three | `verified`, both parts in step (65 %) | Held |
+| 3482 | `oslash.alt`, a slash, then `o` on `Light` and `Bold` | `verified`, "temporary layer", the slash kept and first (60 %) | Held |
+| 3483 | a third component into `eacute`, selected in FontLab, on `Light` | `verified`, FontLab stays on `Regular` (55 %) | **Missed:** placed right and FontLab stayed, but reported as not placed. `eacute` on `Regular` and `Bold` went from `unverified` to `verified` during the call, its components, offsets and widths the same |
+| 3484 | `add_contours dieresiscomb` on `Bold` | only the `Bold` composites change, and follow (90 %) | Held (seen on screen too) |
+| 3485 | everything read again | no other layer changed by any call; `Regular` current (75 %) | Held but for 3483 |
+| 3486 | `Light` and `Bold` seen in FontLab | the new letters, the same offsets (85 %) | Held for `oacute.alt`, seen on all three; the other two were off the screen. `eacute`'s offsets on `Light` in ELEMENTS as asked |
+| 3487 | listener 0.289: beside content with `Bold` lagging, the selected `eacute`, an empty glyph on two masters | none stated | all `verified`, `Regular` and `Bold` unchanged |
+
+After 3483, no predictions: the same call repeated passed; so did calls with a lag made on purpose on another master (`oacute.alt`, `Aacute`), on the named master itself (`oacute`), and with the glyph selected (`eacute`). So neither a lag nor the selection alone brings it back. Reading: FontLab's ink boxes of the other masters, old since the node moves of 3473–3475, caught up during that one call, and the check compared them. What set it off is not known, and the reply's list of failed checks was not kept. Not run: anchors and guides on the named layer, a failure and its restore, a glyph with `#instance`, through an AI app.
+
+### RE series, `remove_component` and `expand_transformation` on a named master: 3488–3496 (2026-12-23, listener 0.290 / server 0.146 run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+Finished tools only. The predictions stood in a finished reply before the run. The font of 3435, `Regular` current throughout. After each call ten glyphs were compared on every master with their state before. The offsets expanded were real leftovers of 3447: `e` (10, 0) on `Light` and `Regular`, `o` (5, 0) on `Bold`.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3488 | `eacute` on `Light`: four of six components removed in one call | the first two stay, other masters unchanged (90 %) | Held |
+| 3489 | `oacute.alt` on `Bold`: the acute removed, then added again | both `verified`, as before (85 %) | Held |
+| 3490 | control: the dieresis of `odieresis.alt` on `Regular`, the current master | both `verified` (95 %) | Held |
+| 3491 | preview of `e` on `Light` | offset (10, 0), nothing changes, `apply_with` names `Light` (95 %) | Held; the previewed nodes are those drawn now |
+| 3492 | that `apply_with` with no master, then with `Regular` | refused, nothing changes (97 %) | Held |
+| 3493 | with `Light` | no offset left, drawn in the same place, width 546, `e` on `Regular` as it was, composites in step (80 %) | Held |
+| 3494 | preview and expansion of `o` on `Bold` | the same (80 %) | Held |
+| 3495 | `move_nodes e` on `Light`, refused while it had an offset | accepted, the composites follow (90 %) | Held: `eacute`, `edieresis` |
+| 3496 | the current master | `Regular` (97 %) | Held |
+
+Not run: scale, rotation or slant on a named master, several glyphs or shapes in one expansion there, Edit > Undo after it, a look on screen, through an AI app.
