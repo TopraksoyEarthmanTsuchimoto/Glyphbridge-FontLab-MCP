@@ -1,6 +1,6 @@
 # Fonts with several masters
 
-What the tools do on a font with more than one master, as seen live. Everything here comes from MM 2046–2062, MR–MR4 2070–2094, MR5 2095–2114 (listener 0.222) and MR6–MR9 2115–2148 (listener 0.223), MM2 2149–2184 (listener 0.224 / server 0.100) the MR10 repeat, FI and FW 2456–2489 (listener 0.232 / server 0.104, §8, §9) NS 2658–2669 (listener 0.237, §10) NW 2670–2689 (listener 0.238, 0.239, §11) and DU 2697–2714 (listener 0.239 / server 0.109, §12) ([LIVE-TESTS.md](../LIVE-TESTS.md)); the design built on it: [DECISIONS.md](../DECISIONS.md), 2026-11-27. Conditions: one run each unless stated, two masters made with FontLab's Add Layer dialog (All glyphs, Add font master, the new master left empty), straight contours, listener 0.221 / server 0.99, FontLab 8.9.5 in Demo mode. Open questions: [WATCH-POINTS.md](../WATCH-POINTS.md); the refusal: [refusals.md](refusals.md). Word budget: 6,000 ([MARKDOWN-MAP.md](../MARKDOWN-MAP.md)).
+What the tools do on a font with more than one master, as seen live. Everything here comes from MM 2046–2062, MR–MR4 2070–2094, MR5 2095–2114 (listener 0.222) and MR6–MR9 2115–2148 (listener 0.223), MM2 2149–2184 (listener 0.224 / server 0.100) the MR10 repeat, FI and FW 2456–2489 (listener 0.232 / server 0.104, §8, §9) NS 2658–2669 (listener 0.237, §10) NW 2670–2689 (listener 0.238, 0.239, §11) DU 2697–2714 (listener 0.239 / server 0.109, §12), MX 3274–3305 (listener 0.269–0.270 / server 0.137, §15) and MK 3306–3332 (listener 0.271–0.272 / server 0.138, §16) ([LIVE-TESTS.md](../LIVE-TESTS.md)); the design built on it: [DECISIONS.md](../DECISIONS.md), 2026-11-27. Conditions: one run each unless stated, two masters made with FontLab's Add Layer dialog (All glyphs, Add font master, the new master left empty), straight contours, listener 0.221 / server 0.99, FontLab 8.9.5 in Demo mode. Open questions: [WATCH-POINTS.md](../WATCH-POINTS.md); the refusal: [refusals.md](refusals.md). Word budget: 6,000 ([MARKDOWN-MAP.md](../MARKDOWN-MAP.md)).
 
 ## 1. Masters, layers and the current master
 
@@ -120,3 +120,19 @@ From MM4 2747–2771 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener
 ## 14. Measuring pairs on two masters (PS)
 
 From PS 2843–2846 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, server 0.114, listener 0.244; `Bold` added with Add Layer, not filled. `measure_pair_spacing` read the current master `Bold`, and with `master` `Regular` it read `Regular` while FontLab's current master stayed `Bold`; the values matched the predictions on both ([spacing.md](spacing.md)). Seen again: the new master already held the widths of `Regular` (2844; FontLab carries a width over, MM3 2198).
+
+## 15. The outline tools on two masters (MX)
+
+From MX 3274–3305 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener 0.269 and 0.270; `Bold` filled from the same font, straight and cubic closed contours.
+- **Ten tools changed only the current master,** first with `Bold` current, then with `Regular`: `draw_path`, `remove_contours`, the seven newer edit tools, and the read `get_glyph_sidebearings`. A later `create_glyph` left both masters as they were (3298). They run there since listener 0.270 / server 0.137.
+- **`draw_path` with `master`** drew on a master that was not current, and FontLab stayed where it was (3301).
+- **In FontLab's split state** (§1; `.notdef` selected) `get_glyph_sidebearings` read the current master's own layer, not the glyph's active one (3299), and a write aligned the glyph first (3300).
+- An edit on one master can leave the glyph's masters with different contours or nodes, which breaks interpolation (2059): the tools' descriptions say so. No tool edits every master at once.
+
+## 16. Kerning groups on two masters (MK)
+
+From MK 3306–3332 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each.
+- **Each master has its own kerning groups,** as it has its own table (§2). A new master starts with a copy of both (3307, 3317); after that a group made, renamed or removed on one master leaves the other's alone (3321–3324).
+- **FontLab's class list (`getAllGroups()`), its Classes panel and the glyphs' `kerningLeft` / `kerningRight` show the current master's groups only** (3325). So a tool takes another master's groups from `flPackage.kerning(master).groups`.
+- **Since listener 0.272 / server 0.138** the kerning and group tools run on the current master. Intended marks (`packageLib`) belong to the font (3326, 3332).
+- Masters whose groups differ: whether FontLab still interpolates their kerning was not tried.

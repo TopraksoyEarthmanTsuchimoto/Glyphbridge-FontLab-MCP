@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.268)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.272)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -109,6 +109,15 @@ v0.258: remove_nodes finds the closest curve also where 0.257's fit stopped earl
 v0.259: research probe only: /debug/tryedit stage=tocurve (node.convertToCurve(False)), toline (node.convertToLine()) and
 setsmooth (node.smooth = True or False), on a node of a drawn glyph.
 v0.260: convert_segments and set_smooth: POST /glyph/nodes/convert and /glyph/nodes/smooth (one plain shape, one master).
+v0.269: research switch only: /debug/mmtrial lets ten outline tools that refuse several masters run there on a test glyph
+(name mx and a digit, unsaved font), for this listener run; off by default, so for users nothing changes.
+v0.270: those ten tools run on a font with several masters, on FontLab's current master (draw_path also on a named one), after their
+live run (3277-3302); no tool is on trial at the moment.
+v0.271: research only: /debug/mmtrial also covers the kerning tools that refuse several masters, only in a font never saved whose
+glyphs are all test glyphs; /debug/mmkern reads each master's kerning groups and named entries side by side.
+v0.272: a glyph's kerning groups come from the master's own groups (items()), not from its group ids, which stay old while FontLab's
+Classes panel is closed (3306-3315, on screen 3327) and follow the current master only (3323); the kerning tools and the intended marks
+run on several masters (3317-3326), each write after the master check of v0.225; the group removal question names the master.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -472,6 +481,13 @@ Routes (GET unless marked POST):
     /debug/markswitch     [on=0|1&go=yes]: S1 research (v0.170): without on, reads whether the changed mark (_MARK_CHANGED) is on; with
                           on=0 / on=1 and go=yes, switches it off / on for THIS listener run (a restart switches it on again); no
                           FontLab call is made
+    /debug/mmtrial        [on=0|1&go=yes]: several-masters research (v0.269): without on, reads whether the trial is on; with on=1 and
+                          go=yes, the tools of _MM_TRIAL_TOOLS run on a font with several masters for THIS listener run, only on a
+                          glyph named mx and a digit, in a font with no file path; no FontLab call is made
+    /debug/mmkern         go=yes[&entries=a:b,@g:@h][&glyphs=a,b]: read only (v0.271): for EVERY master ONE items() of its kerning groups,
+                          the sizes, and ONE get per entry (@ = a group) with explicit keys; then ONE getAllGroups() and the glyphs'
+                          kerningLeft / kerningRight; only in a font never saved whose glyphs, .notdef aside, are all named mx
+                          and a digit; 20 per listener run
     /debug/tryshapebox    stage=shapebox|dependencies&name=X: read only; ONE shape.inkBox() per element, or ONE
                           flGlyph.isUnbindedDependecies(); exactly one font open; 12 per stage and listener run (v0.129, P1.1 research)
     /debug/trynotify      stage=state|call|ids&name=X[&which=W][&on=class|instance][&id_from=object|fg]: S1 and KERNING panel research; the changed
@@ -520,7 +536,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.268"
+VERSION = "0.272"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -2574,6 +2590,125 @@ _MM_NOT_RUN = ("this tool has not yet been run on a font with several masters (t
                "would lift this: a live run of the tool on a font with two masters (mental-model/topics/refusals.md)")
 
 
+# /debug/mmtrial (v0.269) - RESEARCH: the run that decision B asks for before a tool may work on a font with several masters. Off until
+# switched on, for one listener run. It opens only the call sites that pass mm="trial", and only for a test glyph (mx and a digit) in a
+# font that was never saved. No FontLab call but font.path.
+_MM_TRIAL = {"on": False}
+# The ten outline tools of 0.269 (3277-3302) and the kerning tools of 0.271 (3317-3326) passed. A tool joins with mm="trial".
+_MM_TRIAL_TOOLS = ()
+
+
+def _mm_test_name(name):
+    return isinstance(name, str) and len(name) >= 3 and name[:2] == "mx" and name[2] in "0123456789"
+
+
+def _mm_trial_ok(font, name):
+    """True only while the trial is on, for a glyph named mx and a digit, in a font whose path reads as empty. Never raises."""
+    if _MM_TRIAL["on"] is not True or not _mm_test_name(name):
+        return False
+    path, err = _tl_call(lambda: font.path)
+    return err is None and (path is None or path == "")
+
+
+def _mm_test_font(target):
+    """v0.271: True for a font never saved whose glyphs, .notdef aside, are all test glyphs (at least one): kerning and groups belong to
+    the font, so the font itself must be a test font. Never raises."""
+    names = [n for n in target.get("by_name", {}) if n != ".notdef"]
+    if not names or not all(_mm_test_name(n) for n in names):
+        return False
+    path, err = _tl_call(lambda: target["font"].path)
+    return err is None and (path is None or path == "")
+
+
+def debug_mm_trial(on, go):
+    before = _MM_TRIAL["on"]
+    info = {"tools": list(_MM_TRIAL_TOOLS), "glyphs": "names of mx and a digit, in a font never saved"}
+    if on is None or not str(on).strip():
+        return dict(info, trial=before, note="read only; on=0 or on=1 with go=yes switches the trial for this listener run")
+    on = str(on).strip()
+    if on not in ("0", "1"):
+        return {"error": 'on must be "0" (off) or "1" (on)', "trial": before}
+    want = on == "1"
+    if go != "yes":
+        return {"error": (f"this switches the several-masters trial {'ON' if want else 'OFF'} for this listener run: the tools listed "
+                          f"{'then run' if want else 'refuse again'} on a font with several masters. Add &go=yes to run it."), "trial": before, **info}
+    _MM_TRIAL["on"] = want
+    if want != before:
+        _say(f"[glyphbridge] the several-masters trial is now {'ON' if want else 'OFF'} (research; test glyphs mx... only) until it is "
+             "switched again or the listener restarts.")
+    return dict(info, trial_before=before, trial=want, note="for this listener run only; a listener restart switches the trial off")
+
+
+# --------------------------------------------------------------------------
+# /debug/mmkern (v0.271) - RESEARCH for the kerning tools on several masters: do the masters share their kerning groups, and whose groups
+# do FontLab's class list and the glyphs' group ids show? READ ONLY, only with calls proven before: per master kerning(master) (2093),
+# groups.items() (1373-1375) and get with explicit keys (202-204); ONE getAllGroups(); kerningLeft / kerningRight as attributes.
+# --------------------------------------------------------------------------
+
+_MMKERN = {"calls": 0}
+_MMKERN_MAX = 20
+
+
+def _mmkern_entries(text):
+    """([(label, key)], None) or (None, reason) from "a:b,@g:@h"; at most 20."""
+    out = []
+    for part in [p for p in (text or "").split(",") if p.strip()]:
+        sides = part.strip().split(":")
+        if len(sides) != 2 or not all(_kern_name_ok(s[1:] if s.startswith("@") else s) for s in sides):
+            return None, f"entries: {part.strip()[:80]!r} is not left:right, each a glyph name or @group"
+        out.append((part.strip(), tuple((s[1:], True) if s.startswith("@") else (s, False) for s in sides)))
+    return (out, None) if len(out) <= 20 else (None, "entries: at most 20")
+
+
+def debug_mm_kern(go, entries, glyphs):
+    wanted, why = _mmkern_entries(entries)
+    if wanted is None:
+        return {"error": why}
+    names = [n.strip() for n in (glyphs or "").split(",") if n.strip()]
+    if len(names) > 20 or not all(_mm_test_name(n) and _kern_name_ok(n) for n in names):
+        return {"error": "glyphs: at most 20 names of mx and a digit"}
+    if go != "yes":
+        return {"error": "this probe reads every master's kerning groups and the entries named, and changes nothing; add &go=yes to run it"}
+    count, err = _tl_call(lambda: fl.CountFonts())
+    if err is not None or type(count) is not int or count < 1:
+        return {"error": f"the number of open fonts could not be read as a positive number ({err or count!r})"}
+    font = fl.CurrentFont()
+    if font is None:
+        return {"open": False}
+    _note_request_font(font, count)
+    target, why = _kern_table_target(font, count)
+    if target is None:
+        return {"open": True, "error": why}
+    if not _mm_test_font(target):
+        return {"open": True, "error": "only for a font never saved whose glyphs, .notdef aside, are all named mx and a digit"}
+    if _MMKERN["calls"] >= _MMKERN_MAX:
+        return {"open": True, "error": f"the probe already ran {_MMKERN_MAX} times in this listener run; restart the listener to repeat it"}
+    _MMKERN["calls"] += 1
+    pkg, masters = target["pkg"], {}
+    for m in target["masters"]:
+        kerning, err = _tl_call(lambda mm=m: pkg.kerning(mm))
+        container, cerr = _tl_call(lambda k=kerning: k.groups) if err is None else (None, None)
+        if err is not None or cerr is not None or callable(container):
+            masters[m] = {"error": err or cerr or "the groups attribute is callable; it was not called"}
+            continue
+        found, twice, malformed, ierr = _kgr_from_items(container)
+        row = {"table_size": _kern_len(kerning), "groups": {n: [g["side"], g["members"]] for n, g in found.items()} if ierr is None else {"error": ierr}}
+        if twice or malformed:
+            row.update(duplicate_names=sorted(twice), malformed_entries=malformed)
+        row["entries"] = {}
+        for label, key in wanted:
+            value, gerr = _tl_call(lambda k=kerning, kk=key: k.get(kk))
+            row["entries"][label] = {"error": gerr} if gerr is not None else (value if value is None or isinstance(value, (int, float)) else f"<{type(value).__name__}>")
+        row["sizes_unchanged"] = _kern_len(kerning) == row["table_size"]
+        masters[m] = row
+    found, _twice, other, lerr = _kgr_from_class_list(pkg)
+    ids = {n: ({"kerningLeft": _trykerngroups_attr(target["by_name"][n], "kerningLeft"), "kerningRight": _trykerngroups_attr(target["by_name"][n], "kerningRight")}
+               if n in target["by_name"] else "no such glyph") for n in names}
+    return {"open": True, "current_master": target["master"], "masters": masters, "class_list": {"error": lerr} if lerr is not None else
+            {n: [g["id"], g["members"]] for n, g in found.items()}, "glyph_ids": ids, "calls_so_far": _MMKERN["calls"], "max_calls": _MMKERN_MAX,
+            "note": "RESEARCH: read only"}
+
+
 def _mm_who(master):
     """v0.236 (MP3 2614): how a refusal calls the master it was about. With a master named by the request, that one is not
     necessarily FontLab's current master."""
@@ -2622,8 +2757,8 @@ def _ensure_modern_layer(font, glyph, w, name):
 def _modern_edit_target(name, create_layer=False, mm=None):
     """What a modern metric edit needs. Returns (ctx, None) or (None, reply dict): ctx has font, glyph, w, tr and layer_nodes
     (None when unreadable). A glyph whose modern layer does not exist (not opened in an editor tab yet) is a refusal.
-    v0.224, a font with several masters: mm=None refuses (the tool was not run on two masters); mm="ok" uses the current master's
-    layer, aligning the glyph to it first (aligned_from in ctx); mm="create" allows the call only to give a glyph without that layer
+    v0.224, a font with several masters: mm=None refuses (the tool was not run on two masters); mm="read" (v0.270) finds the current
+    master's layer and changes nothing (_modern_read_target_mm); mm="ok" uses the current master's layer, aligning the glyph to it first (aligned_from in ctx); mm="create" allows the call only to give a glyph without that layer
     its layers (one per master, layers_created in ctx). ctx then also has master and master_count.
     v0.238: with a named master that is not current, ctx has "targeted" True and "layer", that master's layer, never made active."""
     font = _open_font()
@@ -2675,6 +2810,10 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     """v0.224: _modern_edit_target on a font with several masters (see there). Never raises out of a plain read."""
     master, count = mi["master"], mi["count"]
     mbase = dict(base, master=master, master_count=count, glyph=glyph, font=font)
+    if mm == "read":                                        # v0.270: a read: the master's layer by name, nothing made active
+        return _modern_read_target_mm(w, mi, mbase)
+    if mm == "trial" and _mm_trial_ok(font, name):          # v0.269
+        mm = "ok"
     if mm not in ("ok", "create"):
         return None, dict(mbase, multi_master_refused=True, reason=_MM_NOT_RUN.format(n=count, who=_mm_who(master), extra="", what="changed"))
     # v0.233: a named master skips the master check (choice 3). v0.238: when it is not FontLab's current one ("targeted"), nothing
@@ -2731,6 +2870,23 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     return ctx, None
 
 
+def _modern_read_target_mm(w, mi, mbase):
+    """v0.269: what a READ of the current (or named) master needs on a font with several masters: ctx with that master's layer, found by
+    name, and "active", whether it is the glyph's active layer. Changes nothing, so no alignment and no master check."""
+    master = mi["master"]
+    layer, err = _tl_call(lambda: w.findLayer(master))
+    if err is not None:
+        return None, dict(mbase, reason=f"the layer of master {master!r} could not be looked up ({err})")
+    if layer is None:
+        return None, dict(mbase, reason=f"the glyph has no layer for master {master!r}")
+    active, err = _tl_call(lambda: w.activeLayer)
+    nodes, nerr = _tl_call(lambda: int(_call0(layer, "nodesCount")))
+    tr, tr_source = _trymetrics_transform()
+    return {"font": mbase["font"], "glyph": mbase["glyph"], "w": w, "tr": tr, "tr_source": tr_source, "layer": layer,
+            "layer_nodes": nodes if nerr is None else None, "master": master, "master_count": mi["count"],
+            "active": err is None and active is not None and _layer_name(active) == master}, None
+
+
 def _public_refusal(refusal):
     """The refusal dict without the internal glyph / font objects."""
     return {k: v for k, v in refusal.items() if k not in ("glyph", "font")}
@@ -2738,11 +2894,19 @@ def _public_refusal(refusal):
 
 def get_glyph_sidebearings(name):
     """Read only: modern LSB, RSB, advance width and ink width (= advance - LSB - RSB) of one glyph."""
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="read")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
         return out
+    if ctx.get("active") is False:     # v0.269: FontLab's getters follow the active layer (MO1), so this layer's own box and width
+        m = _layer_fontlab_margins(ctx["layer"])
+        if m is None:
+            return {"open": True, "found": True, "name": name, "modern_layer": True, "readable": False,
+                    "reason": f"the ink box or the advance width of the layer of master {ctx['master']!r} could not be read"}
+        return {"open": True, "found": True, "name": name, "modern_layer": True, "readable": True, "lsb": m["lsb"], "rsb": m["rsb"],
+                "advance": m["advance"], "ink_width": m["advance"] - m["lsb"] - m["rsb"], "layer_nodes": ctx["layer_nodes"],
+                "margins_source": "the master layer's own ink box and advance width"}
     if ctx["tr"] is None:
         return {"open": True, "found": True, "name": name, "modern_layer": True, "readable": False,
                 "reason": ctx["tr_source"]}
@@ -3433,7 +3597,7 @@ def draw_path(name, contours, rounded=None, closed_flags=None):
     problems = _path_check_request(contours, flags)
     if problems:
         return dict(base, reason="the request cannot be drawn, nothing was changed: " + " | ".join(problems[:5]))
-    ctx, refusal = _modern_edit_target(name, create_layer=True, mm="create")
+    ctx, refusal = _modern_edit_target(name, create_layer=True, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -4368,7 +4532,7 @@ def edit_nodes(tool, name, entries):
     done = _EDIT_DONE[tool]
     flag = _NODES_FLAG.get(tool, done)
     base = {"open": True, "name": name, flag: False, "changed": False, "route": "modern"}
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -4669,7 +4833,7 @@ def reorder_contours(tool, name, expected_contours, picks):
     done = _EDIT_DONE[tool]
     base = {"open": True, "name": name, "reordered": False, "changed": False, "route": "modern", "expected_contours": expected_contours,
             "contours_requested": sorted(p["index"] for p in picks)}
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -5458,7 +5622,7 @@ def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFA
     start: (x, y)}, no index twice (the route checked the form). See the section comment. Never saves."""
     base = {"open": True, "name": name, "removed": False, "changed": False, "route": "modern", "expected_contours": expected_contours,
             "contours_requested": sorted(p["index"] for p in picks)}
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
@@ -6426,7 +6590,7 @@ def replace_contours(name, expected_contours, picks, rounded=None):
     closed}, points as draw_path takes them (rounded by the route); no index twice (the route checked the form)."""
     base = {"open": True, "name": name, "replaced": False, "changed": False, "route": "modern", "expected_contours": expected_contours,
             "contours_requested": sorted(p["index"] for p in picks), "coordinates_rounded": list(rounded) if rounded else []}
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         res = _public_refusal(refusal)
         res.pop("set", None)
@@ -9372,13 +9536,13 @@ def _kern_package_by_path(mod, font):
     return pkg, None
 
 
-def _kern_mm_refusal(target, verb):
-    """v0.224 (decision B): a kerning case not yet run on a font with several masters refuses there. None, or the refusal dict."""
-    masters = target["masters"]
-    if len(masters) <= 1:
+def _kern_master_check(target):
+    """v0.272 (3317-3326): the kerning removals and the group edits run on several masters; each changes FontLab's current master only, so
+    that master must have been named to the agent first (v0.225's check, as set_kerning has it). None, or the refusal dict."""
+    why = _master_unconfirmed(target["master"], len(target["masters"]))
+    if why is None:
         return None
-    return {"open": True, "multi_master_refused": True, "master": target["master"], "master_count": len(masters),
-            "error": _MM_NOT_RUN.format(n=len(masters), who=_mm_who(target["master"]), extra="", what=verb)}
+    return {"open": True, "master_unconfirmed": True, "master": target["master"], "master_count": len(target["masters"]), "error": why}
 
 
 def _kern_table_target(font, count):
@@ -9432,7 +9596,7 @@ def _kern_table_target(font, count):
             by_name.setdefault(str(g.name), g)
     except Exception as exc:
         return None, f"the glyph list could not be read: {type(exc).__name__}: {exc}"
-    return {"pkg": pkg, "masters": masters, "master": master, "kerning": kerning, "getter": getter, "glyphs": glyphs,
+    return {"font": font, "pkg": pkg, "masters": masters, "master": master, "kerning": kerning, "getter": getter, "glyphs": glyphs,
             "by_name": by_name, "matched_by": matched_by}, None
 
 
@@ -9460,13 +9624,57 @@ def _kern_value_ok(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and value not in (float("inf"), float("-inf"))
 
 
+def _kern_groups_cache(kerning):
+    """v0.272: the per-request cache _kern_effective reads a glyph's groups through: the table asked, and whether it is the one of
+    FontLab's current master (the glyphs' group ids and getAllGroups() follow that master only, 3323-3325)."""
+    return {"kerning": kerning, "current": _REQUEST_TARGET["master"] is None or _REQUEST_TARGET["master"] == _REQUEST_TARGET["current"]}
+
+
+def _kern_side_groups(groups, name, side):
+    """v0.272: ([names of the kerning groups that hold the glyph on that side], None) or (None, reason), from ONE items() on the groups of
+    the table's own master per request. A group listed twice, or on a side this listener does not know, that holds the glyph is a reason."""
+    if "sides" not in groups:
+        container, err = _tl_call(lambda: groups["kerning"].groups)
+        if err is None and callable(container):
+            err = "the groups attribute is callable; it was not called"
+        if err is not None:
+            groups["sides"] = (None, f"the kerning groups are not reachable ({err})")
+        else:
+            found, twice, malformed, err = _kgr_from_items(container)
+            if err is None and malformed:
+                err = f"{malformed} kerning group entries of an unknown shape"
+            groups["sides"] = (None, err) if err is not None else ((found, twice), None)
+    read, why = groups["sides"]
+    if read is None:
+        return None, why
+    holding = [(n, g) for n, g in read[0].items() if name in g["members"]]
+    odd = [n for n, g in holding if g["side"] == "unknown" or n in read[1]]
+    if odd:
+        return None, f"in the kerning group {odd[0]!r}, whose side is not known or which FontLab lists twice"
+    return [n for n, g in holding if g["side"] in (side, "both")], None
+
+
 def _kern_effective(getter, by_name, pkg, groups, left, right):
     """The value FontLab applies to the glyph pair (left, right), as a dict to merge into a result entry: value, kerned, source
-    and the class names, or error. The glyph's classes come from its kerningLeft / kerningRight group ids, named by ONE
-    pkg.getAllGroups() per request (cached in groups) when an id is not 0. FontLab's order (tests 176, 192-213): glyph : glyph,
+    and the class names, or error. v0.272: the glyph's classes come from the groups of this table's own master, ONE items() per request
+    (_kern_side_groups, cached in groups); its kerningLeft / kerningRight group ids, named by ONE pkg.getAllGroups(), decide only between
+    two groups on one side, and stand in where the groups cannot be read, both on FontLab's current master only. FontLab's order (tests 176, 192-213): glyph : glyph,
     glyph : class, class : glyph, class : class; the first entry that exists answers. No entry: value 0, kerned false, source none."""
 
     def _class_of(name, attr):
+        mine, why = _kern_side_groups(groups, name, "left" if attr == "kerningLeft" else "right")
+        if mine is not None and len(mine) < 2:
+            return (mine[0] if mine else None), None
+        if why is None:
+            why = "in more than one kerning group on this side (" + ", ".join(repr(g) for g in mine) + ")"
+        if groups.get("current") is False:
+            return None, f"glyph {name!r}: {why}, and the glyph's own group id follows FontLab's current master only"
+        found, err = _class_by_id(name, attr)
+        if err is None and mine is not None and found not in mine:
+            return None, f"glyph {name!r}: {why}, and its own group id names none of them"
+        return found, err
+
+    def _class_by_id(name, attr):
         gid, why = _kern_class_id(by_name[name], attr)
         if why is not None:
             return None, f"glyph {name!r}: {why}"
@@ -9613,7 +9821,7 @@ def get_kerning_pairs(pairs=None, text=None):
             missing = [nm for nm in (entry["left"], entry["right"]) if nm not in by_name]
             if missing:
                 entry["error"] = "no glyph named " + ", ".join(repr(m) for m in missing)
-    groups = {}                                  # ONE getAllGroups() per request, and only when a class id is not 0
+    groups = _kern_groups_cache(target["kerning"])     # v0.272: ONE items() per request; before, the glyphs' ids and getAllGroups()
     len_before = _kern_len(kerning)
     for entry in wanted:
         if "error" in entry:
@@ -9784,9 +9992,6 @@ def get_kerning_groups(groups=None, glyphs=None, all_groups=False, confirmed=Fal
     target, why = _kern_table_target(font, count)
     if target is None:
         return {"open": True, "error": why}
-    refused = _kern_mm_refusal(target, "read")       # v0.224
-    if refused is not None:
-        return refused
     pkg, masters, master, kerning, by_name = target["pkg"], target["masters"], target["master"], target["kerning"], target["by_name"]
     try:
         container = kerning.groups
@@ -9969,12 +10174,15 @@ def _kern_sample_verdict(kind, left, right, value, after):
 
 def _kern_same_name_notes(results, groups):
     """v0.194: a glyph side whose name is also a kerning group's name gets same_name_group (the reply's note: write '@name' to kern
-    the group). Only the class list a request already read is used (groups, read by _kern_effective when a glyph of the request has a
-    class id): no FontLab call is added, so a glyph in no kerning group gets no note."""
-    found = groups.get("answer")
-    if not found or found[1] is not None:
+    the group). Only what a request already read is used (the master's groups since v0.272, or the class list where _kern_effective had
+    to fall back on it): no FontLab call is added."""
+    read, found = groups.get("sides"), groups.get("answer")
+    if read and read[0] is not None:
+        names = set(read[0][0])
+    elif found and found[1] is None:
+        names = {found[0][0][gid] for gid in found[0][0]}
+    else:
         return
-    names = {found[0][0][gid] for gid in found[0][0]}
     for entry in results:
         hits = [side for side in ("left", "right") if entry.get(side, "@")[:1] != "@" and entry.get(side) in names]
         if hits:
@@ -10043,10 +10251,12 @@ def set_kerning_pairs(pairs):
     if too_big:
         return {"open": True, "error": f"larger than the font's {upm:g} units per em, either way: " + ", ".join(too_big[:5]) + "; nothing was set"}
     class_sides = [(side, nm) for a, b, _v in wanted for side, nm in (("left", a), ("right", b)) if nm[:1] == "@"]
-    if class_sides:                              # v0.224: class sides were not run on two masters
-        refused = _kern_mm_refusal(target, "set")
-        if refused is not None:
-            return refused
+    # v0.272 (3319): class sides run on several masters too; a group is looked up in the table's own master, confirmed by FontLab's class
+    # list, which follows the current master only (3325)
+    if class_sides and _REQUEST_TARGET["master"] not in (None, _REQUEST_TARGET["current"]):
+        return {"open": True, "master": master, "master_count": len(target["masters"]),
+                "error": f"a kerning group (@name) can be written only on FontLab's current master, {_REQUEST_TARGET['current']!r}, not on the named "
+                         f"master {master!r}: the person can make that master current in FontLab; nothing was set"}
     # v0.225: before the first entry is written; v0.233: not when the request names the master (choice 3)
     why = None if _REQUEST_TARGET["master"] is not None else _master_unconfirmed(master, len(target["masters"]))
     if why is not None:
@@ -10062,7 +10272,7 @@ def set_kerning_pairs(pairs):
         return {"open": True, "error": f"the kerning table's set is not reachable ({type(exc).__name__}: {exc}); nothing was set"}
     if not callable(setter):
         return {"open": True, "error": "the kerning table's set is not callable; nothing was set"}
-    groups = {}
+    groups = _kern_groups_cache(kerning)     # v0.272
     len_before = _kern_len(kerning)
     results, stopped, new_entries = [], False, 0
     for left, right, value in wanted:
@@ -10191,7 +10401,7 @@ def remove_kerning_pairs(pairs):
     target, why = _kern_table_target(font, count)
     if target is None:
         return {"open": True, "error": f"{why}; nothing was removed"}
-    refused = _kern_mm_refusal(target, "removed")       # v0.224
+    refused = _kern_master_check(target)       # v0.272
     if refused is not None:
         return refused
     pkg, master, kerning, getter, by_name = target["pkg"], target["master"], target["kerning"], target["getter"], target["by_name"]
@@ -10210,7 +10420,7 @@ def remove_kerning_pairs(pairs):
         return {"open": True, "error": f"the kerning table's remove is not reachable ({type(exc).__name__}: {exc}); nothing was removed"}
     if not callable(remover):
         return {"open": True, "error": "the kerning table's remove is not callable; nothing was removed"}
-    groups = {}
+    groups = _kern_groups_cache(kerning)     # v0.272
     len_before = _kern_len(kerning)
     results, stopped = [], False
     for left, right in wanted:
@@ -10380,7 +10590,7 @@ def _kge_target(verb):
     target, why = _kern_table_target(font, count)
     if target is None:
         return None, {"open": True, "error": f"{why}; nothing was {verb}"}
-    refused = _kern_mm_refusal(target, verb)       # v0.224
+    refused = _kern_master_check(target)       # v0.272
     if refused is not None:
         return None, refused
     kerning, master = target["kerning"], target["master"]
@@ -10514,14 +10724,14 @@ def rename_kerning_group(group, new_name):
     return out
 
 
-def _kge_removal_text(group, before, pairs):
+def _kge_removal_text(group, before, pairs, master=None):
     """The question of the removal dialog, built only from facts of this request (as _deletion_text): the client's name, the font, the
-    group, its side and members, and what happens to its kerning entries (GK 1539-1545)."""
+    group, its side and members, and what happens to its kerning entries (GK 1539-1545). v0.272: `master` is given on several masters."""
     who = (f"{_request_client} (via Glyphbridge) is requesting to remove" if _request_client
            else "A request through Glyphbridge asks to remove")
     font = _REQUEST_FONT
     title, tab = _font_title() if font.get("used") else ("", "")
-    where = (f' from the font "{title}"' if title else "") + (f" ({tab})" if title and tab else "")
+    where = (f' from the font "{title}"' if title else "") + (f" ({tab})" if title and tab else "") + (f", master '{master}' only" if master else "")
     members = before.get("members") or []
     shown = ", ".join(members[:_KGE_MEMBERS_SHOWN]) + (f" and {len(members) - _KGE_MEMBERS_SHOWN} more" if len(members) > _KGE_MEMBERS_SHOWN else "")
     side = {"left": "Kerning Left", "right": "Kerning Right", "both": "Kerning both"}.get(before.get("side"), "kerning")
@@ -10552,7 +10762,7 @@ def remove_kerning_group(group, pairs, seconds=_DIALOG_SECONDS_DEFAULT):
         return _kge_reply(ctx, {"error": f"the kerning groups' remove is not reachable ({type(exc).__name__}: {exc}); nothing was removed"})
     if not callable(remover):
         return _kge_reply(ctx, {"error": "the kerning groups' remove is not callable; nothing was removed"})
-    dialog = _confirm_group_removal(_kge_removal_text(group, before, pairs), seconds)
+    dialog = _confirm_group_removal(_kge_removal_text(group, before, pairs, ctx["target"]["master"] if len(ctx["target"]["masters"]) > 1 else None), seconds)
     if dialog.get("answer") != "yes":   # v0.203: No, no answer in time, or no dialog
         refused = {"group": group, "pairs": pairs, "removed": False, "changed": False, "dialog": dialog}
         refused.update(_dialog_refusal(dialog, "removal"))
@@ -18464,10 +18674,6 @@ def _intended_target():
     target, why = _kern_table_target(font, count)
     if target is None:
         return None, None, {"open": True, "error": why}
-    if len(target["masters"]) > 1:
-        return None, None, {"open": True, "multi_master_refused": True, "master_count": len(target["masters"]),
-                            "error": f"this font has {len(target['masters'])} masters; intended collisions were not yet run on a font with "
-                                     "several masters, so they are not read or written there"}
     return font, target, None
 
 
@@ -22509,6 +22715,15 @@ def _route(method, full_path, body=b""):
 
         if path == "/debug/markswitch":      # v0.170: S1 research
             return _build_response(200, debug_mark_switch((query.get("on") or [None])[0], (query.get("go") or [""])[0]))
+
+        if path == "/debug/mmtrial":         # v0.269: several-masters research
+            return _build_response(200, debug_mm_trial((query.get("on") or [None])[0], (query.get("go") or [""])[0]))
+
+        if path == "/debug/mmkern":          # v0.271: several-masters research
+            try:
+                return _build_response(200, debug_mm_kern(*[(query.get(k) or [""])[0] for k in ("go", "entries", "glyphs")]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
         if path == "/debug/trycomponent":
             try:

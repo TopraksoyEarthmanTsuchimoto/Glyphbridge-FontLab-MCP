@@ -3551,7 +3551,7 @@ row50("50x no catch-up check reported ", k50(RM, {k: v for k, v in rmreply50().i
 print("--- descriptions and source")
 for _n in ("rename_kerning_group", "remove_kerning_group"):
     _d = " ".join((getattr(srv, _n).__doc__ or "").split())
-    _want = (("leading '@'", "new id", "same_name_glyph", "renaming back", "fontlab_caught_up", "switches to another font", "NEVER saves", "listener v0.200")
+    _want = (("leading '@'", "new id", "same_name_glyph", "renaming back", "fontlab_caught_up", "follow agent_instruction", "NEVER saves", "listener v0.200")
              if _n == "rename_kerning_group" else
              ("REQUIRED", "\"keep\"", "\"delete\"", "never choose for them", "Yes/No question inside FontLab", "closes by itself after 45 seconds",
               "not_answered_in_time", "ask the person before trying again", "No Glyphbridge tool can bring",
@@ -4347,7 +4347,7 @@ w59("59k a bad count is ignored", [h59("Bold", "x2")])
 w59("59l quoted names", [h59("Bold%20Italic", 2, aligned="a%2Cb:Regular", font="Q/F", key="d4d4d4d4d4d4")])
 print("59m guard: sync_check forwarded ->", (lambda r: (srv._add_guard_fields(r, {"sync_check": "not_applicable", "durability_note": "x"}), r)[1])({}))
 print("59n descriptions -> create_glyph names master_layers_created:", "master_layers_created" in srv.create_glyph.__doc__,
-      "| draw_polygon:", "master_layers_created" in srv.draw_polygon.__doc__, "| draw_path refuses other glyphs:", "has not\n    been run on two masters" in srv.draw_path.__doc__ or "has not been run on two masters" in " ".join(srv.draw_path.__doc__.split()),
+      "| draw_polygon:", "master_layers_created" in srv.draw_polygon.__doc__, "| draw_path draws on the current master:", "it draws on FontLab's current master, or the one named" in srv.draw_path.__doc__,
       "| 'multi-master font' left in draw_polygon:", "multi-master font" in srv.draw_polygon.__doc__)
 srv._MASTER_SEEN.clear(); srv._FONT_SEEN.update(name=None, key=None, seen=False)
 
@@ -4853,7 +4853,7 @@ _d68c, _d68m = srv.create_kerning_group.__doc__, srv.change_kerning_group_member
 print("68t tools:", len(_tools68), "| registered:", "create_kerning_group" in _tools68, "change_kerning_group_members" in _tools68,
       "| params:", list(_inspect.signature(srv.create_kerning_group).parameters), list(_inspect.signature(srv.change_kerning_group_members).parameters))
 print("68u descriptions: no placeholder:", "EXISTING_NOTE" not in _d68c + _d68m, "| never choose:", all("Never choose for the person" in d for d in (_d68c, _d68m)),
-      "| needs 0.248:", all("v0.248" in d for d in (_d68c, _d68m)), "| several masters refused:", all("several masters is refused" in d for d in (_d68c, _d68m)),
+      "| needs 0.248:", all("v0.248" in d for d in (_d68c, _d68m)), "| several masters, current one only:", all("several masters (listener 0.272)" in d for d in (_d68c, _d68m)),
       "| never saves:", all("NEVER saves" in d for d in (_d68c, _d68m)))
 srv._call_listener, srv._call_listener_post = _save68
 print("68z version:", srv.SERVER_VERSION)

@@ -4,6 +4,36 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.272 / server v0.138 (2026-12-23): kerning groups by master, and two false zeros fixed
+
+Built in autonomous mode, on decision B after the live run 3317–3327.
+
+- **Fixed:** `get_kerning` gave a false 0, and `set_kerning` called a written class value not set, for a new group while FontLab's Classes panel was closed (3306–3315); `get_kerning` with `master` gave a false 0 where the masters' groups differ (3323). A glyph's groups now come from the groups of the table's own master, one `items()` per request; its group id decides only between two groups on one side, and stands in when the groups cannot be read, on the current master only. What cannot be decided is an error, not 0.
+- **Lifted on several masters:** `get_kerning_groups`, `remove_kerning`, class sides in `set_kerning`, the four group tools and `mark_intended_collisions`, each on FontLab's current master; the marks belong to the font. A class side with a named master that is not current is refused.
+- `remove_kerning` and the group tools have the master check of 0.225; the removal question names the master.
+- The advice to switch fonts when `caught_up` is false is gone: it did not help (3310).
+- Tests: listener 2785–2787b, 2842c–d, 3116, 3665–3668, server 50 and 68u; 14 of 14 mutations caught, two after tests were added. Run live 3328–3332.
+
+## Listener v0.271 (2026-12-23): the kerning tools on several masters (research)
+
+- `/debug/mmtrial` also covers `get_kerning_groups`, `remove_kerning`, class sides in `set_kerning`, the four group tools and `mark_intended_collisions`, only in a font never saved whose glyphs, `.notdef` aside, are all named `mx` and a digit. Off by default. The server stays 0.137.
+- `/debug/mmkern` (read only): every master's kerning groups and the entries named, beside FontLab's class list and the glyphs' group ids.
+- Tests: listener 3662–3664; 9 of 9 mutations caught. Run live 3316–3327.
+
+## Listener v0.270 / server v0.137 (2026-12-23): ten outline tools on fonts with several masters
+
+Built in autonomous mode, on decision B ([DECISIONS.md](DECISIONS.md), 2026-11-27) after the live run 3277–3302.
+
+- **Lifted:** `draw_path` (also with `master`), `get_glyph_sidebearings`, `remove_contours`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth` and `replace_contours` run on FontLab's current master. Until now `draw_path` refused every glyph `create_glyph` had made there, so no curve could be drawn from scratch.
+- `get_glyph_sidebearings` finds the master's layer by name and makes nothing active; when that layer is not the glyph's active one, the values come from its own ink box and advance width.
+- The descriptions say so, and that masters which no longer match may stop interpolating.
+- Tests: listener 3112–3117a and 3654–3661, server 59n; 5 of 5 mutations caught. Run live 3303–3305 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.269 (2026-12-23): `/debug/mmtrial` (research)
+
+- A switch, off by default and for one listener run, that lets tools named in the code run on a font with several masters, only on a glyph named `mx` and a digit in a font never saved. The server stays 0.136.
+- Tests: listener 3654–3661; 11 of 11 mutations caught, one after a test was added. Run live 3275–3302.
+
 ## Server v0.136 (2026-12-23): a sentence corrected
 
 - With several fonts open, five kerning replies said the font was "matched to its kerning table by its file path", which is wrong for an unsaved font since listener 0.267; they now say "matched to its own kerning table". Found in 3272. The listener stays 0.268.

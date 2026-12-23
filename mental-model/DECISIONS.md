@@ -181,6 +181,8 @@ Facts: [topics/masters.md](topics/masters.md). Condensed on 2026-12-07 and 2026-
 - **No legacy route stands in where the modern one gave no answer on a font with several masters** (refined 2026-12-05). *Reason:* the legacy view can show another master (2074). For the same reason the legacy sync comparison is skipped there, and the reply says so.
 - **An outline read of a layer that is not active takes its horizontal values from that layer; when they disagree with the nodes it stays `unverified`** (refined 2026-12-07).
 - **A new glyph gets a layer for every master, as FontLab's Font > New Glyph does.** *Reason:* a missing layer refuses drawing, risks the Add Component crash ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §9) and can split the current master.
+- **Ten outline tools opened on 2026-12-23 after their run (MX 3274–3305), on the current master; only `draw_path` takes `master`; the descriptions say that masters which no longer match may stop interpolating.** *Reason:* agent's choice, autonomous mode, not yet reviewed: decision B lifts a tool once run; a `master` parameter on the other nine is a choice of its own.
+- **The kerning removals, class sides, group tools and intended marks opened the same day (MK 3317–3332), on the current master, behind the master check; a group edit never touches another master, and the agent says so.** *Reason:* agent's choice, autonomous mode, not yet reviewed: each master has its own groups, so doing it on every master at once is the goal above, a design of its own.
 - **Whether layer counts leave out service layers such as `#instance` is decided later, after a run on a font with one master.**
 - *Reason for the rest:* the user's answers, one question at a time.
 

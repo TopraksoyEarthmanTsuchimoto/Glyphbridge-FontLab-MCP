@@ -66,3 +66,4 @@ Watch points that were settled or dropped, one line each, in the order they were
 - Anchors under route B (2026-12-07): settled by AN 2725, the route moves them ([topics/masters.md](../topics/masters.md) §11); what stays open is in the entry on anchors and guides.
 - Anchors and guides under `setSB` (2026-12-07): settled by AN2 2734–2739, the third argument moves them ([topics/geometry.md](../topics/geometry.md) §8c); fixed in listener 0.241.
 - Which way FontLab turns the handles of a corner made smooth (2026-12-23, 3181): settled by 3190, along the line through the two old handles ([topics/geometry.md](../topics/geometry.md)).
+- Group ids with the Classes panel closed (2026-12-23, 3306–3315): settled by 3327, FontLab applies the group on screen while the ids lag; the tools read the master's groups since listener 0.272 ([topics/kerning.md](../topics/kerning.md) §10).

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.136)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.138)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.136"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.138"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1797,7 +1797,7 @@ _KGR_INSTRUCTION = (
     "kerning groups and FontLab's class list, which also gives the id). A group with confirmed false is NOT settled: report it with its "
     "mismatch (and class_list_members when given) and never pick one version yourself. An entry with an 'error' was not read; a glyph whose "
     "kerning_groups list is empty is in no kerning group on either side, which is a fact, not an error. OpenType classes and Glyph tags are "
-    "not kerning groups and are not read by this tool. Other masters are not covered."
+    "not kerning groups and are not read by this tool. Only the current master's groups were read: another master can have other groups."
 )
 
 
@@ -2492,10 +2492,11 @@ def _check_polygon_points(points: Any) -> list:
 _KGE_COMMON = (
     "FontLab was told that the font changed through one member glyph, whose content did not change (fontlab_changed_mark), and asked to refresh "
     "its panels (fontlab_panel_refresh); fontlab_caught_up says whether one member glyph already carries the group's new state. If caught_up is "
-    "not true, tell the person that FontLab's Classes and KERNING panels, and get_kerning for the group's members, may show the old state until "
-    "they switch to another open font and back (with one font open: File > New Font, then back to this font's tab; the new font can be closed "
-    "without saving). Whether FontLab asks to save after a group edit alone was not tested: do not promise it. Edit > Undo was not tested for "
-    "this either. Only the current master's kerning groups are covered.")
+    "not true, the change is made all the same, and since listener 0.272 get_kerning gives the group's new state; with an older listener it can "
+    "answer 0 for the group's members until the person opens FontLab's Classes panel (seen live with that panel closed). Mention it only then, or "
+    "when the person says that FontLab shows the old state. Whether FontLab asks to save after a group edit alone was not tested: do not promise it. Edit > Undo was not tested for "
+    "this either. On a font with several masters only the current master's groups were changed (master names it): each master has its own "
+    "kerning groups, so tell the person that the others still have theirs.")
 _KGE_RENAME_INSTRUCTION = (
     "The kerning group was renamed in the current master (master names it) and verified by re-reading both of FontLab's sources: the same "
     "members and side under the new name. Its kerning entries follow the new name. FontLab gives a renamed group a NEW id (id_before, id_after): "
@@ -7670,7 +7671,7 @@ _INTENDED_INSTRUCTION = (
     "scan_kerning_collisions leaves these pairs out from now on and counts them in intended. Mark a pair only after the person said "
     "its clash is intended, and tell them which pairs were marked (added, already_marked) or unmarked (removed, not_marked). Whether "
     "the marks survive File > Save and reopening the font has NOT been tested yet: say so the first time you mark pairs in a "
-    "conversation. A font with several masters is refused: the marks were not yet run there.")
+    "conversation. The marks belong to the font, not to one master.")
 
 
 def mark_intended(pairs: Any, remove: Any = None) -> dict:
@@ -8090,7 +8091,8 @@ def get_glyph_sidebearings(name: str, ctx: Context | None = None) -> dict[str, A
     font grid bar show sidebearings rounded DOWN to whole units (seen live: 61.75 shows as 61, -38.25 as -39), so when a
     value has a fraction, give the person the exact value and say that FontLab's panel shows it rounded down.
     The glyph needs an editable layer (the person opens it once in an editor tab in FontLab); otherwise this answers with
-    an error that says so. Reading changes nothing.
+    an error that says so. Reading changes nothing. In a font with several masters it reads
+    FontLab's current master, which the reply names (listener 0.270).
     """
     _note_client(ctx)
     return _with_font(read_glyph_sidebearings, name)
@@ -8245,8 +8247,8 @@ def mark_intended_collisions(pairs: list[list[str]], remove: bool | None = None,
 
     pairs: [[left, right], ...] glyph names, at most 200 per call; marking a pair already marked, or unmarking one that is not, changes
     nothing and is reported (already_marked, not_marked). A name that is not a glyph of the font is refused when marking. The reply
-    gives added or removed, count (the marks now in the font) and verified (the read-back matches). A font with several masters is
-    refused (not yet run there). Whether the marks survive File > Save and reopening has not been tested. Needs listener 0.246.
+    gives added or removed, count (the marks now in the font) and verified (the read-back matches). On a font with several masters
+    (listener 0.272) the marks count for every master. Whether the marks survive File > Save and reopening has not been tested. Needs listener 0.246.
     Like every Glyphbridge tool it never saves: call finish_changes ONCE when the whole task package is finished.
     """
     _note_client(ctx)
@@ -8269,7 +8271,8 @@ def get_kerning_groups(groups: list[str] | None = None, glyphs: list[str] | None
     read, or more than 250 names in one call, is refused until the PERSON has approved it: say how many and why, ask, and only after a
     yes repeat the call with confirmed_large_read=true. Never set confirmed_large_read=true on your own.
     Kerning groups only: OpenType classes and Glyph tags are not read by this tool. It reads the current master of the current font,
-    the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). Other masters are not covered. Needs listener v0.190.
+    the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters it reads the
+    current master's groups, which the reply names (listener 0.272); other masters can have other groups. Needs listener v0.190.
     """
     _note_client(ctx)
     return _with_font(read_kerning_groups, groups, glyphs, all_groups, confirmed_large_read)
@@ -8306,7 +8309,8 @@ def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = Non
     To revert a class pair: entry_before a number, set it again; entry_before null, remove_kerning for the same '@' pair.
     Setting a pair to 0 leaves an explicit zero entry. It changes the current font, the one whose window is in front; with several fonts
     open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). Other masters, the
-    entries not named and feature-based kerning are not changed. Needs listener v0.124; a class side needs listener v0.194.
+    entries not named and feature-based kerning are not changed. Needs listener v0.124; a class side needs listener v0.194 (on a font with
+    several masters 0.272, and FontLab's current master only).
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8341,7 +8345,7 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
     (fontlab_panel_refresh). Edit > Undo is not known to bring a removed pair back: to restore a glyph pair, call set_kerning with its
     'before' value; a class pair, with the same '@' pair and its entry_before. It changes the current font, the one whose window is in
     front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
-    Other masters and feature-based kerning are not changed. Needs listener v0.192; a class side needs listener v0.194.
+    Other masters and feature-based kerning are not changed (a font with several masters needs listener 0.272). Needs listener v0.192; a class side needs listener v0.194.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8363,10 +8367,13 @@ def rename_kerning_group(group: str, new_name: str, ctx: Context | None = None) 
     group. The rename is verified by re-reading both sources: the same members and side under the new name. The group's kerning entries
     follow the new name. FontLab gives a renamed group a NEW id (id_before, id_after): that is expected. No question is asked in FontLab: a
     rename is undone by renaming back. After the rename FontLab is told that the font changed (fontlab_changed_mark) and asked to refresh its
-    panels (fontlab_panel_refresh); fontlab_caught_up says whether one member glyph already carries the new id - if not, FontLab's panels
-    and get_kerning for the members may show the old state until the person switches to another font and back. Edit > Undo is not known to
+    panels (fontlab_panel_refresh); fontlab_caught_up says whether one member glyph already carries the new id: follow
+    agent_instruction if not. Edit > Undo is not known to
     take it back. It changes the current font, the one whose window is in front; with several fonts open it refuses when that font cannot
-    be matched to its kerning table (an unsaved font needs listener 0.267). Other masters are not changed. Needs listener v0.200.
+    be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
+    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    differ may no longer match.
+    Needs listener v0.200.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8394,10 +8401,12 @@ def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> 
     removal is verified by re-reading both of FontLab's sources; the kerning entries themselves are not read (table_size_before and
     table_size_after give the size of the table). No Glyphbridge tool can bring a removed group back. After the removal FontLab is told
     that the font changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); fontlab_caught_up says whether
-    one member glyph already left the group - if not, FontLab's panels and get_kerning for the members may show the old state until the
-    person switches to another font and back. Edit > Undo is not known to take it back. It changes the current font, the one whose window
+    one member glyph already left the group: follow agent_instruction if not. Edit > Undo is not known to take it back. It changes the current font, the one whose window
     is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
-    Other masters are not changed. Needs listener v0.203.
+    On a font with several masters (listener 0.272) each master has its
+    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    differ may no longer match.
+    Needs listener v0.203.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8427,7 +8436,9 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     already carries the group. More than 250 glyphs in one call is refused until the PERSON has approved it; only after a yes repeat the
     call with confirmed_large_write=true. Edit > Undo was not tested; to undo, remove the group with remove_kerning_group. It changes the
     current font, the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning
-    table (an unsaved font needs listener 0.267). A font with several masters is refused. Needs listener v0.248.
+    table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
+    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    differ may no longer match. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8458,8 +8469,9 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
     seen giving the members' old values; fontlab_caught_up says whether a member glyph already carries the group. More than 250 glyphs in
     one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. Edit > Undo was
     not tested; to undo, call this tool with the opposite lists. It changes the current font, the one whose window is in front; with
-    several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). A font with
-    several masters is refused. Needs listener v0.248.
+    several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
+    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    differ may no longer match. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8579,9 +8591,8 @@ def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], 
     and the reply lists each coordinate that changed in coordinates_rounded (with a rounding_note); give whole numbers to avoid that.
 
     The glyph must hold nothing yet, otherwise the call is refused and nothing changes. A glyph without an editable layer gets one from
-    the tool (the reply says layer_created). In a font with several masters this tool only draws into a glyph that has no layer yet,
-    giving it a layer for every master (master_layers_created); any other glyph of such a font is refused, because the tool has not
-    been run on two masters (draw_polygon draws there). Success (verified: true) is only reported after the re-read layer
+    the tool (the reply says layer_created). In a font with several masters it draws on FontLab's current master, or the one named, whose
+    layer must be empty (listener 0.270); a glyph with no layer gets one for every master (master_layers_created). Success (verified: true) is only reported after the re-read layer
     matches your request node by node (nodes_match). get_glyph_outline computes the exact extents of cubic curves, so it reports
     such outlines as verified when the computed cubic extents equal FontLab's own margins; the node list is exact. Drawing does NOT change the advance width: use set_glyph_width or
     set_glyph_sidebearings afterwards. The reply's display_note explains that parts of FontLab's screen may show old values until the person
@@ -8728,6 +8739,10 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     transform (position, scale, rotation set with FontLab's Element tool); a Power Brush or other composite shape. An empty glyph is
     refused too: it has nothing to remove.
 
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+
     Afterwards every node of the glyph is read back: success (removed: true, verified: true, nodes_match: true) means the named contours
     are gone and every other node, node kind and smooth flag is unchanged; the remaining contours keep their order and are numbered from 0
     again. On a glyph of several shapes it also means every emptied shape is gone, every other shape, every component's offset and every
@@ -8769,7 +8784,11 @@ def reverse_contours(name: str, expected_contours: int, contours: list[dict[str,
 
     Refused, and nothing changes: a glyph of components only; a component that is scaled, rotated or mirrored;
     a shape with an element transform; a Power Brush or other
-    composite shape; an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
+    composite shape; an empty glyph; a contour with quadratic (off-curve) points.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
     back, reverse the same contour again. Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it:
@@ -8793,11 +8812,15 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
 
     No node moves and the direction stays; only where the contour begins changes. Refused, and nothing changes: an OPEN contour (its
     start is one of its ends: reverse_contours swaps them); a control point as the new start; a glyph of components only; a component that is scaled, rotated or mirrored;
-    a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with several masters; a
+    a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a
     contour with quadratic (off-curve) points.
 
     SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
     numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
     back, call again with the node given in old_start_nodes. Like every Glyphbridge tool this changes the font in FontLab's memory only
@@ -8836,8 +8859,11 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
 
     Refused, and nothing changes: a contour that could not be put back exactly (for example one with quadratic points or with fewer than
     3 on-curve nodes): the reason says so, and remove_contours, which asks the person, with add_contours is the way; a glyph of
-    components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with
-    several masters.
+    components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty glyph.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (replaced: true, verified: true) means every node was read back as asked. left, right and ink_width are COMPUTED from the
     re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_contours is the contours argument that
@@ -8873,7 +8899,11 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = N
     Refused, and nothing changes: a control point as the start; the last node of an open contour (no segment starts there); a segment so
     short that the new node would land on its end; a glyph of components only; a component that is scaled, rotated or mirrored;
     a shape with an element transform; a
-    Power Brush or other composite shape; an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
+    Power Brush or other composite shape; an empty glyph; a contour with quadratic (off-curve) points.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (inserted: true, verified: true) means every old node was read back unchanged and every new one where it belongs. left, right
     and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note says
@@ -8910,8 +8940,11 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = N
     Refused, and nothing changes: a control point; an end of an open contour; two neighbouring nodes in one call (one call each, reading
     the glyph in between); a contour's start point with a curve beside it (set_start_point first); a removal that would leave a closed
     contour fewer than 3 on-curve nodes, an open one fewer than 2 (remove_contours removes a whole contour); a glyph of components only; a component that is scaled, rotated or mirrored;
-    a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with several
-    masters; a contour with quadratic (off-curve) points.
+    a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a contour with quadratic (off-curve) points.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (removed: true, verified: true) means the outline was read back exactly as planned and every other node is unchanged. left,
     right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). Tell
@@ -8947,7 +8980,11 @@ def convert_segments(name: str, segments: list[dict[str, Any]], ctx: Context | N
     Refused, and nothing changes: a segment that already is what "to" asks for; a control point as the start; the last node of an open
     contour (no segment starts there); a line too short for two control points; a closed contour of two nodes that would keep no curve;
     a glyph of components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty
-    glyph; a font with several masters; a contour with quadratic (off-curve) points.
+    glyph; a contour with quadratic (off-curve) points.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (converted: true, verified: true) means the outline was read back as planned and every other node is unchanged. left, right
     and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note
@@ -8983,7 +9020,11 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], ctx: Context | None = Non
     Refused, and nothing changes: a node that already is what "smooth" asks for; a node between two lines (FontLab keeps a corner there;
     convert_segments turns a line into a curve); a control point; an end of an open contour made smooth; a neighbouring point on top of
     the node; a glyph of components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape;
-    an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
+    an empty glyph; a contour with quadratic (off-curve) points.
+
+    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
+    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     Success (applied: true, verified: true) means the outline was read back with the mark set and nothing moved but the control points
     beside these nodes. left, right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person

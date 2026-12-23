@@ -3122,7 +3122,7 @@ print("\n==== v0.94 /kerning/pairs (v0.104: the master's table, explicit keys) =
 KP = {"touched": [], "forbidden": [], "gets": [], "mode": {}, "len": 1370, "len_after": None, "len_raises": False, "all_touched": set(), "cur_calls": 0, "glyph_boom": False,
       "groups_calls": 0, "kerning_args": [], "cfg": {}, "ever": [], "pkg_path_reads": 0}
 _KP_FORBIDDEN = ("set", "remove", "clear", "addGroup", "deleteGroup", "deleteAllGroups", "renameGroup", "scale", "setPlainPairs", "asDict", "getPlainPairs",
-                 "getPlainPairsDict", "items", "keys", "values", "has_key", "hasGroupKerning", "groups")
+                 "getPlainPairsDict", "items", "keys", "values", "has_key", "hasGroupKerning")
 _KP_LEFT = {"Aring": (101, ("Aacute", "Atilde", "Aring"))}               # left classes: name -> (id, members); the glyph's kerningLeft holds the id
 _KP_RIGHT = {"W": (201, ("W.c2sc", "Wgrave.c2sc")), "Y": (202, ("Ydieresis.c2sc",))}
 _KP_TABLE = {(("A", False), ("V", False)): -152.0, (("V", False), ("A", False)): -152.0, (("T", False), ("o", False)): -227.0,
@@ -3160,6 +3160,21 @@ class KPKern:
         if m == "zero": return 0.0
         if isinstance(m, float): return m
         return _KP_TABLE.get(pair)
+class KPGroups:     # v0.272: the master's groups; only items() may be used
+    def __getattribute__(self, n):
+        if not n.startswith("__") and n != "items": KP["forbidden"].append("groups." + n); raise SystemExit("FORBIDDEN group member touched: " + n)
+        return object.__getattribute__(self, n)
+    def items(self):
+        KP["items_calls"] = KP.get("items_calls", 0) + 1
+        m = KP["cfg"].get("group_items")
+        if isinstance(m, Exception): raise m
+        if m is not None: return m
+        return [(n, (list(g), s)) for d, s in ((_KP_LEFT, "KernLeft"), (_KP_RIGHT, "KernRight")) for n, (_i, g) in d.items()]
+def _kp_groups_prop(self):
+    # a case that sets the glyphs' ids or the class list tests the fallback: there the groups cannot be read
+    if "group_items" not in KP["cfg"] and ("ids" in KP["cfg"] or "groups" in KP["cfg"]): raise RuntimeError("groups unreadable in this case")
+    return KPGroups()
+KPKern.groups = property(_kp_groups_prop)
 class KPGlyph:
     def __init__(self, n, u=None, boom=False): self.name = n; self._u = u; self._boom = boom
     @property
@@ -3420,7 +3435,7 @@ kp_setup(ids={"Aacute": (RuntimeError("left boom"), 0), "V": (0, RuntimeError("r
 kp_setup(groups=RuntimeError("groups boom")); kpc("1441 getAllGroups raises        ", _KPQ + "Aacute:V,T:o,A:Wgrave.c2sc")
 print("1441b getAllGroups calls           :", KP["groups_calls"])
 kp_setup(groups="not a list"); kpc("1442 getAllGroups not a list    ", _KPQ + "Aacute:V")
-kp_setup(getall_attr="not_callable"); kpc("1443 getAllGroups not callable  ", _KPQ + "Aacute:V")
+kp_setup(getall_attr="not_callable", group_items=RuntimeError("items boom")); kpc("1443 getAllGroups not callable  ", _KPQ + "Aacute:V")
 kp_setup(); call(_KPQ + ",".join(["Aacute:Wgrave.c2sc", "Atilde:Ydieresis.c2sc", "A:Wgrave.c2sc"] * 20)); print("1444 60 class pairs: getAllGroups calls:", KP["groups_calls"])
 kp_setup(); call(_KPQ + "A:V,T:o,V:A"); print("1444b no class ids: getAllGroups calls :", KP["groups_calls"])
 kp_setup(groups=[(False, "Aring", 101, 0, ["Aacute"])] + _kp_groups_default()[1:]); kpc("1445 the id only in a non-kerning group", _KPQ + "Aacute:V")
@@ -6436,12 +6451,16 @@ kc_set_setup(); kcs("2781 glyph : class T:@W (new)     ", {"pairs": [["T", "@W",
 kc_set_setup(); kcs("2782 class : glyph @Aring:Tbar.c2sc", {"pairs": [["@Aring", "Tbar.c2sc", -90]]})
 kc_set_setup(mode={(("Aacute", False), ("W.c2sc", False)): -10.0}); kcs("2783 sample covered by an exception", {"pairs": [["@Aring", "@W", -60]]})
 kc_set_setup(); kcs("2784 glyph and class pairs mixed ", {"pairs": [["A", "B", -60], ["@Aring", "@Y", -100]]})
-kc_set_setup(ids={"Aacute": (0, 0)}); kcs("2785 sample not reached: stops    ", {"pairs": [["@Aring", "@Y", -100], ["T", "@W", -40]]})
+kc_set_setup(ids={"Aacute": (0, 0)}); kcs("2785 ids still 0: set all the same  ", {"pairs": [["@Aring", "@Y", -100], ["T", "@W", -40]]})
 kc_set_setup(groups=[(True, "Aring", 101, 0, ["Zq"]), (True, "Y", 202, 0, ["Ydieresis.c2sc"])],
              items=[("Aring", (["Zq"], "KernLeft")), ("Y", (["Ydieresis.c2sc"], "KernRight"))]); kcs("2786 no member in the font: no sample", {"pairs": [["@Aring", "@Y", -100]]})
 kc_set_setup(ids={"Aacute": (201, 0)}, mode={(("W", True), ("Y", True)): -100.0})
-kcs("2785b sample in another class: stops", {"pairs": [["@Aring", "@Y", -100]]})
+kcs("2785b ids of another class: set      ", {"pairs": [["@Aring", "@Y", -100]]})
+kc_set_setup(ids={"Aacute": (0, 0)}, items=[(n, (list(m), s)) for n, (m, s) in _KC_ITEMS] + [("Z", (["Aacute"], "KernLeft"))]); kcs("2785c sample in two groups: stops   ", {"pairs": [["@Aring", "@Y", -100], ["T", "@W", -40]]})
 kc_set_setup(set_mode="ignore"); kcs("2787 set stores nothing: failed   ", {"pairs": [["@Aring", "@Y", -100]]})
+for _cur in ("Bold", "Regular"):     # v0.272: a class side with a named master
+    kc_set_setup(masters=["Regular", "Bold"], master=_cur); ns["_REQUEST_TARGET"].update(master="Bold")
+    kcs("2787b class side, named Bold, current " + _cur, {"pairs": [["@Aring", "@Y", -100]]}); ns["_REQUEST_TARGET"].update(master=None, current=None)
 kc_set_setup(groups=_kp_groups_default() + [(True, "B", 400, 0, ["V"])]); kcs("2788 glyph B, group B, no class id: no note", {"pairs": [["B", "o", -10]]})
 print("--- refused before any write (set calls must stay empty)")
 kc_set_setup(); kcs("2789 a right group on the left    ", {"pairs": [["@W", "V", -10]]})
@@ -11742,6 +11761,9 @@ gp_setup(); d = gpp("2841 remove geR, keep, Yes        ", _RM, {"group": "geR", 
 print("2841b the dialog's text           :", GP["dialogs"][0].replace("\n", " / "))
 gp_setup(); gpp("2842 remove geL, delete, Yes      ", _RM, {"group": "geL", "pairs": "delete"}, keys=("removed", "table_size_before", "table_size_after", "fontlab_caught_up"))
 print("2842b the dialog's text           :", GP["dialogs"][0].replace("\n", " / "))
+gp_setup(masters=["Regular", "Bold"], master="Regular"); gpp("2842c two masters: the removal question", _RM, {"group": "geL", "pairs": "keep"}, keys=("removed", "master"))
+print("       names the master:", [("master 'Regular' only" in str(d)) for d in GP["dialogs"]])
+gp_setup(); gpp("2842d one master: the question        ", _RM, {"group": "geL", "pairs": "keep"}, keys=("removed", "master")); print("       names a master:", [("only (" in str(d)) for d in GP["dialogs"]])
 gp_setup(answer=False); gpp("2843 answered No                 ", _RM, {"group": "geR", "pairs": "keep"}, keys=_GPK)
 gp_setup(only=("geR",)); gpp("2844 the last group (list None after)", _RM, {"group": "geR", "pairs": "delete"}, keys=("removed", "still_in_class_list", "groups_after", "fontlab_caught_up"))
 gp_setup(remove="raise"); gpp("2845 remove raises               ", _RM, {"group": "geR", "pairs": "keep"}, keys=_GPK)
@@ -13152,9 +13174,6 @@ mm_setup(); print("3115b outline, Bold layer empty:", O("mm_e"))
 mm_setup(); _o = O("mm_a"); print("3115c outline, Bold drawn: modern route", _o.get("source"), _o.get("layer_name"), "| legacy used", "LEGACY" in _o)
 mm_setup(masters=("Regular",), master="Regular"); print("3115d outline, one master, no layer: the legacy route as before:", O("mm_c"))
 _kt = {"masters": ["Regular", "Bold"], "master": "Bold"}
-print("3116 kerning refusal, two masters:", ns["_kern_mm_refusal"](_kt, "removed"))
-print("3116b kerning refusal, one master:", ns["_kern_mm_refusal"]({"masters": ["Regular"], "master": "Regular"}, "set"))
-print("3116c kerning refusal calls (groups read, class set, removal, group edit):", src.count("= _kern_mm_refusal(target,"), "| in get_kerning_pairs (run on two masters, MM 2053):", "_kern_mm_refusal" in src[src.index("def get_kerning_pairs("):src.index("def get_kerning_groups(")])
 _code224 = "\n".join(l.split("#")[0] for l in src.splitlines())
 _blk224 = src[src.index("def _glyph_masters("):src.index("_MM_NOT_RUN = (")]
 _blk224c = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _re83.sub(r'"""[\s\S]*?"""', '""', _blk224)).splitlines())
@@ -14195,7 +14214,7 @@ ic_setup({K: '[["Q","J"]]'}); icg("3251a read, one pair stored        ")
 ic_setup({K: "not json"}); icg("3251b read, not JSON               ")
 ic_setup({K: 5}); icg("3251c read, not a text             ")
 ic_setup({K: '[["Q"]]'}); icg("3251d read, a malformed list       ")
-ic_setup(masters=["Regular", "Bold"]); icg("3251e read, two masters: refused   ")
+ic_setup(masters=["Regular", "Bold"]); icg("3251e read, two masters: as one    ")
 ic_setup(get="notdict"); icg("3251f read, packageLib not a dict   ")
 ic_setup(target="none"); icg("3251g read, no matched package      ")
 ic_setup(count=0); icg("3251h read, no font open           ")
@@ -14207,7 +14226,7 @@ ic_setup({K: '[["Q","J"]]'}); icp("3252d remove the last: key gone    ", {"pairs
 ic_setup(); icp("3252e remove one not marked        ", {"pairs": [["Q", "J"]], "remove": True}, ("changed", "not_marked", "note"))
 ic_setup(); icp("3253 an unknown glyph: refused     ", {"pairs": [["Q", "nosuch"]]})
 ic_setup(); icp("3253a remove with an unknown glyph   ", {"pairs": [["Q", "nosuch"]], "remove": True}, ("changed", "not_marked"))
-ic_setup(masters=["Regular", "Bold"]); icp("3253b two masters: refused         ", {"pairs": [["Q", "J"]]})
+ic_setup(masters=["Regular", "Bold"]); icp("3253b two masters: marked          ", {"pairs": [["Q", "J"]]})
 ic_setup({K: "not json"}); icp("3253c stored text broken: refused  ", {"pairs": [["Q", "J"]]})
 ic_setup(set="raise"); icp("3253d the assignment raises        ", {"pairs": [["Q", "J"]]})
 ic_setup(set="ignore"); icp("3253e FontLab keeps nothing        ", {"pairs": [["Q", "J"]]}, ("changed", "verified", "count", "fontlab_changed_mark"))
@@ -14526,7 +14545,7 @@ for tag, over in (("3275a the assignment raises   ", dict(set="raise")), ("3275b
 gm_setup(set="raise_second"); gmp("3275i the move's second write raises", _CR, {"group": "geN", "side": "left", "glyphs": ["ge2"], "existing": "move"},
                                   keys=("verified", "changed", "written", "call_error", "reason", "groups_written"))
 gm_setup(refresh_works=False); gmp("3275j FontLab does not catch up   ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("created", "fontlab_caught_up"))
-gm_setup(masters=["Regular", "Bold"]); gmp("3275k two masters: refused        ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("error",))
+gm_setup(masters=["Regular", "Bold"]); gmp("3275k two masters: created        ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("error",))
 gm_setup(count=0); gmp("3275l no font open                ", _CR, {"group": "geN", "side": "right", "glyphs": ["ge1"]}, keys=("open", "error"))
 print("--- members")
 gm_setup(); gmp("3276 geL add ge3 (right in geR)    ", _MB, {"group": "geL", "add": ["ge3"]})
@@ -15700,3 +15719,156 @@ for _m, _a, _v in _sv_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)
     else: setattr(_m, _a, _v)
+
+# ================= v0.269: /debug/mmtrial, ten outline tools on several masters, for a test glyph in an unsaved font (research) =================
+print("\n==== v0.269 /debug/mmtrial ====")
+QT9 = "/debug/mmtrial"
+class _T9Font:
+    def __init__(self, path): self._p = path
+    @property
+    def path(self):
+        if self._p == "raises": raise RuntimeError("path boom")
+        return self._p
+def t9_setup(path="", master="Bold", **cfg):
+    global MMFONT
+    MMFONT = _T9Font(path); mm_setup(master=master, **cfg)
+    ns["_REQUEST_TARGET"]["master"] = None; mm_told(None)
+    for _new, _old in (("mx1a", "mm_a"), ("mx1b", "mm_b"), ("mx1c", "mm_c"), ("mx1d", "mm_d"), ("mxa", "mm_a"), ("my1a", "mm_a")):
+        g = MM["G"][_old]; MM["G"][_new] = MMGlyph(_new, {l: (y._nodes, y._w) for l, y in g._layers.items()}, g._active, g._pkg)
+_t9_saved = {k: ns[k] for k in _mm_keys}; _t9_font = MMFONT
+_t9_upd = [(m, getattr(m, "Update", None)) for m, _u in _mm_mods]
+for tag, q in (("3654a read only      ", ""), ("3654b on=2           ", "?on=2&go=yes"), ("3654c on=1 without go", "?on=1"), ("3654d on=1, go=Yes   ", "?on=1&go=Yes")):
+    print(tag, ":", call(QT9 + q), "| on", ns["_MM_TRIAL"]["on"])
+t9_setup(); c, r = T("mx1a", mm="trial"); print("3655a off: refused as before       :", c, mm_ref(r).get("multi_master_refused"), "| calls", MM["calls"])
+t9_setup(); c, r = T("mm_b", mm="read"); print("3655b off: a read, any glyph, no trial needed (v0.270):", mm_ctx(c), c["layer"].name, "active", c["active"], r, "| calls", MM["calls"])
+print("3656 switched on                   :", call(QT9 + "?on=1&go=yes")[1].get("trial"), "| on", ns["_MM_TRIAL"]["on"])
+t9_setup(); c, r = T("mx1a", mm="trial"); print("3657a aligned glyph                :", mm_ctx(c), r, "| calls", MM["calls"])
+t9_setup(); c, r = T("mx1b", mm="trial"); print("3657b misaligned glyph, aligned    :", mm_ctx(c), r, "| calls", MM["calls"])
+for tag, n, path in (("3657c another name       ", "mm_a", ""), ("3657d mx without a digit ", "mxa", ""), ("3657d2 a digit, not mx  ", "my1a", ""), ("3657e a saved font       ", "mx1a", "C:/x.vfc"),
+                     ("3657f the path raises    ", "mx1a", "raises")):
+    for how in ("trial", "create"):
+        t9_setup(path=path); c, r = T(n, create_layer=how == "create", mm=how)
+        print(tag, how, ":", c, mm_ref(r).get("multi_master_refused"), "| calls", MM["calls"])
+t9_setup(); c, r = T("mx1a"); print("3657g a tool not in the trial      :", c, mm_ref(r).get("multi_master_refused"), "| calls", MM["calls"])
+t9_setup(); c, r = T("mx1a", create_layer=True, mm="create"); print("3658a create, a glyph with its layer:", c, mm_ref(r).get("multi_master_refused"), "| calls", MM["calls"])
+t9_setup(); c, r = T("mx1d", create_layer=True, mm="create"); print("3658b create, no Bold layer, not empty:", c, mm_ref(r), "| calls", MM["calls"])
+t9_setup(); mm_told("-"); c, r = T("mx1a", mm="trial"); print("3658c the master check stays        :", c, r.get("master_unconfirmed"), "| calls", MM["calls"])
+S9 = ns["get_glyph_sidebearings"]
+_t9_mr, _t9_lm = ns["_modern_margins_read"], ns["_layer_fontlab_margins"]
+ns["_modern_margins_read"] = lambda w, tr: (MM["calls"].append(("glyph margins", w._n)) or {"lsb": 50.0, "rsb": 60.0, "advance": 600.0}, None)
+ns["_layer_fontlab_margins"] = lambda layer: MM["calls"].append(("layer margins", layer._name)) or MM["cfg"].get("lm", {"lsb": 10.0, "rsb": 20.0, "advance": 500.0})
+def t9_tr(): ns["_trymetrics_transform"] = lambda: (object(), "stub")
+t9_setup(); mm_told("-"); t9_tr(); print("3659a sidebearings, the active layer:", S9("mx1a"), "| calls", MM["calls"])
+t9_setup(); mm_told("-"); t9_tr(); print("3659b another layer active, left so :", S9("mx1b"), "| calls", MM["calls"], "| active", MM["G"]["mx1b"]._active)
+t9_setup(lm=None); t9_tr(); print("3659c its box unreadable            :", S9("mx1b"))
+t9_setup(); t9_tr(); print("3659d no layer for the master       :", S9("mx1d"), "| calls", MM["calls"])
+ns["_modern_margins_read"], ns["_layer_fontlab_margins"] = _t9_mr, _t9_lm
+print("3660 switched off                  :", call(QT9 + "?on=0&go=yes")[1].get("trial"))
+t9_setup(); c, r = T("mx1a", mm="trial"); print("3660a refused again                :", c, mm_ref(r).get("multi_master_refused"))
+_s9 = "\n".join(l.split("#")[0] for l in src.splitlines())
+print("3661 trial and read call sites:", sorted(_re83.findall(r'\ndef (\w+)\([^\n]*\):(?:(?!\ndef )[\s\S])*?_modern_edit_target\(name, mm="(?:trial|read)"\)', _s9)),
+      "| shipped off:", '_MM_TRIAL = {"on": False}' in src, "| route documented:", "/debug/mmtrial        [on=0|1&go=yes]" in src)
+MMFONT = _t9_font
+ns.update(_t9_saved)
+for m, _u in _t9_upd: m.Update = _u
+
+# ================= v0.271: the trial for the kerning tools, and /debug/mmkern (research) =================
+print("\n==== v0.271 kerning on several masters: trial and probe ====")
+K1 = {"calls": [], "cfg": {}}
+class K1Groups:
+    def __init__(self, m): self._m = m
+    def __len__(self): return len(K1["groups"][self._m])
+    def __getattr__(self, n):
+        K1["calls"].append(("FORBIDDEN group", n)); raise AttributeError(n)
+    def items(self):
+        K1["calls"].append(("items", self._m))
+        if K1["cfg"].get("items_raise") == self._m: raise RuntimeError("items boom")
+        return [(n, (list(g), s)) for n, (s, g) in K1["groups"][self._m].items()]
+class K1Kern:
+    def __init__(self, m): self._m = m
+    def __len__(self): return len(K1["table"][self._m])
+    def __getattr__(self, n):
+        K1["calls"].append(("FORBIDDEN kerning", n)); raise AttributeError(n)
+    @property
+    def groups(self): return K1Groups(self._m)
+    def get(self, key):
+        K1["calls"].append(("get", self._m, key)); return K1["table"][self._m].get(key)
+class K1Pkg:
+    masters = ["Regular", "Bold"]; master = "Bold"
+    def kerning(self, m):
+        if K1["cfg"].get("kerning_raise") == m: raise RuntimeError("kerning boom")
+        return K1Kern(m)
+    def getAllGroups(self):
+        K1["calls"].append(("getAllGroups",)); return [(True, "mx2L", 7, 0, ["mx2a", "mx2b"])]
+class K1Glyph:
+    def __init__(self, n): self.name = n; self.kerningLeft = 7 if n in ("mx2a", "mx2b") else 0; self.kerningRight = 0
+_k1_saved = {k: ns[k] for k in ("_kern_table_target", "_note_request_font")}
+_k1_mods = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont")]
+def k1_setup(names=(".notdef", "mx2a", "mx2b", "mx2c"), path="", masters=("Regular", "Bold"), on=False, calls=0, **cfg):
+    K1["cfg"] = cfg; K1["calls"] = []; ns["_MM_TRIAL"]["on"] = on; ns["_MMKERN"]["calls"] = calls
+    K1["groups"] = {"Regular": {}, "Bold": {"mx2L": ("KernLeft", ["mx2a", "mx2b"])}}
+    K1["table"] = {"Regular": {}, "Bold": {(("mx2L", True), ("mx2c", False)): -40.0}}
+    gl = [K1Glyph(n) for n in names]; font = _T9Font(path)
+    K1["target"] = {"font": font, "pkg": K1Pkg(), "masters": list(masters), "master": "Bold", "kerning": K1Kern("Bold"), "by_name": {g.name: g for g in gl}, "glyphs": gl, "matched_by": "font id"}
+    ns["_kern_table_target"] = lambda f, c: (K1["target"], None); ns["_note_request_font"] = lambda f, c: None
+    for m in _tf_mods: m.CountFonts = lambda: 1; m.CurrentFont = lambda: font
+QK1 = "/debug/mmkern?entries=@mx2L:mx2c,mx2a:mx2c&glyphs=mx2a,mx2c,mx2z"
+k1_setup(); print("3663a no go                :", call(QK1), "| calls", K1["calls"])
+k1_setup(); print("3663b go                   :", call(QK1 + "&go=yes")); print("      calls:", K1["calls"])
+for tag, q, kw in (("3663c a real glyph in the font", QK1, {"names": ("mx2a", "A")}), ("3663d a saved font          ", QK1, {"path": "C:/x.vfc"}), ("3663e the cap               ", QK1, {"calls": 20}),
+                   ("3663f a bad entry           ", "/debug/mmkern?entries=a", {}), ("3663g a bad glyph name      ", "/debug/mmkern?glyphs=A", {})):
+    k1_setup(**kw); print(tag, ":", call(q + "&go=yes"), "| calls", K1["calls"])
+k1_setup(kerning_raise="Regular"); print("3663h one master unreadable:", call("/debug/mmkern?go=yes")[1]["masters"])
+k1_setup(items_raise="Bold"); print("3663i items() raises       :", call("/debug/mmkern?go=yes")[1]["masters"]["Bold"])
+print("3664 the switch is not needed for the probe, nothing forbidden touched:", ns["_MM_TRIAL"]["on"], [c for c in K1["calls"] if "FORBIDDEN" in c[0]],
+      "| documented:", "/debug/mmkern         go=yes" in src)
+ns["_MM_TRIAL"]["on"] = False; ns.update(_k1_saved)
+for m, a, v in _k1_mods:
+    if v is None: delattr(m, a)
+    else: setattr(m, a, v)
+
+# ================= v0.272: a glyph's groups from the master's own groups; the kerning tools on several masters =================
+print("\n==== v0.272 groups by master ====")
+mm_setup(); mm_told("-"); print("3116 kerning writes, two masters, master not named yet:", {k: (v[:70] if isinstance(v, str) else v) for k, v in ns["_kern_master_check"](_kt).items()})
+mm_told(None); print("3116b no header (older server):", ns["_kern_master_check"](_kt), "| one master:", (mm_told("-"), ns["_kern_master_check"]({"masters": ["Regular"], "master": "Regular"}))[1]); mm_told(None)
+print("3116c master check calls (removal, group edit):", src.count("= _kern_master_check(target)"), "| refusals left in the kerning tools:", src.count("_kern_mm_refusal"))
+class E2Groups:
+    def __init__(self, items): self._i = items
+    def items(self):
+        E2["items"] += 1
+        if isinstance(self._i, Exception): raise self._i
+        return self._i
+class E2Kern:
+    def __init__(self, items, table): self.groups = E2Groups(items); self._t = table
+    def get(self, key): return self._t.get(key)
+class E2Glyph:
+    def __init__(self, l=0, r=0): self.kerningLeft, self.kerningRight = l, r
+class E2Pkg:
+    def getAllGroups(self): E2["list"] += 1; return [(True, "L1", 11, 0, ["a"]), (True, "L2", 12, 0, ["a"]), (True, "R1", 21, 0, ["b"])]
+_L1, _L2, _R1, _B1 = ("L1", (["a"], "KernLeft")), ("L2", (["a"], "KernLeft")), ("R1", (["b"], "KernRight")), ("B1", (["a", "b"], "KernBothSide"))
+_E2T = {(("L1", True), ("R1", True)): -60.0, (("L2", True), ("R1", True)): -70.0, (("B1", True), ("B1", True)): -5.0}
+def e2(tag, items, ids=(0, 0), current=True, pairs=(("a", "b"),)):
+    global E2
+    E2 = {"items": 0, "list": 0}; k = E2Kern(items, _E2T); by = {"a": E2Glyph(l=ids[0]), "b": E2Glyph(r=ids[1])}
+    cache = {"kerning": k, "current": current}
+    print(tag, ":", [ns["_kern_effective"](k.get, by, E2Pkg(), cache, l, r) for l, r in pairs], "| items", E2["items"], "| getAllGroups", E2["list"])
+e2("3665a ids still 0 (the panel closed, 3306)", [_L1, _R1])
+e2("3665b ids of an old group                ", [_L1, _R1], ids=(12, 21))
+e2("3665c another master's table             ", [_L1, _R1], ids=(12, 0), current=False)
+e2("3665d no group                           ", [], ids=(11, 21))
+e2("3665e two left groups, the id decides    ", [_L1, _L2, _R1], ids=(12, 21))
+e2("3665f two, the id names neither          ", [_L1, _L2, _R1], ids=(0, 21))
+e2("3665f2 two, the id names another group   ", [_L1, _L2, _R1], ids=(21, 21))
+e2("3665g two, another master               ", [_L1, _L2, _R1], ids=(12, 21), current=False)
+e2("3665h a both group on both sides         ", [_B1])
+e2("3665i one items() for three pairs        ", [_L1, _R1], pairs=(("a", "b"), ("b", "a"), ("a", "a")))
+e2("3665j items() fails: the ids stand in    ", RuntimeError("boom"), ids=(11, 21))
+e2("3665k the same on another master         ", RuntimeError("boom"), ids=(11, 21), current=False)
+e2("3665l a side not known                   ", [("L1", (["a"], "Odd")), _R1], ids=(11, 21), current=False)
+e2("3665m a malformed entry                  ", [_L1, _R1, ("x",)], ids=(11, 21), current=False)
+e2("3665n a group listed twice               ", [_L1, _L1, _R1], ids=(11, 21), current=False)
+for _tg, _cur, _want in ((None, None, True), ("Regular", "Regular", True), ("Regular", "Bold", False)):
+    ns["_REQUEST_TARGET"].update(master=_tg, current=_cur); print("3666 cache, named", _tg, "current", _cur, ":", ns["_kern_groups_cache"](None)["current"] is _want)
+ns["_REQUEST_TARGET"].update(master=None, current=None)
+_ct = ns["_kge_removal_text"]("g", {"side": "left", "members": ["a"]}, "keep", "Bold").split("(Kerning")[0]; print("3667 the removal question names the master:", _ct, "| one master:", ns["_kge_removal_text"]("g", {"side": "left", "members": ["a"]}, "keep").split("(Kerning")[0])
+print("3668 every kerning tool looks groups up by master:", src.count("groups = _kern_groups_cache("), "| no bare cache left:", "_kern_effective(getter, by_name, pkg, {}" not in src)
