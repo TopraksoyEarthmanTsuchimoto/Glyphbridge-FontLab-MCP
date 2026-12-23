@@ -5264,5 +5264,42 @@ _u66 = _st66(changed="unknown"); c66("80h2 Bold: not known", "insert_nodes", ([_
 s63._CHANGES.update(package=0, package_unsure=0); c66("80h3 counted", "insert_nodes", ([_n66],), _NI, dict(_st66(), changed="unknown"), all_masters=True, keep=("changed",)); print("     ", s63._CHANGES["package"], s63._CHANGES["package_unsure"]); c66("80h4 counted once", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66), all_masters=True, keep=("inserted",)); print("     ", s63._CHANGES["package"], s63._CHANGES["package_unsure"])
 c66("80k one master not marked", "insert_nodes", ([_n66],), _NI, all66("inserted", dict(_ins66, Regular=dict(_ins66["Regular"], fontlab_changed_mark={"called": False, "reason": "x"}))), all_masters=True, keep=("fontlab_changed_mark", "save_question_note"))
 c66("80l FontLab's master moved", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66, current_master_unchanged=False, current_master_note="It moved."), all_masters=True, keep=("current_master_unchanged", "current_master_note"))
-print("81 the seven tools:", all("all_masters (optional)" in getattr(srv, t).__doc__ and "unless all_masters is true" in getattr(srv, t).__doc__ for t in srv._ALL_TOOLS), len(srv._ALL_TOOLS), "| no other:", [n for n, f in vars(srv).items() if callable(f) and "all_masters (optional)" in (getattr(f, "__doc__", None) or "") and n not in srv._ALL_TOOLS], "| placeholder left:", [t for t in srv._ALL_TOOLS if "ALL_MASTERS_PARAM" in getattr(srv, t).__doc__], "| asks first:", "ask before the edit" in srv.ALL_MASTERS_NOTE)
+print("81 the seven tools:", all("all_masters (optional)" in getattr(srv, t).__doc__ and "unless all_masters is true" in getattr(srv, t).__doc__ for t in srv._ALL_TOOLS), len(srv._ALL_TOOLS), "| no other:", [n for n, f in vars(srv).items() if callable(f) and "all_masters (optional)" in (getattr(f, "__doc__", None) or "") and n not in srv._ALL_TOOLS + srv._ALL_MORE_TOOLS], "| placeholder left:", [t for t in srv._ALL_TOOLS if "ALL_MASTERS_PARAM" in getattr(srv, t).__doc__], "| asks first:", "ask before the edit" in srv.ALL_MASTERS_NOTE)
+# ---- v0.151: all_masters on remove_component, expand_transformation and the kerning group writes
+def c74(tag, tool, args, route, body, version="0.301", keep=None, **kw):
+    _O.reqs.clear(); _B66.clear(); s63._MASTER_SEEN.clear(); s63._EXPECT_SEEN.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", route)] = (body, {})
+    try: r = getattr(s63, tool)(*args, **kw)
+    except ToolError as e: r = "refused: " + str(e)
+    if isinstance(r, dict) and keep: r = {k: r.get(k) for k in keep if k in r}
+    print(tag, "->", r, "| sent", [(p, m) for v, p, m in _O.reqs if v == "POST"], "| body", _B66, "| left over", s63._ALL_MASTERS, s63._TARGET["name"])
+    return r
+_CRM, _EXP, _GRN, _GRM, _GCR, _GMB = ("/glyph/component/remove", "/glyph/expand", "/kerning/group/rename", "/kerning/group/remove", "/kerning/group/create", "/kerning/group/members")
+_rm74 = lambda x, **k: dict({"open": True, "removed": True, "verified": True, "changed": True, "entries": [{"index": 1, "component": "acc", "x": x, "y": 400}], "components_after": [], "advance_width_after": 500.0, "fontlab_changed_mark": _mk66}, **k)
+_all74 = dict({"open": True, "name": "a", "all_masters": True, "changed": True, "removed": True, "verified": True, "read_from": "Regular", "masters": list(_W66), "per_master": {m: _rm74(x) for m, x in zip(_W66, (157, 182, 166))}})
+_args74 = ("a", 1, "acc", 157, 400)
+c74("82a remove on every master", "remove_component", _args74, _CRM, _all74, all_masters=True)
+c74("82b refused", "remove_component", _args74, _CRM, {"open": True, "all_masters": True, "changed": False, "removed": False, "reason": "master 'Light': no"}, all_masters=True)
+c74("82c stopped on Bold", "remove_component", _args74, _CRM, dict(_all74, removed=False, verified=False, stopped_at="Bold", not_reached=["Light"], reason="differs", per_master={"Regular": _rm74(157), "Bold": _rm74(182, removed=False)}), all_masters=True, keep=("removed", "changed", "masters_changed", "stopped_at", "not_reached", "reason", "agent_instruction"))
+c74("82d an old listener", "remove_component", _args74, _CRM, _all74, version="0.300", all_masters=True)
+_mx74 = {"m11": 1.0, "m12": 0.0, "m21": 0.0, "m22": 1.0, "dx": 10.0, "dy": 0.0}
+_sh74 = {"index": 0, "matrix": _mx74, "largest_rounding_shift": 0.0, "rounded_nodes": [], "rounded_nodes_count": 0, "half_cases": [], "contours": [0], "expected": []}
+_pre74 = {"open": True, "preview": True, "all_masters": True, "masters": list(_W66), "results": [{"name": "ex", "changed": False, "masters": {"Regular": [_sh74], "Bold": [_sh74], "Light": []}}]}
+r = c74("82e preview on every master", "expand_transformation", (["ex"],), _EXP, _pre74, preview=True, all_masters=True)
+_wr74 = {"open": True, "preview": False, "all_masters": True, "expanded": True, "stopped_at": None, "results": [{"name": "ex", "expanded": True, "changed": True, "shapes": [_sh74],
+         "per_master": {"Regular": {"name": "ex", "expanded": True, "verified": True, "changed": True, "shapes": [_sh74], "fontlab_changed_mark": _mk66}, "Light": {"nothing_to_expand": True, "changed": False}}}]}
+c74("82f expand with apply_with", "expand_transformation", (r["apply_with"],), _EXP, _wr74, all_masters=True)
+c74("82g apply_with without all_masters", "expand_transformation", (r["apply_with"],), _EXP, _wr74)
+c74("82h with a master too", "expand_transformation", (["ex"],), _EXP, _pre74, preview=True, all_masters=True, master="Bold")
+_go74 = lambda flag, **k: dict({"open": True, "all_masters": True, "group": "gS", "masters": list(_W66), "current_master": "Regular", "changed": True, "masters_verified": True, "verified": True, flag: True,
+                              "per_master": {m: {flag: True, "group_after": {"members": ["a"], "side": "left", "member_count": 1, "confirmed": True}, "fontlab_changed_mark": _mk66} for m in _W66}}, **k)
+c74("82i rename", "rename_kerning_group", ("gS", "gS2"), _GRN, _go74("renamed"), all_masters=True)
+c74("82j create", "create_kerning_group", ("gS", "left", ["a"]), _GCR, _go74("created"), all_masters=True, keep=("created", "masters", "verified"))
+c74("82k members", "change_kerning_group_members", ("gS", ["a"]), _GMB, _go74("verified"), all_masters=True, keep=("changed", "added", "verified"))
+c74("82l remove", "remove_kerning_group", ("gS", "delete"), _GRM, _go74("removed"), all_masters=True, keep=("removed", "pairs", "verified"))
+for _t, _b in (("a group differs", {"error": "not the same on every master, so nothing was renamed", "changed": False}), ("stopped", dict(_go74("renamed"), renamed=False, masters_verified=False, stopped_at="Bold", not_reached=["Light"], reason="differs", before={"Regular": "left: a"}))):
+    c74("82m " + _t, "rename_kerning_group", ("gS", "gS2"), _GRN, dict({"open": True, "all_masters": True, "group": "gS"}, **_b), all_masters=True)
+c74("82n No", "remove_kerning_group", ("gS", "delete"), _GRM, {"open": True, "all_masters": True, "group": "gS", "user_declined": True, "removed": False, "changed": False}, all_masters=True)
+c74("82o a group with a master too", "rename_kerning_group", ("gS", "gS2"), _GRN, _go74("renamed"), all_masters=True, master="Bold")
+c74("82p not read back", "rename_kerning_group", ("gS", "gS2"), _GRN, dict(_go74("renamed"), renamed=False, masters_verified=False, changed="unknown", stopped_at="Regular", not_reached=["Bold", "Light"], reason="not read back", per_master={"Regular": {"changed": "unknown"}}, before={"Regular": "left: a"}), all_masters=True)
+print("83 the six tools:", all("all_masters (optional)" in getattr(srv, t).__doc__ for t in srv._ALL_MORE_TOOLS), "| under 4096:", all(len(getattr(srv, t).__doc__) < 4096 for t in srv._ALL_MORE_TOOLS))
 _O63.open = _open66

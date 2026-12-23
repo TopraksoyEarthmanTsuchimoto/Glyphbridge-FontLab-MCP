@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.300)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.302)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -150,6 +150,8 @@ v0.296: while the person has #instance selected, FontLab gives it as the current
 instead of working on the preview (_preview_refusal).
 v0.297: one edit on every master ("all_masters": true in the body of the seven routes of _ALL_TOOLS): refused unless all masters match,
 checked on every master before the first change, then made on each (all_masters_edit).
+v0.301: "all_masters" also on /glyph/component/remove, /glyph/expand and the four /kerning/group/ writes: each with its own
+condition on the masters (the same elements; the same group), since none of them names node numbers.
 v0.298: insert_nodes takes the last segment of an open contour; it was refused, because getT of the contour's last node gives the t of the
 node before it (3583): the end of that segment is read from paramT1, as for the closing segment.
 v0.299: research only: stage=removeshape of /debug/tryedit also on a font with several masters (the current master) and on glyphs named mx
@@ -601,7 +603,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.300"
+VERSION = "0.302"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -5139,6 +5141,8 @@ def remove_components(name, entries, form):
             return _done(dict(base, reason=(f"the shape at index {i} names {named!r}, not {tel[i].get('component_glyph')!r} as read before"
                                             if err2 is None else f"the shape at index {i} could not be checked ({err2})") + ": nothing was changed"))
     base["removal_order"] = order
+    if _ALL_MASTERS["check"]:       # v0.301: every check passed, nothing touched
+        return _done({"open": True, "check_passed": True, "elements_before": base["elements_before"]})
     others = _mm_others(w, ctx)     # v0.273
     called, returned = [], []
     for i in order:
@@ -7337,6 +7341,540 @@ def _all_masters_asked(path, body):
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None                                 # the route itself says so
     return payload if isinstance(payload, dict) and "all_masters" in payload else None
+
+
+# --------------------------------------------------------------------------
+# v0.301: "all_masters": true on remove_component, expand_transformation and the four kerning group writes (the user's choices of
+# 2026-12-23, DECISIONS.md). None of them names node numbers, so each has its own condition on the masters instead of a node match:
+# removal and expansion need the same elements (count, kind, component source) on every master; a group edit needs the same group on
+# every master (its side and members), a new group a name free on every master, and the same conflicts with other groups. Everything
+# is checked on every master before the first change (the tool's own function in "check" mode), then made master by master with that
+# function, by master name. It stops at the first master that fails; nothing is put back. No FontLab call of its own.
+# --------------------------------------------------------------------------
+
+_ALL_MORE = frozenset({"/glyph/component/remove", "/glyph/expand", "/kerning/group/rename", "/kerning/group/remove",
+                       "/kerning/group/create", "/kerning/group/members"})
+
+
+def _all_more_asked(path, body):
+    """The parsed body when this request has "all_masters" on a route of _ALL_MORE, else None."""
+    if path not in _ALL_MORE or b'"all_masters"' not in body:
+        return None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None                                 # the route itself says so
+    return payload if isinstance(payload, dict) and "all_masters" in payload else None
+
+
+def _all_masters_of(name):
+    """(masters info, None) for one glyph, or (None, reason). Read only."""
+    font = _open_font()
+    if font is None:
+        return None, "no font is open"
+    glyph = _find_glyph(font, name)
+    if glyph is None:
+        return None, f"no glyph named {name!r}"
+    try:
+        w, _how = _modern_wrapper(glyph, font)
+        mi = _glyph_masters(w)
+    except Exception as exc:
+        return None, f"the glyph's masters could not be reached ({exc})"
+    if "error" in mi:
+        return None, mi["error"]
+    return mi, None
+
+
+def _all_elements(name):
+    """(elements of the glyph's layer on the master in _REQUEST_TARGET, None) or (None, reason). Read only."""
+    ctx, refusal = _modern_edit_target(name, mm="ok")
+    if ctx is None:
+        return None, str(refusal.get("reason") or refusal.get("error") or "the glyph could not be read")
+    _state, layer = _tryshape_modern_state(ctx["w"])
+    if layer is None:
+        return None, "the glyph has no modern active layer"
+    tel = _trycomp_elements(layer)
+    if isinstance(tel, dict):
+        return None, f"the glyph's elements could not be read ({tel['error']})"
+    return tel, None
+
+
+def _all_element_key(e):
+    return (e.get("is_component"), e.get("is_composite"), e.get("component_glyph") if e.get("is_component") else None)
+
+
+def _all_element_text(tel):
+    return ", ".join(f"component of {e.get('component_glyph')!r}" if e.get("is_component") else "shape" for e in tel) or "no element"
+
+
+def _all_differ(name, masters, per):
+    """None when every master's elements correspond, else the refusal text naming the first that differs."""
+    first = masters[0]
+    want = [_all_element_key(e) for e in per[first]]
+    for m in masters[1:]:
+        if [_all_element_key(e) for e in per[m]] != want:
+            return (f"{name}: the masters do not hold the same elements in the same order ({first!r}: {_all_element_text(per[first])}; "
+                    f"{m!r}: {_all_element_text(per[m])}), so an element number may not name the same one")
+    return None
+
+
+def _all_check_run(fn):
+    """fn() with the edit functions stopping before their first change."""
+    _ALL_MASTERS["check"] = True
+    try:
+        return fn()
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    finally:
+        _ALL_MASTERS["check"] = False
+
+
+def _all_refusal_text(reply):
+    return str(reply.get("reason") or reply.get("error") or "the check gave no answer")
+
+
+def _all_call(fn):
+    """One master's edit; an exception leaves what it changed unknown."""
+    try:
+        reply = fn()
+    except Exception as exc:
+        return {"changed": "unknown", "reason": f"{type(exc).__name__}: {exc}"}
+    if "changed" in reply and reply["changed"] is None:      # v0.302: not read back is not "unchanged"
+        reply = dict(reply, changed="unknown")
+    return reply
+
+
+def _all_changed(done):
+    """True, False or "unknown" over the per-master replies. A tool's own refusal carries no "changed": nothing was called there."""
+    if any(r.get("changed") is True for r in done.values()):
+        return True
+    return "unknown" if any(r.get("changed") == "unknown" for r in done.values()) else False
+
+
+def all_masters_remove_components(payload):
+    """(status, reply) of remove_component on every master. The entries are the source master's; each other master's own offsets."""
+    single = "components" not in payload
+    keys = {"name", "index", "component", "x", "y"} if single else {"name", "components"}
+    if set(payload) != keys:
+        return 400, {"error": 'the body must be an object with exactly "name", "index", "component", "x" and "y", or "name" and "components"'}
+    raw = [{k: payload[k] for k in ("index", "component", "x", "y")}] if single else payload["components"]
+    name = payload.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return 400, {"error": '"name" must be a non-empty string'}
+    name = name.strip()
+    if (not isinstance(raw, list) or not raw or not all(
+            isinstance(c, dict) and set(c) == {"index", "component", "x", "y"} and type(c["index"]) is int and c["index"] >= 0
+            and isinstance(c["component"], str) and c["component"].strip()
+            and all(type(c[k]) in (int, float) and c[k] == c[k] and abs(c[k]) <= 2 * _COMP_OFFSET_MAX for k in ("x", "y")) for c in raw)
+            or len({c["index"] for c in raw}) != len(raw)):
+        return 400, {"error": 'each component is {"index": a whole number from 0, once, "component": a name, "x": number, "y": number}'}
+    entries = [dict(c, component=c["component"].strip()) for c in raw]
+    form = "single" if single else "list"
+    asked = _REQUEST_TARGET["master"]
+    base = {"open": True, "name": name, "all_masters": True, "changed": False, "removed": False}
+    _ALL_MASTERS.update(on=True, check=False, answer=None)
+    try:
+        mi, why = _all_masters_of(name)
+        if why is not None:
+            return 200, dict(base, reason=why + ": nothing was changed")
+        if not _several_masters(mi):
+            _ALL_MASTERS["on"] = False
+            return 200, remove_components(name, entries, form)
+        source, masters = mi["master"], list(mi["masters"])
+        _REQUEST_TARGET["current"] = current = mi.get("current_master") or source
+        base.update(read_from=source, masters=masters, current_master=current)
+        order = [source] + [m for m in masters if m != source]
+        per = {}
+        for m in order:
+            _REQUEST_TARGET["master"] = m
+            per[m], why = _all_elements(name)
+            if why is not None:
+                return 200, dict(base, master_refused=m, reason=f"master {m!r}: {why}: nothing was changed")
+        differ = _all_differ(name, order, per)
+        if differ is not None:
+            return 200, dict(base, reason=differ[len(name) + 2:] + ": nothing was changed")
+        named = {e["index"] for e in entries}
+        for e in entries:
+            src = e["component"]
+            copies = [i for i, el in enumerate(per[source]) if el.get("is_component") and el.get("component_glyph") == src]
+            if len(copies) > 1 and not set(copies) <= named:
+                return 200, dict(base, reason=(f"{src!r} is a component of this glyph {len(copies)} times (elements {', '.join(map(str, copies))}) "
+                                               "and not all of them are named; which copy is which cannot be told across masters: name all of "
+                                               "them, or remove one master at a time with master: nothing was changed"))
+        bodies = {source: entries}
+        for m in order[1:]:
+            moved = []
+            for e in entries:
+                el = per[m][e["index"]] if e["index"] < len(per[m]) else {}
+                matrix = el.get("matrix") if isinstance(el.get("matrix"), dict) else {}
+                if not all(isinstance(matrix.get(k), float) for k in ("dx", "dy")):
+                    moved.append(dict(e))          # the source master's own check refuses a wrong index before this is used
+                else:
+                    moved.append(dict(e, x=matrix["dx"], y=matrix["dy"]))
+            bodies[m] = moved
+        for m in order:
+            _REQUEST_TARGET["master"] = m
+            reply = _all_check_run(lambda: remove_components(name, bodies[m], form))
+            if reply.get("check_passed") is not True:
+                return 200, dict(base, master_refused=m, reason=f"master {m!r}: {_all_refusal_text(reply)}")
+        done, stopped = {}, None
+        for m in masters:
+            _REQUEST_TARGET["master"] = m
+            done[m] = _all_call(lambda: remove_components(name, bodies[m], form))
+            if done[m].get("removed") is not True:
+                stopped = m
+                break
+        out = dict(base, found=True, changed=_all_changed(done), removed=stopped is None, verified=stopped is None, per_master=done)
+        if any(r.get("synced_with_fontlab") is False for r in done.values()):
+            out["synced_with_fontlab"] = False
+        report = _target_master_report()
+        if report:
+            out.update(report)
+        if stopped is not None:
+            out.update(stopped_at=stopped, reason=_all_refusal_text(done[stopped]), not_reached=[m for m in masters if m not in done],
+                       before={m: per[m] and _comp_after(per[m]) for m, r in done.items() if r.get("changed", False) is not False})
+        return 200, out
+    finally:
+        _ALL_MASTERS.update(on=False, check=False, answer=None)
+        _REQUEST_TARGET["master"] = asked
+
+
+def all_masters_expand(payload):
+    """(status, reply) of expand_transformation on every master. A write names, per glyph, every master's shapes with their transforms."""
+    if set(payload) - {"glyphs", "preview"} or type(payload.get("preview", False)) is not bool:
+        return 400, {"error": 'the body is an object with "glyphs", "preview" and "all_masters" only'}
+    preview, glyphs = payload.get("preview", False), payload.get("glyphs")
+    if not isinstance(glyphs, list) or not (1 <= len(glyphs) <= _EXPAND_GLYPHS_MAX):
+        return 400, {"error": f'"glyphs" must be a list of 1 to {_EXPAND_GLYPHS_MAX} glyphs'}
+    seen, entries = set(), []
+    for g in glyphs:
+        # a preview takes names (with "masters", it checks those shapes: a long list, checked before its first batch is written)
+        forms = ({"name"}, {"name", "masters"}, {"name", "shapes"}) if preview else ({"name", "masters"}, {"name", "shapes"})
+        if not isinstance(g, dict) or set(g) not in forms or not isinstance(g["name"], str) or not g["name"].strip() or g["name"].strip() in seen:
+            return 400, {"error": "each glyph is an object with " + ('"name", optionally "masters"' if preview else '"name" and "masters"')
+                                  + ", each once"}
+        seen.add(g["name"].strip())
+        per = None
+        if "masters" in g:
+            per = g["masters"]
+            ok = isinstance(per, dict) and per and all(
+                isinstance(v, list) and len(v) <= _EXPAND_SHAPES_MAX and len({s.get("index") for s in v if isinstance(s, dict)}) == len(v)
+                and all(isinstance(s, dict) and set(s) == {"index", "matrix"} and type(s["index"]) is int and 0 <= s["index"] <= _TRYEDIT_SHAPE_MAX
+                        and isinstance(s["matrix"], dict) and set(s["matrix"]) == set(_MOVE_IDENTITY)
+                        and all(type(x) in (int, float) and x == x and abs(x) <= 20000 for x in s["matrix"].values()) for s in v)
+                for v in per.values())
+            if not ok:
+                return 400, {"error": '"masters" maps each master\'s name to its shapes, each {"index", "matrix": {m11, m12, m21, m22, dx, dy}}'}
+            per = {m: sorted(({"index": s["index"], "matrix": {k: float(x) for k, x in s["matrix"].items()}} for s in v), key=lambda s: s["index"])
+                   for m, v in per.items()}
+        plain_shapes = g.get("shapes")
+        if "shapes" in g:          # v0.302: checked like each master's list
+            ok = isinstance(plain_shapes, list) and 1 <= len(plain_shapes) <= _EXPAND_SHAPES_MAX and all(
+                isinstance(s, dict) and set(s) == {"index", "matrix"} and type(s["index"]) is int and 0 <= s["index"] <= _TRYEDIT_SHAPE_MAX
+                and isinstance(s["matrix"], dict) and set(s["matrix"]) == set(_MOVE_IDENTITY)
+                and all(type(x) in (int, float) and x == x and abs(x) <= 20000 for x in s["matrix"].values()) for s in plain_shapes)
+            if not ok or len({s["index"] for s in plain_shapes}) != len(plain_shapes):
+                return 400, {"error": '"shapes" is a list of {"index", "matrix": {m11, m12, m21, m22, dx, dy}}, each index once'}
+            plain_shapes = sorted(({"index": s["index"], "matrix": {k: float(x) for k, x in s["matrix"].items()}} for s in plain_shapes),
+                                  key=lambda s: s["index"])
+        entries.append({"name": g["name"].strip(), "masters": per, "shapes": plain_shapes})
+    if _open_font() is None:
+        return 200, {"open": False}
+    asked = _REQUEST_TARGET["master"]
+    _ALL_MASTERS.update(on=True, check=False, answer=None)
+    try:
+        mi, why = _all_masters_of(entries[0]["name"])
+        if why is None and not _several_masters(mi):
+            _ALL_MASTERS["on"] = False
+            if not preview:
+                for e in entries:
+                    if e["shapes"] is None:
+                        e["shapes"] = e["masters"].get(mi["master"])
+            if not preview and not all(e["shapes"] for e in entries):
+                return 200, {"open": True, "preview": False, "refused": True, "reason": "the request names no shape on the font's one "
+                             "master: read the glyph again with a preview: nothing was changed",
+                             "results": [{"name": e["name"], "changed": False, "reason": "no shape named"} for e in entries]}
+            plain = [{"name": e["name"], "shapes": e["shapes"]} for e in entries]
+            return 200, expand_transformations(plain, preview)
+        masters = list(mi["masters"]) if why is None else []
+        current = (mi.get("current_master") or mi["master"]) if why is None else None
+        _REQUEST_TARGET["current"] = current
+        refused, checked = {}, {}
+        for e in entries:
+            name = e["name"]
+            if why is not None:
+                refused[name] = why
+                continue
+            if e["masters"] is None and (e["shapes"] is not None or not preview):
+                refused[name] = ("the request names one master's shapes, the font has several: preview again with all_masters and use its "
+                                 "apply_with")
+                continue
+            if e["masters"] is not None and set(e["masters"]) != set(masters):
+                refused[name] = (f"the request names the masters {sorted(e['masters'])}, the font has {sorted(masters)}: read the glyph again "
+                                 "with a preview")
+                continue
+            plans, per = {}, {}
+            for m in masters:
+                _REQUEST_TARGET["master"] = m
+                chk, problem = _expand_check(name, None if e["masters"] is None else e["masters"][m], allow_none=True)
+                if chk is None:
+                    refused[name] = f"master {m!r}: {problem}"
+                    break
+                plans[m], per[m] = chk, chk["tel"]
+            if name in refused:
+                continue
+            differ = _all_differ(name, masters, per)
+            if differ is not None:
+                refused[name] = differ[len(name) + 2:]      # the row names the glyph already
+            elif not any(c["plan"] for c in plans.values()):
+                refused[name] = "no plain shape of the glyph carries a transform on any master: there is nothing to expand"
+            else:
+                checked[name] = plans
+        base = {"open": True, "preview": preview, "all_masters": True, "masters": masters, "current_master": current}
+        if refused:
+            rows = [{"name": e["name"], "changed": False,
+                     "reason": refused.get(e["name"], "not attempted: another glyph of this request was refused")} for e in entries]
+            return 200, dict(base, refused=True, results=rows,
+                             reason="; ".join(f"{n}: {r}" for n, r in refused.items()) + ": nothing was changed")
+        if preview:
+            rows = []
+            for e in entries:
+                per = {m: [_expand_plan_view(p) for p in c["plan"]] for m, c in checked[e["name"]].items()}
+                rows.append({"name": e["name"], "changed": False, "masters": per, "shapes": [s for v in per.values() for s in v]})
+            return 200, dict(base, results=rows)
+        results, stopped = [], None
+        for e in entries:
+            name = e["name"]
+            if stopped is not None:
+                results.append({"name": name, "changed": False, "reason": f"not attempted: the expansion of {stopped!r} was not verified"})
+                continue
+            done, at = {}, None
+            for m in masters:
+                if not e["masters"][m]:
+                    done[m] = {"nothing_to_expand": True, "changed": False}
+                    continue
+                _REQUEST_TARGET["master"] = m
+                chk, problem = _expand_check(name, e["masters"][m], allow_none=True)      # read again right before its own change
+                done[m] = ({"changed": False, "reason": problem} if chk is None
+                           else _all_call(lambda: _expand_write(name, chk)))
+                if done[m].get("expanded") is not True:
+                    at = m
+                    break
+            row = {"name": name, "expanded": at is None, "changed": _all_changed(done), "per_master": done,
+                   "shapes": [s for r in done.values() for s in r.get("shapes") or []]}
+            if any(r.get("synced_with_fontlab") is False for r in done.values()):
+                row["synced_with_fontlab"] = False
+            if at is not None:
+                row.update(stopped_at_master=at, reason=f"master {at!r}: " + str(done[at].get("reason") or done[at].get("error")
+                                                                                  or "the expansion was not verified"),
+                           not_reached=[m for m in masters if m not in done])
+                stopped = name
+            results.append(row)
+        return 200, dict(base, results=results, stopped_at=stopped, expanded=stopped is None)
+    finally:
+        _ALL_MASTERS.update(on=False, check=False, answer=None)
+        _REQUEST_TARGET["master"] = asked
+
+
+# route: (the keys the body needs, the optional ones, the reply's success flag, what was not done)
+_ALL_GROUPS = {"/kerning/group/rename": (("group", "new_name"), (), "renamed", "renamed"),
+               "/kerning/group/remove": (("group", "pairs"), ("dialog_seconds",), "removed", "removed"),
+               "/kerning/group/create": (("group", "side", "glyphs"), ("existing",), "created", "created"),
+               "/kerning/group/members": (("group",), ("add", "remove", "existing"), "verified", "changed")}
+
+
+def _all_group_op(path, payload, seconds):
+    if path == "/kerning/group/rename":
+        return rename_kerning_group(payload["group"], payload["new_name"])
+    if path == "/kerning/group/remove":
+        return remove_kerning_group(payload["group"], payload["pairs"], seconds)
+    if path == "/kerning/group/create":
+        return create_kerning_group(payload["group"], payload["side"], payload["glyphs"], payload.get("existing"))
+    return change_kerning_group_members(payload["group"], payload.get("add"), payload.get("remove"), payload.get("existing"))
+
+
+def _all_group_state(path, payload):
+    """({master: state}, masters, current master, None), (None, ..) on a font with one master, or (None, None, None, (status, refusal)).
+    A state is what the group, or for a create the new name, is on that master. Each master is read by name, so the master check of a
+    plain write does not apply (every master was asked for). Read only."""
+    count = None
+    try:
+        counter = getattr(fl, "CountFonts", None)
+        got = counter() if callable(counter) else None
+        count = got if type(got) is int else None
+    except Exception:
+        count = None
+    font = fl.CurrentFont() if count != 0 else None
+    if font is None:
+        return None, None, None, (200, {"open": False})
+    verb = _ALL_GROUPS[path][3]
+    target, why = _kern_table_target(font, count) if count else (None, "the number of open fonts could not be read")
+    if target is None:
+        return None, None, None, (200, {"open": True, "error": f"{why}; nothing was {verb}"})
+    masters, current = list(target["masters"]), target["master"]
+    if len(masters) < 2:
+        return None, masters, current, None
+    _REQUEST_TARGET["current"] = current
+    states, contexts = {}, {}
+    for m in masters:
+        _REQUEST_TARGET["master"] = m
+        ctx, refusal = _kge_target(verb)
+        if ctx is None:
+            return None, None, None, (200, dict(refusal, master_refused=m, error=f"master {m!r}: {_all_refusal_text(refusal)}"))
+        read, group = ctx["read"], payload["group"]
+        contexts[m] = ctx
+        if path == "/kerning/group/create":
+            states[m] = "taken" if group in read["items"] or group in read["list"] or group in read["other"] else "free"
+        else:
+            entry = read["items"].get(group)
+            states[m] = None if entry is None else (entry["side"], tuple(sorted(entry["members"])))
+    return (states, contexts), masters, current, None
+
+
+def _all_state_text(state):
+    if state is None:
+        return "no such group"
+    if isinstance(state, str):
+        return state
+    return f"{state[0]}: {', '.join(state[1])}"
+
+
+def _all_groups_prepare(path, payload, seconds):
+    """Everything that must hold before the first change, read afresh. (plan, None); (None, None) on a font with one master; or
+    (None, (status, refusal))."""
+    group, verb = payload["group"], _ALL_GROUPS[path][3]
+    _REQUEST_TARGET["master"] = None
+    found, masters, current, refusal = _all_group_state(path, payload)
+    if refusal is not None:
+        return None, refusal
+    if found is None:
+        return None, None
+    states, contexts = found
+    base = {"open": True, "all_masters": True, "group": group, "masters": masters, "current_master": current, "changed": False}
+    shown = "; ".join(f"{m!r}: {_all_state_text(states[m])}" for m in masters)
+    if path == "/kerning/group/create":
+        taken = [m for m in masters if states[m] != "free"]
+        if taken:
+            return None, (200, dict(base, error=(f"{group!r} is already the name of a group or class on master {', '.join(map(repr, taken))}; "
+                                                 "nothing was created")))
+    elif len(set(states.values())) != 1 or states[masters[0]] is None:
+        return None, (200, dict(base, group_by_master={m: _all_state_text(states[m]) for m in masters},
+                                error=(f"the group {group!r} is not the same on every master ({shown}), so nothing was {verb}. Work on one "
+                                       "master at a time with master")))
+    checks = {}
+    for m in masters:
+        _REQUEST_TARGET["master"] = m
+        reply = _all_check_run(lambda: _all_group_op(path, payload, seconds))
+        if "bad_request" in reply:
+            return None, (400, {"error": reply["bad_request"]})
+        if reply.get("check_passed") is not True:
+            out = dict(base, master_refused=m, error=f"master {m!r}: {_all_refusal_text(reply)}")
+            out.update({k: reply[k] for k in ("conflicts", "existing_needed") if k in reply})
+            return None, (200, out)
+        checks[m] = {k: reply.get(k) for k in ("plan", "conflicts")}
+    if any(checks[m] != checks[masters[0]] for m in masters):
+        listed = "; ".join(f"{m!r}: {', '.join(f'{g} in {o}' for g, o, _s in checks[m]['conflicts'] or []) or 'none'}" for m in masters)
+        return None, (200, dict(base, error=(f"the glyphs' other kerning groups are not the same on every master ({listed}), or those groups "
+                                             f"differ, so nothing was {verb}. Work on one master at a time with master")))
+    return {"states": states, "contexts": contexts, "masters": masters, "current": current, "checks": checks, "base": base}, None
+
+
+def all_masters_groups(path, payload):
+    """(status, reply) of one kerning group write on every master."""
+    keys, optional, flag, verb = _ALL_GROUPS[path]
+    if not (set(keys) <= set(payload) <= set(keys) | set(optional)):
+        return 400, {"error": "the body must be a JSON object with " + " and ".join(f'"{k}"' for k in keys) + " and no unknown key"}
+    if not _kern_name_ok(payload.get("group")):
+        return 400, {"error": "group must be 1 to 63 characters from A-Z a-z 0-9 . _ -"}
+    seconds, serr = _dialog_seconds(payload.get("dialog_seconds"))
+    if serr:
+        return 400, {"error": serr}
+    asked = _REQUEST_TARGET["master"]
+    if asked is not None:
+        return 400, {"error": "a group edit on every master takes no master"}
+    _ALL_MASTERS.update(on=True, check=False, answer=None)
+    try:
+        plan, refusal = _all_groups_prepare(path, payload, seconds)
+        if refusal is not None:
+            return refusal
+        if plan is None:            # one master: the plain edit
+            _REQUEST_TARGET["master"] = asked
+            _ALL_MASTERS["on"] = False
+            result = _all_group_op(path, payload, seconds)
+            return (400, {"error": result["bad_request"]}) if "bad_request" in result else (200, result)
+        masters, base = plan["masters"], plan["base"]
+        out = dict(base)
+        if path == "/kerning/group/remove":
+            before = {"members": list(plan["states"][masters[0]][1]), "side": plan["states"][masters[0]][0]}
+            _REQUEST_TARGET["master"] = None
+            text = _kge_removal_text(payload["group"], before, payload["pairs"], None, masters=masters)
+            dialog = _confirm_group_removal(text, seconds)
+            out["dialog"] = dialog
+            if dialog.get("answer") != "yes":
+                refused = dict(out, pairs=payload["pairs"], removed=False, **_dialog_refusal(dialog, "removal"))
+                if "dialog_error" in refused:
+                    refused["error"] = f"{refused['dialog_error']}; nothing was removed"
+                return 200, refused
+            shown = plan["states"]
+            plan, refusal = _all_groups_prepare(path, payload, seconds)      # the person may have edited while the question was open
+            if plan is None or plan["states"] != shown:
+                status, reply = refusal or (200, dict(out, error="the group or the masters changed while the question was open; nothing was removed"))
+                why = str(reply.get("error") or "the masters changed")
+                return status, dict(reply, dialog=dialog, removed=False, error=f"after the Yes: {why}")
+            _ALL_MASTERS["answer"] = dialog
+        done, stopped = {}, None
+        for m in masters:
+            _REQUEST_TARGET["master"] = m
+            done[m] = _all_call(lambda: _all_group_op(path, payload, seconds))
+            if done[m].get(flag) is not True:
+                stopped = m
+                break
+        # one more look at every master: each call compared only the others it was told to
+        wrong = []
+        if stopped is None:
+            for m in masters:
+                _REQUEST_TARGET["master"] = m
+                ctx, _ref = _kge_target(verb)
+                if ctx is None:
+                    wrong.append(m)
+                    continue
+                items = ctx["read"]["items"]
+                if path == "/kerning/group/rename":
+                    old = plan["states"][m]
+                    now = items.get(payload["new_name"])
+                    ok = payload["group"] not in items and now is not None and (now["side"], tuple(sorted(now["members"]))) == old
+                elif path == "/kerning/group/remove":
+                    ok = payload["group"] not in items
+                else:
+                    ok = all((items.get(n) is not None and sorted(items[n]["members"]) == members) for n, members, _t in plan["checks"][m]["plan"])
+                if not ok:
+                    wrong.append(m)
+        good = stopped is None and not wrong
+        out.update({flag: good, "changed": _all_changed(done), "per_master": done, "masters_verified": good,
+                    "verified": good})
+        for k in ("side", "new_name", "pairs"):
+            if k in payload:
+                out[k] = payload[k]
+        if stopped is not None:
+            out.update(stopped_at=stopped, reason=_all_refusal_text(done[stopped]), not_reached=[m for m in masters if m not in done])
+        elif wrong:
+            out["reason"] = "the re-read of master " + ", ".join(map(repr, wrong)) + " does not show the expected groups"
+        if not good:
+            out["before"] = {m: _all_state_text(plan["states"][m]) for m in masters}
+        return 200, out
+    finally:
+        _ALL_MASTERS.update(on=False, check=False, answer=None)
+        _REQUEST_TARGET["master"] = asked
+
+
+def all_masters_more(path, payload):
+    """(status, reply) for "all_masters": true on a route of _ALL_MORE."""
+    payload = {k: v for k, v in payload.items() if k != "all_masters"}
+    if path == "/glyph/component/remove":
+        return all_masters_remove_components(payload)
+    if path == "/glyph/expand":
+        return all_masters_expand(payload)
+    return all_masters_groups(path, payload)
 
 
 # --------------------------------------------------------------------------
@@ -12648,6 +13186,8 @@ def rename_kerning_group(group, new_name):
         return _kge_reply(ctx, {"error": f"the kerning groups' rename is not reachable ({type(exc).__name__}: {exc}); nothing was renamed"})
     if not callable(renamer):
         return _kge_reply(ctx, {"error": "the kerning groups' rename is not callable; nothing was renamed"})
+    if _ALL_MASTERS["check"]:       # v0.301
+        return {"open": True, "check_passed": True}
     call_error, returned = None, None
     try:
         returned = renamer(group, new_name)
@@ -12703,7 +13243,7 @@ def rename_kerning_group(group, new_name):
     return out
 
 
-def _kge_removal_text(group, before, pairs, master=None):
+def _kge_removal_text(group, before, pairs, master=None, masters=None):
     """The question of the removal dialog, built only from facts of this request (as _deletion_text): the client's name, the font, the
     group, its side and members, and what happens to its kerning entries (GK 1539-1545). v0.272: `master` is given on several masters."""
     who = (f"{_request_client} (via Glyphbridge) is requesting to remove" if _request_client
@@ -12711,6 +13251,8 @@ def _kge_removal_text(group, before, pairs, master=None):
     font = _REQUEST_FONT
     title, tab = _font_title() if font.get("used") else ("", "")
     where = (f' from the font "{title}"' if title else "") + (f" ({tab})" if title and tab else "") + (f", master '{master}' only" if master else "")
+    if masters:                                            # v0.301: one question for every master
+        where += f", on all {len(masters)} masters ({', '.join(repr(m) for m in masters)})"
     if master and _targeted() is not None:                 # v0.291: the person may be looking at another master
         where += f" (FontLab's current master is '{_REQUEST_TARGET['current']}')"
     members = before.get("members") or []
@@ -12743,7 +13285,11 @@ def remove_kerning_group(group, pairs, seconds=_DIALOG_SECONDS_DEFAULT):
         return _kge_reply(ctx, {"error": f"the kerning groups' remove is not reachable ({type(exc).__name__}: {exc}); nothing was removed"})
     if not callable(remover):
         return _kge_reply(ctx, {"error": "the kerning groups' remove is not callable; nothing was removed"})
-    dialog = _confirm_group_removal(_kge_removal_text(group, before, pairs, ctx["target"]["master"] if len(ctx["target"]["masters"]) > 1 else None), seconds)
+    if _ALL_MASTERS["check"]:       # v0.301
+        return {"open": True, "check_passed": True}
+    dialog = _ALL_MASTERS["answer"]     # v0.301: one question for all masters, asked by all_masters_groups
+    if dialog is None:
+        dialog = _confirm_group_removal(_kge_removal_text(group, before, pairs, ctx["target"]["master"] if len(ctx["target"]["masters"]) > 1 else None), seconds)
     if dialog.get("answer") != "yes":   # v0.203: No, no answer in time, or no dialog
         refused = {"group": group, "pairs": pairs, "removed": False, "changed": False, "dialog": dialog}
         refused.update(_dialog_refusal(dialog, "removal"))
@@ -12978,6 +13524,9 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
                                         "conflicts": conflicts})
             plan.append((other, remaining, entry["fontlab_side"]))
             moved.extend({"glyph": g, "from": other} for g in leaving)
+    if _ALL_MASTERS["check"]:       # v0.301
+        return {"open": True, "check_passed": True, "plan": [[n, sorted(m), t] for n, m, t in plan],
+                "conflicts": sorted([c["glyph"], c["group"], c["side"]] for c in conflicts)}
     container, kerning, pkg = ctx["container"], ctx["target"]["kerning"], ctx["target"]["pkg"]
     before_states = {name: _kgm_state(read, name) for name, _m, _t in plan}
     written, call_error = [], None
@@ -13072,7 +13621,7 @@ def create_kerning_group(group, side, glyphs, existing=None):
     if missing:
         return _kge_reply(ctx, {"error": f"not a glyph of the current font: {missing}; nothing was created"})
     out = _kgm_write(ctx, group, side, names, names, existing, True, "created")
-    if "error" not in out:
+    if "error" not in out and "check_passed" not in out:
         out["created"] = out["verified"]
         out["same_name_glyph"] = group in ctx["target"]["by_name"]
     return out
@@ -13114,7 +13663,7 @@ def change_kerning_group_members(group, add, remove, existing=None):
     if not new_members:
         return _kge_reply(ctx, {"error": f"this would leave {group!r} with no member; to remove the group, use remove_kerning_group; nothing was changed"})
     out = _kgm_write(ctx, group, ctx["before"]["side"], new_members, adding, existing, False, "changed")
-    if "error" not in out:
+    if "error" not in out and "check_passed" not in out:
         out["added"], out["removed"] = adding, dropping
     return out
 
@@ -23867,7 +24416,7 @@ def _expand_nodes_match(got, want, offset, halves):
     return bad
 
 
-def _expand_check(name, shapes_req):
+def _expand_check(name, shapes_req, allow_none=False):
     """(plan, None) when the glyph can be expanded as asked, or (None, reason). Read only; nothing is touched. Never raises."""
     ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
@@ -23907,9 +24456,12 @@ def _expand_check(name, shapes_req):
                 return None, (f"shape {i} is a component that is scaled, rotated or mirrored; beside an expanded shape only components moved "
                               "by an offset are accepted, the only kind seen in testing")
     targets = []
-    if shapes_req is None:
+    if shapes_req is None or (allow_none and not shapes_req):
         targets = [e["index"] for e in tel if not e["is_component"] and not _expand_is_identity(e["matrix"])]
-        if not targets:
+        if shapes_req is not None and targets:      # v0.301: the preview read none here
+            return None, (f"shape(s) {', '.join(map(str, targets))} now carry a transform, though the preview found nothing to expand: it "
+                          "changed since it was read; read the glyph again")
+        if not targets and not allow_none:
             comps = [e["index"] for e in tel if e["is_component"] and not _expand_is_identity(e["matrix"])]
             return None, ("no plain shape of the glyph carries a transform: there is nothing to expand"
                           + (f" (shape(s) {', '.join(map(str, comps))} are components moved by an offset; components are not expanded yet)" if comps else ""))
@@ -25035,6 +25587,17 @@ def _route(method, full_path, body=b""):
         return _build_response(404, {"error": "unknown endpoint", "path": path})
 
     if method == "POST":
+        asked_more = _all_more_asked(path, body)
+        if asked_more is not None:                # v0.301
+            if type(asked_more["all_masters"]) is not bool:
+                return _build_response(400, {"error": '"all_masters" must be true or false'})
+            if asked_more["all_masters"]:
+                try:
+                    return _build_response(*all_masters_more(path, asked_more))
+                except Exception as exc:
+                    return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+            body = json.dumps({k: v for k, v in asked_more.items() if k != "all_masters"}).encode("utf-8")
+
         if path == STARTS_WITH_FONTLAB_ROUTE:     # v0.244: turns the setting on or off after a Yes in FontLab
             try:
                 payload = json.loads(body.decode("utf-8")) if body else {}
@@ -25936,6 +26499,8 @@ def _act_describe_expand(payload, code, reply):
     if reply.get("open") is False:
         return f"REFUSED {head}: no font is open", False
     results = [r for r in reply.get("results") or [] if isinstance(r, dict)]
+    if reply.get("all_masters") is True and isinstance(reply.get("masters"), list):      # v0.301
+        head += f" on all {len(reply['masters'])} masters"
     if reply.get("refused") is True:
         first = next((r for r in results if isinstance(r.get("reason"), str) and not r["reason"].startswith("not attempted")), {})
         who = f"{first['name']}: " if isinstance(first.get("name"), str) and len(names) > 1 else ""
@@ -26027,6 +26592,15 @@ def _act_describe_kerning_group(kind, payload, code, reply):
         return f"REFUSED {head}: no font is open", False
     if reply.get("error"):
         return f"REFUSED {head}: {_act_text(reply['error'])}", False
+    if reply.get("all_masters") is True and isinstance(reply.get("masters"), list):      # v0.301
+        head += f" on all {len(reply['masters'])} masters"
+        if reply.get("user_declined") is True:
+            return f"{head}: you answered No in FontLab, nothing removed", False
+        if reply.get("not_answered") is True:
+            return f"{head}: not answered within {_act_num(_act_dialog_seconds(reply))} s, nothing removed", False
+        if reply.get("masters_verified") is True:
+            return f"{head}: done (verified)", False
+        return f"NOT DONE {head}: {_act_text(reply.get('reason') or 'not confirmed by the re-read')}", False
     caught = reply.get("fontlab_caught_up") if isinstance(reply.get("fontlab_caught_up"), dict) else {}
     lag = "" if caught.get("caught_up") is True or caught.get("not_applicable") is True else "; FontLab's panels may lag until a font switch"
     head += _act_other_master(reply)

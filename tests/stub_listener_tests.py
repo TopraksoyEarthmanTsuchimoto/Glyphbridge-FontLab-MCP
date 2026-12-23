@@ -11208,6 +11208,9 @@ R290, RL290 = {"name": "cpp1", "index": 1, "component": "cppsrc2", "x": -200, "y
 rm288("3718a one, beside a contour", R290, _two); rm288("3718b a list", RL290, _two); rm288("3718c the removal changes the width: written back on the named layer", R290, _two, mode={"rm_width": 1})
 rm288("3718d the width cannot be written back", R290, _two, mode={"rm_width": 1, "width_set_raises": 1}); rm288("3718e the other master's width changes", R290, _two, mode={"rm_w_other": 1})
 rm288("3718f the wrong offset", dict(R290, x=-201), _two)
+_rc301 = ns["_ALL_MASTERS"]["check"]; ns["_ALL_MASTERS"]["check"] = True
+rm288("3718g v0.301 check mode: every check passes, nothing removed", R290, _two)
+ns["_ALL_MASTERS"]["check"] = _rc301
 TCLayer.removeShape = _rs290
 TCLayer.addAnchor = _p_add0; del TCLayer.removeAnchor, TCLayer.clearAnchors
 _s280 = src[src.index("_PIN_KINDS = {"):src.index("def _pins_clean(")] + src[src.index("def _pins_put_back("):src.index("def _aside_holds(view")]
@@ -17091,3 +17094,161 @@ for m in _tf_mods: m.flWorkspace = None
 print("     no workspace:", ns["_preview_refusal"]("/glyph/path"))
 MMFONT = _x5[0]; ns.update(_t9_saved)
 for m, _u in _x5[1]: m.Update = _u
+
+# ================= v0.301: all_masters on the kerning group writes =================
+print("\n==== v0.301 all_masters: kerning groups ====")
+_km301 = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace", "flItems")]
+_km301_keep = {k: ns[k] for k in ("_mark_through_first", "_confirm_group_removal", "_change_log_note", "_activity_note")}
+_GK = ("error", "masters", "created", "renamed", "removed", "verified", "changed", "masters_verified", "stopped_at", "not_reached", "reason", "group_by_master", "before", "user_declined")
+def k1(tag, route, body, same=True, sync=True, answer="yes", spoil_on=None, **cfg):
+    km_setup(answer=answer, **cfg)
+    if same:
+        for m in KM["groups"]: KM["groups"][m]["gS"] = ("left", ["mx28c", "mx28d"])
+    st, r = mt_send("POST", "/kerning/" + route, dict(body, all_masters=True), None)
+    print(tag, ":", st, {k: r[k] for k in _GK if k in r}, "| writes", KM["log"], "| dialogs", len(KM["dialogs"]))
+    print("       groups:", {m: KM["groups"][m].get("gS") or KM["groups"][m].get("gS2") or KM["groups"][m].get("gN") for m in KM["groups"]}, "| current", KM["current"])
+    return r
+k1("3801 rename matching groups", "group/rename", {"group": "gS", "new_name": "gS2"})
+k1("3801b a group that differs: refused", "group/rename", {"group": "gL", "new_name": "gS2"})
+k1("3801c a group of one master only", "group/rename", {"group": "gB", "new_name": "gS2"})
+k1("3801d a new name one master has", "group/rename", {"group": "gS", "new_name": "gOnlyR"})
+k1("3801e FontLab ignores it: stops at the first", "group/rename", {"group": "gS", "new_name": "gS2"}, ignore=True)
+k1("3802 create on every master", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28f"]})
+k1("3802b a name one master has", "group/create", {"group": "gB", "side": "left", "glyphs": ["mx28f"]})
+k1("3802c conflicts that differ between masters", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28g"], "existing": "move"})
+k1("3802d a conflict on both, no existing", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28c"]})
+k1("3802e a conflict on both, move", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28c"], "existing": "move"})
+k1("3803 add a member", "group/members", {"group": "gS", "add": ["mx28f"]})
+k1("3803b the group differs", "group/members", {"group": "gL", "add": ["mx28f"]})
+k1("3804 remove, Yes", "group/remove", {"group": "gS", "pairs": "delete"}); print("       question:", KM["dialogs"][0].split("(Kerning")[0])
+k1("3804b remove, No", "group/remove", {"group": "gS", "pairs": "delete"}, answer="no")
+k1("3804c remove, a differing group: no question", "group/remove", {"group": "gL", "pairs": "delete"})
+def _spoil_dialog(text, seconds=45):
+    KM["dialogs"].append(text); KM["groups"]["Bold"]["gS"] = ("left", ["mx28c"]); return {"answer": "yes", "seconds": seconds}
+km_setup()
+for m in KM["groups"]: KM["groups"][m]["gS"] = ("left", ["mx28c", "mx28d"])
+ns["_confirm_group_removal"] = _spoil_dialog
+st, r = mt_send("POST", "/kerning/group/remove", {"group": "gS", "pairs": "delete", "all_masters": True}, None)
+print("3804d the group changed while the question was open:", st, r.get("removed"), r.get("error"), "| writes", KM["log"])
+print("3805 false is the plain route:", mt_send("POST", "/kerning/group/rename", {"group": "gS", "new_name": "x", "all_masters": False}, "Bold")[1].get("error"))
+print("3805b not a bool:", mt_send("POST", "/kerning/group/rename", {"group": "gS", "new_name": "x", "all_masters": 1}, None), "| with a master:",
+      mt_send("POST", "/kerning/group/rename", {"group": "gS", "new_name": "x", "all_masters": True}, "Bold")[0])
+_o = {"open": True, "all_masters": True, "masters": ["Regular", "Bold"], "group": "gS"}
+print("3806 OUTPUT:", _aw(_RN, {"group": "gS"}, 200, dict(_o, masters_verified=True)), _aw(_RM, {"group": "gS"}, 200, dict(_o, user_declined=True)),
+      _aw(_RN, {"group": "gS"}, 200, dict(_o, masters_verified=False, reason="x")))
+ns.update(_km301_keep); NT(None)
+for m, a, v in _km301:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
+
+# ================= v0.301: all_masters on remove_component and expand_transformation (the planners; the edits themselves replaced) =================
+print("\n==== v0.301 all_masters: components and expansion ====")
+_ap_keep = {k: ns[k] for k in ("_all_masters_of", "_all_elements", "remove_components", "_expand_check", "_expand_write", "_open_font", "_expand_plan_view", "_activity_note", "_change_log_note")}
+ns["_activity_note"] = ns["_change_log_note"] = lambda *a, **k: None     # their lines carry the clock
+AP = {}
+_APM = ["Regular", "Bold", "Light"]
+def _ap_el(src, dx=0.0, dy=0.0): return {"is_component": src is not None, "is_composite": False, "component_glyph": src, "matrix": {"dx": float(dx), "dy": float(dy)}}
+def _ap_setup(els=None, masters=_APM, fail=None, check_fail=None, plans=None):
+    AP.update(calls=[], fail=fail, check_fail=check_fail, plans=plans or {"Regular": [0], "Bold": [0], "Light": []})
+    AP["els"] = els or {m: [_ap_el("base"), _ap_el("acc", x, 400)] for m, x in zip(_APM, (157, 182, 166))}
+    cur = lambda: ns["_REQUEST_TARGET"]["master"]
+    ns["_open_font"] = lambda: object()
+    ns["_all_masters_of"] = lambda name: ({"master": cur() or masters[0], "masters": list(masters), "count": len(masters), "current_master": masters[0]}, None)
+    ns["_all_elements"] = lambda name: (AP["els"][cur()], None)
+    def rm(name, entries, form):
+        m, check = cur() or masters[0], ns["_ALL_MASTERS"]["check"]
+        AP["calls"].append(("check" if check else "remove", m, [(e["index"], e["x"]) for e in entries]))
+        if check:
+            return {"open": True, "reason": "stub refuses"} if AP["check_fail"] == m else {"open": True, "check_passed": True}
+        ok = AP["fail"] != m
+        return {"open": True, "removed": ok, "verified": ok, "changed": True, "reason": None if ok else "stub failed", "components_after": []}
+    ns["remove_components"] = rm
+    def chk(name, shapes, allow_none=False):
+        m = cur()
+        if AP["check_fail"] == m: return None, "stub refuses"
+        plan = [{"index": i} for i in AP["plans"][m]]
+        if shapes is not None and [s["index"] for s in shapes] != AP["plans"][m]: return None, "changed since it was read"
+        return {"plan": plan, "tel": AP["els"][m]}, None
+    ns["_expand_check"] = chk
+    ns["_expand_plan_view"] = lambda p: {"index": p["index"]}
+    def wr(name, chk):
+        m = cur(); AP["calls"].append(("expand", name, m)); ok = AP["fail"] != m
+        return {"name": name, "expanded": ok, "verified": ok, "changed": True, "shapes": chk["plan"]}
+    ns["_expand_write"] = wr
+def ap(tag, path, body, keys, **kw):
+    _ap_setup(**kw)
+    st, r = mt_send("POST", path, body, None)
+    print(tag, ":", st, {k: r[k] for k in keys if k in r}, "| calls", AP["calls"])
+    return r
+_RMK = ("removed", "changed", "reason", "master_refused", "stopped_at", "not_reached", "error")
+_R1 = {"name": "ac", "index": 1, "component": "acc", "x": 157, "y": 400, "all_masters": True}
+ap("3811 one component, each master's own offset", "/glyph/component/remove", _R1, _RMK)
+ap("3811b one master refuses: nothing", "/glyph/component/remove", _R1, _RMK, check_fail="Light")
+ap("3811c fails on Bold: stops", "/glyph/component/remove", _R1, _RMK, fail="Bold")
+ap("3811d another source on Bold", "/glyph/component/remove", _R1, _RMK, els={"Regular": [_ap_el("base"), _ap_el("acc")], "Bold": [_ap_el("base"), _ap_el("acc2")], "Light": [_ap_el("base"), _ap_el("acc")]})
+ap("3811e one element fewer", "/glyph/component/remove", _R1, _RMK, els={"Regular": [_ap_el("base"), _ap_el("acc")], "Bold": [_ap_el("base"), _ap_el("acc")], "Light": [_ap_el("base")]})
+_twice = {m: [_ap_el("acc", 1), _ap_el("acc", 2)] for m in _APM}
+ap("3811f a source twice, one named", "/glyph/component/remove", dict(_R1, index=0, x=1), _RMK, els=_twice)
+ap("3811g a source twice, both named", "/glyph/component/remove", {"name": "ac", "components": [{"index": 0, "component": "acc", "x": 1, "y": 0}, {"index": 1, "component": "acc", "x": 2, "y": 0}], "all_masters": True}, _RMK, els=_twice)
+ap("3811h one master: the plain edit", "/glyph/component/remove", _R1, _RMK, masters=["Regular"])
+ap("3811i a bad body", "/glyph/component/remove", {"name": "ac", "all_masters": True}, ("error",))
+_EXK = ("refused", "expanded", "stopped_at", "reason", "error", "results", "masters")
+_MX = {"m11": 1.0, "m12": 0.0, "m21": 0.0, "m22": 1.0, "dx": 10.0, "dy": 0.0}
+_S = [{"index": 0, "matrix": _MX}]
+_PM = {"Regular": _S, "Bold": _S, "Light": []}
+ap("3812 preview, every master", "/glyph/expand", {"glyphs": [{"name": "ex"}], "preview": True, "all_masters": True}, _EXK)
+ap("3812b write", "/glyph/expand", {"glyphs": [{"name": "ex", "masters": _PM}], "all_masters": True}, _EXK)
+ap("3812c nothing to expand anywhere", "/glyph/expand", {"glyphs": [{"name": "ex"}], "preview": True, "all_masters": True}, _EXK, plans={m: [] for m in _APM})
+ap("3812d changed since the preview", "/glyph/expand", {"glyphs": [{"name": "ex", "masters": _PM}], "all_masters": True}, _EXK, plans={"Regular": [0], "Bold": [0], "Light": [0]})
+ap("3812e a master missing from the request", "/glyph/expand", {"glyphs": [{"name": "ex", "masters": {"Regular": _S}}], "all_masters": True}, _EXK)
+ap("3812f one master's shapes, several masters", "/glyph/expand", {"glyphs": [{"name": "ex", "shapes": _S}], "all_masters": True}, _EXK)
+ap("3812g elements differ", "/glyph/expand", {"glyphs": [{"name": "ex", "masters": _PM}], "all_masters": True}, _EXK, els={"Regular": [_ap_el(None)], "Bold": [_ap_el(None)], "Light": [_ap_el(None), _ap_el(None)]})
+ap("3812h Bold fails: the next glyph not attempted", "/glyph/expand", {"glyphs": [{"name": "ex", "masters": _PM}, {"name": "ey", "masters": _PM}], "all_masters": True}, _EXK, fail="Bold")
+ap("3812i a bad body", "/glyph/expand", {"glyphs": [{"name": "ex", "masters": {"Regular": [{"index": 0}]}}], "all_masters": True}, ("error",))
+ns.update(_ap_keep); NT(None)
+# v0.301: two cases the mutation run found untested
+_km301 = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace", "flItems")]
+_km301_keep = {k: ns[k] for k in ("_mark_through_first", "_confirm_group_removal", "_change_log_note", "_activity_note", "_all_masters_of")}
+km_setup()
+for m in KM["groups"]: KM["groups"][m]["gS"] = ("left", ["mx28c", "mx28d"])
+def _both_dialog(text, seconds=45):
+    for m in KM["groups"]: KM["groups"][m]["gS"] = ("left", ["mx28c"])
+    return {"answer": "yes", "seconds": seconds}
+ns["_confirm_group_removal"] = _both_dialog
+st, r = mt_send("POST", "/kerning/group/remove", {"group": "gS", "pairs": "delete", "all_masters": True}, None)
+print("3804e every master's group changed alike while the question was open:", st, r.get("removed"), r.get("error"), "| writes", KM["log"])
+ns.update(_km301_keep); NT(None)
+for m, a, v in _km301:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
+xe_setup()
+_c, _why = ns["_expand_check"]("xt1a", [], allow_none=True)
+print("3813 a transform where the preview found none:", _c is None, _why)
+xe_setup(); P72["layers"]["xt1h"] = XTLayer("test_font", [XTShape([te_contour(TE_SQ)])])
+_c, _why = ns["_expand_check"]("xt1h", None, allow_none=True); print("3813b nothing to expand, allowed:", _c is not None and _c["plan"], _why)
+_c, _why = ns["_expand_check"]("xt1h", None); print("3813c nothing to expand, one master:", _c, _why)
+# v0.302: a re-read that fails after the write is "unknown", never "nothing changed"; a one-master long-list pre-check
+_km301 = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace", "flItems")]
+_km301_keep = {k: ns[k] for k in ("_mark_through_first", "_confirm_group_removal", "_change_log_note", "_activity_note", "_all_masters_of")}
+for _tag, _route, _body in (("rename", "group/rename", {"group": "gS", "new_name": "gS2"}), ("create", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28f"]}),
+                            ("members", "group/members", {"group": "gS", "add": ["mx28f"]}), ("remove", "group/remove", {"group": "gS", "pairs": "delete"})):
+    km_setup(unread_after="Regular")
+    for m in KM["groups"]: KM["groups"][m]["gS"] = ("left", ["mx28c", "mx28d"])
+    st, r = mt_send("POST", "/kerning/" + _route, dict(_body, all_masters=True), None)
+    print("3807", _tag, "not read back:", st, r.get("changed"), r.get("stopped_at"), r.get("not_reached"), "| master reply", (r.get("per_master") or {}).get("Regular", {}).get("changed"))
+ns.update(_km301_keep); NT(None)
+for m, a, v in _km301:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
+_ap_keep = {k: ns[k] for k in ("_all_masters_of", "_all_elements", "remove_components", "_expand_check", "_expand_write", "_open_font", "_expand_plan_view", "_activity_note", "_change_log_note", "expand_transformations")}
+ns["_activity_note"] = ns["_change_log_note"] = lambda *a, **k: None
+_ap_setup(masters=["Regular"])
+ns["expand_transformations"] = lambda entries, preview: {"open": True, "preview": preview, "got": [(e["name"], e["shapes"] and [s["index"] for s in e["shapes"]]) for e in entries]}
+print("3814 one master, preview with shapes:", mt_send("POST", "/glyph/expand", {"glyphs": [{"name": "ex", "shapes": _S}], "preview": True, "all_masters": True}, None))
+print("3814b bad shapes:", mt_send("POST", "/glyph/expand", {"glyphs": [{"name": "ex", "shapes": [{"index": 0}]}], "preview": True, "all_masters": True}, None)[0])
+_ap_setup()
+print("3814c several masters, preview with shapes:", mt_send("POST", "/glyph/expand", {"glyphs": [{"name": "ex", "shapes": _S}], "preview": True, "all_masters": True}, None)[1].get("reason"))
+ns.update(_ap_keep); NT(None)

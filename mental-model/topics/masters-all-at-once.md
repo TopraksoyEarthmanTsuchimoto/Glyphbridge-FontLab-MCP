@@ -1,6 +1,6 @@
 # One edit on every master (`all_masters`)
 
-What the seven tools with `all_masters=true` do on a font with several masters, and what is not known. Listener 0.297 / server 0.149. Why it is built so: [DECISIONS.md](../DECISIONS.md) (2026-11-27 and 2026-11-28, fonts with several masters). Tests: ALL 3556–3565 and, from Claude Code, ALL2 3566–3578, on harder glyphs ALL3 3579–3593 and ES 3594–3597 ([LIVE-TESTS.md](../LIVE-TESTS.md)). What masters are and when they match: [masters.md](masters.md) §1 and §21.
+What the tools with `all_masters=true` do on a font with several masters, and what is not known. Seven outline tools since listener 0.297 / server 0.149, six more since 0.301 / 0.151 (§5). Why it is built so: [DECISIONS.md](../DECISIONS.md) (2026-11-27 and 2026-11-28, fonts with several masters). Tests: ALL 3556–3565 and, from Claude Code, ALL2 3566–3578, on harder glyphs ALL3 3579–3593 and ES 3594–3597 ([LIVE-TESTS.md](../LIVE-TESTS.md)). What masters are and when they match: [masters.md](masters.md) §1 and §21.
 
 ## 1. The tools
 
@@ -31,3 +31,15 @@ The call stops at the first master that fails and puts nothing back. `masters_ch
 - **FontLab's Edit > Undo** is not expected to take the edit back; not tried.
 - **Time:** 100–167 ms for three masters, 121 ms for a contour of 400 nodes (3565). More masters were not tried.
 - **After `set_smooth`** the outline read can be `unverified` on every master, because FontLab's ink box lags after a node edit (3564).
+
+## 5. Components, expansion and kerning groups (0.301 / 0.151)
+
+`remove_component`, `expand_transformation`, `create_kerning_group`, `change_kerning_group_members`, `rename_kerning_group` and `remove_kerning_group`. None names node numbers, so each has its own condition. Everything is checked on every master before the first change; then one master after another, by name; it stops at the first failure and puts nothing back. Run live ALL4 3598–3613, as a script.
+
+**`remove_component`.** The entries give one master's offsets; each other master's own are read. Every master needs the same elements in the same order (count, kind, component source); outlines need not match. A source used twice is refused unless every copy is named. `master` says whose offsets were given.
+
+**`expand_transformation`.** The preview lists every master; `apply_with` carries every master's shapes and transforms, and a changed one refuses the call (3605). A master with nothing to expand is passed over; none anywhere refuses. Same element rule as above. `master` is refused. One **Edit > Undo** took back only the master shown (3603, one run). A mirrored transform on one master gave `masters_match` "different" after the expansion (3604).
+
+**Kerning groups.** A new group needs its name free on every master; the other three need the same side and members on every master (refused on a difference, 3608). With `existing`, the other groups concerned must be the same everywhere. `remove` asks one question naming all masters and reads everything again after a Yes (3610–3612). Kerning values stay each master's own. `master` is refused. The 30-glyph and 250-member approval limits count each item once.
+
+**Not run live:** a failure halfway, a font with one master and the flag, `existing` `move` or `keep`, `pairs` `keep`, a list of glyphs, an edit while the question is open, an AI app.

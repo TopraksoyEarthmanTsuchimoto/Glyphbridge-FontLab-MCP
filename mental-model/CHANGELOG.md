@@ -4,6 +4,19 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.302 / server v0.152 (2026-12-23): three faults found by review of 0.301
+
+- **A kerning group write that could not be read back was reported as "Nothing was changed"** on every master (0.301 / 0.151). It is now "unknown", with a save reminder, and the reply names the masters whose change is not known. Stub-tested only (3807).
+- A one-master font: `all_masters` expansion of more than 10 glyphs was refused at its pre-check (3814).
+- The removal refusals said "nothing was changed" twice and named the glyph twice (3599, 3600).
+- Tests: listener 3807, 3814; server 82p; 15 mutations, all caught. Live: one rename on 0.302 (3613).
+
+## Listener v0.301 / server v0.151 (2026-12-23): `all_masters` on six more tools
+
+- **`all_masters=true`** on `remove_component`, `expand_transformation`, `create_kerning_group`, `change_kerning_group_members`, `rename_kerning_group` and `remove_kerning_group`. Everything is checked on every master before the first change. Removal and expansion need the same elements on every master; a group edit needs the same group (a new name free on all). Details: [topics/masters-all-at-once.md](topics/masters-all-at-once.md) §5.
+- No new FontLab call: the tools' own functions run once per master. `_expand_check` can allow a master with nothing to expand.
+- Tests: listener 3801–3806, 3811–3813, 3718g; server 82–83; 14 mutations, all caught (two only after tests 3804e and 3813 were added). Run live as a script, ALL4 3598–3612.
+
 ## Listener v0.300 (2026-12-23; server unchanged at v0.150): `remove_contours` may empty a shape on several masters
 
 - **On a font with several masters FontLab's sync leaves a shape that lost its last contour** (3588, 3589; on one master it removes it, 1715). The call then reported a failure, with `all_masters` it stopped at the first master, and nothing could be drawn there (3590). The tool now takes that shape away with `layer.removeShape`, after checking that it is plain and empty, and syncs again. It acts only when the shape is still there after the sync, so nothing changes on one master.

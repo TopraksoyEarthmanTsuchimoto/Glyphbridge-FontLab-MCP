@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.150)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.152)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.150"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.152"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -83,10 +83,20 @@ ALL_MASTERS_NOTE = (       # v0.149, for the seven tools of _ALL_TOOLS; short: d
     "all_masters (optional): true makes this edit on every master in one call; the entries give one master's numbers (master, or FontLab's "
     "current one). Use it when the person wants all masters; if they did not say which, ask before the edit. Refused, with nothing changed, "
     "unless all masters match and can take it. Compare the places in per_master. Needs listener 0.297.")
+ALL_REMOVE_NOTE = (       # v0.151; short: descriptions stay under 4096 characters (WATCH-POINTS)
+    "all_masters (optional): true removes these components from every master in one call; x and y are one master's (master, or FontLab's "
+    "current one), the others' own offsets are read. Only if the person wants all masters; ask if they did not say. Refused unless every "
+    "master holds the same elements. Needs listener 0.301.")
+ALL_EXPAND_NOTE = (
+    "all_masters (optional): true previews or expands on every master (no master with it); apply_with then carries each master's shapes. "
+    "Only if the person wants all masters. Needs listener 0.301.")
+ALL_GROUP_NOTE = (
+    "all_masters (optional): true makes this change on every master (no master with it). Only if the person wants all masters. Refused unless "
+    "the group is the same on every master (a new name: free on all). Needs listener 0.301.")
 MASTER_PARAM_KERN = (      # v0.147, for the kerning group tools and remove_kerning
     "master (optional): the font master whose kerning to use, by name. Leave it out unless the person names one or asks for every master: "
-    "then FontLab's current master is used. Each master has its own kerning groups and entries, so for the same change on every master call "
-    "once per master, naming it. FontLab stays on its own master. On a master that is not current the groups have one source, that master's "
+    "then FontLab's current master is used. Each master has its own kerning groups and entries (for every master: all_masters where the "
+    "tool has it, else one call each). FontLab stays on its own master. On a master that is not current the groups have one source, that master's "
     "own (FontLab's class list shows the current master only): the reply says so, gives no group id, and other_masters_unchanged says that "
     "the other masters were compared before and after. When master and current_master in the reply differ, tell the person which one was "
     "used. To take a change back, name the same master again. Needs listener 0.292.")
@@ -172,17 +182,24 @@ _MATCH_REPLIES: list = []                      # v0.148 (listener 0.294): master
 _ALL_TOOLS = ("insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "reverse_contours", "set_start_point", "remove_contours")
 _ALL_MIN_LISTENER = (0, 297)
 _ALL_MASTERS = {"on": False}                   # set by _with_all_masters for one tool call
+# v0.151 (listener 0.301): remove_component, expand_transformation and the four tools that write kerning groups take all_masters too
+_ALL_MORE_TOOLS = ("remove_component", "expand_transformation", "create_kerning_group", "change_kerning_group_members",
+                   "rename_kerning_group", "remove_kerning_group")
+_ALL_MORE_MIN_LISTENER = (0, 301)
 
 
-def _with_all_masters(all_masters: Any, master: Any, fn: Any, *args: Any) -> Any:
+def _with_all_masters(all_masters: Any, master: Any, fn: Any, *args: Any, minimum: tuple = _ALL_MIN_LISTENER,
+                      takes_master: bool = True) -> Any:
     """v0.149: _with_font_master, on every master when all_masters is true. Holds _CALL_LOCK for the whole call, as the others do."""
     if all_masters is None or all_masters is False:
         return _with_font_master(master, fn, *args)
     if all_masters is not True:
         raise ToolError("all_masters must be true or false. Nothing was changed.")
+    if master is not None and not takes_master:      # v0.151: no one master's numbers to name
+        raise ToolError("Give master or all_masters, not both. Nothing was changed.")
     _acquire_call_lock()
     try:
-        _require_listener(_ALL_MIN_LISTENER, "all_masters")
+        _require_listener(minimum, "all_masters")
         _ALL_MASTERS["on"] = True
         try:
             return _with_font_master(master, fn, *args)
@@ -2873,15 +2890,77 @@ def _kge_failed(data: dict, verb: str, noun: str) -> None:
     raise ToolError(f"Whether the kerning group was {verb}d is not known: {detail}. {_UNSURE_NOTE}")
 
 
+_ALL_GROUP_DONE = (
+    "Done on every master and verified by one more read of each; per_master gives each master's result, masters names them. Kerning values "
+    "stay each master's own. To take it back, make the opposite change with all_masters.")
+
+
+def _all_group_reply(data: dict, name: str, key: str, verb: str, extra: dict) -> dict:
+    """v0.151: the reply of one kerning group write on every master (the listener's all_masters_groups)."""
+    if data.get("user_declined") is True:
+        raise ToolError(f"Removal of the kerning group '{name}' was not approved in FontLab. A person needs to click Yes on the confirmation "
+                        "dialog for this to proceed - this is expected behavior, not an error. Nothing was changed on any master.")
+    if data.get("not_answered") is True:
+        raise _not_answered_error(f"The kerning group '{name}' was NOT removed", data.get("dialog"))
+    if isinstance(data.get("error"), str) and data["error"]:
+        refusal = data["error"][:900].rstrip(" .")
+        tail = "" if _says_nothing_changed(refusal) else " Nothing was changed on any master."
+        if data.get("existing_needed") is True:
+            tail += (" Ask the person whether each listed glyph should be moved out of its group (existing \"move\") or kept in both "
+                     "(existing \"keep\"); never choose for them.")
+        raise ToolError(f"The kerning group was NOT {verb}: {refusal}.{tail}")
+    per = {m: r for m, r in (data.get("per_master") or {}).items() if isinstance(r, dict)}
+    if data.get("group") != name:
+        _note_change(sure=False)
+        raise ToolError(f"The listener's answer did not match the request, so whether the group was {verb} is not known. {_UNSURE_NOTE}")
+    if data.get("masters_verified") is not True:
+        changed = data.get("changed")
+        reason = _kgr_text(data.get("reason")) or "the listener did not confirm it by re-reading"
+        if changed is False:
+            raise ToolError(f"The kerning group was NOT {verb} on any master: {reason.rstrip('.')}. Nothing was changed.")
+        _note_change(sure=changed is True)
+        done = [m for m, r in per.items() if r.get("changed") is True]
+        unsure = [m for m, r in per.items() if "changed" in r and r["changed"] not in (True, False)]
+        before = "; ".join(f"{m}: {_kgr_text(t, 300)}" for m, t in (data.get("before") or {}).items())
+        raise ToolError(f"NOT confirmed on every master: {reason.rstrip('.')}. Stopped at {data.get('stopped_at') or 'the last read'}; changed: "
+                        f"{', '.join(done) or 'none confirmed'}; whether changed is not known: {', '.join(unsure) or 'none'}; not reached: {', '.join(data.get('not_reached') or []) or 'none'}. Before: {before}. "
+                        "Nothing was put back. Read each master with get_kerning_groups, tell the person, and ask before repairing (one call "
+                        "per master with master). A removed group, and kerning deleted with it, cannot be brought back by any tool. "
+                        f"{_CHANGED_BY_ERROR_NOTE if changed is True else _UNSURE_NOTE}")
+    rows = {}
+    for m, r in per.items():
+        row: dict = {}
+        fields = _kge_group_fields(r.get("group_after") or r.get("group_before"))
+        row.update({"side": fields.get("side"), "members": fields.get("members"), "member_count": fields.get("member_count")})
+        if verb in ("created", "changed"):
+            row.update({"moved": _kgm_moves(r.get("moved"), "from"), "kept_in_both": _kgm_moves(r.get("kept_in_both"), "group")})
+        rows[m] = row
+    reply: dict = {key: True, "group": name, "all_masters": True, "masters": data.get("masters"), "verified": True, "per_master": rows, **extra}
+    current = per.get(str(data.get("current_master"))) or {}
+    caught = current.get("fontlab_caught_up")
+    if isinstance(caught, dict) and caught.get("caught_up") is False:
+        reply["fontlab_note"] = "FontLab's panels may lag on the current master until the person switches fonts."
+    marks = [r.get("fontlab_changed_mark") for r in per.values()]
+    bad = [m for m in marks if not (isinstance(m, dict) and m.get("called") is True and not m.get("call_error"))]
+    if marks:
+        reply["fontlab_changed_mark"] = (bad or marks)[0]
+    reply["agent_instruction"] = _kern_group_say(_ALL_GROUP_DONE, data)
+    _mark_modified(reply, True)
+    return reply
+
+
 def rename_group_write(group: Any, new_name: Any) -> dict:
     old = _kge_name(group, "group")
     new = _kge_name(new_name, "new_name")
     if old == new:
         raise ToolError("new_name is the same as group: nothing to rename, and nothing was changed.")
     _require_listener((0, 200), "rename_kerning_group")
-    data = _write_post("/kerning/group/rename", {"group": old, "new_name": new}, timeout=max(TIMEOUT_SECONDS, 10.0))
+    data = _write_post("/kerning/group/rename", _all_body({"group": old, "new_name": new}),
+                       timeout=max(TIMEOUT_SECONDS, 30.0 if _ALL_MASTERS["on"] else 10.0))
     if not data.get("open"):
         raise ToolError(NO_FONT)
+    if data.get("all_masters") is True:
+        return _all_group_reply(data, old, "renamed", "renamed", {"new_name": new})
     if isinstance(data.get("error"), str) and data["error"]:
         refusal = data["error"][:600].rstrip(" .")
         raise ToolError(f"The kerning group was NOT renamed: {refusal}." + ("" if _says_nothing_changed(refusal) else " Nothing was changed."))
@@ -2923,10 +3002,12 @@ def remove_group_write(group: Any, pairs: Any) -> dict:
         raise ToolError('pairs is required and must be "keep" (the group\'s kerning stays, as entries of its members) or "delete" (its kerning '
                         'entries go with it). Ask the person which they want if they have not said. Nothing was changed.')
     _require_listener((0, 203), "remove_kerning_group")   # v0.83: only a listener whose dialog closes by itself
-    data = _write_post("/kerning/group/remove", {"group": name, "pairs": pairs, "dialog_seconds": DIALOG_SECONDS},
+    data = _write_post("/kerning/group/remove", _all_body({"group": name, "pairs": pairs, "dialog_seconds": DIALOG_SECONDS}),
                        timeout=DIALOG_WAIT_SECONDS)
     if not data.get("open"):
         raise ToolError(NO_FONT)
+    if data.get("all_masters") is True:
+        return _all_group_reply(data, name, "removed", "removed", {"pairs": pairs})
     if isinstance(data.get("error"), str) and data["error"]:
         refusal = data["error"][:600].rstrip(" .")
         raise ToolError(f"The kerning group was NOT removed: {refusal}." + ("" if _says_nothing_changed(refusal) else " Nothing was changed."))
@@ -3057,7 +3138,9 @@ def create_group_write(group: Any, side: Any, glyphs: Any, existing: Any = None,
     payload = {"group": name, "side": side, "glyphs": names}
     if mode is not None:
         payload["existing"] = mode
-    data = _write_post("/kerning/group/create", payload, timeout=max(TIMEOUT_SECONDS, 10.0))
+    data = _write_post("/kerning/group/create", _all_body(payload), timeout=max(TIMEOUT_SECONDS, 30.0 if _ALL_MASTERS["on"] else 10.0))
+    if data.get("open") and data.get("all_masters") is True:
+        return _all_group_reply(data, name, "created", "created", {"side": side})
     reply = _kgm_finish(data, name, "created", "create_kerning_group")
     reply = {"created": True, **reply, "same_name_glyph": data.get("same_name_glyph") is True}
     instruction = ("The kerning group was created in the current master (master names it). In set_kerning and remove_kerning it is '@' + "
@@ -3088,7 +3171,9 @@ def change_members_write(group: Any, add: Any = None, remove: Any = None, existi
         payload["remove"] = dropping
     if mode is not None:
         payload["existing"] = mode
-    data = _write_post("/kerning/group/members", payload, timeout=max(TIMEOUT_SECONDS, 10.0))
+    data = _write_post("/kerning/group/members", _all_body(payload), timeout=max(TIMEOUT_SECONDS, 30.0 if _ALL_MASTERS["on"] else 10.0))
+    if data.get("open") and data.get("all_masters") is True:
+        return _all_group_reply(data, name, "changed", "changed", {"added": adding, "removed": dropping})
     reply = _kgm_finish(data, name, "changed", "change_kerning_group_members")
     reply = {"changed": True, **reply, "added": adding, "removed": dropping}
     reply["agent_instruction"] = _kern_group_say("The members of the kerning group were changed in the current master (master names it). " + _KGM_DONE
@@ -4360,12 +4445,20 @@ def _check_expand_glyphs(glyphs: Any, preview: bool) -> list:
     for i, g in enumerate(glyphs):
         if isinstance(g, str):
             g = {"name": g}
-        if not isinstance(g, dict) or "name" not in g or set(g) - {"name", "shapes"}:
+        if isinstance(g, dict) and "masters" in g and not _ALL_MASTERS["on"]:
+            raise ToolError(f"glyph {i}: this apply_with covers every master; call again with all_masters=true. Nothing was changed.")
+        if not isinstance(g, dict) or "name" not in g or set(g) - {"name", "shapes", "masters"} or ("shapes" in g and "masters" in g):
             raise ToolError(f'glyph {i} must be a glyph name or an object with "name" and, optionally, "shapes".')
         name = g["name"].strip() if isinstance(g["name"], str) else ""
         if not name or name in seen:
             raise ToolError(f"glyph {i}: the name must be a non-empty string, each glyph once per call.")
         seen.add(name)
+        if "masters" in g:          # v0.151: every master's shapes, from a preview with all_masters
+            per = g["masters"]
+            if not isinstance(per, dict) or not per or not all(isinstance(m, str) for m in per):
+                raise ToolError(f"glyph {i} ({name}): masters maps each master's name to its shapes, as apply_with gives it.")
+            out.append({"name": name, "masters": {m: _check_expand_shapes(v, f"glyph {i} ({name}) master {m}", 0) for m, v in per.items()}})
+            continue
         shapes = g.get("shapes")
         if shapes is None:
             if not preview:
@@ -4373,20 +4466,24 @@ def _check_expand_glyphs(glyphs: Any, preview: bool) -> list:
                                 "expand_transformation with preview=true first and pass its apply_with list.")
             out.append({"name": name})
             continue
-        if not isinstance(shapes, (list, tuple)) or not (1 <= len(shapes) <= _EXPAND_SHAPES_MAX):
-            raise ToolError(f"glyph {i} ({name}): shapes must be a list of 1 to {_EXPAND_SHAPES_MAX} shapes.")
-        clean, idx = [], set()
-        for j, s in enumerate(shapes):
-            where = f"glyph {i} ({name}) shape {j}"
-            if not isinstance(s, dict) or set(s) != {"index", "matrix"}:
-                raise ToolError(f'{where} must be an object with exactly "index" and "matrix".')
-            k = s["index"]
-            if isinstance(k, bool) or not isinstance(k, int) or not (0 <= k <= 19) or k in idx:
-                raise ToolError(f"{where}: index must be a whole number from 0 to 19 (get_glyph_outline's elements), each once.")
-            idx.add(k)
-            clean.append({"index": k, "matrix": _check_expand_matrix(s["matrix"], where)})
-        out.append({"name": name, "shapes": clean})
+        out.append({"name": name, "shapes": _check_expand_shapes(shapes, f"glyph {i} ({name})", 1)})
     return out
+
+
+def _check_expand_shapes(shapes: Any, label: str, least: int) -> list:
+    if not isinstance(shapes, (list, tuple)) or not (least <= len(shapes) <= _EXPAND_SHAPES_MAX):
+        raise ToolError(f"{label}: shapes must be a list of {least} to {_EXPAND_SHAPES_MAX} shapes.")
+    clean, idx = [], set()
+    for j, s in enumerate(shapes):
+        where = f"{label} shape {j}"
+        if not isinstance(s, dict) or set(s) != {"index", "matrix"}:
+            raise ToolError(f'{where} must be an object with exactly "index" and "matrix".')
+        k = s["index"]
+        if isinstance(k, bool) or not isinstance(k, int) or not (0 <= k <= 19) or k in idx:
+            raise ToolError(f"{where}: index must be a whole number from 0 to 19 (get_glyph_outline's elements), each once.")
+        idx.add(k)
+        clean.append({"index": k, "matrix": _check_expand_matrix(s["matrix"], where)})
+    return clean
 
 
 def _expand_shape_view(s: dict) -> dict:
@@ -4419,9 +4516,47 @@ def _expand_glyph_view(r: dict) -> dict:
 
 def _expand_listener(path_data: dict, preview: bool) -> dict:
     """One listener request; a preview is a plain POST, a write goes through _write_post (request ID, change log)."""
+    slow = max(TIMEOUT_SECONDS, 30.0) if _ALL_MASTERS["on"] else None
     if preview:
-        return _call_listener_post("/glyph/expand", path_data)
-    return _write_post("/glyph/expand", path_data)
+        return _call_listener_post("/glyph/expand", _all_body(path_data), timeout=slow)
+    return _write_post("/glyph/expand", _all_body(path_data), timeout=slow)
+
+
+def _expand_all_view(r: dict) -> dict:
+    """v0.151: one glyph's row of an expansion (or preview) on every master."""
+    v = {k: r[k] for k in ("name", "expanded", "changed", "reason", "stopped_at_master", "not_reached", "synced_with_fontlab") if k in r}
+    per = r.get("per_master") if isinstance(r.get("per_master"), dict) else r.get("masters")
+    rows, marks = {}, []
+    for m, x in (per or {}).items():
+        if isinstance(x, list):              # a preview: the master's planned shapes
+            x = {"shapes": x} if x else {"nothing_to_expand": True}
+        if not isinstance(x, dict):
+            continue
+        if x.get("nothing_to_expand"):
+            rows[m] = {"nothing_to_expand": True}
+            continue
+        row = _expand_glyph_view(x)
+        row.pop("name", None)
+        if x.get("changed") is True:
+            marks.append(x.get("fontlab_changed_mark"))
+        row.pop("fontlab_changed_mark", None)
+        rows[m] = row
+    v["per_master"] = rows
+    if marks:
+        bad = [m for m in marks if not (isinstance(m, dict) and m.get("called") is True and not m.get("call_error"))]
+        v["fontlab_changed_mark"] = (bad or marks)[0]
+    return v
+
+
+def _expand_shapes_of(view: dict) -> list:
+    rows = view["per_master"].values() if "per_master" in view else [view]
+    return [s for row in rows for s in row.get("shapes") or []]
+
+
+_EXPAND_ALL_UNDO_NOTE = (     # 3603: one run
+    "After an expansion on every master, one Edit > Undo in FontLab took back only the master then shown; the others stayed expanded (one "
+    "run). Taking it back means an Undo with each master shown in turn, which was not tried. After an Undo, read each glyph again on each "
+    "master before saying what it reversed.")
 
 
 def _expand_master_check(glyphs: Any) -> Any:
@@ -4463,8 +4598,8 @@ def expand_glyph_transforms(glyphs: Any, preview: Any = None, confirmed_large_wr
 
     if not preview and len(batches) > 1:     # every glyph checked before the first change
         for b in batches:
-            refused(_call_listener_post("/glyph/expand", {"glyphs": b, "preview": True}))
-    views, stopped, batch_outcomes = [], None, []
+            refused(_expand_listener({"glyphs": b, "preview": True}, True))
+    views, stopped, batch_outcomes, every = [], None, [], False
     for b in batches:
         if stopped is not None:
             views.extend({"name": g["name"], "changed": False, "reason": f"not attempted: the expansion of {stopped!r} was not verified",
@@ -4478,24 +4613,36 @@ def expand_glyph_transforms(glyphs: Any, preview: Any = None, confirmed_large_wr
             views.extend({"name": g["name"], "changed": False, "reason": str(data.get("reason") or "refused"), "shapes": []} for g in b)
             continue
         start = len(views)
-        views.extend(_expand_glyph_view(r) for r in data.get("results") or [] if isinstance(r, dict))
+        every = every or data.get("all_masters") is True
+        view_of = _expand_all_view if data.get("all_masters") is True else _expand_glyph_view
+        views.extend(view_of(r) for r in data.get("results") or [] if isinstance(r, dict))
         if not preview:     # v0.99: one change per listener request, as its change log records it (live 2024: 23 against 25)
             batch = views[start:]
             batch_outcomes.append("yes" if any(v.get("changed") is True for v in batch)
                                   else "unknown" if any(v.get("changed") == "unknown" for v in batch) else None)
         if not preview and data.get("expanded") is not True:
             stopped = data.get("stopped_at") or "?"
-    shifts = [s["largest_rounding_shift"] for v in views for s in v["shapes"] if isinstance(s.get("largest_rounding_shift"), (int, float))]
-    result = {"preview": preview, "glyphs": views, "largest_rounding_shift": max(shifts) if shifts else None, "undo_note": _EXPAND_UNDO_NOTE}
+    shifts = [s["largest_rounding_shift"] for v in views for s in _expand_shapes_of(v)
+              if isinstance(s.get("largest_rounding_shift"), (int, float))]
+    result = {"preview": preview, "glyphs": views, "largest_rounding_shift": max(shifts) if shifts else None,
+              "undo_note": _EXPAND_ALL_UNDO_NOTE if every else _EXPAND_UNDO_NOTE}
+    if every:
+        result["all_masters"] = True
     if preview:
-        result["apply_with"] = [{"name": v["name"], "shapes": [{"index": s["index"], "matrix": s["old_transform"]} for s in v["shapes"]]}
-                                for v in views]     # 6 decimals: the listener compares within 0.0001
+        def _named(row: dict) -> list:
+            return [{"index": s["index"], "matrix": s["old_transform"]} for s in row.get("shapes") or []]
+        result["apply_with"] = [{"name": v["name"], "masters": {m: _named(x) for m, x in v["per_master"].items()}} if "per_master" in v
+                                else {"name": v["name"], "shapes": _named(v)} for v in views]   # 6 decimals: compared within 0.0001
         if _TARGET["name"] is not None:      # v0.146
             for entry in result["apply_with"]:
                 entry["master"] = _TARGET["name"]
         result["font_modified"] = False
         result["agent_instruction"] = _EXPAND_PREVIEW_INSTRUCTION + (_EXPAND_LARGE_PREVIEW if len(views) > _EXPAND_CONFIRM_ABOVE else "") + (
             f" This preview is about master {_TARGET['name']!r}: say so, and name the same master in the expansion." if _TARGET["name"] is not None else "")
+        if every:
+            result["agent_instruction"] += (" This preview covers EVERY master (per_master; a master with nothing to expand says so): say so, "
+                                            "say that one Edit > Undo takes back only one master there (undo_note), and expand with "
+                                            "glyphs=apply_with AND all_masters=true.")
         return result
     result["expanded"] = stopped is None
     result["stopped_at"] = stopped
@@ -4889,6 +5036,56 @@ def _check_remove_entry(c: Any, label: str) -> dict:
     return {"index": idx, "component": src, "x": xy[0], "y": xy[1]}
 
 
+_ALL_REMOVE_STOPPED = (
+    "NOT done on every master: it stopped at stopped_at; masters_changed were changed and not_reached were not, so the masters now differ. "
+    "Nothing was put back. Tell the person, and do not repair it on your own: ask first. Each master is repaired with master, one call each.")
+
+
+def _all_remove_reply(clean: str, entries: list, data: dict) -> dict:
+    """v0.151: the reply of remove_component on every master (the listener's all_masters_remove_components)."""
+    per = {m: r for m, r in (data.get("per_master") or {}).items() if isinstance(r, dict)}
+    changed, reason = data.get("changed"), str(data.get("reason") or "unknown reason")
+    done = data.get("removed") is True and data.get("verified") is True
+    if not done and changed is not True and changed != "unknown":
+        reason = reason.rstrip(" .")
+        if reason.endswith(": nothing was changed"):      # v0.152: said once (3599, 3600)
+            reason = reason[:-len(": nothing was changed")]
+        raise _refusal(clean, "nothing was removed on any master", reason)
+    result: dict = {"name": clean, "removed": done, "verified": done, "all_masters": True, "read_from": data.get("read_from"),
+                    "entries": entries, "masters_changed": [m for m, r in per.items() if r.get("changed") not in (False, None)]}
+    rows = {}
+    for m, r in per.items():
+        row: dict = {"removed": r.get("removed") is True}
+        row["offsets"] = [{k: e.get(k) for k in ("index", "component", "x", "y")} for e in r.get("entries") or [] if isinstance(e, dict)]
+        after = _comp_after_view(r.get("components_after"))
+        if after is not None:
+            row["components_after"] = after
+        adv = r.get("advance_width_after")
+        if isinstance(adv, (int, float)) and not isinstance(adv, bool):
+            row["advance_width"] = _tidy_number(adv)
+        rows[m] = row
+    result["per_master"] = rows
+    if done:
+        result["note"] = _REMOVE_NOTE + " Removed on every master; per_master gives each master's own offsets."
+    else:
+        result.update({"changed": changed, "stopped_at": data.get("stopped_at"), "not_reached": data.get("not_reached") or [],
+                       "reason": reason, "before": data.get("before"), "agent_instruction": _ALL_REMOVE_STOPPED})
+    for r in per.values():
+        guard: dict = {}
+        _add_guard_fields(guard, r)
+        says = guard.pop("agent_instruction", None)
+        result.update(guard)
+        if says and says not in str(result.get("agent_instruction") or ""):
+            result["agent_instruction"] = " ".join(x for x in (result.get("agent_instruction"), says) if x)
+    if changed is True:
+        _mark_modified(result, True)
+    else:
+        _note_change(sure=False)
+        result["font_modified"] = "unknown"
+        result["agent_instruction"] = " ".join(x for x in (result.get("agent_instruction"), _SAVE_INSTRUCTION) if x)
+    return result
+
+
 def write_glyph_remove_components(name: str, entries: list, form: str) -> dict:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
@@ -4901,10 +5098,12 @@ def write_glyph_remove_components(name: str, entries: list, form: str) -> dict:
     _require_listener((0, 179), "remove_component")
     payload = {"name": clean, **entries[0]} if form == "single" else {"name": clean, "components": entries}
 
-    data = _write_post("/glyph/component/remove", payload)
+    data = _write_post("/glyph/component/remove", _all_body(payload), timeout=max(TIMEOUT_SECONDS, 20.0) if _ALL_MASTERS["on"] else None)
 
     if not data.get("open"):
         raise ToolError(NO_FONT)
+    if data.get("all_masters") is True:
+        return _all_remove_reply(clean, entries, data)
     if data.get("found") is False:
         raise ToolError(f"No glyph named '{clean}' was found.")
     checks = data.get("checks") if isinstance(data.get("checks"), dict) else {}
@@ -8162,6 +8361,9 @@ def _tool():
             fn.__doc__ = fn.__doc__.replace("MASTER_SHORT", MASTER_PARAM_SHORT)         # v0.141
             fn.__doc__ = fn.__doc__.replace("MASTER_KERN", MASTER_PARAM_KERN)           # v0.147
             fn.__doc__ = fn.__doc__.replace("ALL_MASTERS_PARAM", ALL_MASTERS_NOTE)      # v0.149
+            fn.__doc__ = fn.__doc__.replace("ALL_REMOVE_PARAM", ALL_REMOVE_NOTE)        # v0.151
+            fn.__doc__ = fn.__doc__.replace("ALL_EXPAND_PARAM", ALL_EXPAND_NOTE)
+            fn.__doc__ = fn.__doc__.replace("ALL_GROUP_PARAM", ALL_GROUP_NOTE)
             # v0.102 (Mac fork 0.100): the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
             fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
         return register(fn)
@@ -8792,7 +8994,7 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
 
 
 @_tool()
-def rename_kerning_group(group: str, new_name: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def rename_kerning_group(group: str, new_name: str, master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Rename ONE kerning group (FontLab's kerning class) of the font currently open in FontLab 8, in its current master.
 
     group is the group's current name and new_name the new one; a leading '@' (as set_kerning writes classes) is allowed on either. Names
@@ -8807,7 +9009,7 @@ def rename_kerning_group(group: str, new_name: str, master: str | None = None, c
     agent_instruction if not. Edit > Undo is not known to
     take it back. It changes the current font, the one whose window is in front; with several fonts open it refuses when that font cannot
     be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match.
     Needs listener v0.200.
 
@@ -8816,13 +9018,15 @@ def rename_kerning_group(group: str, new_name: str, master: str | None = None, c
     after each step: call finish_changes ONCE when the whole task package is finished.
 
     MASTER_KERN
+
+    ALL_GROUP_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, rename_group_write, group, new_name)
+    return _with_all_masters(all_masters, master, rename_group_write, group, new_name, minimum=_ALL_MORE_MIN_LISTENER, takes_master=False)
 
 
 @_tool()
-def remove_kerning_group(group: str, pairs: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def remove_kerning_group(group: str, pairs: str, master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove ONE kerning group (FontLab's kerning class) from the font currently open in FontLab 8, in its current master.
 
     DIALOG_PLACE
@@ -8842,7 +9046,7 @@ def remove_kerning_group(group: str, pairs: str, master: str | None = None, ctx:
     one member glyph already left the group: follow agent_instruction if not. Edit > Undo is not known to take it back. It changes the current font, the one whose window
     is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match.
     Needs listener v0.203.
 
@@ -8851,14 +9055,16 @@ def remove_kerning_group(group: str, pairs: str, master: str | None = None, ctx:
     after each step: call finish_changes ONCE when the whole task package is finished.
 
     MASTER_KERN
+
+    ALL_GROUP_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, remove_group_write, group, pairs)
+    return _with_all_masters(all_masters, master, remove_group_write, group, pairs, minimum=_ALL_MORE_MIN_LISTENER, takes_master=False)
 
 
 @_tool()
 def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str | None = None, confirmed_large_write: bool | None = None,
-                         master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                         master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Create ONE kerning group (FontLab's kerning class) in the font currently open in FontLab 8, in its current master.
 
     group is the new group's name (a leading '@' is allowed; 1 to 63 characters from A-Z a-z 0-9 . _ -). side is REQUIRED: "left" (its
@@ -8877,7 +9083,7 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     call with confirmed_large_write=true. Edit > Undo was not tested; to undo, remove the group with remove_kerning_group. It changes the
     current font, the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning
     table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
@@ -8885,14 +9091,17 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     after each step: call finish_changes ONCE when the whole task package is finished.
 
     MASTER_KERN
+
+    ALL_GROUP_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, create_group_write, group, side, glyphs, existing, confirmed_large_write)
+    return _with_all_masters(all_masters, master, create_group_write, group, side, glyphs, existing, confirmed_large_write,
+                             minimum=_ALL_MORE_MIN_LISTENER, takes_master=False)
 
 
 @_tool()
 def change_kerning_group_members(group: str, add: list[str] | None = None, remove: list[str] | None = None, existing: str | None = None,
-                                 confirmed_large_write: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                                 confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Add glyphs to and / or remove glyphs from ONE kerning group (FontLab's kerning class) of the font currently open in FontLab 8, in its
     current master. The group keeps its name, side and kerning entries.
 
@@ -8912,7 +9121,7 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
     one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. Edit > Undo was
     not tested; to undo, call this tool with the opposite lists. It changes the current font, the one whose window is in front; with
     several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
@@ -8920,9 +9129,12 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
     after each step: call finish_changes ONCE when the whole task package is finished.
 
     MASTER_KERN
+
+    ALL_GROUP_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, change_members_write, group, add, remove, existing, confirmed_large_write)
+    return _with_all_masters(all_masters, master, change_members_write, group, add, remove, existing, confirmed_large_write,
+                             minimum=_ALL_MORE_MIN_LISTENER, takes_master=False)
 
 
 @_tool()
@@ -9541,7 +9753,7 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None
 
 @_tool()
 def expand_transformation(glyphs: list[Any], preview: bool | None = None, confirmed_large_write: bool | None = None,
-                          master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                          master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Make the element transform of plain shapes permanent in the font open in FontLab 8, as FontLab's Element > Expand
     Transformation does: each node takes the position FontLab draws, and the shape's transform becomes the identity.
 
@@ -9567,8 +9779,8 @@ def expand_transformation(glyphs: list[Any], preview: bool | None = None, confir
     whole call.
 
     SEVERAL MASTERS (listener 0.274): the preview and the expansion work on ONE master, FontLab's current one or the one named in master,
-    and the other masters keep their transforms: tell the person when their font has several masters (master_count in the reply), and
-    offer the same on the others, one preview and one expansion per master.
+    and the other masters keep their transforms (unless all_masters is true): tell the person when their font has several masters (master_count in the reply), and
+    offer all_masters for every master.
     master (optional, listener 0.290): the font master to work on, by name. Leave it out unless the person names one or asks for every
     master. Name the SAME master in the preview and in the expansion: apply_with then carries it, and an expansion that names another
     one, or none, is refused. FontLab stays on its own master; tell the person which master was used.
@@ -9581,9 +9793,12 @@ def expand_transformation(glyphs: list[Any], preview: bool | None = None, confir
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves (File menu or
     SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
     Needs listener 0.221.
+
+    ALL_EXPAND_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, expand_glyph_transforms, glyphs, preview, confirmed_large_write)
+    return _with_all_masters(all_masters, master, expand_glyph_transforms, glyphs, preview, confirmed_large_write,
+                             minimum=_ALL_MORE_MIN_LISTENER, takes_master=False)
 
 
 @_tool()
@@ -9680,7 +9895,7 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
 
 @_tool()
 def remove_component(name: str, index: int | None = None, component: str | None = None, x: float = 0, y: float = 0,
-                     components: list | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                     components: list | None = None, master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove components from the glyph `name` of the font currently open in FontLab 8: ONE component with index, component, x and y,
     or SEVERAL at once with `components`, a list of {"index", "component", "x", "y"}. Give one form or the other, never both.
 
@@ -9697,10 +9912,9 @@ def remove_component(name: str, index: int | None = None, component: str | None 
     A recipe FontLab keeps on the glyph's layer is left as it is and reported (recipe_kept).
 
     SEVERAL MASTERS (listener 0.274): the components are removed on ONE master, FontLab's current one or the one named in master, and the
-    other masters keep theirs. When a glyph's masters do not hold the same components, FontLab may no longer interpolate between them:
+    other masters keep theirs (unless all_masters is true). When a glyph's masters do not hold the same components, FontLab may no longer interpolate between them:
     masters_match in the reply compares them, and masters_note says when this edit
-    changed that (listener 0.294). To remove a component on every master, read the
-    glyph and call once per master, naming it: indexes and offsets can differ.
+    changed that (listener 0.294). To remove it on every master, use all_masters.
     master (optional, listener 0.290): the font master to work on, by name; read the glyph with the same master first. Leave it out unless
     the person names one or asks for every master. FontLab stays on its own master. When master and current_master in the reply
     differ, tell the person which one was used.
@@ -9720,6 +9934,8 @@ def remove_component(name: str, index: int | None = None, component: str | None 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
     Needs listener 0.179.
+
+    ALL_REMOVE_PARAM
     """
     _note_client(ctx)
     if components is not None:
@@ -9728,11 +9944,11 @@ def remove_component(name: str, index: int | None = None, component: str | None 
         if not isinstance(components, list) or not components:
             raise ToolError("components must be a non-empty list of {\"index\", \"component\", \"x\", \"y\"}.")
         entries = [_check_remove_entry(c, f"components[{i}]") for i, c in enumerate(components)]
-        return _with_font_master(master, write_glyph_remove_components, name, entries, "list")
+        return _with_all_masters(all_masters, master, write_glyph_remove_components, name, entries, "list", minimum=_ALL_MORE_MIN_LISTENER)
     if index is None or component is None:
         raise ToolError("Give index and component (with x and y, as get_glyph_outline shows them), or components (a list).")
     entry = _check_remove_entry({"index": index, "component": component, "x": x, "y": y}, "the request")
-    return _with_font_master(master, write_glyph_remove_components, name, [entry], "single")
+    return _with_all_masters(all_masters, master, write_glyph_remove_components, name, [entry], "single", minimum=_ALL_MORE_MIN_LISTENER)
 
 
 @_tool()
