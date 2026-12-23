@@ -136,3 +136,10 @@ From MK 3306–3332 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each.
 - **FontLab's class list (`getAllGroups()`), its Classes panel and the glyphs' `kerningLeft` / `kerningRight` show the current master's groups only** (3325). So a tool takes another master's groups from `flPackage.kerning(master).groups`.
 - **Since listener 0.272 / server 0.138** the kerning and group tools run on the current master. Intended marks (`packageLib`) belong to the font (3326, 3332).
 - Masters whose groups differ: whether FontLab still interpolates their kerning was not tried.
+
+## 17. Components and expansion on two masters (CM)
+
+From CM 3333–3349 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, straight contours and one circle.
+- **Current master only, the other unchanged:** `add_component` into an empty glyph, `remove_component` and `expand_transformation`, with `Bold` and then `Regular` current. They run there since listener 0.274 / server 0.139.
+- **A component placed on a master shows its source's outline on that master** (240 wide on `Bold`, 200 on `Regular`; 3337, 3344) and names that master's layer.
+- **Beside existing content the build fails** (3339): `buildAuto()` on the temporary layer ([reading.md](reading.md)) returned True, but the layer did not hold the component. On one master the same route works. Likely, not tested: FontLab builds from the source's layer of the same name, and no source has a `gb_temp_component` layer. The tool put the glyph back.

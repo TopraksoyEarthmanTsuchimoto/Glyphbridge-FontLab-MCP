@@ -2845,7 +2845,7 @@ for label, args in (("38o empty name        ", (" ", "cpasrc", 0, 0)), ("38p emp
     ac38(label, dict(OK38), args=args)
 _d38 = srv.add_component.__doc__
 print("38w docs              -> tool listed:", callable(getattr(srv, "add_component", None)), "| signature:", _inspect.signature(srv.add_component),
-      "| not-empty route (v0.73):", "A glyph that is NOT empty" in _d38 and "restore.restored" in _d38, "| one master:", "exactly ONE master" in _d38, "| width not changed:", "advance width is NOT changed" in _d38,
+      "| not-empty route (v0.73):", "A glyph that is NOT empty" in _d38 and "restore.restored" in _d38, "| several masters (0.139):", "SEVERAL MASTERS (listener 0.274)" in _d38 and "exactly ONE master" not in _d38, "| width not changed:", "advance width is NOT changed" in _d38,
       "| Undo offers nothing:", "Undo offers nothing to take the component back" in _d38, "| no remove tool:", "No Glyphbridge tool removes a component yet" in _d38, "| unexplained run:", "one unexplained run" in _d38,
       "| NEVER saves:", "NEVER saves" in _d38, "| listener named:", "listener 0.169" in _d38, "| placeholder left:", "SAVE_KEYS" in _d38)
 # ==== 39. server 0.68: add_component with a components list (listener 0.174; faked listener replies) ====
@@ -3023,7 +3023,7 @@ for label, kw in (("43q no index             ", {"component": "rmcs2"}),
 _d43 = srv.remove_component.__doc__
 print("43zc docs             -> tool listed:", callable(getattr(srv, "remove_component", None)), "| signature:", _inspect.signature(srv.remove_component),
       "| read first:", "First read the glyph with get_glyph_outline" in _d43, "| WHOLE call refused:", "WHOLE call is refused" in _d43,
-      "| highest first:", "highest index down" in _d43, "| one master:", "exactly ONE master" in _d43, "| automatic layer:", "automatic layer must be off" in _d43,
+      "| highest first:", "highest index down" in _d43, "| several masters (0.139):", "SEVERAL MASTERS (listener 0.274)" in _d43 and "exactly ONE master" not in _d43, "| automatic layer:", "automatic layer must be off" in _d43,
       "| Power Brush:", "Power Brush" in _d43, "| recipe kept:", "recipe_kept" in _d43, "| Undo offers nothing:", "Undo offers nothing" in _d43,
       "| NEVER saves:", "NEVER saves" in _d43, "| listener named:", "listener 0.179" in _d43, "| placeholder left:", "SAVE_KEYS" in _d43)
 print("43zd add_component names remove_component:", "remove_component removes a component" in srv.add_component.__doc__,

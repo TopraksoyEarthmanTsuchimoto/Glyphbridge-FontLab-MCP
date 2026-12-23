@@ -9885,7 +9885,7 @@ print("2467f components_after directly:", _ca({"error": "boom"}), "|", _ca({}), 
 _srcl175 = "\n".join(l for l in src[src.index('# POST /glyph/component with "components" (v0.174)'):src.index("# /debug/tryedit (v0.151)")].split("\n")
                      if not l.lstrip().startswith("#"))
 _acl175 = _srcl175[_srcl175.index("def add_components("):]
-print("2468 underscore refusal before the limit and every read:", _acl175.index('if "_" in n') < _acl175.index("_COMP_SOFT_LIMIT") < _acl175.index("_modern_edit_target(name)"),
+print("2468 underscore refusal before the limit and every read:", _acl175.index('if "_" in n') < _acl175.index("_COMP_SOFT_LIMIT") < _acl175.index("_modern_edit_target(name,"),
       "| spies:", TC_FORBIDDEN, "| route documented:", 'a name with "_" is refused (v0.175)' in src)
 TCLayer.buildAuto = _tc_build165
 P72Mod.advanceWidth = _p72_adv
@@ -10749,9 +10749,43 @@ def _rename_temp(): P72["layers"]["cpp1"].name = "gb_temp_component"
 ab("2584h the only layer is a leftover temporary layer", PB0, lambda: [_contour()], prep=_rename_temp)
 ab("2584i one layer listed, not the active one", PB0, lambda: [_contour()], extra=[TCTempLayer("other")], activates=False,
    mode={"layers_other_only": 1})
+# v0.273: on several masters the other masters' layers are compared before and after (their reads replaced here; the layer rule and the
+# comparison itself: 3669-3671)
+M273 = {}
+def m273(after, call, *a, **k):
+    keep = {n: ns[n] for n in ("_modern_edit_target", "_mm_others", "_comp_layers_problem", "_mm_trial_ok")}
+    M273.update(modes=[], reads=[], layers=0)
+    def _target(name, create_layer=False, mm=None):
+        M273["modes"].append((name, mm)); ctx, r = keep["_modern_edit_target"](name, create_layer, mm)
+        if ctx is not None and mm == "ok": ctx.update(masters=["Regular", "Bold"], master="Bold")
+        return ctx, r
+    def _others(w, ctx):
+        if not ctx.get("masters"): return None
+        M273["reads"].append(ctx["master"]); return {"Regular": dict({"elements": [], "contours": [], "advance_width": 500.0}, **(after if len(M273["reads"]) > 1 else {}))}
+    def _layers(w, names, working, active, masters): M273["layers"] += 1; M273["masters"] = masters; return None
+    ns.update(_modern_edit_target=_target, _mm_others=_others, _comp_layers_problem=_layers, _mm_trial_ok=lambda font, name: M273.get("trial", True))
+    try: d = call(*a, **k)
+    finally: ns.update(keep)
+    c = d.get("checks") or {}
+    print("      ->", {q: d.get(q) for q in ("placed", "removed", "expanded", "reason") if q in d}, "| others check:", c.get("other_masters_unchanged"), "| reads", len(M273["reads"]),
+          "| layer rule asked", M273["layers"], M273.get("masters") if M273["layers"] else "", "| modes", sorted(set(M273["modes"]), key=str))
+    return d
+_quiet = ("name",)
+for _tg, _af in (("others the same  ", {}), ("another changed  ", {"advance_width": 510.0}), ("another unreadable", {"elements": {"error": "x"}})):
+    m273(_af, ac, "3672a add, empty, " + _tg, P0, keys=_quiet)
+    m273(_af, acl, "3672b add, a list, " + _tg, L(("cppsrc", 0, 0), ("cppsrc2", 0, 0)), keys=_quiet)
+    m273(_af, ab, "3672c add, beside, " + _tg, PB0, lambda: [_contour()])
+    m273(_af, rmc, "3672d remove, " + _tg, dict(R0, index=0, component="cppsrc", x=0), keys=_quiet)
+# v0.274: beside existing content is refused on several masters unless on trial (3339); an empty glyph needs no trial
+M273["trial"] = False
+m273({}, ab, "3674a beside, not on trial      ", PB0, lambda: [_contour()]); print("      layers touched:", [x for x in TC["calls"] if "ayer" in str(x)], "| marks", TE["marks"], "| updates", TE["updates"])
+m273({}, ab, "3674b a list, not on trial      ", PL2, lambda: [_contour()])
+m273({}, ac, "3674c empty, not on trial       ", P0, keys=_quiet)
+m273({}, rmc, "3674d remove, not on trial      ", dict(R0, index=0, component="cppsrc", x=0), keys=_quiet)
+M273["trial"] = True
 _s187 =src[src.index("def add_component(name, component, x, y):"):src.index("def _comp_one_layer_problem(")]
-print("2584g asked in both forms before the route:", _s187.count("why = _comp_one_layer_problem(w, state)"),
-      [_s187.index("why = _comp_one_layer_problem(w, state)", _s187.index(f)) < _s187.index("if tel:", _s187.index(f))
+print("2584g asked in both forms before the route:", _s187.count("why = _comp_one_layer_problem(w, state, "),
+      [_s187.index("why = _comp_one_layer_problem(w, state, ", _s187.index(f)) < _s187.index("if tel:", _s187.index(f))
        for f in ("def add_component(name", "def add_components(name")],
       "| route documented:", "v0.187: both routes, both forms, need exactly one layer, the active one" in src)
 _srcb ="\n".join(l for l in src[src.index("# add_component into a glyph that is NOT empty (v0.186"):src.index("# /debug/tryedit (v0.151)")].split("\n")
@@ -12466,6 +12500,8 @@ for tag, body in (("3060a not JSON                     ", None), ("3060b glyphs 
 print("3060k nothing touched by the form refusals:", [x for x in TE["calls"] if isinstance(x, tuple) and x[0] == "applyTransform"], TE["marks"])
 # previews
 d = xe("3061 preview, the scaled square (150 %)", {"glyphs": [G("xt1a")], "preview": True}); xe_shapes("3061a", d)
+for _tg, _af in (("others the same  ", {}), ("another changed  ", {"advance_width": 510.0})):     # v0.273
+    d = m273(_af, xe, "3672e expand, " + _tg, {"glyphs": [G("xt1a", (0, XT_S))]}, keys=("expanded", "verified", "mismatches"))
 d = xe("3062 preview, xt1c: shapes found by themselves", {"glyphs": [G("xt1c")], "preview": True}); xe_shapes("3062a", d)
 d = xe("3062b preview, the half-unit square        ", {"glyphs": [G("xt1h")], "preview": True}); xe_shapes("3062c", d)
 d = xe("3062d preview, a glyph with no transform     ", {"glyphs": [G("xt1b")], "preview": True})
@@ -15872,3 +15908,42 @@ for _tg, _cur, _want in ((None, None, True), ("Regular", "Regular", True), ("Reg
 ns["_REQUEST_TARGET"].update(master=None, current=None)
 _ct = ns["_kge_removal_text"]("g", {"side": "left", "members": ["a"]}, "keep", "Bold").split("(Kerning")[0]; print("3667 the removal question names the master:", _ct, "| one master:", ns["_kge_removal_text"]("g", {"side": "left", "members": ["a"]}, "keep").split("(Kerning")[0])
 print("3668 every kerning tool looks groups up by master:", src.count("groups = _kern_groups_cache("), "| no bare cache left:", "_kern_effective(getter, by_name, pkg, {}" not in src)
+
+# ================= v0.273: the layer rule of add_component on several masters, and the comparison of the other masters =================
+print("\n==== v0.273 components on several masters ====")
+class E3Layer:
+    def __init__(self, name, service=False): self.name = name; self._s = service
+    @property
+    def isService(self):
+        if self._s == "raises": raise RuntimeError("isService boom")
+        return self._s
+class E3Glyph:
+    def __init__(self, *layers): self.layers = [E3Layer(*l) if isinstance(l, tuple) else E3Layer(l) for l in layers]
+def e3(tag, *layers, working="Bold", active="Bold", masters=("Regular", "Bold"), names=None):
+    w = E3Glyph(*layers); print(tag, ":", ns["_comp_layers_problem"](w, names or [l.name for l in w.layers], working, active, list(masters) if masters else None))
+e3("3669a one layer per master          ", "Regular", "Bold")
+e3("3669b and FontLab's #instance       ", ("#instance", True), "Bold", "Regular")
+e3("3669c a layer that is no service one", "Regular", "Bold", "Sketch")
+e3("3669d isService raises              ", "Regular", "Bold", ("x", "raises"))
+e3("3669e a master without a layer      ", "Bold")
+e3("3669f a master's layer twice        ", "Regular", "Bold", "Bold")
+e3("3669g another layer active          ", "Regular", "Bold", active="Regular")
+e3("3669h the temporary layer left over ", "Regular", "Bold", "gb_temp_component")
+e3("3669i the layers changed meanwhile  ", "Regular", "Bold", names=["Regular", "Bold", "x"])
+e3("3669j one master, one layer         ", "Bold", masters=None)
+e3("3669k one master, two layers        ", "Regular", "Bold", masters=None)
+e3("3669l one master, a service layer too", "Bold", ("#instance", True), masters=None)
+_same = ns["_mm_others_same"]; _ok3 = {"elements": [], "contours": []}
+print("3670 same:", _same({"R": _ok3}, {"R": dict(_ok3)}), "| no layer both times:", _same({"R": None}, {"R": None}), "| a layer appeared:", _same({"R": None}, {"R": _ok3}),
+      "| unreadable twice:", _same({"R": {"elements": {"error": "x"}, "contours": []}}, {"R": {"elements": {"error": "x"}, "contours": []}}), _same({"R": {"error": "x"}}, {"R": {"error": "x"}}))
+class E3W:
+    def __init__(self): self.asked = []
+    def findLayer(self, m):
+        self.asked.append(m)
+        if m == "Boom": raise RuntimeError("findLayer boom")
+        return None if m == "Light" else m
+_w3 = E3W(); _k3 = ns["_tl_view"]; ns["_tl_view"] = lambda layer, brush=False: ("view", layer, brush)
+print("3671 the other masters read:", ns["_mm_others"](_w3, {"masters": ["Regular", "Bold", "Light", "Boom"], "master": "Bold"}), "| asked", _w3.asked, "| one master:", ns["_mm_others"](_w3, {})); ns["_tl_view"] = _k3
+_c3 = _t9_font; MMFONT = _T9Font(""); mm_setup(); mm_told(None); c, r = T("mm_a", mm="ok"); print("3673 the context names every master:", c.get("masters"), "| the others:", None if not c.get("masters") else sorted(ns["_mm_others"](c["w"], c)))
+mm_setup(masters=("Regular",), master="Regular"); c, r = T("mm_a", mm="ok"); print("3673b one master: none named:", c.get("masters")); MMFONT = _c3; ns.update(_t9_saved)
+for m, _u in _t9_upd: m.Update = _u

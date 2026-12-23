@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.138)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.139)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.138"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.139"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -9063,6 +9063,9 @@ def expand_transformation(glyphs: list[Any], preview: bool | None = None, confir
     transform; FontLab's auto layer switched on. Every glyph of a call is checked before the first change; one refused glyph refuses the
     whole call.
 
+    SEVERAL MASTERS (listener 0.274): the preview and the expansion work on FontLab's current master only, and the other masters keep their
+    transforms: tell the person when their font has several masters (master_count in the reply), and offer the same on the others.
+
     Afterwards every node is read back: expanded: true and verified: true mean each expanded shape's nodes are where the preview said,
     its transform is the identity, and every other contour, shape, component source, the advance width and the glyph count are
     unchanged. The call stops at the first glyph that is not verified (stopped_at); nothing is restored automatically. The node
@@ -9089,13 +9092,19 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
     its own component, in list order.
 
     For now, only this is supported (anything else is refused and NOTHING changes):
-      - `name` must exist with exactly ONE layer, the active one (create_glyph gives one in a font with one master; checked for every
+      - in a font with one master `name` must exist with exactly ONE layer, the active one (create_glyph gives one; checked for every
         target since listener 0.187, before only for a glyph that is not empty); if it is not empty, its automatic layer must be off
         and it must hold only contours, components and Power Brush shapes (needs listener 0.186);
       - every component glyph must exist and hold only plain contours (no component of its own, no Power Brush or other composite shape);
-      - the font must have exactly ONE master; no scale, rotation, mirroring or anchors; glyph names must not contain "+";
+      - in a font with several masters (listener 0.274) the glyph needs one layer for each master, and it must be EMPTY on FontLab's
+        current master: placing beside existing content is refused there;
+      - no scale, rotation, mirroring or anchors; glyph names must not contain "+";
       - in the list form no component glyph name may contain an underscore ("_"): FontLab's recipe build of several glyphs reads it as
         a ligature of its parts and drops the glyph or places the parts instead (seen live). Place such a glyph with the single form.
+
+    SEVERAL MASTERS (listener 0.274): the components are placed on FontLab's current master only, each showing its glyph's outline on that
+    master, and the other masters stay as they are. When a glyph's masters do not hold the same components, FontLab may no longer
+    interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
     SIZE: up to 30 components in one call have been tested (2 to 5, 15 and 30). More than 30 is allowed but is unknown territory: the
     first call then changes nothing and returns needs_confirmation with an agent_instruction. Tell the person how many components it
@@ -9165,10 +9174,14 @@ def remove_component(name: str, index: int | None = None, component: str | None 
     the call (the tool removes from the highest index down, so the others do not shift); give each index once. There is no size limit.
 
     For now, only this is supported (anything else is refused and NOTHING changes):
-      - the font must have exactly ONE master, and the glyph its layer;
+      - the glyph must have its layer on FontLab's current master;
       - the glyph's automatic layer must be off (an automatic glyph is FontLab's to rebuild);
       - the other elements may be contours or components; a glyph holding a Power Brush or other composite shape is refused.
     A recipe FontLab keeps on the glyph's layer is left as it is and reported (recipe_kept).
+
+    SEVERAL MASTERS (listener 0.274): the components are removed on FontLab's current master only, and the other masters keep theirs. When a
+    glyph's masters do not hold the same components, FontLab may no longer interpolate between them: tell the person when their font has
+    several masters (master_count in the reply).
 
     Afterwards the glyph is read back: success (removed: true, verified: true) means the named components are gone and every other
     element is exactly where and what it was (its source or contours, matrix and drawn box), and the component glyphs, the advance width
@@ -9180,7 +9193,7 @@ def remove_component(name: str, index: int | None = None, component: str | None 
     glyph holds. Nothing is restored automatically. Tell the person; repair or repeat only with their agreement.
 
     Limits seen in testing: FontLab's Edit > Undo offers nothing to take a removal back (seen live once: Undo was greyed out). To put
-    a component back, use add_component (listener 0.186 places components also into a glyph that is not empty).
+    a component back, use add_component (listener 0.186 places components also into a glyph that is not empty, in a font with one master).
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.

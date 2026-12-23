@@ -4,6 +4,18 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.274 / server v0.139 (2026-12-23): components and expansion on several masters
+
+- **Lifted on several masters:** `add_component` into a glyph that is empty on the current master, `remove_component` and `expand_transformation` (3337–3344, 3346–3348). The other masters stay as they are; the descriptions say what differing masters mean for interpolation.
+- **Still refused there:** `add_component` beside existing content (agent's choice, autonomous mode, not yet reviewed): FontLab's build left no component on the temporary layer (3339). `/debug/mmtrial` now covers only that route.
+- Tests: listener 3674a–d; 7 of 7 mutations caught.
+
+## Listener v0.273 (2026-12-23): components and expansion on several masters (research)
+
+- `/debug/mmtrial` covers `add_component`, `remove_component` and `expand_transformation` for test glyphs; off by default, so for users nothing changes. The server stays 0.138.
+- On several masters the three compare every other master's layer before and after; a difference makes the call unverified. `add_component` accepts one layer per master beside FontLab's own service layers; source glyphs are read by master and never aligned.
+- Tests: listener 3669–3673; 13 of 13 mutations caught, one after a test was added. The gates run live 3336, the switch 3337–3344.
+
 ## Listener v0.272 / server v0.138 (2026-12-23): kerning groups by master, and two false zeros fixed
 
 Built in autonomous mode, on decision B after the live run 3317–3327.

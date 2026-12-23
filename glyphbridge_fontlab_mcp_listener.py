@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.272)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.274)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -118,6 +118,11 @@ glyphs are all test glyphs; /debug/mmkern reads each master's kerning groups and
 v0.272: a glyph's kerning groups come from the master's own groups (items()), not from its group ids, which stay old while FontLab's
 Classes panel is closed (3306-3315, on screen 3327) and follow the current master only (3323); the kerning tools and the intended marks
 run on several masters (3317-3326), each write after the master check of v0.225; the group removal question names the master.
+v0.273: research only: /debug/mmtrial covers add_component, remove_component and expand_transformation; on several masters they check
+that every other master's layer stayed as it was, and add_component accepts one layer per master beside FontLab's service layers.
+v0.274: add_component into an empty glyph, remove_component and expand_transformation run on FontLab's current master of a font with several
+masters (live 3337-3344). add_component beside what a glyph holds is refused there: FontLab's build left no component on the temporary
+layer (3339, the glyph put back); only that route is still on trial.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -536,7 +541,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.272"
+VERSION = "0.274"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -2594,8 +2599,9 @@ _MM_NOT_RUN = ("this tool has not yet been run on a font with several masters (t
 # switched on, for one listener run. It opens only the call sites that pass mm="trial", and only for a test glyph (mx and a digit) in a
 # font that was never saved. No FontLab call but font.path.
 _MM_TRIAL = {"on": False}
-# The ten outline tools of 0.269 (3277-3302) and the kerning tools of 0.271 (3317-3326) passed. A tool joins with mm="trial".
-_MM_TRIAL_TOOLS = ()
+# The ten outline tools of 0.269 (3277-3302), the kerning tools of 0.271 (3317-3326) and those of 0.273 (3337-3344) passed, but for
+# add_component beside existing content (3339), which asks _mm_trial_ok itself. A tool joins with mm="trial".
+_MM_TRIAL_TOOLS = ("add_component beside existing content",)
 
 
 def _mm_test_name(name):
@@ -2857,7 +2863,7 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     tr, tr_source = _trymetrics_transform()
     ctx = {"font": font, "glyph": glyph, "w": w, "tr": tr, "tr_source": tr_source, "layer_nodes": nodes,
            "layer_created": master if layers_created else None, "layer_name_source": "masters" if layers_created else None,
-           "master": master, "master_count": count}
+           "master": master, "master_count": count, "masters": list(mi["masters"])}
     if layers_created:
         ctx["layers_created"] = layers_created
         _REQUEST_MASTER["created"].extend((name, m) for m in layers_created)
@@ -3746,14 +3752,14 @@ def remove_components(name, entries, form):
         out["elapsed_seconds"] = round(time.perf_counter() - t0, 3)
         return out
 
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
         out["removed"] = False
         return _done(out)
     w, font = ctx["w"], ctx["font"]
-    problem = _one_master_problem()
+    problem = None if ctx.get("masters") else _one_master_problem()     # v0.273
     if problem is not None:
         return _done(dict(base, reason=f"remove_component is proven only on a font with one master ({problem.split(', and a layer')[0]}): nothing was changed"))
     state, layer = _tryshape_modern_state(w)
@@ -3832,6 +3838,7 @@ def remove_components(name, entries, form):
             return _done(dict(base, reason=(f"the shape at index {i} names {named!r}, not {tel[i].get('component_glyph')!r} as read before"
                                             if err2 is None else f"the shape at index {i} could not be checked ({err2})") + ": nothing was changed"))
     base["removal_order"] = order
+    others = _mm_others(w, ctx)     # v0.273
     called, returned = [], []
     for i in order:
         try:
@@ -3879,6 +3886,8 @@ def remove_components(name, entries, form):
         "width_unchanged": width_after == width_before,
         "glyph_count_unchanged": result["glyph_count_after"] == count_before,
     }
+    if others is not None:
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
     result["checks"] = checks
     ok = bool("error" not in result and len(called) == len(entries) and all(v is True for v in checks.values()))
     result["removed"] = ok
@@ -5781,21 +5790,21 @@ def add_component(name, component, x, y):
     base = {"open": True, "name": name, "component": component, "x": x, "y": y, "placed": False, "route": "modern"}
     if name == component:
         return dict(base, reason="a glyph cannot hold itself as a component: nothing was changed")
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
         out["placed"] = False
         return out
     w, font = ctx["w"], ctx["font"]
-    problem = _one_master_problem()
+    problem = None if ctx.get("masters") else _one_master_problem()     # v0.273
     if problem is not None:
         return dict(base, reason=f"add_component is proven only on a font with one master ({problem.split(', and a layer')[0]}): nothing was changed")
     state, layer = _tryshape_modern_state(w)
     base["state_before"] = state
     if layer is None:
         return dict(base, reason="the glyph has no modern active layer: nothing was changed")
-    why = _comp_one_layer_problem(w, state)      # v0.187: both routes, before the route is chosen (NB 1353)
+    why = _comp_one_layer_problem(w, state, ctx.get("masters"))      # v0.187: both routes, before the route is chosen (NB 1353)
     if why is not None:
         return dict(base, reason=why)
     tel = _trycomp_elements(layer)
@@ -5813,12 +5822,12 @@ def add_component(name, component, x, y):
         return dict(base, reason=(f"the glyph's layer reads autoLayer {auto_before.get('auto_layer')!r} and recipe {auto_before.get('recipe')!r}; "
                                   "add_component needs a readable recipe and autoLayer off: nothing was changed"))
     # the source: plain shapes only, at least one node
-    sctx, srefusal = _modern_edit_target(component)
+    sctx, srefusal = _modern_edit_target(component, mm="read")
     if sctx is None:
         out = _public_refusal(srefusal)
         why = out.get("reason") or "the glyph cannot be used"
         return dict(base, component_found=out.get("found", "unknown"), reason=f"the component glyph {component!r} cannot be used: {why}: nothing was changed")
-    sstate, slayer = _tryshape_modern_state(sctx["w"])
+    sstate, slayer = _tryshape_modern_state(sctx["w"], by_master=True)
     if slayer is None:
         return dict(base, reason=f"the component glyph {component!r} has no modern active layer: nothing was changed")
     sel = _trycomp_elements(slayer)
@@ -5849,6 +5858,7 @@ def add_component(name, component, x, y):
         if qt_cls is None:
             return dict(base, reason=f"{qt_src}: nothing was changed")
     want_box = {"left": src_box["left"] + x, "right": src_box["right"] + x, "top": src_box["top"] + y, "bottom": src_box["bottom"] + y}
+    others = _mm_others(w, ctx)     # v0.273
     done, step = [], "layer.recipe = component"
     try:
         layer.recipe = component
@@ -5930,6 +5940,8 @@ def add_component(name, component, x, y):
         "width_unchanged": width_after == width_before,
         "glyph_count_unchanged": result["glyph_count_after"] == count_before,
     }
+    if others is not None:
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
     result["checks"] = checks
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
     result["verified"] = result["placed"]
@@ -5993,21 +6005,21 @@ def add_components(name, entries, confirmed):
                                                                "first (confirmed_untested_size): nothing was changed")))
     if name in names:
         return _done(dict(base, reason="a glyph cannot hold itself as a component: nothing was changed"))
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         out = _public_refusal(refusal)
         out.pop("set", None)
         out["placed"] = False
         return _done(out)
     w, font = ctx["w"], ctx["font"]
-    problem = _one_master_problem()
+    problem = None if ctx.get("masters") else _one_master_problem()     # v0.273
     if problem is not None:
         return _done(dict(base, reason=f"add_component is proven only on a font with one master ({problem.split(', and a layer')[0]}): nothing was changed"))
     state, layer = _tryshape_modern_state(w)
     base["state_before"] = state
     if layer is None:
         return _done(dict(base, reason="the glyph has no modern active layer: nothing was changed"))
-    why = _comp_one_layer_problem(w, state)      # v0.187: both routes, before the route is chosen (NB 1353)
+    why = _comp_one_layer_problem(w, state, ctx.get("masters"))      # v0.187: both routes, before the route is chosen (NB 1353)
     if why is not None:
         return _done(dict(base, reason=why))
     tel = _trycomp_elements(layer)
@@ -6026,13 +6038,13 @@ def add_components(name, entries, confirmed):
                                         "add_component needs a readable recipe and autoLayer off: nothing was changed")))
     sources = {}      # each distinct source, checked once, in list order
     for src in dict.fromkeys(names):
-        sctx, srefusal = _modern_edit_target(src)
+        sctx, srefusal = _modern_edit_target(src, mm="read")
         if sctx is None:
             out = _public_refusal(srefusal)
             why = out.get("reason") or "the glyph cannot be used"
             return _done(dict(base, component_found=out.get("found", "unknown"),
                               reason=f"the component glyph {src!r} cannot be used: {why}: nothing was changed"))
-        sstate, slayer = _tryshape_modern_state(sctx["w"])
+        sstate, slayer = _tryshape_modern_state(sctx["w"], by_master=True)
         if slayer is None:
             return _done(dict(base, reason=f"the component glyph {src!r} has no modern active layer: nothing was changed"))
         sel = _trycomp_elements(slayer)
@@ -6063,6 +6075,7 @@ def add_components(name, entries, confirmed):
     wants = [{"left": sources[e["component"]]["box"]["left"] + e["x"], "right": sources[e["component"]]["box"]["right"] + e["x"],
               "top": sources[e["component"]]["box"]["top"] + e["y"], "bottom": sources[e["component"]]["box"]["bottom"] + e["y"]}
              for e in entries]
+    others = _mm_others(w, ctx)     # v0.273
     done, step = [], "layer.recipe = the components joined by +"
     try:
         layer.recipe = "+".join(names)
@@ -6178,6 +6191,8 @@ def add_components(name, entries, confirmed):
     }
     if boxes2 is None:
         result["ink_boxes_error"] = why2
+    if others is not None:
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
     result["checks"] = checks
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
     result["verified"] = result["placed"]
@@ -6239,12 +6254,12 @@ def _comp_sources(names):
     or (None, (component_found, reason)). Read only. Never raises."""
     sources = {}
     for src in dict.fromkeys(names):
-        sctx, srefusal = _modern_edit_target(src)
+        sctx, srefusal = _modern_edit_target(src, mm="read")
         if sctx is None:
             out = _public_refusal(srefusal)
             why = out.get("reason") or "the glyph cannot be used"
             return None, (out.get("found", "unknown"), f"the component glyph {src!r} cannot be used: {why}: nothing was changed")
-        sstate, slayer = _tryshape_modern_state(sctx["w"])
+        sstate, slayer = _tryshape_modern_state(sctx["w"], by_master=True)
         if slayer is None:
             return None, (True, f"the component glyph {src!r} has no modern active layer: nothing was changed")
         sel = _trycomp_elements(slayer)
@@ -6279,7 +6294,44 @@ def _beside_layers(w, working_name):
             st.get("layer_name"))
 
 
-def _comp_one_layer_problem(w, state):
+def _mm_others(w, ctx):
+    """v0.273: {master: _tl_view of its layer} of every OTHER master of the glyph, or None on a font with one master (ctx has no masters).
+    Read only. A layer the glyph lacks is None. Never raises."""
+    if not ctx.get("masters"):
+        return None
+    out = {}
+    for m in ctx["masters"]:
+        if m != ctx["master"]:
+            layer, err = _tl_call(lambda mm=m: w.findLayer(mm))
+            out[m] = {"error": err} if err is not None else (None if layer is None else _tl_view(layer, True))
+    return out
+
+
+def _mm_others_same(before, after):
+    """v0.273: True only when every other master was read in full both times and nothing differs."""
+    return bool(before == after and all(v is None or ("error" not in v and _tl_ok(v)) for v in before.values()))
+
+
+def _comp_layers_problem(w, names, working_name, active, masters):
+    """v0.273: None when the glyph's layers are what add_component works on, otherwise what they are. One master (masters None): exactly
+    one layer, the active one (rule A, NB 1353). Several: one layer per master, the working one active, and beside them only FontLab's own
+    service layers (isService True, as #instance, FW 2487). Read only. Never raises."""
+    if working_name == _TL_TEMP_NAME or active != working_name:
+        return f"it has {names}, active {active!r}"
+    if not masters:
+        return None if names == [working_name] else f"it has {names}, active {active!r}"
+    lays = _tl_layers(w)
+    if isinstance(lays, dict) or [e["name"] for e in lays] != names or sorted(n for n in names if n in masters) != sorted(masters):
+        return f"it has {names}, one for each of the masters {list(masters)} is needed"
+    for e in lays:
+        if e["name"] not in masters:
+            service, err = _tl_call(lambda x=e["layer"]: _call0(x, "isService"))
+            if err is not None or service is not True:
+                return f"it has {names}, and {e['name']!r} is neither a master's layer nor one of FontLab's service layers"
+    return None
+
+
+def _comp_one_layer_problem(w, state, masters=None):
     """v0.187: None when the glyph has exactly one layer and it is the active one, otherwise the refusal reason. Both routes and both
     forms of add_component ask it before the route is chosen: in NB 1353 an empty active layer beside a full one took the empty route,
     and the build named that layer as the source's layer. The user's choice (rule A). Read only. Never raises."""
@@ -6287,12 +6339,14 @@ def _comp_one_layer_problem(w, state):
     lay = _beside_layers(w, working_name)
     if lay is None:
         return "the glyph's layers could not be read: nothing was changed"
-    if lay[0] != [working_name] or working_name == _TL_TEMP_NAME:     # working_name is the active layer's name (state)
-        return f"add_component needs a glyph with exactly one layer, the active one (it has {lay[0]}, active {lay[3]!r}): nothing was changed"
+    why = _comp_layers_problem(w, lay[0], working_name, lay[3], masters)     # working_name is the active layer's name (state)
+    if why is not None:
+        need = "one layer for each master and no other" if masters else "exactly one layer, the active one"
+        return f"add_component needs a glyph with {need} ({why}): nothing was changed"
     return None
 
 
-def _beside_restore(w, working_name, existing, width_before):
+def _beside_restore(w, working_name, existing, width_before, layers_before):
     """v0.186: put the glyph back after a failure partway (the user's choice): the components the call added to the working layer
     removed, the working layer active, the temporary layer removed, the width written back. Each step is reported; restored is True
     only when the re-read shows the glyph as before. Never raises."""
@@ -6344,12 +6398,17 @@ def _beside_restore(w, working_name, existing, width_before):
         out["width_restored"] = f"failed: {type(exc).__name__}: {exc}"
     lay2 = _beside_layers(w, working_name)
     ok = False
-    if lay2 is not None and lay2[0] == [working_name] and lay2[3] == working_name and lay2[1] is not None:
+    if lay2 is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name and lay2[1] is not None:
         view2 = _tl_view(lay2[1], True)
         ok = (_tl_ok(view2) and view2["contours"] == existing["contours"] and len(view2["elements"]) == len(existing["elements"])
               and not any(_trycomp_match_existing(existing["elements"], view2["elements"])) and _trycomp_width(w) == width_before)
     out["restored"] = bool(ok)
     return out
+
+
+_BESIDE_MM = ("on a font with several masters (this one has {n}) add_component places components only into a glyph that is empty on the "
+              "current master, and this glyph is not: in testing FontLab's build left no component on the temporary layer this route "
+              "needs. A person can add the component in FontLab itself: nothing was changed")
 
 
 def _add_beside(base, name, ctx, state, layer, tel, entries):
@@ -6358,13 +6417,17 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     w, font = ctx["w"], ctx["font"]
     names = [e["component"] for e in entries]
     base = dict(base, placement="temporary layer")
+    if ctx.get("masters") and not _mm_trial_ok(font, name):     # v0.274
+        return dict(base, multi_master_refused=True, reason=_BESIDE_MM.format(n=len(ctx["masters"])))
     working_name = state.get("layer_name")
     lay = _beside_layers(w, working_name)
     if lay is None:
         return dict(base, reason="the glyph's layers could not be read: nothing was changed")
-    if lay[0] != [working_name] or working_name == _TL_TEMP_NAME or lay[3] != working_name:
-        return dict(base, reason=(f"a glyph that is not empty needs exactly one layer, the active one (it has {lay[0]}, active "
-                                  f"{lay[3]!r}): nothing was changed"))
+    why = _comp_layers_problem(w, lay[0], working_name, lay[3], ctx.get("masters"))
+    if why is not None:
+        need = "one layer for each master and no other" if ctx.get("masters") else "exactly one layer, the active one"
+        return dict(base, reason=f"a glyph that is not empty needs {need} ({why}): nothing was changed")
+    layers_before = lay[0]
     auto_before = _trycomp_auto_state(layer)
     base["auto_before"] = auto_before
     if auto_before.get("auto_layer") is not False or str(auto_before.get("recipe")).startswith("<error"):
@@ -6398,13 +6461,14 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     wants = [{"left": sources[e["component"]]["box"]["left"] + e["x"], "right": sources[e["component"]]["box"]["right"] + e["x"],
               "top": sources[e["component"]]["box"]["top"] + e["y"], "bottom": sources[e["component"]]["box"]["bottom"] + e["y"]}
              for e in entries]
+    others = _mm_others(w, ctx)     # v0.273
     done, step = [], f"w.addLayer(flLayer({_TL_TEMP_NAME!r}))"
     try:
         w.addLayer(layer_cls(_TL_TEMP_NAME))
         done.append("temp_added")
         step = "finding the temporary layer"
         lay = _beside_layers(w, working_name)
-        if lay is None or lay[1] is None or lay[2] is None or len(lay[0]) != 2:
+        if lay is None or lay[1] is None or lay[2] is None or len(lay[0]) != len(layers_before) + 1:
             raise RuntimeError(f"the glyph holds the layers {lay[0] if lay else 'unreadable'} after addLayer")
         wl, tl = lay[1], lay[2]
         if lay[3] != working_name:
@@ -6469,7 +6533,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
         base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
     result = dict(base, steps_done=list(done))
     if "error" in result and done:
-        result["restore"] = _beside_restore(w, working_name, existing, width_before)
+        result["restore"] = _beside_restore(w, working_name, existing, width_before, layers_before)
     elif "error" not in result:
         width_now = _trycomp_width(w)
         if width_now != width_before:
@@ -6504,7 +6568,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
                     "state": "placed" if ok_i else ("not reached" if "moved" not in done else "unknown")})
     result["component_states"] = per
     checks = {
-        "layers": lay2 is not None and lay2[0] == [working_name] and lay2[3] == working_name,
+        "layers": lay2 is not None and sorted(lay2[0]) == sorted(layers_before) and lay2[3] == working_name,
         "existing_kept": bool(readable and len(rows2) >= n0 and all(_trycomp_same_element(rows2[i], existing["elements"][i]) for i in range(n0))),
         "components": bool(readable and len(rows2) == n0 + len(entries) and all(p["state"] == "placed" for p in per)),
         "contours_held": bool(readable and _trycomp_holds(view2["contours"], existing["contours"])),
@@ -6514,6 +6578,8 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
         "width_unchanged": width_after == width_before,
         "glyph_count_unchanged": result["glyph_count_after"] == count_before,
     }
+    if others is not None:
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
     result["checks"] = checks
     result["existing_kept"] = checks["existing_kept"]
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
@@ -21787,7 +21853,7 @@ def _expand_nodes_match(got, want, offset, halves):
 
 def _expand_check(name, shapes_req):
     """(plan, None) when the glyph can be expanded as asked, or (None, reason). Read only; nothing is touched. Never raises."""
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok")
     if ctx is None:
         if refusal.get("open") is False:
             return None, "no font is open"
@@ -21877,7 +21943,8 @@ def _expand_check(name, shapes_req):
                 return None, f"the outline of the component glyph {src!r} could not be read ({snap['error']})"
             sources[src] = snap
     return {"w": w, "font": font, "layer": layer, "state": state, "tel": tel, "shapes": shapes, "counts": counts, "outline": outline,
-            "plan": plan, "sources": sources, "auto": auto, "width": _trycomp_width(w), "glyph_count": _tryedit_glyph_count(font)}, None
+            "plan": plan, "sources": sources, "auto": auto, "width": _trycomp_width(w), "glyph_count": _tryedit_glyph_count(font),
+            "ctx": ctx, "others": _mm_others(w, ctx)}, None
 
 
 def _expand_plan_view(p):
@@ -21928,6 +21995,8 @@ def _expand_verify(name, chk, layer):
         bad.append("autoLayer or the recipe changed")
     if _tryedit_glyph_count(chk["font"]) != chk["glyph_count"]:
         bad.append("the glyph count changed")
+    if chk["others"] is not None and not _mm_others_same(chk["others"], _mm_others(chk["w"], chk["ctx"])):     # v0.273
+        bad.append("another master's layer of the glyph changed or could not be read")
     targets_changed = any(i >= len(tel2) or not isinstance(tel2[i].get("matrix"), dict) or "error" in tel2[i]["matrix"]
                           or any(abs(tel2[i]["matrix"][k] - chk["tel"][i]["matrix"][k]) > 1e-9 for k in _MOVE_IDENTITY) for i in plan)
     out["changed"] = bool(after != before or targets_changed)
