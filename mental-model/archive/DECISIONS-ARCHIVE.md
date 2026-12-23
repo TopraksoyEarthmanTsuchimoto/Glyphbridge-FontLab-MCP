@@ -381,6 +381,14 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-23: WHAT-WORKS.md budget 6,750 → 7,750, topics/kerning.md budget 7,500 → 8,250, DECISIONS.md budget 12,500 → 13,750
+
+The user's request ("WHAT-WORKS.md +1000, kerning.md +750, DECISIONS.md +1250"), after a list of the files still above 90 % of their budget: 6,380, 6,941 and 11,360 words after the same day's tidy-up. Nothing was moved. DECISIONS.md is a startup core file, so the reference totals become 34,150 and 31,900.
+
+### 2026-12-23: the root README.md budget 1,750 → 2,000
+
+The user's choice ("Raise to 2,000"), after the same day's tidy-up left the file at 1,735 of 1,750 words: it is the page people install from, and what remains is mostly install steps and known limits. Not a startup core file, but counted in the first reference total: the totals become 32,900 and 30,650.
+
 ### 2026-12-23: FONTLAB-API-RULES.md budget 9,000 → 9,500
 
 The user's choice ("Apply it all"), after a budget review found the file at 8,874 of 9,000 words, with a row to come for each newly proven call; those rows protect against crashes and cannot be moved out. The same day the history of three passages on legacy calls was condensed, the full text in [WHAT-WORKS-and-others-full-texts-2026-12-23.md](WHAT-WORKS-and-others-full-texts-2026-12-23.md). The same review tidied the root README.md, DECISIONS.md, WHAT-WORKS.md, PROJECT.md, mental-model/README.md, topics/geometry.md and topics/server-and-endpoints.md instead of raising their budgets. Not a startup core file: the reference totals stay 32,650 and 30,650.
