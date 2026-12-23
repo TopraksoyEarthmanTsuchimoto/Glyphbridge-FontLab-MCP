@@ -1,4 +1,4 @@
-Last verified: 2026-12-23 against commit `48402d2` plus uncommitted work (listener 0.302 / server 0.152 / installer 1.0.2; headers, md5 and sizes match the table; five harnesses PASS; the deployed listener and Scripts-menu file identical; `/version` answers 0.302; the AI apps run server 0.150 until Claude Desktop is restarted). Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md).
+Last verified: 2026-12-23 against commit `15ec370` (listener 0.302 / server 0.152 / installer 1.0.2; headers, md5 and sizes match the table; five harnesses PASS; the deployed listener and Scripts-menu file identical; `/version` answers 0.302; Claude Desktop answers server 0.152 after its restart, and the six changed tools show the `all_masters` text). Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md).
 
 # Current status
 
