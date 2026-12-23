@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.146)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.150)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.146"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.150"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -79,6 +79,17 @@ MASTER_PARAM_SHORT = (     # v0.141, for the nine tools of _TARGET_LATE
     "master (optional): the font master to work on, by name. Leave it out unless the person names one: then FontLab's current master is "
     "used. A named master's layer is read or written directly, and FontLab stays on its own master. When master and current_master in "
     "the reply differ, tell the person which one was used. To take a change back, name the same master again. Needs listener 0.279.")
+ALL_MASTERS_NOTE = (       # v0.149, for the seven tools of _ALL_TOOLS; short: descriptions stay under 4096 characters (WATCH-POINTS)
+    "all_masters (optional): true makes this edit on every master in one call; the entries give one master's numbers (master, or FontLab's "
+    "current one). Use it when the person wants all masters; if they did not say which, ask before the edit. Refused, with nothing changed, "
+    "unless all masters match and can take it. Compare the places in per_master. Needs listener 0.297.")
+MASTER_PARAM_KERN = (      # v0.147, for the kerning group tools and remove_kerning
+    "master (optional): the font master whose kerning to use, by name. Leave it out unless the person names one or asks for every master: "
+    "then FontLab's current master is used. Each master has its own kerning groups and entries, so for the same change on every master call "
+    "once per master, naming it. FontLab stays on its own master. On a master that is not current the groups have one source, that master's "
+    "own (FontLab's class list shows the current master only): the reply says so, gives no group id, and other_masters_unchanged says that "
+    "the other masters were compared before and after. When master and current_master in the reply differ, tell the person which one was "
+    "used. To take a change back, name the same master again. Needs listener 0.292.")
 BASE_URL = f"http://{LISTENER_HOST}:{LISTENER_PORT}"
 
 logging.basicConfig(level=logging.INFO)  # default handler writes to stderr
@@ -139,15 +150,50 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
                             ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
                             ("POST", "/glyph/component"),      # v0.145 (listener 0.288)
-                            ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand")})      # v0.146 (listener 0.290)
+                            ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.146 (listener 0.290)
+                            # v0.147 (listener 0.292)
+                            ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
+                            ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
+                            ("POST", "/kerning/group/members")})
 _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener whose routes of these nine tools take a master
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
-# v0.145, v0.146: the oldest listener whose route takes a master, by the function a tool runs
+# v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
 _TARGET_LATER = {"write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
-                 "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290)}
+                 "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
+                 "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
+                 "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
 _TARGET_REPLY_KEYS = ("current_master_unchanged", "current_master_note")      # v0.109 (listener 0.238): no switch, so no switch-back
 _TARGET_REPLIES: list = []                     # the master read-back fields of each listener reply in the current tool call
+_MATCH_REPLIES: list = []                      # v0.148 (listener 0.294): masters_match of each listener reply in the current tool call
+
+
+# v0.149 (listener 0.297): the edits of the seven tools below on every master in one listener request ("all_masters": true in the body).
+_ALL_TOOLS = ("insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "reverse_contours", "set_start_point", "remove_contours")
+_ALL_MIN_LISTENER = (0, 297)
+_ALL_MASTERS = {"on": False}                   # set by _with_all_masters for one tool call
+
+
+def _with_all_masters(all_masters: Any, master: Any, fn: Any, *args: Any) -> Any:
+    """v0.149: _with_font_master, on every master when all_masters is true. Holds _CALL_LOCK for the whole call, as the others do."""
+    if all_masters is None or all_masters is False:
+        return _with_font_master(master, fn, *args)
+    if all_masters is not True:
+        raise ToolError("all_masters must be true or false. Nothing was changed.")
+    _acquire_call_lock()
+    try:
+        _require_listener(_ALL_MIN_LISTENER, "all_masters")
+        _ALL_MASTERS["on"] = True
+        try:
+            return _with_font_master(master, fn, *args)
+        finally:
+            _ALL_MASTERS["on"] = False
+    finally:
+        _CALL_LOCK.release()
+
+
+def _all_body(body: dict) -> dict:
+    return dict(body, all_masters=True) if _ALL_MASTERS["on"] else body
 
 
 def _target_headers(method: str, path: str) -> dict:
@@ -187,7 +233,7 @@ def _acquire_call_lock() -> None:
 
 
 def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
-    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117; thirteen since v0.119; twenty-two since v0.141; twenty-three since v0.145; twenty-five since v0.146). With no master named the call is exactly as before.
+    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117; thirteen since v0.119; twenty-two since v0.141; twenty-three since v0.145; twenty-five since v0.146; thirty-one since v0.147). With no master named the call is exactly as before.
     v0.106: the whole call, the version check and _TARGET included, holds _CALL_LOCK."""
     name = _clean_master_param(master)
     if name is None:
@@ -476,6 +522,10 @@ def _do_request(req_or_url, path: str, timeout: float = TIMEOUT_SECONDS) -> dict
 
     if not isinstance(data, dict):
         raise OutcomeUnknown(f"The listener's reply to {path} had an unexpected shape.")
+    if data.get("preview_refused") is True:                    # v0.148 (listener 0.296): nothing was read or changed
+        raise ToolError(str(data.get("error")) + ".")
+    if isinstance(data.get("masters_match"), list):
+        _MATCH_REPLIES.extend(g for g in data["masters_match"] if isinstance(g, dict))
     if _TARGET["name"] is not None:
         if data.get("target_master_refused") is True:          # v0.105: refused before anything was read or changed
             raise ToolError(str(data.get("error") or f"The listener refused the master {_TARGET['name']!r}. Nothing was changed."))
@@ -613,6 +663,9 @@ def _master_fields(mcalls: list, fcalls: list, tool: str, refused: bool = False)
     last = mcalls[-1]
     fields: dict = {"master": last["master"], "master_count": last["count"]}
     notes = []
+    if _ALL_MASTERS["on"] and isinstance(last["count"], int) and last["count"] > 1:
+        # v0.149: about every master. FontLab's current one is not taken as told to the person (_MASTER_SEEN): the next call says it
+        return {"master_count": last["count"], "current_master": last["master"]}
     named = _TARGET["name"]                       # v0.105: the master the call named; the headers name FontLab's current master
     used = named if named is not None else last["master"]
     if named is not None and last["count"] != "unknown":
@@ -668,6 +721,102 @@ def _target_fields(replies: list, mfields: dict) -> dict:
     notes = [str(r["current_master_note"]) for r in replies if r.get("current_master_note")]
     if notes:
         out["master_note"] = " ".join(x for x in (mfields.get("master_note"), *notes) if x)
+    return out
+
+
+# ---- do the masters of an edited glyph still match? (v0.148, listener 0.294; CO 3519-3531) ----
+# The listener compares the edited master with every other one before and after an edit that can change a glyph's structure; the words
+# are chosen here. Only a change of state is told (DECISIONS 2026-11-21 and 2026-11-24: raise what matters, when it matters).
+_MATCH_WORDS = ("match", "line_against_curve", "probably_different", "different", "not_drawn", "unknown")
+
+
+def _match_word(pair: Any) -> str:
+    """One of _MATCH_WORDS for the listener's comparison of two masters. FontLab's own check accepts a reversed contour and another
+    start point or contour order, although they spoil its interpolation (3530, 3543): direction is certain, the other two are likely
+    only. A line against a curve interpolates cleanly (3544): a word in the table, never a warning."""
+    state = pair.get("state") if isinstance(pair, dict) else None
+    if state not in ("match", "line_against_curve", "different", "not_drawn"):
+        return "unknown"
+    if state in ("different", "not_drawn"):
+        return state
+    if pair.get("direction"):
+        return "different"
+    return "probably_different" if pair.get("start") or pair.get("order") else state
+
+
+def _match_list(items: list, word: str = "contour") -> str:
+    names = [str(i) for i in items]
+    return (word + " " if len(names) == 1 else word + "s ") + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1])
+
+
+def _match_why(pair: dict, a: str, b: str) -> str:
+    """What differs between masters a and b, in words for the person."""
+    if pair.get("state") == "different":
+        na, nb = (pair.get("nodes") or [[], []])[:2]
+        if len(na) != len(nb):
+            return f"{a} has {len(na)} contour{'' if len(na) == 1 else 's'} and {b} has {len(nb)}"
+        odd = [i for i, (x, y) in enumerate(zip(na, nb)) if x != y]
+        if odd:
+            i = odd[0]
+            return (f"contour {i} has {na[i]} nodes on {a} and {nb[i]} on {b} (control points counted)"
+                    + (f", and {len(odd) - 1} more contour{'s differ' if len(odd) > 2 else ' differs'}" if len(odd) > 1 else ""))
+        if pair.get("open_closed"):
+            return f"{_match_list(pair['open_closed'])} {'is' if len(pair['open_closed']) == 1 else 'are'} closed on one of them and open on the other"
+        return "FontLab's own check does not accept them as matching"
+    why = []
+    if pair.get("direction"):
+        why.append(f"{_match_list(pair['direction'])} run{'s' if len(pair['direction']) == 1 else ''} the other way round")
+    if pair.get("start"):
+        n = len(pair["start"])
+        why.append(f"{_match_list(pair['start'])} probably start{'s' if n == 1 else ''} at another node")
+    if pair.get("order"):
+        why.append("; ".join(f"contours {i} and {j} have probably changed places" for i, j in pair["order"]))
+    if pair.get("state") == "line_against_curve":
+        where = f" in {_match_list(pair['contours'])}" if pair.get("contours") else ""
+        why.append(f"a segment{where} is straight on one of them and a curve on the other")
+    return "; ".join(why)
+
+
+def _match_fields(replies: list) -> dict:
+    """masters_match ({glyph: {other master: word}}) for one tool call, and masters_note when this edit changed whether they match."""
+    if not replies:
+        return {}
+    first, last = {}, {}
+    for g in replies:
+        others = g.get("others")
+        if isinstance(g.get("glyph"), str) and isinstance(others, dict):
+            for m, pair in others.items():
+                if isinstance(pair, dict):
+                    first.setdefault((g["glyph"], str(g.get("master")), m), pair.get("before"))
+                    last[(g["glyph"], str(g.get("master")), m)] = pair.get("after")
+    table: dict = {}
+    broken, healed, hidden, sure = [], [], False, False
+    for key, after in last.items():
+        glyph, a, b = key
+        was, now = _match_word(first[key]), _match_word(after)
+        table.setdefault(glyph, {})[b] = now
+        if now in ("probably_different", "different") and was != "unknown" and _match_why(first[key], a, b) != _match_why(after, a, b):
+            broken.append(f"{glyph}, {a} against {b}: {_match_why(after, a, b)}")
+            hidden = hidden or after.get("state") != "different"
+            sure = sure or now != "probably_different"
+        elif now in ("match", "line_against_curve") and was in ("probably_different", "different"):
+            healed.append(f"{glyph}, {a} against {b}")
+    if not table:
+        return {}
+    out: dict = {"masters_match": table}
+    notes = []
+    if broken:
+        more = f" (and {len(broken) - 5} more)" if len(broken) > 5 else ""
+        notes.append(f"After this edit the masters {'do not' if sure else 'probably do not'} match: {'. '.join(broken[:5])}{more}. Weights between such masters can come out "
+                     "distorted or not at all."
+                     + (" FontLab's LAYERS & MASTERS panel can still show such masters as matching, so the person may not see it there." if hidden else "")
+                     + " If the same change is still to be made on the other masters, make it there first, one call per master; tell the "
+                     "person only if they still differ when you are done. Do not change another master the person did not ask about.")
+    if healed:
+        more = f" (and {len(healed) - 5} more)" if len(healed) > 5 else ""
+        notes.append(f"The masters match again: {'; '.join(healed[:5])}{more}.")
+    if notes:
+        out["masters_note"] = " ".join(notes)
     return out
 
 
@@ -739,6 +888,7 @@ def _with_font_locked(fn: Any, *args: Any) -> Any:
     _FONT_TAB.update(value=None, family=None)
     _MASTER_CALLS.clear()
     _TARGET_REPLIES.clear()                        # v0.105
+    _MATCH_REPLIES.clear()                         # v0.148
     _EXPECT["value"] = _expect_header_value()      # v0.101: as the call begins, so a read inside the call cannot confirm its own write
     result = None
     refusal = None
@@ -758,6 +908,10 @@ def _with_font_locked(fn: Any, *args: Any) -> Any:
                                  refused=refusal is not None and not isinstance(refusal, OutcomeUnknown))
         mfields.update(_target_fields(list(_TARGET_REPLIES), mfields))            # v0.105
         _TARGET_REPLIES.clear()
+        mfields.update(_match_fields(list(_MATCH_REPLIES)))                       # v0.148
+        _MATCH_REPLIES.clear()
+        if refusal is not None and mfields.get("masters_note"):                   # a failed call can still have changed the outline
+            refusal.args = (f"{str(refusal).rstrip()} {mfields['masters_note']}",) + refusal.args[1:]
         if refusal is not None:
             for note_key in ("font_note", "master_note"):
                 if fields.get(note_key) or mfields.get(note_key):
@@ -1608,9 +1762,56 @@ def _named_master_wording(text: str) -> str:
         return text
     for old, new in (("the current master's kerning table", f"master {name}'s kerning table"),
                      ("the kerning table of the current master", f"the kerning table of master {name}"),
-                     ("only the current one was", f"only master {name} was")):
+                     ("only the current one was", f"only master {name} was"),
+                     # v0.147: the group tools
+                     ("in the current master (master names it)", f"in master {name}"),
+                     ("from the current master (master names it)", f"from master {name}"),
+                     ("of the current master (master names it)", f"of master {name}"),
+                     ("only the current master's groups were changed (master names it)", f"only master {name}'s groups were changed"),
+                     ("Only the current master's groups were read", f"Only master {name}'s groups were read"),
+                     ("the current master has no kerning groups", f"master {name} has no kerning groups"),
+                     ("The current master has", f"Master {name} has")):
         text = text.replace(old, new)
     return text
+
+
+def _kern_elsewhere(data: dict) -> tuple | None:
+    """v0.147 (listener 0.292): (the named master, FontLab's current one) when this kerning reply is about a master that is not current,
+    else None. There a kerning group has one source, the master's own groups."""
+    name, current = _TARGET["name"], data.get("current_master")
+    return (name, current) if name is not None and isinstance(current, str) and current and current != name else None
+
+
+def _kern_group_say(text: str, data: dict) -> str:
+    """v0.147: the instruction of a group edit, naming the master the call named, and on a master that is not current never claiming the
+    second source, an id or the catch-up check, which follow FontLab's current master."""
+    text, where = _named_master_wording(text), _kern_elsewhere(data)
+    if where is None:
+        return text
+    name, current = where
+    for old, new in (("verified by re-reading both of FontLab's sources", f"verified by re-reading master {name}'s own kerning groups, the only source there "
+                      f"(FontLab's class list shows FontLab's current master, {current})"),
+                     (_KGE_NEW_ID, " No group id is given there. "),
+                     (_KGE_CAUGHT_UP, f". fontlab_caught_up does not apply there: the glyphs' group ids follow FontLab's current master. FontLab's Classes panel "
+                      f"shows master {name}'s groups once the person makes that master current. ")):
+        text = text.replace(old, new)
+    return text + " The other masters' kerning groups and their number of kerning entries were compared before and after: unchanged (other_masters_unchanged)."
+
+
+def _kern_pairs_say(text: str, data: dict, reply: dict) -> str:
+    """v0.147: the instruction of a pair write or removal. When the listener compared the other masters (a class side or a removal on a
+    master that is not current), the reply says what it found, and a change there is told, never denied."""
+    text = _named_master_wording(text)
+    if "other_masters_unchanged" not in data:
+        return text
+    same = data["other_masters_unchanged"]
+    reply["other_masters_unchanged"] = same if isinstance(same, bool) else None
+    if same is True:
+        return text
+    text = text.replace("Other masters, classes and", "Classes and").replace("Other masters, other kerning entries and", "Other kerning entries and")
+    return text + (" WARNING: the kerning groups or the number of kerning entries of another master differ from before this call. " if same is False else
+                   " WARNING: the other masters could not be read again, so whether they stayed as they were is not known. ") + \
+        "Tell the person and do not make further kerning edits until they have looked."
 
 
 _KERN_INSTRUCTION = (
@@ -1887,14 +2088,17 @@ def _kgr_group_entry(raw: Any, expected: Any) -> dict:
     members = _kgr_plain_names(raw.get("members"))
     side = raw.get("side")
     confirmed = raw.get("confirmed")
-    if members is None or side not in _KGR_SIDES or not isinstance(confirmed, bool):
+    one_source = raw.get("one_source") is True and confirmed is None and side != "unknown"      # v0.147: a master that is not current
+    if members is None or side not in _KGR_SIDES or not (isinstance(confirmed, bool) or one_source):
         out["error"] = "the listener's answer for this group carried no usable members, side or confirmation, so it was not read"
         return out
     out.update(side=side, fontlab_side=_kgr_text(raw.get("fontlab_side"), 60), members=members, member_count=len(members))
     gid = raw.get("id")
     out["id"] = gid if isinstance(gid, int) and not isinstance(gid, bool) else None
-    out["confirmed"] = confirmed and side != "unknown"
-    if not out["confirmed"]:
+    out["confirmed"] = None if one_source else confirmed and side != "unknown"
+    if one_source:
+        out["one_source"] = True
+    elif not out["confirmed"]:
         out["mismatch"] = (_kgr_text(raw.get("mismatch")) or ("FontLab gave a side this tool does not know (fontlab_side)" if side == "unknown"
                                                               else "the listener did not say why this group is not confirmed"))
         other = _kgr_plain_names(raw.get("class_list_members"))
@@ -1918,10 +2122,10 @@ def _kgr_glyph_entry(raw: Any, expected: str) -> dict:
     clean = []
     for h in holders:
         if (not isinstance(h, dict) or not isinstance(h.get("group"), str) or not h["group"].isprintable() or not 1 <= len(h["group"]) <= 200
-                or h.get("side") not in _KGR_SIDES or not isinstance(h.get("confirmed"), bool)):
+                or h.get("side") not in _KGR_SIDES or not (h.get("confirmed") is None or isinstance(h.get("confirmed"), bool))):
             out["error"] = "the listener's answer for this glyph named a kerning group in an unusable form, so it was not read"
             return out
-        clean.append({"group": h["group"], "side": h["side"], "confirmed": h["confirmed"] and h["side"] != "unknown"})
+        clean.append({"group": h["group"], "side": h["side"], "confirmed": None if h["confirmed"] is None else h["confirmed"] and h["side"] != "unknown"})
     out["kerning_groups"] = clean
     if not clean:
         out["note"] = "in no kerning group on either side"
@@ -1958,11 +2162,11 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
     count = data.get("group_count")
     count = count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
     if all_groups is True and data.get("needs_confirmation") is True:
-        raise ToolError(
+        raise ToolError(_named_master_wording(
             f"The current master has {count if count is not None else 'more than ' + str(_KERN_CONFIRM_ABOVE)} kerning groups, more than the "
             f"{_KERN_CONFIRM_ABOVE}-group threshold, and their members were not read. Do NOT repeat the call yet. Tell the person how many groups there are, "
             "that listing them all with their members costs many tokens, and ask whether they approve. Only after they have said yes, call get_kerning_groups "
-            "again with all_groups=true and confirmed_large_read=true. Never set that flag without the person's approval.")
+            "again with all_groups=true and confirmed_large_read=true. Never set that flag without the person's approval."))
     raw_groups, raw_glyphs = data.get("groups"), data.get("glyphs")
     if (not isinstance(raw_groups, list) or not isinstance(raw_glyphs, list)
             or (all_groups is not True and (len(raw_groups) != len(group_names) or len(raw_glyphs) != len(glyph_names)))
@@ -1985,7 +2189,7 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
              "master": master if isinstance(master, str) and 1 <= len(master) <= 63 and master.isprintable() else None,
              "master_count": master_count if isinstance(master_count, int) and not isinstance(master_count, bool) and master_count >= 1 else None,
              "group_count": count,
-             "cross_check": "done" if cross == "done" else (_kgr_text(cross) or "unknown"),
+             "cross_check": "done" if cross == "done" else (_kgr_text(cross) or "unknown"),       # v0.147: "one source" on a master that is not current
              "groups": clean_groups, "glyphs": clean_glyphs,
              "errors": sum(1 for e in clean_groups + clean_glyphs if "error" in e),
              "unconfirmed": sum(1 for e in clean_groups if e.get("confirmed") is False),
@@ -1993,7 +2197,12 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
     instruction = _KGR_INSTRUCTION
     if large:
         reply["large_read_confirmed"] = True
-    if reply["cross_check"] != "done":
+    where = _kern_elsewhere(data)
+    if reply["cross_check"] == "one source" and where is not None:
+        instruction += (f" confirmed is null and one_source true here: these groups were read from master {where[0]}'s own kerning groups, the only "
+                        f"source for a master that is not current (FontLab's class list shows FontLab's current master, {where[1]}), so they were read but "
+                        "not cross-checked, and they carry no id. That is expected, not a mismatch.")
+    elif reply["cross_check"] != "done":
         instruction += " The cross-check with FontLab's class list did not run (cross_check says why), so no group is confirmed: say so."
     if reply["group_count"] == 0:
         instruction += " group_count is 0: the current master has no kerning groups at all."
@@ -2011,7 +2220,7 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
     if data.get("side_effect_detected") is True:
         reply["side_effect_detected"] = True
         instruction += " WARNING: the size of the kerning table or of its groups changed while reading, which a read must never do. Tell the person."
-    reply["agent_instruction"] = instruction
+    reply["agent_instruction"] = _named_master_wording(instruction)
     return reply
 
 
@@ -2289,7 +2498,7 @@ def write_kerning(pairs: Any, confirmed_large_write: Any = None) -> dict:
                         "Tell the person and do not make further kerning edits until they have looked.")
     if large:
         reply["large_write_confirmed"] = True
-    reply["agent_instruction"] = _named_master_wording(instruction)
+    reply["agent_instruction"] = _kern_pairs_say(instruction, data, reply)
     _mark_modified(reply, changed)
     return reply
 
@@ -2510,7 +2719,7 @@ def remove_kerning_write(pairs: Any, confirmed_large_write: Any = None) -> dict:
                         "Tell the person and do not make further kerning edits until they have looked.")
     if large:
         reply["large_write_confirmed"] = True
-    reply["agent_instruction"] = instruction
+    reply["agent_instruction"] = _kern_pairs_say(instruction, data, reply)
     _mark_modified(reply, changed)
     return reply
 
@@ -2534,18 +2743,21 @@ def _check_polygon_points(points: Any) -> list:
 # v0.82 (listener 0.200): rename_kerning_group and remove_kerning_group, the design of 2026-11-20 (DECISIONS.md; research GE0 1499-1504,
 # GE 1505-1522, GR 1523-1529, GL 1530-1534, GK 1535-1545, mental-model/topics/kerning.md section 18).
 
-_KGE_COMMON = (
-    "FontLab was told that the font changed through one member glyph, whose content did not change (fontlab_changed_mark), and asked to refresh "
-    "its panels (fontlab_panel_refresh); fontlab_caught_up says whether one member glyph already carries the group's new state. If caught_up is "
+# v0.147: two passages of their own, since they do not hold on a master that is not current (_kern_group_say)
+_KGE_NEW_ID = " FontLab gives a renamed group a NEW id (id_before, id_after): that is expected, not an error. "
+_KGE_CAUGHT_UP = (
+    "; fontlab_caught_up says whether one member glyph already carries the group's new state. If caught_up is "
     "not true, the change is made all the same, and since listener 0.272 get_kerning gives the group's new state; with an older listener it can "
     "answer 0 for the group's members until the person opens FontLab's Classes panel (seen live with that panel closed). Mention it only then, or "
-    "when the person says that FontLab shows the old state. Whether FontLab asks to save after a group edit alone was not tested: do not promise it. Edit > Undo was not tested for "
+    "when the person says that FontLab shows the old state. ")
+_KGE_COMMON = (
+    "FontLab was told that the font changed through one member glyph, whose content did not change (fontlab_changed_mark), and asked to refresh "
+    "its panels (fontlab_panel_refresh)" + _KGE_CAUGHT_UP + "Whether FontLab asks to save after a group edit alone was not tested: do not promise it. Edit > Undo was not tested for "
     "this either. On a font with several masters only the current master's groups were changed (master names it): each master has its own "
     "kerning groups, so tell the person that the others still have theirs.")
 _KGE_RENAME_INSTRUCTION = (
     "The kerning group was renamed in the current master (master names it) and verified by re-reading both of FontLab's sources: the same "
-    "members and side under the new name. Its kerning entries follow the new name. FontLab gives a renamed group a NEW id (id_before, id_after): "
-    "that is expected, not an error. To undo, rename it back. In set_kerning and remove_kerning the group is now '@' + new_name. " + _KGE_COMMON)
+    "members and side under the new name. Its kerning entries follow the new name." + _KGE_NEW_ID + "To undo, rename it back. In set_kerning and remove_kerning the group is now '@' + new_name. " + _KGE_COMMON)
 _KGE_SAME_NAME_GLYPH = (
     " new_name is also the name of a glyph of the font (same_name_glyph; FontLab itself names classes after a member): in set_kerning and "
     "remove_kerning '@{n}' means the group and '{n}' the glyph. Tell the person.")
@@ -2623,11 +2835,15 @@ def _kge_common(data: dict) -> dict:
         for key in ("group_id_read", "expected"):
             if isinstance(check.get(key), int) and not isinstance(check.get(key), bool):
                 fwd[key] = check[key]
+        if check.get("not_applicable") is True:          # v0.147: a master that is not current
+            fwd["not_applicable"] = True
         if isinstance(check.get("reason"), str) and check["reason"]:
             fwd["reason"] = check["reason"][:300]
         reply["fontlab_caught_up"] = fwd
     else:
         reply["fontlab_caught_up"] = {"checked": False, "reason": "the listener did not report the check"}
+    if isinstance(data.get("other_masters_unchanged"), bool):       # v0.147; a confirmed edit always has True here
+        reply["other_masters_unchanged"] = data["other_masters_unchanged"]
     return reply
 
 
@@ -2686,7 +2902,7 @@ def rename_group_write(group: Any, new_name: Any) -> dict:
     instruction = _KGE_RENAME_INSTRUCTION
     if reply["same_name_glyph"]:
         instruction += _KGE_SAME_NAME_GLYPH.replace("{n}", new)
-    reply["agent_instruction"] = instruction + _kge_instruction_tail(reply)
+    reply["agent_instruction"] = _kern_group_say(instruction + _kge_instruction_tail(reply), data)
     _mark_modified(reply, True)
     return reply
 
@@ -2730,8 +2946,8 @@ def remove_group_write(group: Any, pairs: Any) -> dict:
     reply.update(_kge_common(data))
     if reply["table_size_before"] is not None and reply["table_size_after"] is not None:
         reply["table_size_change"] = reply["table_size_after"] - reply["table_size_before"]
-    reply["agent_instruction"] = (_KGE_REMOVE_INSTRUCTION.replace("{fate}", _KGE_KEEP if pairs == "keep" else _KGE_DELETE)
-                                  + _kge_instruction_tail(reply))
+    reply["agent_instruction"] = _kern_group_say(_KGE_REMOVE_INSTRUCTION.replace("{fate}", _KGE_KEEP if pairs == "keep" else _KGE_DELETE)
+                                                 + _kge_instruction_tail(reply), data)
     _mark_modified(reply, True)
     return reply
 
@@ -2848,7 +3064,7 @@ def create_group_write(group: Any, side: Any, glyphs: Any, existing: Any = None,
                    "group; it has no kerning entries yet. " + _KGM_DONE)
     if reply["same_name_glyph"]:
         instruction += _KGE_SAME_NAME_GLYPH.replace("new_name is", "group is").replace("{n}", name)
-    reply["agent_instruction"] = instruction + _kge_instruction_tail(reply)
+    reply["agent_instruction"] = _kern_group_say(instruction + _kge_instruction_tail(reply), data)
     _mark_modified(reply, True)
     return reply
 
@@ -2875,7 +3091,8 @@ def change_members_write(group: Any, add: Any = None, remove: Any = None, existi
     data = _write_post("/kerning/group/members", payload, timeout=max(TIMEOUT_SECONDS, 10.0))
     reply = _kgm_finish(data, name, "changed", "change_kerning_group_members")
     reply = {"changed": True, **reply, "added": adding, "removed": dropping}
-    reply["agent_instruction"] = "The members of the kerning group were changed in the current master (master names it). " + _KGM_DONE + _kge_instruction_tail(reply)
+    reply["agent_instruction"] = _kern_group_say("The members of the kerning group were changed in the current master (master names it). " + _KGM_DONE
+                                                 + _kge_instruction_tail(reply), data)
     _mark_modified(reply, True)
     return reply
 
@@ -3467,12 +3684,14 @@ def write_glyph_reorder(tool: str, name: str, expected_contours: Any, contours: 
     _require_listener(_REORDER_MIN_LISTENER, tool)
 
     data = _write_post("/glyph/contours/start" if setting else "/glyph/contours/reverse",
-                       {"name": clean, "expected_contours": expected_contours, "contours": checked})
+                       _all_body({"name": clean, "expected_contours": expected_contours, "contours": checked}))
 
     if not data.get("open"):
         raise ToolError(NO_FONT)
     if data.get("found") is False:
         raise ToolError(f"No glyph named '{clean}' was found.")
+    if data.get("all_masters") is True:
+        return _all_reply(tool, clean, data, "reordered", "changed" if setting else "reversed")
     changed = data.get("changed")
     indices = sorted(e["index"] for e in checked)
     if not data.get("reordered"):
@@ -3656,6 +3875,150 @@ _NODE_TOOLS = {
 }
 
 
+def _nodes_detail(tool: str, data: dict) -> dict:
+    """What a confirmed node edit did (inserted_nodes, removed_nodes, converted_segments or smooth_nodes) and the note that explains it."""
+    result: dict = {}
+    if tool == "insert_nodes":
+        result["inserted_nodes"] = [{"contour": n.get("contour"), "node": n.get("node"), "x": _tidy_number(n.get("x")),
+                                     "y": _tidy_number(n.get("y")), "smooth": n.get("smooth")}
+                                    for n in data.get("inserted_nodes") or [] if isinstance(n, dict)]
+        result["note"] = ("Each node now sits on its old segment, and every node that was there before is unchanged. FontLab keeps whole "
+                          "units, so on a curve the new node and its handles can be up to a unit off the exact curve; after shows them as read.")
+    elif tool == "convert_segments":
+        xy = lambda p: {"x": _tidy_number(p[0]), "y": _tidy_number(p[1])}
+        result["converted_segments"] = [
+            {"contour": r.get("contour"), "node": r.get("node"), "to": r.get("to"), "start": xy(r["start"]), "end": xy(r["end"]),
+             **({"handles_before": [xy(p) for p in r.get("handles_before") or []], "largest_gap": _tidy_number(r.get("largest_gap"))}
+                if r.get("to") == "line" else {"handles": [dict(xy((h["x"], h["y"])), node=h["node"]) for h in r.get("handles") or []]})}
+            for r in data.get("converted_segments") or []]
+        result["no_longer_smooth"] = [dict(xy((r["x"], r["y"])), contour=r["contour"], node=r["node"]) for r in data.get("no_longer_smooth") or []]
+        result["note"] = ("converted_segments names each segment by its start node, numbered as before the call. A new curve still runs along "
+                          "the old line: handles are its two control points, numbered as in after, ready for move_nodes. For a new line, "
+                          "handles_before is where its control points were and largest_gap the largest distance between the old outline and "
+                          "the new one, in units. no_longer_smooth: nodes FontLab made corners, numbered as in after.")
+    elif tool == "set_smooth":
+        xy = lambda p: {"x": _tidy_number(p[0]), "y": _tidy_number(p[1])}
+        result["smooth_nodes"] = [
+            {"contour": r["contour"], "node": r["node"], "x": _tidy_number(r["x"]), "y": _tidy_number(r["y"]), "smooth": r["smooth"],
+             "turned": [{"node": t["node"], "from": xy(t["from"]), "to": xy(t["to"])} for t in r.get("turned") or []],
+             "largest_gap": _tidy_number(r.get("largest_gap"))} for r in data.get("smooth_nodes") or []]
+        result["note"] = ("turned lists the control points FontLab turned to make the node smooth; none for a node made a corner, or already in "
+                          "line. largest_gap: the largest distance in units between the curves beside that node before and after; a curve between "
+                          "two nodes of this call counts for both. Every other node is unchanged.")
+    else:
+        tidy = lambda rows: [{"node": n.get("node"), "x": _tidy_number(n.get("x")), "y": _tidy_number(n.get("y")), "kind": n.get("kind")}
+                             for n in rows or [] if isinstance(n, dict)]
+        result["removed_nodes"] = [{"contour": r.get("contour"), "node": r.get("node"), "left_in_its_place": r.get("edge"),
+                                    "largest_gap": _tidy_number(r.get("largest_gap")), "nodes": tidy(r.get("nodes")),
+                                    "handles_before": tidy(r.get("handles_before"))}
+                                   for r in data.get("removed_nodes") or [] if isinstance(r, dict)]
+        result["note"] = ("removed_nodes says what went, numbered as before the call. left_in_its_place: a line, or one curve whose two "
+                          "handles were computed to follow the old outline as closely as one curve can. largest_gap: the largest distance "
+                          "between the old outline and the new one, in units. Every other node is unchanged.")
+    return result
+
+
+_ALL_STOPPED_INSTRUCTION = (
+    "The edit stopped halfway: the masters in masters_changed hold it (stopped_at may be only partly changed or not confirmed), the ones in "
+    "not_reached do not, so the masters may not match now. Nothing was put back. Tell the person which masters changed, and ask how to go on. "
+    "Do NOT repair it on your own. before holds the old outline of each changed master: if the person wants them back, draw it with "
+    "replace_contours, one call per master (contours that were removed: add_contours).")
+_ALL_NOTE = (" This edit was made on every master, found by the same contour and node numbers; per_master gives each master's own "
+             "places. Compare them: each should be the same place of the letter; tell the person if one looks wrong. after is the outline of read_from.")
+
+
+def _all_reply(tool: str, clean: str, data: dict, flag: str, done: str, indices: Any = None) -> dict:
+    """v0.149: the reply of one edit on every master, from the listener's all_masters_edit."""
+    per = {m: r for m, r in (data.get("per_master") or {}).items() if isinstance(r, dict)}
+    changed, reason = data.get("changed"), data.get("reason") or "unknown reason"
+    if data.get(flag) is not True and changed is not True and changed != "unknown":
+        source, differ = str(data.get("read_from")), data.get("masters_differ")
+        if isinstance(differ, dict) and differ:
+            says = {"not_drawn": "one of them has no outline there", "unknown": "they could not be compared"}
+            why = [f"{source} against {m}: " + (says.get(_match_word(p)) or _match_why(p, source, m)) for m, p in differ.items()]
+            reason = (f"{reason}. {'. '.join(why)}. Repair the masters first, one call per master with master and without all_masters, or make "
+                      "this edit on one master")
+        raise _with_expand_offer(_refusal(clean, f"nothing was {done} on any master", reason), data)
+    result: dict = {"name": clean, flag: data.get(flag) is True, "verified": data.get(flag) is True, "all_masters": True,
+                    "read_from": data.get("read_from")}
+    touched = [m for m, r in per.items() if r.get("changed", False) is not False]
+    result["masters_changed"] = touched
+    if data.get("already"):
+        result["already_so"] = data["already"]
+    rows, notes, after = {}, "", None
+    for m, r in per.items():
+        if r.get(flag) is not True:
+            continue
+        row: dict = {}
+        if tool in _NODE_TOOLS:
+            row = _nodes_detail(tool, r)
+            notes = row.pop("note", "")
+        elif tool in ("reverse_contours", "set_start_point"):       # v0.150: reverse_contours too (its rows were empty, 3570)
+            if tool == "set_start_point":
+                row["old_start_nodes"] = r.get("old_start_nodes")
+            row["start"] = [{"index": i, "x": _tidy_number(r["after"][i]["nodes"][0]["x"]), "y": _tidy_number(r["after"][i]["nodes"][0]["y"])}
+                            for i in r.get("contours_requested") or []]
+        elif tool == "remove_contours":
+            row["removed_contours"] = _removed_view(r.get("removed_contours"), indices)
+            row["contours_now"] = len(r.get("after") or [])
+        if tool != "reverse_contours" and tool != "set_start_point":
+            box, _why = _moved_extent(r.get("after"))
+            adv = _margin_number(r.get("margins"), "advance")
+            if box is not None:
+                row["left"] = _tidy_number(round(box[0], 4))
+                row["right"] = _tidy_number(round(adv - box[1], 4)) if adv is not None else None
+        rows[m] = row
+        if after is None or m == data.get("read_from"):
+            after = (m, r.get("after"))
+    result["per_master"] = rows
+    if data.get(flag) is not True:
+        stopped = data.get("stopped_at")
+        result.update({"changed": changed, "stopped_at": stopped, "not_reached": data.get("not_reached") or [], "reason": reason,
+                       "mismatches": [x for x in (per.get(stopped) or {}).get("mismatches") or [] if isinstance(x, str)][:20],
+                       "before": {m: _move_view(c) for m, c in (data.get("before") or {}).items()},
+                       "after": {m: _move_view(per[m].get("after")) for m in touched}, "agent_instruction": _ALL_STOPPED_INSTRUCTION})
+    else:
+        if after is not None:
+            result["after"] = _move_view(after[1])
+            if after[0] != data.get("read_from"):
+                result["after_master"] = after[0]
+        result["note"] = (notes or {"reverse_contours": "The named contours run the other way now; no node moved.",
+                                    "set_start_point": "Only where the named contours begin changed; no node moved.",
+                                    "remove_contours": "The contours were removed after the person's Yes in FontLab; the other contours are "
+                                                       "unchanged and renumbered from 0."}[tool]) + _ALL_NOTE
+    if isinstance(data.get("current_master_unchanged"), bool):
+        result["current_master_unchanged"] = data["current_master_unchanged"]
+        if data.get("current_master_note"):
+            result["current_master_note"] = str(data["current_master_note"])
+    # what every master's write says about FontLab's sync, change mark and composites: once, the first that is not as it should be
+    guards = []
+    for m in touched:
+        g: dict = {}
+        _add_guard_fields(g, per[m])
+        guards.append(g)
+    bad = [g for g in guards if g.get("synced_with_fontlab") is False or g.get("composites_refreshed") is False or
+           (g.get("fontlab_changed_mark") or {}).get("called") is False or (g.get("fontlab_changed_mark") or {}).get("call_error")]
+    if guards:
+        g = dict((bad or guards)[-1])
+        says = g.pop("agent_instruction", None)
+        result.update(g)
+        if says:
+            result["agent_instruction"] = " ".join(x for x in (result.get("agent_instruction"), says) if x)
+    if changed is True:
+        _mark_modified(result, True)
+    else:
+        _note_change(sure=False)
+        result["font_modified"] = "unknown"
+        result["agent_instruction"] = " ".join(x for x in (result.get("agent_instruction"), _SAVE_INSTRUCTION) if x)
+    if result[flag]:
+        if tool in ("reverse_contours", "set_start_point"):
+            result["undo_note"] = "The same tool with all_masters takes this back; Edit > Undo was not tried."
+        else:
+            _add_undo_note(result, {"insert_nodes": _INSERT_UNDO_NOTE, "remove_nodes": _REMOVE_UNDO_NOTE, "convert_segments": _CONVERT_UNDO_NOTE,
+                                    "set_smooth": _SMOOTH_UNDO_NOTE, "remove_contours": _RMC_UNDO_NOTE}[tool])
+    return result
+
+
 def write_glyph_nodes(tool: str, name: str, nodes: Any) -> dict:
     """`tool`: a key of _NODE_TOOLS."""
     route, flag, done, extra, tail, min_listener = _NODE_TOOLS[tool]
@@ -3698,12 +4061,14 @@ def write_glyph_nodes(tool: str, name: str, nodes: Any) -> dict:
         checked.append(entry)
     _require_listener(min_listener, tool)
 
-    data = _write_post(route, {"name": clean, "nodes": checked})
+    data = _write_post(route, _all_body({"name": clean, "nodes": checked}))
 
     if not data.get("open"):
         raise ToolError(NO_FONT)
     if data.get("found") is False:
         raise ToolError(f"No glyph named '{clean}' was found.")
+    if data.get("all_masters") is True:
+        return _all_reply(tool, clean, data, flag, done)
     changed = data.get("changed")
     if not data.get(flag):
         reason = data.get("reason") or "unknown reason"
@@ -3727,43 +4092,7 @@ def write_glyph_nodes(tool: str, name: str, nodes: Any) -> dict:
     lsb, rsb, adv = (_margin_number(margins, k) for k in ("lsb", "rsb", "advance"))
     box, why = _moved_extent(after)
     result = {"name": clean, flag: True, "verified": data.get("nodes_match") is True, "nodes_match": data.get("nodes_match") is True}
-    if inserting:
-        result["inserted_nodes"] = [{"contour": n.get("contour"), "node": n.get("node"), "x": _tidy_number(n.get("x")),
-                                     "y": _tidy_number(n.get("y")), "smooth": n.get("smooth")}
-                                    for n in data.get("inserted_nodes") or [] if isinstance(n, dict)]
-        result["note"] = ("Each node now sits on its old segment, and every node that was there before is unchanged. FontLab keeps whole "
-                          "units, so on a curve the new node and its handles can be up to a unit off the exact curve; after shows them as read.")
-    elif tool == "convert_segments":
-        xy = lambda p: {"x": _tidy_number(p[0]), "y": _tidy_number(p[1])}
-        result["converted_segments"] = [
-            {"contour": r.get("contour"), "node": r.get("node"), "to": r.get("to"), "start": xy(r["start"]), "end": xy(r["end"]),
-             **({"handles_before": [xy(p) for p in r.get("handles_before") or []], "largest_gap": _tidy_number(r.get("largest_gap"))}
-                if r.get("to") == "line" else {"handles": [dict(xy((h["x"], h["y"])), node=h["node"]) for h in r.get("handles") or []]})}
-            for r in data.get("converted_segments") or []]
-        result["no_longer_smooth"] = [dict(xy((r["x"], r["y"])), contour=r["contour"], node=r["node"]) for r in data.get("no_longer_smooth") or []]
-        result["note"] = ("converted_segments names each segment by its start node, numbered as before the call. A new curve still runs along "
-                          "the old line: handles are its two control points, numbered as in after, ready for move_nodes. For a new line, "
-                          "handles_before is where its control points were and largest_gap the largest distance between the old outline and "
-                          "the new one, in units. no_longer_smooth: nodes FontLab made corners, numbered as in after.")
-    elif tool == "set_smooth":
-        xy = lambda p: {"x": _tidy_number(p[0]), "y": _tidy_number(p[1])}
-        result["smooth_nodes"] = [
-            {"contour": r["contour"], "node": r["node"], "x": _tidy_number(r["x"]), "y": _tidy_number(r["y"]), "smooth": r["smooth"],
-             "turned": [{"node": t["node"], "from": xy(t["from"]), "to": xy(t["to"])} for t in r.get("turned") or []],
-             "largest_gap": _tidy_number(r.get("largest_gap"))} for r in data.get("smooth_nodes") or []]
-        result["note"] = ("turned lists the control points FontLab turned to make the node smooth; none for a node made a corner, or already in "
-                          "line. largest_gap: the largest distance in units between the curves beside that node before and after; a curve between "
-                          "two nodes of this call counts for both. Every other node is unchanged.")
-    else:
-        tidy = lambda rows: [{"node": n.get("node"), "x": _tidy_number(n.get("x")), "y": _tidy_number(n.get("y")), "kind": n.get("kind")}
-                             for n in rows or [] if isinstance(n, dict)]
-        result["removed_nodes"] = [{"contour": r.get("contour"), "node": r.get("node"), "left_in_its_place": r.get("edge"),
-                                    "largest_gap": _tidy_number(r.get("largest_gap")), "nodes": tidy(r.get("nodes")),
-                                    "handles_before": tidy(r.get("handles_before"))}
-                                   for r in data.get("removed_nodes") or [] if isinstance(r, dict)]
-        result["note"] = ("removed_nodes says what went, numbered as before the call. left_in_its_place: a line, or one curve whose two "
-                          "handles were computed to follow the old outline as closely as one curve can. largest_gap: the largest distance "
-                          "between the old outline and the new one, in units. Every other node is unchanged.")
+    result.update(_nodes_detail(tool, data))
     result["after"] = _move_view(after)
     result.update({"left": None, "right": None, "advance_width": _tidy_number(adv), "ink_width": None,
                    "sidebearings_source": "computed from the re-read nodes (exact curve extents) and FontLab's advance width",
@@ -3856,8 +4185,8 @@ def write_glyph_remove_contours(name: str, expected_contours: Any, contours: Any
     checked = _check_removal_entries(contours, expected_contours)
     _require_listener(_REMOVE_CONTOURS_MIN_LISTENER, "remove_contours")   # its dialog closes by itself (0.203 and newer)
 
-    data = _write_post("/glyph/contours/remove", {"name": clean, "expected_contours": expected_contours, "contours": checked,
-                                                  "dialog_seconds": DIALOG_SECONDS}, timeout=DIALOG_WAIT_SECONDS)
+    data = _write_post("/glyph/contours/remove", _all_body({"name": clean, "expected_contours": expected_contours, "contours": checked,
+                                                            "dialog_seconds": DIALOG_SECONDS}), timeout=DIALOG_WAIT_SECONDS)
 
     if not data.get("open"):
         raise ToolError(NO_FONT)
@@ -3872,6 +4201,8 @@ def write_glyph_remove_contours(name: str, expected_contours: Any, contours: Any
         if data.get("dialog_error"):
             raise ToolError(f"Glyph '{clean}': nothing was removed: the confirmation dialog could not be shown in FontLab "
                             f"({data['dialog_error']}).")
+    if data.get("all_masters") is True:
+        return _all_reply("remove_contours", clean, data, "removed", "removed", [e["index"] for e in checked])
     changed = data.get("changed")
     indices = [e["index"] for e in checked]
     if not data.get("removed"):
@@ -7829,6 +8160,8 @@ def _tool():
             fn.__doc__ = fn.__doc__.replace("SAVE_KEYS", SAVE_SHORTCUT)
             fn.__doc__ = fn.__doc__.replace("MASTER_PARAM", MASTER_PARAM_NOTE)          # v0.105
             fn.__doc__ = fn.__doc__.replace("MASTER_SHORT", MASTER_PARAM_SHORT)         # v0.141
+            fn.__doc__ = fn.__doc__.replace("MASTER_KERN", MASTER_PARAM_KERN)           # v0.147
+            fn.__doc__ = fn.__doc__.replace("ALL_MASTERS_PARAM", ALL_MASTERS_NOTE)      # v0.149
             # v0.102 (Mac fork 0.100): the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
             fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
         return register(fn)
@@ -8357,7 +8690,7 @@ def mark_intended_collisions(pairs: list[list[str]], remove: bool | None = None,
 
 @_tool()
 def get_kerning_groups(groups: list[str] | None = None, glyphs: list[str] | None = None, all_groups: bool | None = None,
-                       confirmed_large_read: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                       confirmed_large_read: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Read the kerning groups (FontLab's kerning classes) of the font currently open in FontLab 8: which glyphs each group holds,
     and on which side it kerns. Reading changes nothing.
 
@@ -8366,15 +8699,17 @@ def get_kerning_groups(groups: list[str] | None = None, glyphs: list[str] | None
     'both'), its members, its id and 'confirmed'. Each glyph comes with the kerning groups that hold it and their sides; an empty list
     means it is in no kerning group, which is a fact, not an error. A name that does not exist is an 'error' for that name only.
     Every read is cross-checked between two FontLab sources: a group with confirmed false is not settled; report its mismatch, never
-    pick a version yourself. Read only what the task needs. There is no upper limit, but more than 250 kerning groups in an all_groups
+    pick a version yourself (confirmed null with one_source true: see master below). Read only what the task needs. There is no upper limit, but more than 250 kerning groups in an all_groups
     read, or more than 250 names in one call, is refused until the PERSON has approved it: say how many and why, ask, and only after a
     yes repeat the call with confirmed_large_read=true. Never set confirmed_large_read=true on your own.
     Kerning groups only: OpenType classes and Glyph tags are not read by this tool. It reads the current master of the current font,
     the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters it reads the
-    current master's groups, which the reply names (listener 0.272); other masters can have other groups. Needs listener v0.190.
+    current master's groups, or those of the one named in master; the reply names it. Other masters can have other groups. Needs listener v0.190.
+
+    MASTER_KERN
     """
     _note_client(ctx)
-    return _with_font(read_kerning_groups, groups, glyphs, all_groups, confirmed_large_read)
+    return _with_font_master(master, read_kerning_groups, groups, glyphs, all_groups, confirmed_large_read)
 
 
 @_tool()
@@ -8409,7 +8744,7 @@ def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = Non
     Setting a pair to 0 leaves an explicit zero entry. It changes the current font, the one whose window is in front; with several fonts
     open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). Other masters, the
     entries not named and feature-based kerning are not changed. Needs listener v0.124; a class side needs listener v0.194 (on a font with
-    several masters 0.272, and FontLab's current master only).
+    several masters 0.272; on a named master that is not current 0.292).
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8422,7 +8757,7 @@ def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = Non
 
 
 @_tool()
-def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove kerning pairs from the font currently open in FontLab 8: pairs is a list of [left, right] such as [["A", "V"], ["T", "@o"]],
     two sides each.
 
@@ -8444,18 +8779,20 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
     (fontlab_panel_refresh). Edit > Undo is not known to bring a removed pair back: to restore a glyph pair, call set_kerning with its
     'before' value; a class pair, with the same '@' pair and its entry_before. It changes the current font, the one whose window is in
     front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
-    Other masters and feature-based kerning are not changed (a font with several masters needs listener 0.272). Needs listener v0.192; a class side needs listener v0.194.
+    Other masters and feature-based kerning are not changed (a font with several masters needs listener 0.272; see master below). Needs listener v0.192; a class side needs listener v0.194.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_KERN
     """
     _note_client(ctx)
-    return _with_font(remove_kerning_write, pairs, confirmed_large_write)
+    return _with_font_master(master, remove_kerning_write, pairs, confirmed_large_write)
 
 
 @_tool()
-def rename_kerning_group(group: str, new_name: str, ctx: Context | None = None) -> dict[str, Any]:
+def rename_kerning_group(group: str, new_name: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Rename ONE kerning group (FontLab's kerning class) of the font currently open in FontLab 8, in its current master.
 
     group is the group's current name and new_name the new one; a leading '@' (as set_kerning writes classes) is allowed on either. Names
@@ -8470,20 +8807,22 @@ def rename_kerning_group(group: str, new_name: str, ctx: Context | None = None) 
     agent_instruction if not. Edit > Undo is not known to
     take it back. It changes the current font, the one whose window is in front; with several fonts open it refuses when that font cannot
     be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match.
     Needs listener v0.200.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_KERN
     """
     _note_client(ctx)
-    return _with_font(rename_group_write, group, new_name)
+    return _with_font_master(master, rename_group_write, group, new_name)
 
 
 @_tool()
-def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> dict[str, Any]:
+def remove_kerning_group(group: str, pairs: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove ONE kerning group (FontLab's kerning class) from the font currently open in FontLab 8, in its current master.
 
     DIALOG_PLACE
@@ -8503,21 +8842,23 @@ def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> 
     one member glyph already left the group: follow agent_instruction if not. Edit > Undo is not known to take it back. It changes the current font, the one whose window
     is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match.
     Needs listener v0.203.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_KERN
     """
     _note_client(ctx)
-    return _with_font(remove_group_write, group, pairs)
+    return _with_font_master(master, remove_group_write, group, pairs)
 
 
 @_tool()
 def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str | None = None, confirmed_large_write: bool | None = None,
-                         ctx: Context | None = None) -> dict[str, Any]:
+                         master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Create ONE kerning group (FontLab's kerning class) in the font currently open in FontLab 8, in its current master.
 
     group is the new group's name (a leading '@' is allowed; 1 to 63 characters from A-Z a-z 0-9 . _ -). side is REQUIRED: "left" (its
@@ -8536,20 +8877,22 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     call with confirmed_large_write=true. Edit > Undo was not tested; to undo, remove the group with remove_kerning_group. It changes the
     current font, the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning
     table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_KERN
     """
     _note_client(ctx)
-    return _with_font(create_group_write, group, side, glyphs, existing, confirmed_large_write)
+    return _with_font_master(master, create_group_write, group, side, glyphs, existing, confirmed_large_write)
 
 
 @_tool()
 def change_kerning_group_members(group: str, add: list[str] | None = None, remove: list[str] | None = None, existing: str | None = None,
-                                 confirmed_large_write: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                                 confirmed_large_write: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Add glyphs to and / or remove glyphs from ONE kerning group (FontLab's kerning class) of the font currently open in FontLab 8, in its
     current master. The group keeps its name, side and kerning entries.
 
@@ -8569,15 +8912,17 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
     one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. Edit > Undo was
     not tested; to undo, call this tool with the opposite lists. It changes the current font, the one whose window is in front; with
     several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
-    own kerning groups: only FontLab's current master is changed, and the others keep theirs; tell the person, since masters whose groups
+    own kerning groups: only FontLab's current master, or the one named in master, is changed, and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
+
+    MASTER_KERN
     """
     _note_client(ctx)
-    return _with_font(change_members_write, group, add, remove, existing, confirmed_large_write)
+    return _with_font_master(master, change_members_write, group, add, remove, existing, confirmed_large_write)
 
 
 @_tool()
@@ -8647,6 +8992,8 @@ def draw_polygon(name: str, points: list[list[float]] | None = None,
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
     after each step: call finish_changes ONCE when the whole task package is finished.
 
+    On a font with several masters, masters_match in the reply compares the glyph with its other masters, and masters_note says when this
+    edit changed that (listener 0.294).
     MASTER_PARAM
     """
     _note_client(ctx)
@@ -8700,6 +9047,8 @@ def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
 
+    On a font with several masters, masters_match in the reply compares the glyph with its other masters, and masters_note says when this
+    edit changed that (listener 0.294).
     MASTER_PARAM
     """
     _note_client(ctx)
@@ -8805,6 +9154,8 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
     Needs listener 0.207; a glyph of several shapes or components only, and shape, need listener 0.215.
 
+    On a font with several masters, masters_match in the reply compares the glyph with its other masters, and masters_note says when this
+    edit changed that (listener 0.294).
     MASTER_PARAM
     """
     _note_client(ctx)
@@ -8812,7 +9163,8 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
 
 
 @_tool()
-def remove_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def remove_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+                    ctx: Context | None = None) -> dict[str, Any]:
     """Remove contours from the existing outline of one glyph in the font currently open in FontLab 8, after a person says Yes in FontLab.
 
     DIALOG_PLACE
@@ -8839,9 +9191,10 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     refused too: it has nothing to remove.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Afterwards every node of the glyph is read back: success (removed: true, verified: true, nodes_match: true) means the named contours
     are gone and every other node, node kind and smooth flag is unchanged; the remaining contours keep their order and are numbered from 0
@@ -8862,13 +9215,16 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     Needs listener 0.210; a glyph of several shapes needs listener 0.215.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_remove_contours, name, expected_contours, contours)
+    return _with_all_masters(all_masters, master, write_glyph_remove_contours, name, expected_contours, contours)
 
 
 @_tool()
-def reverse_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def reverse_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+                     ctx: Context | None = None) -> dict[str, Any]:
     """Reverse the direction of contours of one glyph in the font currently open in FontLab 8, without redrawing them.
 
     Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
@@ -8889,9 +9245,10 @@ def reverse_contours(name: str, expected_contours: int, contours: list[dict[str,
     composite shape; an empty glyph; a contour with quadratic (off-curve) points.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
     back, reverse the same contour again. Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it:
@@ -8899,13 +9256,16 @@ def reverse_contours(name: str, expected_contours: int, contours: list[dict[str,
     package is finished. Needs listener 0.253.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_reorder, "reverse_contours", name, expected_contours, contours)
+    return _with_all_masters(all_masters, master, write_glyph_reorder, "reverse_contours", name, expected_contours, contours)
 
 
 @_tool()
-def set_start_point(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def set_start_point(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+                    ctx: Context | None = None) -> dict[str, Any]:
     """Make another node the start point of closed contours of one glyph in the font currently open in FontLab 8, without redrawing them.
 
     Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
@@ -8924,9 +9284,10 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
     back, call again with the node given in old_start_nodes. Like every Glyphbridge tool this changes the font in FontLab's memory only
@@ -8934,9 +9295,11 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     when the whole task package is finished. Needs listener 0.253.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_reorder, "set_start_point", name, expected_contours, contours)
+    return _with_all_masters(all_masters, master, write_glyph_reorder, "set_start_point", name, expected_contours, contours)
 
 
 @_tool()
@@ -8972,7 +9335,8 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
     other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (replaced: true, verified: true) means every node was read back as asked. left, right and ink_width are COMPUTED from the
     re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_contours is the contours argument that
@@ -8987,7 +9351,8 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
 
 
 @_tool()
-def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+                 ctx: Context | None = None) -> dict[str, Any]:
     """Insert nodes into existing segments of one glyph in the font currently open in FontLab 8, keeping the shape.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names the segment by the on-curve node it STARTS at (the segment
@@ -9013,9 +9378,10 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     Power Brush or other composite shape; an empty glyph; a contour with quadratic (off-curve) points.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (inserted: true, verified: true) means every old node was read back unchanged and every new one where it belongs. left, right
     and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note says
@@ -9024,13 +9390,16 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     finish_changes ONCE when the whole task package is finished. Needs listener 0.258.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_nodes, "insert_nodes", name, nodes)
+    return _with_all_masters(all_masters, master, write_glyph_nodes, "insert_nodes", name, nodes)
 
 
 @_tool()
-def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+                 ctx: Context | None = None) -> dict[str, Any]:
     """Remove on-curve nodes of one glyph in the font currently open in FontLab 8, as FontLab's Backspace key does: the contour stays whole.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names one ON-CURVE node:
@@ -9057,9 +9426,10 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a contour with quadratic (off-curve) points.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (removed: true, verified: true) means the outline was read back exactly as planned and every other node is unchanged. left,
     right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). Tell
@@ -9068,13 +9438,16 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     step: call finish_changes ONCE when the whole task package is finished. Needs listener 0.258.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_nodes, "remove_nodes", name, nodes)
+    return _with_all_masters(all_masters, master, write_glyph_nodes, "remove_nodes", name, nodes)
 
 
 @_tool()
-def convert_segments(name: str, segments: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def convert_segments(name: str, segments: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+                     ctx: Context | None = None) -> dict[str, Any]:
     """Turn straight segments of one glyph in the font currently open in FontLab 8 into curves, or curves into straight lines.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `segments` names the segment by the on-curve node it STARTS at (the segment
@@ -9100,9 +9473,10 @@ def convert_segments(name: str, segments: list[dict[str, Any]], master: str | No
     glyph; a contour with quadratic (off-curve) points.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (converted: true, verified: true) means the outline was read back as planned and every other node is unchanged. left, right
     and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note
@@ -9111,13 +9485,16 @@ def convert_segments(name: str, segments: list[dict[str, Any]], master: str | No
     finish_changes ONCE when the whole task package is finished. Needs listener 0.260.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_nodes, "convert_segments", name, segments)
+    return _with_all_masters(all_masters, master, write_glyph_nodes, "convert_segments", name, segments)
 
 
 @_tool()
-def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None, all_masters: bool | None = None,
+               ctx: Context | None = None) -> dict[str, Any]:
     """Make on-curve nodes of one glyph in the font currently open in FontLab 8 smooth, or make smooth nodes corners.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names one ON-CURVE node:
@@ -9143,9 +9520,10 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None
     an empty glyph; a contour with quadratic (off-curve) points.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are. When the
+    other masters stay as they are (unless all_masters is true). When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
-    no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
+    no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294).
 
     Success (applied: true, verified: true) means the outline was read back with the mark set and nothing moved but the control points
     beside these nodes. left, right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person
@@ -9154,9 +9532,11 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None
     step: call finish_changes ONCE when the whole task package is finished. Needs listener 0.260.
 
     MASTER_SHORT
+
+    ALL_MASTERS_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_nodes, "set_smooth", name, nodes)
+    return _with_all_masters(all_masters, master, write_glyph_nodes, "set_smooth", name, nodes)
 
 
 @_tool()
@@ -9235,7 +9615,8 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
 
     SEVERAL MASTERS (listener 0.274): the components are placed on ONE master, FontLab's current one or the one named in master, each
     showing its glyph's outline on that master; the other masters stay as they are. When a glyph's masters do not hold the same components,
-    FontLab may no longer interpolate between them: tell the person when their font has several masters (master_count in the reply). For
+    FontLab may no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294). For
     the same accent on every master, call once per master, naming it; the offset usually differs, since the outlines do.
     master (optional, listener 0.288): the font master to work on, by name. Leave it out unless the person names one or asks for every
     master. FontLab stays on its own master. When master and current_master in the reply differ, tell the person which one was used.
@@ -9317,7 +9698,8 @@ def remove_component(name: str, index: int | None = None, component: str | None 
 
     SEVERAL MASTERS (listener 0.274): the components are removed on ONE master, FontLab's current one or the one named in master, and the
     other masters keep theirs. When a glyph's masters do not hold the same components, FontLab may no longer interpolate between them:
-    tell the person when their font has several masters (master_count in the reply). To remove a component on every master, read the
+    masters_match in the reply compares them, and masters_note says when this edit
+    changed that (listener 0.294). To remove a component on every master, read the
     glyph and call once per master, naming it: indexes and offsets can differ.
     master (optional, listener 0.290): the font master to work on, by name; read the glyph with the same master first. Leave it out unless
     the person names one or asks for every master. FontLab stays on its own master. When master and current_master in the reply

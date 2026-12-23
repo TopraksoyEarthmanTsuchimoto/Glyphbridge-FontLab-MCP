@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.290)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.300)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -66,7 +66,7 @@ v0.232: the legacy display refresh is back in create_glyph, delete_glyph, set_gl
 (_SKIP_LEGACY_REFRESH False, the user's choice of 2026-12-05: the Power Brush risk is accepted and told to the person); it is
 skipped again only while a changed glyph may be unsynced (the guard of v0.87).
 v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): a request may name a master in
-X-Glyphbridge-Target-Master, on the routes of twenty-two tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
+X-Glyphbridge-Target-Master, on the routes of twenty-eight tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
 FontLab's current master where the layer is chosen (_glyph_masters, the kerning table). The master check (v0.225) is skipped, and
 the reply names master_requested and current_master. Details at _REQUEST_TARGET. (Until 0.237 a write switched the glyph's
 active layer for the call; see v0.238.)
@@ -141,11 +141,28 @@ v0.284: verified covers the glyph's own anchors and guides also beside content o
 v0.285: sidebearings of a glyph used as a component: the shift FontLab puts in the shape's transform goes into the nodes (3447-3456).
 v0.286: the outline read compares a component's nodes with its source's nodes (source_nodes): both of FontLab's boxes can be old after an
 edit on a master that is not current (3441, 3445). /debug/tryfollow (research): which one call brings such composites up to date.
+v0.293: research probe only: /debug/trycompat, one flLayer.isCompatible between two masters of a test glyph.
+v0.294: on a font with several masters the reply of a tool that can change a glyph's structure carries masters_match: how the edited
+master compares with every other one, before and after the edit. Details at _MATCH_ROUTES. Nothing is refused or changed by it.
+v0.295: masters_match reads components (FontLab calls each of them composite too). FontLab can list its interpolation preview, #instance,
+among the masters (3532); the tools leave it out: it counted as a master and new glyphs got a layer for it (_pkg_masters).
+v0.296: while the person has #instance selected, FontLab gives it as the current master (3545): the glyph and kerning routes refuse then,
+instead of working on the preview (_preview_refusal).
+v0.297: one edit on every master ("all_masters": true in the body of the seven routes of _ALL_TOOLS): refused unless all masters match,
+checked on every master before the first change, then made on each (all_masters_edit).
+v0.298: insert_nodes takes the last segment of an open contour; it was refused, because getT of the contour's last node gives the t of the
+node before it (3583): the end of that segment is read from paramT1, as for the closing segment.
+v0.299: research only: stage=removeshape of /debug/tryedit also on a font with several masters (the current master) and on glyphs named mx
+and a digit: remove_contours leaves an empty shape there (3588, 3589).
+v0.300: remove_contours takes away a shape it emptied when FontLab's sync has left it (several masters), with the call proven in 3594, and
+syncs again; before, it reported a failure and nothing could be drawn there.
 v0.287: after an edit of the outline on a master that is not current, one shape.applyTransform() per plain shape before the sync, so that
 glyphs using this one as a component follow (3459-3467); composites_refresh in the reply says whether it ran.
 v0.288: add_component takes a named master: built on that master's layer found by name; the glyph's active layer is put back as it was.
 v0.289: the check that the other masters are unchanged leaves out FontLab's ink boxes: they can catch up during a call (3483).
 v0.290: remove_component and expand_transformation take a named master: its layer found by name, no layer switch.
+v0.291, v0.292: the kerning group tools, remove_kerning and class sides in set_kerning take a named master (0.291 on trial, 3497-3507). On a master that is not current its own groups are the only source
+(FontLab's class list and the glyphs' ids follow the current master, 3325), and every other master is compared before and after.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -267,6 +284,9 @@ Routes (GET unless marked POST):
                                 (v0.262): each named contour gets the outline "points" (as /glyph/path; "closed" true when left out) in its
                                 place: contour.assign. The limits of /glyph/contours/reverse; closed stays closed, open stays open; a contour
                                 a request could not put back exactly is refused; undo_contours in the reply puts the old outlines back
+    The seven routes of _ALL_TOOLS also take "all_masters": true (v0.297; nodes/insert, /remove, /convert, /smooth, contours/reverse, /start,
+                                /remove): the same edit on every master of a glyph whose masters match, checked on all of them before
+                                the first change; coordinates are those of the named master, or of FontLab's current one
     POST /glyph/nodes/insert    {"name", "nodes": [{"contour", "node_count", "node", "at": {x, y}, "fraction"}]} (v0.257): one node into
                                 each segment that starts at on-curve node "node" (now at "at"), "fraction" (0.01 to 0.99) of the way along
                                 it in the curve's own parameter: contour.insertNodeTo(t); one per segment and call
@@ -527,6 +547,8 @@ Routes (GET unless marked POST):
                           (read only: every anchor and guide of every layer); &pins=anchors|guides|all&how=same|new with the two aside
                           stages: the anchors / guides kept over the build, on the temporary layer or made anew. v0.282: with
                           asideplace also &clean=remove|clear: the anchors the build brought from the source removed first
+    /debug/trycompat      name=mx..&a=M1&b=M2&strong=0|1&go=yes: ONE flLayer.isCompatible(<layer of M2>, <strong>) on the layer of M1
+                          (v0.293), read only: the answer, its time, and both layers before and after
     /debug/tryfollow      name=mx..&composite=mx..&master=M&how=H&go=yes: which ONE call makes a composite follow its source on the
                           layer of master M (v0.286): how=read (nothing called), source_update, composite_update, source_mark,
                           composite_mark, layer_shift0, shape_apply, relayer, shift_there_back. Glyphs named mx and a digit in a font
@@ -579,7 +601,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.290"
+VERSION = "0.300"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -961,7 +983,7 @@ def _master_unconfirmed(master, count):
 
 
 # v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05", the user's choices 2-5): the master a tool
-# call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the tools that take a master (ten; nineteen since v0.279, twenty since v0.288, twenty-two since v0.290) accept it
+# call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the tools that take a master (ten; nineteen since v0.279, twenty since v0.288, twenty-two since v0.290, twenty-eight since v0.292) accept it
 # (_TARGET_ROUTES; _route refuses it on any other route, and refuses a name the font in front has no master of, before the route runs).
 # With it:
 #   * _glyph_masters hands back the named master in place of FontLab's current one (current_master keeps FontLab's), so reads find its
@@ -987,10 +1009,14 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
                             ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
                             ("POST", "/glyph/component"),      # v0.288
-                            ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand")})      # v0.290
+                            ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.290
+                            # v0.292, run live 3498-3507
+                            ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
+                            ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
+                            ("POST", "/kerning/group/members")})
 # v0.278, RESEARCH: {(method, path): tool} of tools that take no master yet. Such a route accepts one only while /debug/mmtrial is on, and
 # only for a test glyph (_mm_trial_ok, checked in _modern_edit_target before the glyph's modern side is touched). The nine outline tools
-# passed (3376-3388) and joined _TARGET_ROUTES in v0.279: no tool is on trial.
+# passed (3376-3388) and joined _TARGET_ROUTES in v0.279, the kerning ones (3497-3507) in v0.292: no tool is on trial.
 _TARGET_TRIAL_ROUTES = {}
 _REQUEST_TARGET = {"sent": False, "master": None, "bad": None, "current": None, "wrote": [], "report": None, "refused": None,
                    "front_count": None,       # v0.234: the number of masters _target_refusal read for the font in front
@@ -1044,7 +1070,7 @@ def _target_refusal(method, path):
         pkg, err = _pkg_get(mod.flWorkspace.instance(), "currentPackage")
         if err is not None or pkg is None:
             raise ValueError(err or "no package is in front")
-        masters, err = _pkg_get(pkg, "masters")
+        masters, err = _pkg_masters(pkg)
         if err is not None or not isinstance(masters, (list, tuple)) or not masters or not all(isinstance(m, str) for m in masters):
             raise ValueError(err or "the masters are not a plain list of names")
     except Exception as exc:
@@ -1058,6 +1084,24 @@ def _target_refusal(method, path):
     return None
 
 
+def _preview_refusal(path):
+    """v0.296: the refusal while FontLab's current master is its interpolation preview (#instance selected in LAYERS & MASTERS, 3545), else
+    None. An edit would go into the preview, which FontLab works out anew. delete_glyph and set_glyph_unicode work on no master. One
+    read of the package in front. Never raises."""
+    if not path.startswith(("/glyph/", "/kerning/")) or path in ("/glyph/delete", "/glyph/unicode"):
+        return None
+    try:
+        import sys as _sys
+        pkg, err = _pkg_get((_sys.modules.get("fontlab") or fl).flWorkspace.instance(), "currentPackage")
+        if err is not None or pkg is None or _pkg_get(pkg, "master")[0] != _INSTANCE_LAYER:
+            return None
+    except Exception:
+        return None
+    return {"open": True, "preview_refused": True,
+            "error": ("FontLab shows its interpolation preview (the layer #instance), not a master of the font, so nothing was read or "
+                      "changed. Ask the person to click one of the masters in FontLab's LAYERS & MASTERS panel, then repeat the call")}
+
+
 def _front_master_count():
     """v0.234: the number of masters of the package in front (flWorkspace.currentPackage, as _target_refusal), or None when it cannot
     be read. A request that names a master reuses the count _target_refusal read. READ ONLY. Never raises."""
@@ -1069,7 +1113,7 @@ def _front_master_count():
         pkg, err = _pkg_get(mod.flWorkspace.instance(), "currentPackage")
         if err is not None or pkg is None:
             return None
-        masters, err = _pkg_get(pkg, "masters")
+        masters, err = _pkg_masters(pkg)
         if err is not None or not isinstance(masters, (list, tuple)) or not all(isinstance(m, str) for m in masters):
             return None
         return len(masters)
@@ -1882,7 +1926,7 @@ def _create_master_unconfirmed():
         pkg, err = _pkg_get(mod.flWorkspace.instance(), "currentPackage")
         if err is not None or pkg is None:
             return None
-        masters, err = _pkg_get(pkg, "masters")
+        masters, err = _pkg_masters(pkg)
         if err is not None or not isinstance(masters, (list, tuple)) or not all(isinstance(m, str) for m in masters) or len(masters) <= 1:
             return None
         master, err = _pkg_get(pkg, "master")
@@ -2464,6 +2508,17 @@ def _pkg_get(obj, attr):
         return None, f"{attr} could not be read ({type(exc).__name__}: {exc})"
 
 
+_INSTANCE_LAYER = "#instance"       # FontLab's interpolation preview: a service layer (FI 2480-2488), never a master
+
+
+def _pkg_masters(pkg):
+    """v0.295: _pkg_get(pkg, "masters") without #instance, which FontLab listed there on a font with an axis (3532)."""
+    masters, err = _pkg_get(pkg, "masters")
+    if err is None and isinstance(masters, (list, tuple)):
+        masters = [m for m in masters if m != _INSTANCE_LAYER]
+    return masters, err
+
+
 def _package_fg_id(pkg, label):
     """(fgId, None) or (None, reason): the package's fgId as a plain whole number (not a bool). ONE read."""
     value, err = _pkg_get(pkg, "fgId")
@@ -2609,7 +2664,7 @@ def _glyph_masters(w):
         pkg, err = _pkg_get(w, "package")
         if err is not None or pkg is None:
             raise ValueError(err or "the glyph names no package of its own")
-        masters, err = _pkg_get(pkg, "masters")
+        masters, err = _pkg_masters(pkg)
         if err is not None:
             raise ValueError(err)
         if not isinstance(masters, (list, tuple)) or not masters or not all(isinstance(m, str) for m in masters):
@@ -2743,7 +2798,7 @@ def _mm_test_font(target):
 
 def debug_mm_trial(on, go):
     before = _MM_TRIAL["on"]
-    info = {"tools": list(_MM_TRIAL_TOOLS), "named_master_tools": sorted(_TARGET_TRIAL_ROUTES.values()), "glyphs": "names of mx and a digit, in a font never saved"}
+    info = {"tools": list(_MM_TRIAL_TOOLS), "named_master_tools": sorted(set(_TARGET_TRIAL_ROUTES.values())), "glyphs": "names of mx and a digit, in a font never saved"}
     if on is None or not str(on).strip():
         return dict(info, trial=before, note="read only; on=0 or on=1 with go=yes switches the trial for this listener run")
     on = str(on).strip()
@@ -2861,6 +2916,97 @@ def debug_mm_kern(go, entries, glyphs):
 
 _MMCOMP = {"calls": 0}
 _MMCOMP_MAX = 30
+
+
+# --------------------------------------------------------------------------
+# /debug/trycompat (v0.293) - RESEARCH for a warning when an edit leaves the masters of a glyph unlike each other: does FontLab's own
+# flLayer.isCompatible(flLayer, bool strong) say what the edge of a master's row in LAYERS & MASTERS shows? Names only until now
+# (docstring "bool isCompatible(flLayer, bool strong)", FontLab 8.9.5). ONE call per request, on the layers of two masters found by name.
+# Read before and after: both layers, the glyph's active layer, whether it has the service layer #instance, FontLab's current master.
+# Glyphs named mx and a digit in a font never saved, the only font open. Changes nothing; gated because the call was never made.
+# --------------------------------------------------------------------------
+
+_COMPAT = {"calls": 0}
+_COMPAT_MAX = 80
+
+
+def _compat_state(w, names):
+    """({"masters": {name: _tl_view}, "active_layer", "instance_layer", "current_master"}, [layers]) or ({"error"}, None). Read only.
+    Never raises."""
+    layers, views = [], {}
+    for m in names:
+        layer, err = _tl_call(lambda k=m: w.findLayer(k))
+        if err is not None or layer is None:
+            return {"error": f"no readable layer of master {m!r} ({err or 'None'})"}, None
+        view = _tl_view(layer, True)
+        if not _tl_ok(view):
+            return {"error": f"the layer of master {m!r} could not be read in full"}, None
+        layers.append(layer)
+        views[m] = view
+    active, err = _tl_call(lambda: _layer_name(w.activeLayer))
+    inst, ierr = _tl_call(lambda: w.findLayer("#instance") is not None)
+    return {"masters": views, "active_layer": active if err is None else f"<error: {err}>",
+            "instance_layer": inst if ierr is None else f"<error: {ierr}>", "current_master": _glyph_masters(w).get("master")}, layers
+
+
+def debug_try_compat(name, a, b, strong, go):
+    if not _mm_test_name(name):
+        return {"error": "name: a glyph named mx and a digit"}
+    if not a or not b or a == b:
+        return {"error": "a and b: the names of two different masters"}
+    if strong not in ("0", "1"):
+        return {"error": 'strong must be "0" or "1"'}
+    if go != "yes":
+        return {"error": "makes ONE flLayer.isCompatible call, never made before this probe, and reads both layers before and after. Add &go=yes to run it."}
+    count, err = _tl_call(lambda: fl.CountFonts())
+    if err is not None or type(count) is not int:
+        return {"error": f"the number of open fonts could not be read ({err or type(count).__name__}); nothing was called"}
+    if count == 0:
+        return {"open": False}
+    if count != 1:
+        return {"open": True, "error": f"{count} fonts are open; this probe runs with exactly one"}
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    path, err = _tl_call(lambda: font.path)
+    if err is not None or path not in (None, ""):
+        return {"open": True, "error": "only in a font that was never saved (no file path)"}
+    if _COMPAT["calls"] >= _COMPAT_MAX:
+        return {"open": True, "error": f"the probe already ran {_COMPAT_MAX} times in this listener run; restart the listener to repeat it"}
+    glyph = _find_glyph(font, name)
+    pair, err = _tl_call(lambda: _modern_wrapper(glyph, font)) if glyph is not None else (None, "no such glyph")
+    if err is not None:
+        return {"open": True, "error": f"glyph {name!r}: {err}"}
+    w = pair[0]
+    masters = _glyph_masters(w).get("masters") or []
+    if a not in masters or b not in masters:
+        return {"open": True, "error": f"a and b must be masters of this font: {masters}"}
+    t0 = time.perf_counter()
+    before, layers = _compat_state(w, (a, b))
+    read_ms = round((time.perf_counter() - t0) * 1000, 2)
+    if layers is None:
+        return {"open": True, "error": before["error"] + "; nothing was called"}
+    _COMPAT["calls"] += 1          # counted before the call
+    out = {"open": True, "name": name, "a": a, "b": b, "strong": strong == "1", "call": "flLayer.isCompatible(flLayer, bool)",
+           "calls_so_far": _COMPAT["calls"], "max_calls": _COMPAT_MAX}
+    t0 = time.perf_counter()
+    value, err = _tl_call(lambda: layers[0].isCompatible(layers[1], strong == "1"))
+    out["call_ms"], out["read_ms"] = round((time.perf_counter() - t0) * 1000, 2), read_ms
+    if err is not None:
+        out["error"] = f"the call failed: {err}"
+    elif type(value) is not bool:
+        out["error"] = f"the call returned a {type(value).__name__}, not a bool"
+    else:
+        out["compatible"] = value
+    after, layers = _compat_state(w, (a, b))
+    out["side_effect_detected"] = None if layers is None else not (
+        _mm_others_same(before["masters"], after["masters"])          # FontLab's ink boxes left out: they can lag (v0.289)
+        and all(before[k] == after[k] for k in ("active_layer", "instance_layer", "current_master")))
+    if layers is None:
+        out["after_error"] = after["error"]
+    out["contours"] = {m: [[bool(c["closed"]), len(c["nodes"])] for c in v["contours"]] for m, v in before["masters"].items()}
+    out["elements"] = {m: [e.get("component_glyph") or "" for e in v["elements"]] for m, v in before["masters"].items()}
+    return dict(out, **{k: before[k] for k in ("active_layer", "instance_layer", "current_master")})
 
 
 # --------------------------------------------------------------------------
@@ -3733,6 +3879,151 @@ def _ensure_modern_layer(font, glyph, w, name):
     return {"layer": layer, "layer_name": made, "layer_name_source": lsource}, None
 
 
+# v0.294 (CO 3519-3531; the user's choice of 2026-12-23: likely cases included): does the glyph still match between its masters? Asked
+# before the first change (_match_before, from _modern_edit_target_mm) and again when the reply is built (_match_report), for the edited
+# master against every other one, on the routes that can change a glyph's structure. Per pair a "state":
+#   match, line_against_curve (FontLab's own check, flLayer.isCompatible: yes, but not in its strong form), different (no), not_drawn (one
+#   of the two layers is empty), unknown (something could not be read, or a Power Brush or other composite shape, never tried).
+# FontLab's check misses three cases that spoil its interpolation (3530), so these are added to a pair it accepts:
+#   direction  closed contours that run the other way: certain, from the signed area
+#   start      contours whose start points probably do not correspond: another start would fit clearly better
+#   order      two contours that probably changed places
+# The limits of the last two were set on the masters of nine variable fonts (18,365 contour pairs, 1 false start; 99.9 % of moved starts
+# found; 6,264 glyph pairs, 10 false orders; 90 % of swapped neighbours found). Read only; a failure is "unknown" and never stops an edit.
+_MATCH_ROUTES = frozenset({"/glyph/polygon", "/glyph/path", "/glyph/contours/add", "/glyph/contours/remove", "/glyph/contours/reverse",
+                           "/glyph/contours/start", "/glyph/contours/replace", "/glyph/nodes/insert", "/glyph/nodes/remove",
+                           "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/component", "/glyph/component/remove", "/glyph/expand"})
+_REQUEST_MATCH = {"on": False, "glyphs": {}}
+_MATCH_COST = 0.04          # mean squared distance, in shares of the box, under which two contours count as lying alike
+_MATCH_BETTER = 0.25        # another start or order must bring that distance under this share of what it is
+
+
+def _match_box(pts):
+    xs, ys = [x for x, _y in pts], [y for _x, y in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _match_scaled(pts, box):
+    w, h = (box[2] - box[0]) or 1.0, (box[3] - box[1]) or 1.0
+    return [((x - box[0]) / w, (y - box[1]) / h) for x, y in pts]
+
+
+def _match_cost(p, q, k=0):
+    n = len(p)
+    return sum((p[i][0] - q[(i + k) % n][0]) ** 2 + (p[i][1] - q[(i + k) % n][1]) ** 2 for i in range(n)) / n
+
+
+def _match_turn(pts):
+    """The signed area as a share of the box: its sign is the direction; near 0 it says nothing."""
+    box = _match_box(pts)
+    size = (box[2] - box[0]) * (box[3] - box[1])
+    return sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1] for i in range(len(pts))) / 2 / size if size else 0.0
+
+
+def _match_likely(a, b, moved):
+    """{"direction", "start", "order"} (only what was found) of two lists of contours FontLab calls compatible. moved: a shape carries a
+    transform, so where the contours stand is not known and their order is not judged."""
+    out = {"direction": [], "start": [], "order": []}
+    pa, pb = [[(n["x"], n["y"]) for n in c["nodes"] if n["kind"] == "On"] for c in a], [[(n["x"], n["y"]) for n in c["nodes"] if n["kind"] == "On"] for c in b]
+    same = [len(p) == len(q) and len(p) > 1 for p, q in zip(pa, pb)]
+    if not moved and all(same) and len(pa) > 1:
+        boxes = [[_match_box(c) for c in _match_whole(side)] for side in (pa, pb)]
+        ends = [[[(x0, y0), (x1, y1)] for x0, y0, x1, y1 in side] for side in boxes]
+        for i in range(len(pa)):
+            for j in range(i + 1, len(pa)):
+                if len(pa[i]) == len(pa[j]) and not {i, j} & {k for pair in out["order"] for k in pair}:
+                    now = _match_cost(ends[0][i], ends[1][i]) + _match_cost(ends[0][j], ends[1][j])
+                    if now > _MATCH_COST and _match_cost(ends[0][i], ends[1][j]) + _match_cost(ends[0][j], ends[1][i]) < _MATCH_BETTER * now:
+                        out["order"].append([i, j])
+    swapped = {k for pair in out["order"] for k in pair}
+    for i, (p, q) in enumerate(zip(pa, pb)):
+        if not same[i] or i in swapped:
+            continue
+        if a[i]["closed"] and len(p) > 2:
+            ta, tb = _match_turn(p), _match_turn(q)
+            if ta * tb < 0 and min(abs(ta), abs(tb)) > 0.01:
+                out["direction"].append(i)
+                q = [q[0]] + q[:0:-1]           # its start point is judged as if it ran the same way
+        p, q = _match_scaled(p, _match_box(p)), _match_scaled(q, _match_box(q))
+        now = _match_cost(p, q)
+        if now > _MATCH_COST:
+            if not a[i]["closed"]:              # an open contour drawn from its other end: likely only
+                if _match_cost(p, q[::-1]) < _MATCH_BETTER * now:
+                    out["start"].append(i)
+            elif min(_match_cost(p, q, k) for k in range(1, len(p))) < _MATCH_BETTER * now:
+                out["start"].append(i)
+    return {k: v for k, v in out.items() if v}
+
+
+def _match_whole(contours):
+    box = _match_box([pt for c in contours for pt in c])
+    return [_match_scaled(c, box) for c in contours]
+
+
+def _match_layer(w, master):
+    """One master's layer as _match_pair needs it: {"layer", "contours", "elements"} or {"unknown": why}. Read only. Never raises."""
+    layer, err = _tl_call(lambda: w.findLayer(master))
+    if err is not None:
+        return {"unknown": f"the layer of master {master!r} could not be looked up"}
+    if layer is None:
+        return {"layer": None, "contours": [], "elements": []}
+    contours, elements = _tl_contours(layer), _trycomp_elements(layer)
+    if isinstance(contours, dict) or isinstance(elements, dict):
+        return {"unknown": f"the outline of master {master!r} could not be read"}
+    if any(e.get("is_component") is not True and e.get("is_composite") is not False for e in elements):
+        return {"unknown": f"master {master!r} holds a Power Brush or other composite shape, which this check was never run on"}
+    return {"layer": layer, "contours": contours, "elements": elements}
+
+
+def _match_pair(mine, other):
+    """How two masters of a glyph compare (see _MATCH_ROUTES): {"state", ...}. Read only."""
+    for side in (mine, other):
+        if "unknown" in side:
+            return {"state": "unknown", "reason": side["unknown"]}
+    a, b = mine["contours"], other["contours"]
+    if not a or not b:
+        return {"state": "not_drawn"}
+    answers = []
+    for strong in (False, True):
+        value, err = _tl_call(lambda: mine["layer"].isCompatible(other["layer"], strong))
+        if err is not None or type(value) is not bool:
+            return {"state": "unknown", "reason": "FontLab's own check gave no answer"}
+        answers.append(value)
+    counts = [[len(c["nodes"]) for c in side] for side in (a, b)]
+    ends = [i for i, (c, d) in enumerate(zip(a, b)) if bool(c["closed"]) != bool(d["closed"])]
+    if not answers[0] or ends or len(a) != len(b):
+        return {"state": "different", "nodes": counts, "open_closed": ends}
+    moved = any(e.get("matrix") != _MOVE_IDENTITY for side in (mine, other) for e in side["elements"])
+    out = {"state": "match" if answers[1] else "line_against_curve"}
+    if not answers[1]:
+        out["contours"] = [i for i, (c, d) in enumerate(zip(a, b)) if [n["kind"] for n in c["nodes"]] != [n["kind"] for n in d["nodes"]]]
+    out.update(_match_likely(a, b, moved))
+    return out
+
+
+def _match_state(w, master, masters):
+    try:
+        mine = _match_layer(w, master)
+        return {m: _match_pair(mine, _match_layer(w, m)) for m in masters if m != master}
+    except Exception as exc:
+        return {m: {"state": "unknown", "reason": f"{type(exc).__name__}: {exc}"} for m in masters if m != master}
+
+
+def _match_before(name, w, master, masters):
+    """Note the state before the first change of this request to this glyph. Never raises."""
+    if _REQUEST_MATCH["on"] and name not in _REQUEST_MATCH["glyphs"]:
+        _REQUEST_MATCH["glyphs"][name] = {"w": w, "master": master, "masters": list(masters), "before": _match_state(w, master, masters)}
+
+
+def _match_report():
+    """[{"glyph", "master", "others": {master: {"before", "after"}}}] for the glyphs this request got hold of. Never raises."""
+    out = []
+    for name, g in _REQUEST_MATCH["glyphs"].items():
+        after = _match_state(g["w"], g["master"], g["masters"])
+        out.append({"glyph": name, "master": g["master"], "others": {m: {"before": g["before"][m], "after": after[m]} for m in after}})
+    return out
+
+
 def _modern_edit_target(name, create_layer=False, mm=None):
     """What a modern metric edit needs. Returns (ctx, None) or (None, reply dict): ctx has font, glyph, w, tr and layer_nodes
     (None when unreadable). A glyph whose modern layer does not exist (not opened in an editor tab yet) is a refusal.
@@ -3849,6 +4140,7 @@ def _modern_edit_target_mm(name, create_layer, mm, font, glyph, w, mi, base):
     if targeted:                              # v0.238
         ctx.update(targeted=True, layer=layer)
         _target_note_write(name, w)
+    _match_before(name, w, master, mi["masters"])          # v0.294
     return ctx, None
 
 
@@ -5575,7 +5867,7 @@ def edit_nodes(tool, name, entries):
         return dict(base, **why)
     if plan_shapes is not None:
         base["edit_case"] = info["case"]
-    stale, problems, plans = [], [], []
+    stale, problems, plans, already = [], [], [], 0
     for i, e in enumerate(entries):
         ci, ni = e["contour"], e["node"]
         if ci >= len(before["contours"]):
@@ -5592,6 +5884,9 @@ def edit_nodes(tool, name, entries):
         if abs(rows[ni]["x"] - ax) > _MOVE_FROM_TOLERANCE or abs(rows[ni]["y"] - ay) > _MOVE_FROM_TOLERANCE:
             stale.append(f"entry {i}: contour {ci} node {ni} is at ({_mv_text(rows[ni]['x'])}, {_mv_text(rows[ni]['y'])}), not at the "
                          f"given at ({_mv_text(ax)}, {_mv_text(ay)})")
+            continue
+        if tool == "set_smooth" and _ALL_MASTERS["on"] and rows[ni].get("kind") == "On" and bool(rows[ni].get("smooth")) is e["smooth"]:
+            already += 1                # v0.297: as asked on this master already; the others may still need it
             continue
         where = f"entry {i}: contour {ci} node {ni}: "
         if closed not in (True, False):
@@ -5632,9 +5927,11 @@ def edit_nodes(tool, name, entries):
     if not problems and tool == "insert_nodes":     # t is read from FontLab, for every entry, before the first call
         for plan in plans:
             contour, end = _edit_native(plan_shapes, existing, plan["contour"]), plan["segment"]["end"]
+            read = before["contours"][plan["contour"]]
+            open_end = read["closed"] is False and end == len(read["nodes"]) - 1     # v0.298: getT of that node is not the segment's end
             t0, why = _tryedit_contour_t(contour, plan["node"])
             t1 = None
-            if t0 is not None and end > plan["node"]:
+            if t0 is not None and end > plan["node"] and not open_end:
                 t1, why = _tryedit_contour_t(contour, end)
             elif t0 is not None:     # the closing segment ends at the start node, whose own t is the contour's first
                 t1, why = _tl_call(lambda c=contour: _call0(c, "paramT1"))
@@ -5646,6 +5943,8 @@ def edit_nodes(tool, name, entries):
                 plan["t"] = t0 + plan["entry"]["fraction"] * (t1 - t0)
     if problems:
         return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + f": nothing was {done}")
+    if _ALL_MASTERS["check"]:                   # v0.297: every check passed, nothing touched
+        return dict(base, check_passed=True, already=already == len(entries))
     plans.sort(key=lambda p: (p["contour"], -p["node"]))     # the highest node of a contour first
     want = [dict(c, nodes=[dict(n, old=i) for i, n in enumerate(c["nodes"])]) for c in before["contours"]]
     for plan in plans:
@@ -5909,6 +6208,8 @@ def reorder_contours(tool, name, expected_contours, picks):
             problems.append(f"entry {i}: contour {ci} would read the same afterwards, so there is nothing to do")
     if problems:
         return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + f": nothing was {done}")     # v0.254
+    if _ALL_MASTERS["check"]:                   # v0.297
+        return dict(base, check_passed=True)
     touched, step = False, "the first call"
     try:
         for p in picks:
@@ -6557,10 +6858,10 @@ def add_contours(name, expected_contours, contours, rounded=None, closed_flags=N
 _REMOVE_DIALOG_LINES = 12    # contours listed one by one in the question; more are summed up
 
 
-def _contour_removal_text(name, picks, total, master=None, other=False):
+def _contour_removal_text(name, picks, total, master=None, other=False, masters=None):
     """The question of the remove_contours dialog, built only from facts of this request (as _deletion_text): the client's name as it
     sent it, the font noted by this request, and the contours as the caller described them (their node 0 is where each one starts). v0.279: `master` on a font with several masters;
-    `other`: it is not the one FontLab is on."""
+    `other`: it is not the one FontLab is on. v0.297: `masters`, the names when it is about all of them; the places are those on `master`."""
     who = (f"{_request_client} (via Glyphbridge) is requesting to remove" if _request_client
            else "A request through Glyphbridge asks to remove")
     lines = [f"contour {p['index']}: {p['node_count']} node{'' if p['node_count'] == 1 else 's'}, starting at "
@@ -6569,12 +6870,18 @@ def _contour_removal_text(name, picks, total, master=None, other=False):
     if len(lines) > len(shown):
         shown.append(f"... and {len(lines) - len(shown)} more")
     on = "" if master is None else f", master '{_plain_text(master)}',"
+    if masters:                                 # v0.297
+        named = [f"'{_plain_text(m)}'" for m in masters[:_REMOVE_DIALOG_LINES]]
+        if len(masters) > len(named):
+            named.append(f"and {len(masters) - len(named)} more")
+        on = f", on all {len(masters)} masters ({', '.join(named)}),"
+        shown.append(f"(places as on master '{_plain_text(master)}')")
     text = (f"{who} {len(picks)} of the {total} contour{'' if total == 1 else 's'} of the glyph '{name}'{on} {_request_font_place('in')}:\n"
             + "\n".join(shown))
     if other:
         text += "\n\nThis is not the master FontLab shows now."
     if len(picks) == total:
-        text += "\n\nThis removes every contour: the glyph will be empty" + ("." if master is None else " on this master.")
+        text += "\n\nThis removes every contour: the glyph will be empty" + ("." if master is None else " on every master." if masters else " on this master.")
     return text + "\n\nFontLab's Edit > Undo cannot bring them back. Allow this removal?"
 
 
@@ -6639,6 +6946,32 @@ def _remove_contours_component_problems(plan, picks):
     return out
 
 
+def _drop_emptied_shapes(layer, emptied, count):
+    """v0.300: the shapes `emptied` (indexes in layer.shapes) that this edit left without a contour and FontLab's sync did not remove, as it
+    does on one master (ED7 1715) but not on several (3588, 3589): layer.removeShape(<it>, False), highest index first (3594). Everything is
+    checked before the first call. (indexes removed, None or why it stopped); ([], None) when the sync has removed them already."""
+    shapes, err = _tl_call(lambda: layer.shapes)
+    if err is not None or type(shapes) is not list:
+        return [], f"layer.shapes is not a plain list ({err or type(shapes).__name__})"
+    if len(shapes) != count:
+        return [], None
+    for i in emptied:
+        for attr in ("isComponent", "isComposite"):
+            v, err = _tl_call(lambda a=attr, s=shapes[i]: _call0(s, a))
+            if err is not None or v is not False:
+                return [], f"shape {i}: {attr} reads {err or repr(v)}"
+        own, err = _tl_call(lambda s=shapes[i]: s.getContours())
+        if err is not None or type(own) not in (list, tuple) or len(own) != 0:
+            return [], f"shape {i} is not known to be empty"
+    done = []
+    for i in sorted(emptied, reverse=True):
+        _ret, err = _tl_call(lambda s=shapes[i]: layer.removeShape(s, False))
+        if err is not None:
+            return done, f"layer.removeShape(shape {i}, False) failed ({err})"
+        done.append(i)
+    return done, None
+
+
 def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFAULT):
     """Remove contours of the plain shapes of an existing outline (v0.215: of several shapes too), after a Yes in FontLab. `picks`: dicts {index, node_count,
     start: (x, y)}, no index twice (the route checked the form). See the section comment. Never saves."""
@@ -6671,8 +7004,12 @@ def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFA
         if len(before["contours"]) != expected_contours:
             out["contours_found"] = len(before["contours"])
         return out
+    if _ALL_MASTERS["check"]:                   # v0.297
+        return dict(base, check_passed=True, total=len(before["contours"]))
     on = (ctx.get("master"), ctx.get("targeted") is True)     # v0.279
-    dialog = _ask_yes_no("Glyphbridge: Confirm Contour Removal", _contour_removal_text(name, picks, len(before["contours"]), *on), seconds, "removed")
+    dialog = _ALL_MASTERS["answer"]             # v0.297: one question for all masters, asked by all_masters_edit
+    if dialog is None:
+        dialog = _ask_yes_no("Glyphbridge: Confirm Contour Removal", _contour_removal_text(name, picks, len(before["contours"]), *on), seconds, "removed")
     base["dialog"] = dialog
     if dialog.get("answer") != "yes":
         return dict(base, **_dialog_refusal(dialog, "removal"))
@@ -6720,6 +7057,17 @@ def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFA
     if result["changed"] is not False:
         _guard_mark(font, name, "remove_contours", result, no_mark=None)
     # ED7 1715, 1717: FontLab's sync removes the shape left with no contour; read once more after it (and after the mark).
+    if plan is None:
+        left_empty, shape_count = ([] if keep else [0]), 1
+    else:
+        left_empty, shape_count = [s for s, n in enumerate(plan["counts"]) if n and n == sum(1 for ci in gone if plan["owner"][ci] == s)], len(plan["shapes"])
+    if left_empty and result["changed"] is True and "error" not in result:     # v0.300
+        dropped, why = _drop_emptied_shapes(layer, left_empty, shape_count)
+        if dropped:
+            result["empty_shapes_removed"] = dropped
+            _guard_mark(font, name, "remove_contours", result, no_mark=None)
+        if why is not None:
+            result["mismatches"].append("a shape left empty could not be removed: " + why)
     sync_state, _l2 = _tryshape_modern_state(w)
     result["state_after_sync"] = sync_state
     shapes_now = sync_state.get("shapes")
@@ -6759,6 +7107,236 @@ def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFA
             result["margins"] = m
             result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]
     return result
+
+
+def _remove_contours_route(body):
+    """(status, reply) of POST /glyph/contours/remove (v0.297: out of _route, so that all_masters_edit can run it)."""
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return (400, {"error": "request body was not valid JSON"})
+    if (not isinstance(payload, dict) or not {"name", "expected_contours", "contours"} <= set(payload)
+            or set(payload) - {"name", "expected_contours", "contours", "dialog_seconds"}):
+        return (400, {"error": 'the body must be an object with "name", "expected_contours", "contours" and, '
+                                              'optionally, "dialog_seconds"'})
+    name, expect, entries = payload["name"], payload["expected_contours"], payload["contours"]
+    if not isinstance(name, str) or not name.strip():
+        return (400, {"error": '"name" must be a non-empty string'})
+    if isinstance(expect, bool) or not isinstance(expect, int) or not (1 <= expect <= _MOVE_INDEX_MAX):
+        return (400, {"error": f'"expected_contours" must be a whole number from 1 to {_MOVE_INDEX_MAX}'})
+    if not isinstance(entries, list) or not (1 <= len(entries) <= expect):
+        return (400, {"error": '"contours" must be a list of 1 to expected_contours entries, one per contour to remove'})
+    picks, seen = [], set()
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or set(e) != {"index", "node_count", "start"}:
+            return (400, {"error": f'entry {i}: an entry is an object with exactly "index", "node_count" and "start"'})
+        ci, nc, st = e["index"], e["node_count"], e["start"]
+        if isinstance(ci, bool) or not isinstance(ci, int) or not (0 <= ci <= _MOVE_INDEX_MAX):
+            return (400, {"error": f"entry {i}: index must be a whole number from 0 to {_MOVE_INDEX_MAX}"})
+        if isinstance(nc, bool) or not isinstance(nc, int) or not (1 <= nc <= _MOVE_INDEX_MAX + 1):
+            return (400, {"error": f"entry {i}: node_count must be a whole number from 1 to {_MOVE_INDEX_MAX + 1}"})
+        if (not isinstance(st, dict) or set(st) != {"x", "y"}
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > 20000 for v in (st["x"], st["y"]))):
+            return (400, {"error": f"entry {i}: start must be an {{x, y}} object with numbers between -20000 and 20000"})
+        if ci in seen:
+            return (400, {"error": f"entry {i}: contour {ci} is named twice in this request"})
+        seen.add(ci)
+        picks.append({"index": ci, "node_count": nc, "start": (float(st["x"]), float(st["y"]))})
+    seconds, serr = _dialog_seconds(payload.get("dialog_seconds"))
+    if serr:
+        return (400, {"error": serr})
+    try:
+        return (200, remove_contours(name.strip(), expect, picks, seconds))
+    except Exception as exc:
+        return (500, {"error": str(exc)})
+
+# --------------------------------------------------------------------------
+# v0.297: one edit on every master (the user's design of 2026-12-23, DECISIONS.md). "all_masters": true in the body of a route of _ALL_TOOLS.
+# The seven tools name something that exists on every master, by contour and node number, so the same numbers hold on masters that match;
+# the coordinates in the request are those of ONE master, the named one or FontLab's current one ("read_from"), and are replaced by each
+# master's own. Nothing changes unless every other master compares as a plain "match" (_match_state: a line against a curve has other node
+# numbers, a likely start or order means that the numbers may name other places) and every check of the tool passes on every master.
+# Then the tool's own function runs once per master, by master name, with its own checks, re-read, sync and change mark. It stops at the
+# first master that fails; nothing is put back: the reply gives the old outlines of the masters already changed (before).
+# On a font with one master the flag changes nothing. No FontLab call of its own.
+# --------------------------------------------------------------------------
+
+# route: (tool, the key of its entries, the reply's success flag)
+_ALL_TOOLS = {"/glyph/nodes/insert": ("insert_nodes", "nodes", "inserted"), "/glyph/nodes/remove": ("remove_nodes", "nodes", "removed"),
+              "/glyph/nodes/convert": ("convert_segments", "nodes", "converted"), "/glyph/nodes/smooth": ("set_smooth", "nodes", "applied"),
+              "/glyph/contours/reverse": ("reverse_contours", "contours", "reordered"),
+              "/glyph/contours/start": ("set_start_point", "contours", "reordered"),
+              "/glyph/contours/remove": ("remove_contours", "contours", "removed")}
+# "on": a request for every master is running; "check": the edit functions stop before their first change; "answer": the dialog's Yes
+_ALL_MASTERS = {"on": False, "check": False, "answer": None}
+
+
+def _all_run(path, payload):
+    """(status, reply) of the tool's own route for the master in _REQUEST_TARGET."""
+    body, tool = json.dumps(payload).encode("utf-8"), _ALL_TOOLS[path][0]
+    if path in _NODES_ROUTES:
+        return _edit_nodes_route(tool, body)
+    if tool == "remove_contours":
+        return _remove_contours_route(body)
+    return _reorder_route(tool, body)
+
+
+def _all_translate(entries, contours):
+    """The entries with the coordinates of another master: "start" is its contour's node 0, "at" its node of the same number."""
+    out = []
+    for e in entries:
+        rows = contours[e["contour"] if "contour" in e else e["index"]]["nodes"]
+        e = dict(e)
+        if "start" in e:
+            e["start"] = {"x": rows[0]["x"], "y": rows[0]["y"]}
+        if "at" in e:
+            e["at"] = {"x": rows[e["node"]]["x"], "y": rows[e["node"]]["y"]}
+        out.append(e)
+    return out
+
+
+def _all_prepare(path, payload, name, asked):
+    """Everything that must hold before the first change, read afresh. ({"source", "current", "masters", "bodies", "outlines", "idle",
+    "total"}, None); (None, None) on a font with one master; or (None, (status, refusal)). Changes nothing (as each tool's own checks, it
+    can make the current master's layer the glyph's active one)."""
+    tool, key, _flag = _ALL_TOOLS[path]
+    base = {"open": True, "name": name, "all_masters": True, "changed": False}
+    font = _open_font()
+    if font is None:
+        return None, (200, {"open": False})
+    glyph = _find_glyph(font, name)
+    if glyph is None:
+        return None, (200, dict(base, found=False, reason=f"no glyph named {name!r}"))
+    _REQUEST_TARGET["master"] = asked
+    try:
+        w, _how = _modern_wrapper(glyph, font)
+        mi = _glyph_masters(w)
+    except Exception as exc:
+        return None, (200, dict(base, reason=f"the glyph's masters could not be reached ({exc}): nothing was changed"))
+    if "error" in mi:
+        return None, (200, dict(base, reason=mi["error"] + ": nothing was changed"))
+    if not _several_masters(mi):
+        return None, None
+    source, masters = mi["master"], list(mi["masters"])
+    _REQUEST_TARGET["current"] = current = mi.get("current_master") or source
+    base["read_from"], base["masters"] = source, masters
+    pairs = _match_state(w, source, masters)
+    differ = {m: p for m, p in pairs.items() if p != {"state": "match"}}
+    if differ:
+        return None, (200, dict(base, masters_differ=differ, reason=("the masters of this glyph do not all match, so the same numbers may "
+                                                                     "not name the same places: nothing was changed")))
+    bodies, outlines, idle, total = {}, {}, [], None
+    for m in [source] + [m for m in masters if m != source]:
+        _REQUEST_TARGET["master"] = m
+        snap = _move_snapshot(name)
+        if "error" in snap:
+            return None, (200, dict(base, master_refused=m, reason=f"master {m!r}: the outline could not be read ({snap['error']}): nothing was changed"))
+        try:      # the request was checked on the source master first, so its numbers exist there, and on every master that matches it
+            bodies[m] = payload if m == source else dict(payload, **{key: _all_translate(payload[key], snap["contours"])})
+            _ALL_MASTERS["check"] = True
+            status, reply = _all_run(path, bodies[m])
+        except Exception as exc:
+            status, reply = 500, {"error": f"{type(exc).__name__}: {exc}"}
+        finally:
+            _ALL_MASTERS["check"] = False
+        if status == 400:
+            return None, (status, reply)
+        if status != 200 or reply.get("check_passed") is not True:
+            why = reply.get("reason") or reply.get("error") or "the check gave no answer"
+            out = dict(base, master_refused=m, reason=f"master {m!r}: {why}")
+            out.update({k: reply[k] for k in ("problems", "edit_case", "contours_found") if k in reply})
+            return None, (200, out)
+        outlines[m] = snap["contours"]
+        total = reply.get("total", total)
+        if reply.get("already") is True:
+            idle.append(m)
+    if len(idle) == len(masters):
+        return None, (200, dict(base, reason="every named node is already as asked on every master: nothing was changed"))
+    return {"source": source, "current": current, "masters": masters, "bodies": bodies, "outlines": outlines, "idle": idle, "total": total}, None
+
+
+def all_masters_edit(path, payload):
+    """(status, reply) of an edit of every master (see the section comment). Never saves."""
+    tool, key, flag = _ALL_TOOLS[path]
+    payload = {k: v for k, v in payload.items() if k != "all_masters"}
+    name, asked = payload.get("name"), _REQUEST_TARGET["master"]
+    if not isinstance(name, str) or not name.strip():
+        return 400, {"error": '"name" must be a non-empty string'}
+    name = name.strip()
+    _ALL_MASTERS.update(on=True, check=False, answer=None)
+    try:
+        plan, refusal = _all_prepare(path, payload, name, asked)
+        if plan is None and refusal is None:        # one master: the plain edit
+            _REQUEST_TARGET["master"] = asked
+            _ALL_MASTERS["on"] = False
+            return _all_run(path, payload)
+        if refusal is not None:
+            return refusal
+        out = {"open": True, "found": True, "name": name, "all_masters": True, "changed": False}
+        if tool == "remove_contours":
+            picks = [{"index": e["index"], "node_count": e["node_count"], "start": (e["start"]["x"], e["start"]["y"])} for e in payload[key]]
+            seconds, _serr = _dialog_seconds(payload.get("dialog_seconds"))      # its form was checked by the route's own check pass
+            asks = _contour_removal_text(name, picks, plan["total"], plan["source"], masters=plan["masters"])
+            dialog = _ask_yes_no("Glyphbridge: Confirm Contour Removal", asks, seconds, "removed")
+            out["dialog"] = dialog
+            if dialog.get("answer") != "yes":
+                return 200, dict(out, removed=False, **_dialog_refusal(dialog, "removal"))
+            # the person may have edited the glyph, or its masters, while the question was open: everything is read and checked again
+            shown = plan["outlines"]
+            plan, refusal = _all_prepare(path, payload, name, asked)
+            if plan is not None and plan["outlines"] != shown:
+                return 200, dict(out, removed=False, reason=("the glyph changed on " + ", ".join(repr(m) for m in plan["masters"] if plan["outlines"][m] != shown.get(m))
+                                                             + " while the question was open: nothing was removed" + _READ_AGAIN_HINT))
+            if plan is None:
+                status, reply = refusal or (200, dict(out, reason="the font has one master now: nothing was changed"))
+                return status, dict(reply, dialog=dialog, reason="after the Yes, " + str(reply.get("reason") or reply.get("error") or "no font is open"))
+            _ALL_MASTERS["answer"] = dialog
+        out.update({"read_from": plan["source"], "masters": plan["masters"], "current_master": plan["current"], "already": plan["idle"]})
+        done, stopped, sure = {}, None, True
+        for m in plan["masters"]:
+            if m in plan["idle"]:
+                continue
+            _REQUEST_TARGET["master"] = m
+            try:
+                status, reply = _all_run(path, plan["bodies"][m])
+            except Exception as exc:
+                status, reply = 500, {"error": f"{type(exc).__name__}: {exc}"}
+            if status != 200:                       # an error in the middle of an edit: what it left is not known
+                reply = dict(reply, changed="unknown", reason=str(reply.get("error") or "the edit gave no answer"))
+            done[m] = reply
+            if reply.get("changed") == "unknown":
+                sure = False
+            if reply.get(flag) is not True:
+                stopped = m
+                break
+        touched = [m for m, r in done.items() if r.get("changed", False) is not False]
+        out["changed"] = True if any(done[m]["changed"] is True for m in touched) else False if sure else "unknown"
+        out["per_master"] = done
+        out[flag] = stopped is None
+        if any(r.get("synced_with_fontlab") is False for r in done.values()):
+            out["synced_with_fontlab"] = False
+        report = _target_master_report()
+        if report:
+            out.update(report)
+        if stopped is not None:
+            out.update({"stopped_at": stopped, "reason": str(done[stopped].get("reason") or "the edit was not confirmed"),
+                        "not_reached": [m for m in plan["masters"] if m not in done and m not in plan["idle"]],
+                        "before": {m: plan["outlines"][m] for m in touched}})
+        return 200, out
+    finally:
+        _ALL_MASTERS.update(on=False, check=False, answer=None)
+        _REQUEST_TARGET["master"] = asked
+
+
+def _all_masters_asked(path, body):
+    """The parsed body when this request asks for every master ("all_masters" in it) on a route of _ALL_TOOLS, else None."""
+    if path not in _ALL_TOOLS or b'"all_masters"' not in body:
+        return None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None                                 # the route itself says so
+    return payload if isinstance(payload, dict) and "all_masters" in payload else None
 
 
 # --------------------------------------------------------------------------
@@ -8758,7 +9336,8 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
         return {"error": 'stage must be "movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse", "setstart", "tmap", '
                          '"insertnode", "removenode", "removebetween", "removekeep", "removeraw", '
                          '"tocurve", "toline", "setsmooth", "assign" or "swap"'}
-    if (not isinstance(name, str) or not (4 <= len(name) <= 40) or not name.startswith("edp")
+    empty_mx = stage == "removeshape" and isinstance(name, str) and name[:2] == "mx" and name[2:3] in tuple("0123456789")     # v0.299
+    if (not isinstance(name, str) or not (4 <= len(name) <= 40) or not (name.startswith("edp") or empty_mx)
             or any(ch not in _TRYCREATE_NAME_CHARS for ch in name)):
         return {"error": 'name must start with "edp" and be 4 to 40 characters from A-Z a-z 0-9 . _ -'}
     args = {}
@@ -8900,7 +9479,7 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
     _TRYEDIT["calls"] += 1     # counted BEFORE the glyph is read or touched: whatever happens, it is on record
     base = dict({"stage": stage, "name": name, "call": _TRYEDIT_CALLS[stage], "calls_so_far": _TRYEDIT["calls"], "max_calls": _TRYEDIT_MAX,
                  "note": _TRYEDIT_NOTE}, **args)
-    ctx, refusal = _modern_edit_target(name)
+    ctx, refusal = _modern_edit_target(name, mm="ok" if stage == "removeshape" else None)     # v0.299: on the current master
     if ctx is None:
         return dict(base, error="the glyph cannot be edited: " + str(refusal.get("reason") or refusal), refusal=_public_refusal(refusal))
     w, font = ctx["w"], ctx["font"]
@@ -10822,7 +11401,10 @@ def _kern_package_by_path(mod, font):
 
 def _kern_master_check(target):
     """v0.272 (3317-3326): the kerning removals and the group edits run on several masters; each changes FontLab's current master only, so
-    that master must have been named to the agent first (v0.225's check, as set_kerning has it). None, or the refusal dict."""
+    that master must have been named to the agent first (v0.225's check, as set_kerning has it). None, or the refusal dict. v0.291: not
+    when the request names the master (choice 3 of v0.233)."""
+    if _REQUEST_TARGET["master"] is not None:
+        return None
     why = _master_unconfirmed(target["master"], len(target["masters"]))
     if why is None:
         return None
@@ -10847,7 +11429,7 @@ def _kern_table_target(font, count):
             return None, (f"{count} fonts are open and the current font could not be matched to its kerning table: {why}. "
                           "Bring a saved font's window to the front, or close the other fonts (without saving them if they "
                           "are test fonts), and ask again")
-    masters, err = _pkg_get(pkg, "masters")
+    masters, err = _pkg_masters(pkg)
     if err is not None:
         return None, f"the font's masters could not be read: {err}"
     if not isinstance(masters, (list, tuple)) or not all(isinstance(m, str) for m in masters):
@@ -10882,6 +11464,7 @@ def _kern_table_target(font, count):
         return None, f"the glyph list could not be read: {type(exc).__name__}: {exc}"
     return {"font": font, "pkg": pkg, "masters": masters, "master": master, "kerning": kerning, "getter": getter, "glyphs": glyphs,
             "by_name": by_name, "matched_by": matched_by}, None
+
 
 
 def _kern_len(kerning):
@@ -11211,6 +11794,7 @@ def _kgr_group(name, from_items, from_list, cross_error, twice=frozenset()):
     that either source lists twice is never confirmed."""
     a, b = from_items.get(name), (from_list or {}).get(name)
     entry = {"name": name}
+    one_source = isinstance(from_list, _KgrOneSource)      # v0.291
     if a is not None:
         entry.update(side=a["side"], fontlab_side=a["fontlab_side"], members=a["members"], member_count=len(a["members"]))
     elif b is not None and b["members"] is not None:
@@ -11220,6 +11804,10 @@ def _kgr_group(name, from_items, from_list, cross_error, twice=frozenset()):
         entry.update(confirmed=False, mismatch="the class list could not be read, so this group could not be cross-checked")
     elif name in twice:
         entry.update(confirmed=False, mismatch="FontLab lists this group name twice, so which entry is meant is not known")
+    elif one_source and a is not None and a["side"] != "unknown":
+        entry.update(confirmed=None, one_source=True)
+    elif one_source and a is not None:
+        entry.update(confirmed=False, mismatch=f"the side {a['fontlab_side']!r} is not one this listener knows")
     elif a is None:
         entry.update(confirmed=False, mismatch="FontLab's class list names this kerning group, but the master's kerning groups do not hold it")
     elif b is None:
@@ -11286,6 +11874,8 @@ def get_kerning_groups(groups=None, glyphs=None, all_groups=False, confirmed=Fal
     len_before, groups_before = _kern_len(kerning), _kern_len(container)
     from_items, items_twice, malformed, items_error = _kgr_from_items(container)
     from_list, list_twice, other_classes, list_error = _kgr_from_class_list(pkg)
+    if _targeted() is not None:                            # v0.291: the class list shows the current master's groups
+        from_list, list_twice, list_error = _KgrOneSource(), set(), None
     len_after, groups_after = _kern_len(kerning), _kern_len(container)
     side_effect = None
     if None not in (len_before, len_after, groups_before, groups_after):
@@ -11297,7 +11887,7 @@ def get_kerning_groups(groups=None, glyphs=None, all_groups=False, confirmed=Fal
         return out
     names_all = list(from_items) + [n for n in (from_list or {}) if n not in from_items]
     twice = items_twice | (list_twice or set())
-    out.update(group_count=len(names_all), cross_check="done" if list_error is None else f"failed: {list_error}",
+    out.update(group_count=len(names_all), cross_check="one source" if isinstance(from_list, _KgrOneSource) else "done" if list_error is None else f"failed: {list_error}",
                malformed_entries=malformed, duplicate_names=sorted(twice))
     if all_groups:
         out["mode"] = "all"
@@ -11315,7 +11905,7 @@ def get_kerning_groups(groups=None, glyphs=None, all_groups=False, confirmed=Fal
             elif n in (other_classes or set()):
                 listed.append({"name": n, "error": f"{n!r} is a class but not a kerning group (an OpenType class or a tag): this tool reads kerning groups only"})
             else:
-                listed.append({"name": n, "error": f"no kerning group named {n!r} in the current master of this font"})
+                listed.append({"name": n, "error": f"no kerning group named {n!r} in {_kern_where(master)} of this font"})
         out["groups"] = listed
         found = []
         for g in glyphs:
@@ -11365,6 +11955,89 @@ def _other_glyphs_with_unicode(font, name, codepoint):
     return {"scanned": scanned, "also_held_by": holders, "unreadable": unreadable}
 
 
+# --------------------------------------------------------------------------
+# v0.291 - kerning groups on a named master that is NOT FontLab's current one (_targeted). getAllGroups() and the glyphs' kerningLeft /
+# kerningRight follow the current master only (3325), and masters start as copies (3307), so there the class list would confirm groups
+# that differ, miss groups that exist and still name a renamed or removed one. So on such a master:
+#   * the groups come from that master's own items() alone. The class list is replaced by an empty _KgrOneSource; a sound group is not
+#     "confirmed" (that word means both sources) but one_source True, confirmed None, id None (_kgr_sound accepts both)
+#   * the class list is still read for the names that are no kerning groups (OpenType classes), which a new group may not take
+#   * every OTHER master's groups and table size are read before and after (_kern_others); a change there makes the edit unverified, an
+#     unreadable one before the edit refuses it. A changed value or entry there that keeps the size is not seen
+#   * the glyphs' group ids are not compared
+# On the current master, named or not, nothing changes.
+# --------------------------------------------------------------------------
+
+class _KgrOneSource(dict):
+    """Stands for the class list where it cannot speak for the master asked about: empty, and known by its type to _kgr_group."""
+
+
+def _kgr_sound(entry):
+    """True for a group that may be edited or relied on: confirmed by both sources, or, on a master that is not current, read cleanly from
+    that master's own groups."""
+    return isinstance(entry, dict) and (entry.get("confirmed") is True or entry.get("one_source") is True)
+
+
+def _kern_where(master):
+    """"the current master", or the named one when it is not current."""
+    return "the current master" if _targeted() is None else f"master {master!r}"
+
+
+def _kern_others(target):
+    """None on the current master; else {other master: {"table_size", "groups": {name: [side, sorted members]}} or {"error"}}. READ
+    ONLY: per master kerning(name), len() and ONE items(). Never raises."""
+    if _targeted() is None:
+        return None
+    out = {}
+    for m in target["masters"]:
+        if m == target["master"]:
+            continue
+        kerning, err = _tl_call(lambda mm=m: target["pkg"].kerning(mm))
+        container, err = _tl_call(lambda k=kerning: k.groups) if err is None else (None, err)
+        if err is None and callable(container):
+            err = "the groups attribute is callable; it was not called"
+        size = _kern_len(kerning) if err is None else None
+        if err is None:
+            found, twice, malformed, err = _kgr_from_items(container)
+            if err is None and (twice or malformed or size is None):
+                err = "its table size or a group entry could not be read"
+        out[m] = {"error": err} if err is not None else {"table_size": size, "groups": {n: [g["fontlab_side"], sorted(g["members"])] for n, g in found.items()}}
+    return out
+
+
+def _kern_others_problem(others):
+    """None, or why an edit is refused before anything is changed: another master could not be read, so it could not be compared later."""
+    bad = [m for m, v in (others or {}).items() if "error" in v]
+    return None if not bad else (f"the kerning groups of the other master{'' if len(bad) == 1 else 's'} {', '.join(repr(m) for m in bad)} could not be read "
+                                 f"({others[bad[0]]['error']}), so it could not be checked that they stay as they are")
+
+
+def _kern_others_report(target, before):
+    """{} on the current master; else the reply fields after an edit: other_masters_unchanged (True, False, or None: not readable
+    again), other_masters_changed, and FontLab's current master read again (reported, never blocking). Never raises."""
+    if before is None:
+        return {}
+    after = _kern_others(target) or {}
+    changed = [m for m in before if "error" not in after.get(m, {"error": ""}) and after[m] != before[m]]
+    unread = [m for m in before if "error" in after.get(m, {"error": ""})]
+    out = {"other_masters_unchanged": False if changed else None if unread else True, "other_masters_changed": changed}
+    now, err = _pkg_get(target["pkg"], "master")
+    out["current_master_unchanged"] = err is None and now == _REQUEST_TARGET["current"]
+    if not out["current_master_unchanged"]:
+        out["current_master_note"] = (f"FontLab's current master read {now!r} after this write (it was {_REQUEST_TARGET['current']!r}). Tell the person, "
+                                      "and ask them to click the master they were working on in FontLab's Layers & Masters panel")
+    return out
+
+
+def _kern_others_ok(report):
+    return not report or report.get("other_masters_unchanged") is True
+
+
+def _kern_others_reason(report):
+    return ("the re-read shows the change, but " + (f"the kerning groups or the table size of {report['other_masters_changed']} changed too"
+            if report.get("other_masters_changed") else "the other masters could not be read again"))
+
+
 _KERN_CLASS_SOURCES = ("glyph : class", "class : glyph", "class : class")
 
 
@@ -11411,7 +12084,10 @@ def _kern_class_targets(pkg, kerning, sides, by_name):
     all_names, kern, list_twice, err = _trysetkern_group_names(pkg)
     if err is not None:
         return None, f"FontLab's class list could not be read ({err})"
-    for side, raw in sides:
+    one_source = _targeted() is not None                   # v0.291
+    if one_source:
+        all_names, kern, list_twice = all_names - set(kern), _KgrOneSource(), set()
+    for side, raw in () if one_source else sides:
         if raw[1:] not in kern:
             what = "is a class of the font but not a kerning group" if raw[1:] in all_names else "is not the name of any kerning group of the font"
             return None, f"{raw!r} on the {side} side {what}"
@@ -11426,12 +12102,20 @@ def _kern_class_targets(pkg, kerning, sides, by_name):
         return None, err
     found = {}
     for side, raw in sides:
+        if one_source and raw[1:] not in from_items:
+            return None, (f"{raw!r} on the {side} side " + ("is a class of the font but not a kerning group" if raw[1:] in all_names else
+                                                            "is not the name of any kerning group of the named master"))
         g = _kgr_group(raw[1:], from_items, kern, None, items_twice | list_twice)
-        if g.get("confirmed") is not True:
+        if not _kgr_sound(g):
             return None, f"the kerning group {raw!r} is not confirmed by both of FontLab's sources ({g.get('mismatch')})"
         if g.get("side") not in _TRYKERN_SIDE_FITS[side]:
             return None, f"the kerning group {raw!r} is a {g.get('side')} group, so it cannot stand on the {side} side of a pair"
         members = g.get("members") or []
+        if one_source:       # the sample: a member in no other group of that side, since the ids cannot decide between two there
+            used = {s for s, r in sides if r == raw}
+            lone = [m for m in members if all(sum(m in o["members"] and o["side"] in (s, "both", "unknown") for o in (from_items[k] for k in from_items)) == 1 for s in used)]
+            found[raw[1:]] = {"side": g.get("side"), "member_count": len(members), "sample": next((m for m in lone if m in by_name), None)}
+            continue
         found[raw[1:]] = {"side": g.get("side"), "member_count": len(members), "sample": next((m for m in members if m in by_name), None)}
     return found, None
 
@@ -11535,12 +12219,6 @@ def set_kerning_pairs(pairs):
     if too_big:
         return {"open": True, "error": f"larger than the font's {upm:g} units per em, either way: " + ", ".join(too_big[:5]) + "; nothing was set"}
     class_sides = [(side, nm) for a, b, _v in wanted for side, nm in (("left", a), ("right", b)) if nm[:1] == "@"]
-    # v0.272 (3319): class sides run on several masters too; a group is looked up in the table's own master, confirmed by FontLab's class
-    # list, which follows the current master only (3325)
-    if class_sides and _REQUEST_TARGET["master"] not in (None, _REQUEST_TARGET["current"]):
-        return {"open": True, "master": master, "master_count": len(target["masters"]),
-                "error": f"a kerning group (@name) can be written only on FontLab's current master, {_REQUEST_TARGET['current']!r}, not on the named "
-                         f"master {master!r}: the person can make that master current in FontLab; nothing was set"}
     # v0.225: before the first entry is written; v0.233: not when the request names the master (choice 3)
     why = None if _REQUEST_TARGET["master"] is not None else _master_unconfirmed(master, len(target["masters"]))
     if why is not None:
@@ -11550,6 +12228,9 @@ def set_kerning_pairs(pairs):
         classes, why = _kern_class_targets(pkg, kerning, class_sides, by_name)
         if classes is None:
             return {"open": True, "error": f"{why}; nothing was set"}
+    others = _kern_others(target) if class_sides else None        # v0.291
+    if _kern_others_problem(others) is not None:
+        return {"open": True, "error": f"{_kern_others_problem(others)}; nothing was set"}
     try:
         setter = kerning.set
     except Exception as exc:
@@ -11635,7 +12316,7 @@ def set_kerning_pairs(pairs):
             "set_count": sum(1 for e in results if e.get("set") is True), "stopped": stopped,
             "table_size_before": len_before, "table_size_after": len_after,
             "table_size_as_expected": (len_after - len_before == new_entries) if None not in (len_before, len_after, new_entries) else None,
-            "results": results, "fontlab_changed_mark": mark, "fontlab_panel_refresh": refresh}
+            "results": results, "fontlab_changed_mark": mark, "fontlab_panel_refresh": refresh, **_kern_others_report(target, others)}
 
 
 def remove_kerning_pairs(pairs):
@@ -11698,6 +12379,9 @@ def remove_kerning_pairs(pairs):
         classes, why = _kern_class_targets(pkg, kerning, class_sides, by_name)
         if classes is None:
             return {"open": True, "error": f"{why}; nothing was removed"}
+    others = _kern_others(target)        # v0.291
+    if _kern_others_problem(others) is not None:
+        return {"open": True, "error": f"{_kern_others_problem(others)}; nothing was removed"}
     try:
         remover = kerning.remove
     except Exception as exc:
@@ -11774,7 +12458,7 @@ def remove_kerning_pairs(pairs):
             "no_entry_count": sum(1 for e in results if e.get("status") == "no entry"), "stopped": stopped,
             "table_size_before": len_before, "table_size_after": len_after,
             "table_size_as_expected": (len_before - len_after == removed_count) if None not in (len_before, len_after) else None,
-            "results": results, "fontlab_changed_mark": mark, "fontlab_panel_refresh": refresh}
+            "results": results, "fontlab_changed_mark": mark, "fontlab_panel_refresh": refresh, **_kern_others_report(target, others)}
 
 
 def _confirm_group_removal(text, seconds=_DIALOG_SECONDS_DEFAULT):
@@ -11827,6 +12511,8 @@ def _kge_read(container, pkg):
     """Both group sources and the container's size: {"items", "items_twice", "items_error", "list", "list_twice", "other", "list_error"}."""
     items, items_twice, _malformed, items_error = _kgr_from_items(container)
     found, list_twice, other, list_error = _kge_class_list(pkg)
+    if _targeted() is not None and list_error is None:     # v0.291: only the other classes' names are the class list's to give
+        found, list_twice = _KgrOneSource(), set()
     return {"items": items, "items_twice": items_twice, "items_error": items_error, "list": found, "list_twice": list_twice,
             "other": other, "list_error": list_error}
 
@@ -11840,10 +12526,10 @@ def _kge_open(group, verb):
     read = ctx["read"]
     if group not in read["items"] and group not in read["list"]:
         what = ("is a class of the font but not a kerning group (an OpenType class or a tag)" if group in read["other"]
-                else "is not the name of a kerning group in the current master of this font")
+                else f"is not the name of a kerning group in {_kern_where(ctx['target']['master'])} of this font")
         return None, {"open": True, "error": f"{group!r} {what}; nothing was {verb}"}
     before = _kgr_group(group, read["items"], read["list"], None, read["items_twice"] | read["list_twice"])
-    if before.get("confirmed") is not True:
+    if not _kgr_sound(before):
         return None, {"open": True, "group_before": before,
                       "error": f"the kerning group {group!r} is not confirmed by both of FontLab's sources ({before.get('mismatch')}); nothing was {verb}"}
     ctx["before"] = before
@@ -11888,7 +12574,10 @@ def _kge_target(verb):
     read = _kge_read(container, target["pkg"])
     if read["items_error"] is not None or read["list_error"] is not None:
         return None, {"open": True, "error": f"the kerning groups could not be read ({read['items_error'] or read['list_error']}); nothing was {verb}"}
-    return {"font": font, "count": count, "target": target, "container": container, "read": read, "before": None,
+    others = _kern_others(target)            # v0.291
+    if _kern_others_problem(others) is not None:
+        return None, {"open": True, "error": f"{_kern_others_problem(others)}; nothing was {verb}"}
+    return {"font": font, "count": count, "target": target, "container": container, "read": read, "before": None, "others": others,
             "table_before": table_before, "groups_before": groups_before}, None
 
 
@@ -11917,7 +12606,9 @@ def _kge_after_change(ctx, member_names, side, expected_id):
     try:
         by_name = ctx["target"]["by_name"]
         glyph_name = next((n for n in member_names if n in by_name), None)
-        if glyph_name is None:
+        if _targeted() is not None:          # v0.291
+            check.update(not_applicable=True, reason="the glyphs' group ids follow FontLab's current master only")
+        elif glyph_name is None:
             check["reason"] = "no member of the group is a glyph of the font"
         elif type(expected_id) is not int:
             check["reason"] = "the id to expect could not be read"
@@ -11971,30 +12662,34 @@ def rename_kerning_group(group, new_name):
     after = (_kgr_group(new_name, after_read["items"], after_read["list"], None, after_read["items_twice"] | after_read["list_twice"])
              if new_seen else None)
     sizes = all(type(n) is int for n in (ctx["table_before"], table_after, ctx["groups_before"], groups_after))
-    renamed = (call_error is None and old_gone and after is not None and after.get("confirmed") is True
+    others = _kern_others_report(ctx["target"], ctx["others"])       # v0.291
+    seen = (call_error is None and old_gone and after is not None and _kgr_sound(after)
                and sorted(after.get("members") or []) == sorted(before.get("members") or []) and after.get("side") == before.get("side")
                and sizes and table_after == ctx["table_before"] and groups_after == ctx["groups_before"])
+    renamed = seen and _kern_others_ok(others)
     changed = (old_gone or new_seen) if readable else None
     out = _kge_reply(ctx, {"group": group, "new_name": new_name, "renamed": renamed, "changed": changed,
                            "returned": _tryfont_plain(returned), "group_after": after,
                            "table_size_before": ctx["table_before"], "table_size_after": table_after,
                            "groups_before": ctx["groups_before"], "groups_after": groups_after,
                            "id_before": before.get("id"), "id_after": after.get("id") if after else None,
-                           "same_name_glyph": new_name in ctx["target"]["by_name"]})
+                           "same_name_glyph": new_name in ctx["target"]["by_name"], **others})
     if call_error is not None:
         out["call_error"] = call_error
     if not readable:
         out["reason"] = "the kerning groups could not be read back: " + str(after_read["items_error"] or after_read["list_error"])
+    elif seen and not renamed:
+        out["reason"] = _kern_others_reason(others)
     elif not renamed and call_error is not None:
         out["reason"] = (f"FontLab's rename raised an error ({call_error}); the re-read shows "
                          + ("the group under the new name" if old_gone and after is not None else
                             "the old name still listed" if not old_gone else "the old name gone, the new name not listed"))
     elif not renamed:
-        same_group = (after is not None and after.get("confirmed") is True and after.get("side") == before.get("side")
+        same_group = (after is not None and _kgr_sound(after) and after.get("side") == before.get("side")
                       and sorted(after.get("members") or []) == sorted(before.get("members") or []))
         out["reason"] = ("the re-read does not confirm the rename: " + ("the old name is still listed" if not old_gone else
                          "the new name is not listed" if after is None else
-                         f"the group under the new name is not confirmed ({after.get('mismatch')})" if after.get("confirmed") is not True else
+                         f"the group under the new name is not confirmed ({after.get('mismatch')})" if not _kgr_sound(after) else
                          "the group under the new name differs from the group before" if not same_group else
                          f"the sizes changed (kerning entries {ctx['table_before']} -> {table_after}, groups {ctx['groups_before']} -> {groups_after})"))
     if changed is not False:
@@ -12016,6 +12711,8 @@ def _kge_removal_text(group, before, pairs, master=None):
     font = _REQUEST_FONT
     title, tab = _font_title() if font.get("used") else ("", "")
     where = (f' from the font "{title}"' if title else "") + (f" ({tab})" if title and tab else "") + (f", master '{master}' only" if master else "")
+    if master and _targeted() is not None:                 # v0.291: the person may be looking at another master
+        where += f" (FontLab's current master is '{_REQUEST_TARGET['current']}')"
     members = before.get("members") or []
     shown = ", ".join(members[:_KGE_MEMBERS_SHOWN]) + (f" and {len(members) - _KGE_MEMBERS_SHOWN} more" if len(members) > _KGE_MEMBERS_SHOWN else "")
     side = {"left": "Kerning Left", "right": "Kerning Right", "both": "Kerning both"}.get(before.get("side"), "kerning")
@@ -12064,18 +12761,22 @@ def remove_kerning_group(group, pairs, seconds=_DIALOG_SECONDS_DEFAULT):
     readable = after_read["items_error"] is None and after_read["list_error"] is None
     gone = readable and group not in after_read["items"] and group not in after_read["list"]
     sizes = all(type(n) is int for n in (ctx["groups_before"], groups_after))
-    removed = call_error is None and gone and sizes and groups_after == ctx["groups_before"] - 1
+    others = _kern_others_report(ctx["target"], ctx["others"])       # v0.291
+    seen = call_error is None and gone and sizes and groups_after == ctx["groups_before"] - 1
+    removed = seen and _kern_others_ok(others)
     tables = type(ctx["table_before"]) is int and type(table_after) is int
     changed = (gone or (tables and table_after != ctx["table_before"]) or (sizes and groups_after != ctx["groups_before"])) if readable else None
     out = _kge_reply(ctx, {"group": group, "pairs": pairs, "removed": removed, "changed": changed, "returned": _tryfont_plain(returned),
                            "still_in_items": (group in after_read["items"]) if after_read["items_error"] is None else None,
                            "still_in_class_list": (group in after_read["list"]) if after_read["list_error"] is None else None,
                            "table_size_before": ctx["table_before"], "table_size_after": table_after,
-                           "groups_before": ctx["groups_before"], "groups_after": groups_after})
+                           "groups_before": ctx["groups_before"], "groups_after": groups_after, **others})
     if call_error is not None:
         out["call_error"] = call_error
     if not readable:
         out["reason"] = "the kerning groups could not be read back: " + str(after_read["items_error"] or after_read["list_error"])
+    elif seen and not removed:
+        out["reason"] = _kern_others_reason(others)
     elif not removed and call_error is not None:
         out["reason"] = (f"FontLab's remove raised an error ({call_error}); the re-read shows the group "
                          + ("gone" if gone else "still listed"))
@@ -12247,7 +12948,7 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
                 conflicts.append({"glyph": glyph, "group": other, "side": entry["side"]})
     for c in conflicts:
         other = _kgr_group(c["group"], read["items"], read["list"], None, read["items_twice"] | read["list_twice"])
-        if other.get("confirmed") is not True:
+        if not _kgr_sound(other):
             return _kge_reply(ctx, {"error": f"{c['glyph']!r} is in the kerning group {c['group']!r}, which is not confirmed by both of FontLab's "
                                              f"sources ({other.get('mismatch')}); nothing was {verb}", "conflicts": conflicts})
     if conflicts and existing is None:
@@ -12296,7 +12997,7 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
         for name, members, text in plan:
             entry = _kgr_group(name, after_read["items"], after_read["list"], None, after_read["items_twice"] | after_read["list_twice"])
             want_side = {v: k for k, v in _KGM_SIDE_TEXT.items()}.get(text)
-            ok = (entry.get("confirmed") is True and sorted(entry.get("members") or []) == sorted(members) and entry.get("side") == want_side)
+            ok = (_kgr_sound(entry) and sorted(entry.get("members") or []) == sorted(members) and entry.get("side") == want_side)
             groups_written[name] = dict(entry, as_expected=ok)
             all_ok = all_ok and ok
         touched = {name for name, _m, _t in plan}
@@ -12307,18 +13008,22 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
                                         "after": None if a is None else {"members": a[0], "side": a[1]}}
     sizes = all(type(n) is int for n in (ctx["table_before"], table_after, ctx["groups_before"], groups_after))
     sizes_ok = sizes and table_after == ctx["table_before"] and groups_after == ctx["groups_before"] + (1 if created else 0)
-    verified = bool(call_error is None and all_ok and not others_changed and sizes_ok)
+    masters = _kern_others_report(ctx["target"], ctx["others"])      # v0.291
+    seen = bool(call_error is None and all_ok and not others_changed and sizes_ok)
+    verified = seen and _kern_others_ok(masters)
     changed = (any(_kgm_state(after_read, name) != before_states[name] for name in before_states) or bool(others_changed)) if readable else None
     target_after = groups_written.get(group) or {}
     out = _kge_reply(ctx, {"group": group, "side": side, "verified": verified, "changed": changed, "group_after": target_after or None,
                            "groups_written": groups_written, "moved": moved, "kept_in_both": kept, "conflicts": conflicts,
                            "other_groups_changed": others_changed, "written": written,
                            "table_size_before": ctx["table_before"], "table_size_after": table_after,
-                           "groups_before": ctx["groups_before"], "groups_after": groups_after})
+                           "groups_before": ctx["groups_before"], "groups_after": groups_after, **masters})
     if call_error is not None:
         out["call_error"] = call_error
     if not readable:
         out["reason"] = "the kerning groups could not be read back: " + str(after_read["items_error"] or after_read["list_error"])
+    elif seen and not verified:
+        out["reason"] = _kern_others_reason(masters)
     elif not verified:
         bad = [n for n, e in groups_written.items() if not e["as_expected"]]
         found = ([f"{bad} not as expected"] if bad else []) + ([f"other kerning groups changed: {sorted(others_changed)}"] if others_changed else [])
@@ -23627,6 +24332,9 @@ def changes_report(run=None, since=None, server_run=None, ask_ids=None):
 # --------------------------------------------------------------------------
 
 def _build_response(status, payload):
+    if _REQUEST_MATCH["glyphs"] and isinstance(payload, dict):      # v0.294
+        payload = dict(payload, masters_match=_match_report())
+        _REQUEST_MATCH["glyphs"] = {}
     if _REQUEST_TARGET["sent"] and isinstance(payload, dict):       # v0.233: a request that named a master
         if (_REQUEST_TARGET["refused"] and status >= 500
                 and str(payload.get("error") or "").endswith(_REQUEST_TARGET["refused"])):
@@ -23656,8 +24364,10 @@ def _route(method, full_path, body=b""):
     _forget_request_font()           # v0.113: each request names only the font it used itself
     split = urlsplit(full_path)
     path = split.path
+    _REQUEST_MATCH.update(on=method == "POST" and path in _MATCH_ROUTES, glyphs={})      # v0.294
     query = parse_qs(split.query)
     refused = _target_refusal(method, path)       # v0.233: a named master is checked before any route runs
+    refused = refused or _preview_refusal(path)
     if refused is not None:
         return _build_response(200, refused)
 
@@ -24108,6 +24818,12 @@ def _route(method, full_path, body=b""):
         if path == "/debug/trymmcomp":       # v0.275: several-masters research
             try:
                 return _build_response(200, debug_mm_comp(*[(query.get(k) or [""])[0] for k in ("stage", "target", "source", "go", "x", "y", "fail", "pins", "how", "clean")]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/trycompat":        # v0.293: several-masters research
+            try:
+                return _build_response(200, debug_try_compat(*[(query.get(k) or [""])[0] for k in ("name", "a", "b", "strong", "go")]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -24634,6 +25350,14 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": str(exc)})
 
+        asked_all = _all_masters_asked(path, body)
+        if asked_all is not None:                 # v0.297
+            if type(asked_all["all_masters"]) is not bool:
+                return _build_response(400, {"error": '"all_masters" must be true or false'})
+            if asked_all["all_masters"]:
+                return _build_response(*all_masters_edit(path, asked_all))
+            body = json.dumps({k: v for k, v in asked_all.items() if k != "all_masters"}).encode("utf-8")
+
         if path == "/glyph/contours/replace":     # v0.262
             return _build_response(*_replace_route(body))
 
@@ -24644,44 +25368,7 @@ def _route(method, full_path, body=b""):
             return _build_response(*_reorder_route("reverse_contours" if path.endswith("reverse") else "set_start_point", body))
 
         if path == "/glyph/contours/remove":    # v0.210: remove_contours
-            try:
-                payload = json.loads(body.decode("utf-8")) if body else {}
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return _build_response(400, {"error": "request body was not valid JSON"})
-            if (not isinstance(payload, dict) or not {"name", "expected_contours", "contours"} <= set(payload)
-                    or set(payload) - {"name", "expected_contours", "contours", "dialog_seconds"}):
-                return _build_response(400, {"error": 'the body must be an object with "name", "expected_contours", "contours" and, '
-                                                      'optionally, "dialog_seconds"'})
-            name, expect, entries = payload["name"], payload["expected_contours"], payload["contours"]
-            if not isinstance(name, str) or not name.strip():
-                return _build_response(400, {"error": '"name" must be a non-empty string'})
-            if isinstance(expect, bool) or not isinstance(expect, int) or not (1 <= expect <= _MOVE_INDEX_MAX):
-                return _build_response(400, {"error": f'"expected_contours" must be a whole number from 1 to {_MOVE_INDEX_MAX}'})
-            if not isinstance(entries, list) or not (1 <= len(entries) <= expect):
-                return _build_response(400, {"error": '"contours" must be a list of 1 to expected_contours entries, one per contour to remove'})
-            picks, seen = [], set()
-            for i, e in enumerate(entries):
-                if not isinstance(e, dict) or set(e) != {"index", "node_count", "start"}:
-                    return _build_response(400, {"error": f'entry {i}: an entry is an object with exactly "index", "node_count" and "start"'})
-                ci, nc, st = e["index"], e["node_count"], e["start"]
-                if isinstance(ci, bool) or not isinstance(ci, int) or not (0 <= ci <= _MOVE_INDEX_MAX):
-                    return _build_response(400, {"error": f"entry {i}: index must be a whole number from 0 to {_MOVE_INDEX_MAX}"})
-                if isinstance(nc, bool) or not isinstance(nc, int) or not (1 <= nc <= _MOVE_INDEX_MAX + 1):
-                    return _build_response(400, {"error": f"entry {i}: node_count must be a whole number from 1 to {_MOVE_INDEX_MAX + 1}"})
-                if (not isinstance(st, dict) or set(st) != {"x", "y"}
-                        or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > 20000 for v in (st["x"], st["y"]))):
-                    return _build_response(400, {"error": f"entry {i}: start must be an {{x, y}} object with numbers between -20000 and 20000"})
-                if ci in seen:
-                    return _build_response(400, {"error": f"entry {i}: contour {ci} is named twice in this request"})
-                seen.add(ci)
-                picks.append({"index": ci, "node_count": nc, "start": (float(st["x"]), float(st["y"]))})
-            seconds, serr = _dialog_seconds(payload.get("dialog_seconds"))
-            if serr:
-                return _build_response(400, {"error": serr})
-            try:
-                return _build_response(200, remove_contours(name.strip(), expect, picks, seconds))
-            except Exception as exc:
-                return _build_response(500, {"error": str(exc)})
+            return _build_response(*_remove_contours_route(body))
 
         if path == "/glyph/component/remove":       # v0.179: remove_component
             try:
@@ -25080,6 +25767,8 @@ def _act_describe_write(path, payload, code, reply):
         return f"{'REFUSED' if code == 400 else 'FAILED'} {head}: {_act_text(error or f'HTTP {code}')}", False
     if reply.get("open") is False:
         return f"REFUSED {head}: no font is open", False
+    if reply.get("all_masters") is True and isinstance(reply.get("masters"), list):      # v0.297
+        head += f" on all {len(reply['masters'])} masters"
     why = _act_text(reply.get("reason") or reply.get("call_error") or "not confirmed by the re-read")
     unsynced = reply.get("synced_with_fontlab") is False
     sync = ", NOT synced with FontLab" if unsynced else ""
@@ -25288,6 +25977,12 @@ def _act_describe_kerning(payload, code, reply):
     return f"NOT DONE {head}: {len(done)} set{where}", False
 
 
+def _act_other_master(reply):
+    """v0.291: " on master X" when the request named a master that is not FontLab's current one, else ""."""
+    named, current = reply.get("master_requested"), reply.get("current_master")
+    return f" on master {_act_text(named)}" if isinstance(named, str) and isinstance(current, str) and named != current else ""
+
+
 def _act_describe_kerning_remove(payload, code, reply):
     """(line, collapsible) for one /kerning/remove request (v0.192): one pair is named with its values, more are counted."""
     pairs = payload.get("pairs") if isinstance(payload, dict) else None
@@ -25301,6 +25996,7 @@ def _act_describe_kerning_remove(payload, code, reply):
     if reply.get("error"):
         return f"REFUSED {head}: {_act_text(reply['error'])}", False
     results = [e for e in reply.get("results") or [] if isinstance(e, dict)] if isinstance(reply.get("results"), list) else []
+    head += _act_other_master(reply)
     done = [e for e in results if e.get("removed") is True]
     none = [e for e in results if e.get("status") == "no entry"]
     if results and len(done) + len(none) == len(results):
@@ -25309,10 +26005,10 @@ def _act_describe_kerning_remove(payload, code, reply):
             pair = _act_text(f"{e.get('left')}:{e.get('right')}")
             if e.get("status") == "no entry":
                 kind = e.get("kind") if e.get("kind") in _KERN_KIND_RANK else "glyph : glyph"        # v0.195: a class pair names its kind (CK 1430)
-                return f"kerning remove {pair}: no {kind} entry, nothing removed", True
+                return f"kerning remove {pair}{_act_other_master(reply)}: no {kind} entry, nothing removed", True
             before = e.get("before") if isinstance(e.get("before"), dict) else {}
             after = e.get("after") if isinstance(e.get("after"), dict) else {}
-            return f"kerning remove {pair}: {_act_num(before.get('value'))} -> {_act_num(after.get('value'))} (verified)", True
+            return f"kerning remove {pair}{_act_other_master(reply)}: {_act_num(before.get('value'))} -> {_act_num(after.get('value'))} (verified)", True
         extra = f", {len(none)} had no entry" if none else ""
         return f"{head}: {len(done)} removed{extra} (verified)", True
     failed = next((e for e in results if e.get("status") == "failed"), None)
@@ -25332,7 +26028,8 @@ def _act_describe_kerning_group(kind, payload, code, reply):
     if reply.get("error"):
         return f"REFUSED {head}: {_act_text(reply['error'])}", False
     caught = reply.get("fontlab_caught_up") if isinstance(reply.get("fontlab_caught_up"), dict) else {}
-    lag = "" if caught.get("caught_up") is True else "; FontLab's panels may lag until a font switch"
+    lag = "" if caught.get("caught_up") is True or caught.get("not_applicable") is True else "; FontLab's panels may lag until a font switch"
+    head += _act_other_master(reply)
     if kind in ("kerning group create", "kerning group members"):     # v0.248
         if reply.get("verified") is not True:
             return f"NOT DONE {head}: {_act_text(reply.get('reason') or reply.get('call_error') or 'not confirmed by the re-read')}", False

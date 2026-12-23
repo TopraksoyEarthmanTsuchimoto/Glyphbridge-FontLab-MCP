@@ -1586,11 +1586,11 @@ print("22q finish_changes makes no listener call: no font fields:", [k for k in 
 _src22 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 _tools22 = _re19.findall(r"@_tool\(\)\ndef (\w+)\((?:.|\n)*?\n    return (.*)\n", _src22)
 print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if not ret.startswith("_with_font(")
-                                                                  and not ret.startswith(("_with_font_master(master, ",     # v0.105: it calls _with_font
+                                                                  and not ret.startswith(("_with_all_masters(all_masters, master, ", "_with_font_master(master, ",     # v0.149, v0.105: they call _with_font
                                                                                           "_picture_reply(_with_font_master(master, ",  # v0.117
                                                                                           "_scan_reply(_with_font_master(master, "))],  # v0.119
-      "| through _with_font_master:", sum(ret.startswith(("_with_font_master(master, ", "_picture_reply(_with_font_master(master, ", "_scan_reply(_with_font_master(master, ")) for _n, ret in _tools22),
-      "| _with_font_master ends in _with_font:", _src22[_src22.index("def _with_font_master("):].split("\ndef ", 1)[0].count("return _with_font(fn, *args)"))
+      "| through _with_font_master:", sum(ret.startswith(("_with_all_masters(all_masters, master, ", "_with_font_master(master, ", "_picture_reply(_with_font_master(master, ", "_scan_reply(_with_font_master(master, ")) for _n, ret in _tools22),
+      "| _with_font_master ends in _with_font:", _src22[_src22.index("def _with_font_master("):].split("\ndef ", 1)[0].count("return _with_font(fn, *args)"), "| _with_all_masters in _with_font_master:", _src22[_src22.index("def _with_all_masters("):].split("\ndef ", 1)[0].count("return _with_font_master(master, fn, *args)"))
 print("22s headers read inside _do_request    :", "_note_font_headers(getattr(resp, \"headers\", None))" in _src22[_src22.index("def _do_request("):_src22.index("def _call_listener(")])
 # v0.39: a ToolError carries the font_note (test 277: a failed first call after a window switch hid the switch).
 def _refuse_unknown22():
@@ -4541,7 +4541,7 @@ _sig63 = {n: _inspect.signature(getattr(s63, n)) for n in _tools63}
 print("63a the ten and the nine tools take master (default None):", all("master" in s.parameters and s.parameters["master"].default is None for s in _sig63.values()),
       "| the note in all:", all((s63.MASTER_PARAM_SHORT if n in _nine63 else s63.MASTER_PARAM_NOTE) in (getattr(s63, n).__doc__ or "") for n in _tools63),
       "| placeholder left anywhere:", sum("MASTER_PARAM" in (f.__doc__ or "").replace("MASTER_PARAM_NOTE", "") or "MASTER_SHORT" in (f.__doc__ or "") for f in vars(s63).values() if callable(f)))
-_others63 = ("create_glyph", "check_glyph_unicode", "remove_kerning", "delete_glyph")
+_others63 = ("create_glyph", "check_glyph_unicode", "mark_intended_collisions", "delete_glyph")
 print("63b tools without it:", [n for n in _others63 if "master" in _inspect.signature(getattr(s63, n)).parameters],
       "| get_kerning no longer says other masters are not covered:", "Other masters, feature-based" not in (s63.get_kerning.__doc__ or ""))
 for _tag, _v in (("none", None), ("a name", "Bold"), ("a name with a space", "Bold Italic"), ("empty", ""), ("spaces", "  "), ("a number", 5),
@@ -4663,6 +4663,54 @@ for _t63, _g, _m in (("the same master", _p63["apply_with"], "Regular"), ("no ma
     print("63t expand after a preview on Regular,", _t63, "->", [(q[1], q[2]) for q in _O.reqs if q[1] == "/glyph/expand"], "|", _t[:190])
 print("63u described:", ["listener 0.290" in f.__doc__ and "current master only" not in f.__doc__ for f in (s63.remove_component, s63.expand_transformation)], "| add_component sends back to remove_component with the master:", "remove_component with the same master" in s63.add_component.__doc__,
       "| last parameter before ctx:", [list(_inspect.signature(f).parameters)[-2:] for f in (s63.remove_component, s63.expand_transformation)], "| apply_with not changed by the check:", "master" in _p63["apply_with"][0])
+# v0.147 (listener 0.292): the kerning group tools, remove_kerning and class sides on a named master
+def _g64(name="gL", members=("a", "b"), one=True, **kw): return dict({"name": name, "side": "left", "fontlab_side": "KernLeft", "members": list(members), "member_count": len(members), "id": None if one else 7,
+                                                               "confirmed": None if one else True}, **({"one_source": True} if one else {}), **kw)
+_b64 = {"open": True, "fonts_open": 1, "matched_by": "only font", "family_name": "KM", "master": "Regular", "master_count": 2, "table_size_before": 4, "table_size_after": 4, "changed": True,
+        "fontlab_changed_mark": {"called": True, "via_glyph": "a"}, "fontlab_panel_refresh": {"called": True}, "fontlab_caught_up": {"checked": False, "not_applicable": True, "reason": "the glyphs' group ids follow FontLab's current master only"},
+        "other_masters_unchanged": True, "other_masters_changed": [], "current_master_unchanged": True, "master_requested": "Regular", "current_master": "Bold"}
+_pr64 = {"left": "a", "right": "b", "status": "removed", "removed": True, "changed": True, "before": {"value": -20, "kerned": True, "source": "glyph : glyph"}, "after": {"value": 0, "kerned": False, "source": "none"}}
+_ps64 = {"left": "@gL", "right": "@gR", "requested": -44, "kind": "class : class", "classes": {"gL": {"side": "left", "member_count": 2}, "gR": {"side": "right", "member_count": 1}}, "sample": {"left": "a", "right": "c"}, "entry_before": None,
+         "sample_verdict": "applied", "status": "set", "set": True, "changed": True, "before": {"value": 0, "kerned": False, "source": "none"}, "after": {"value": -44, "kerned": True, "source": "class : class", "left_class": "gL", "right_class": "gR"}}
+_all64 = {"get_kerning_groups": (("POST", "/kerning/groups"), {"groups": ["gL", "gX"], "glyphs": ["a"]}, dict(_b64, mode="named", group_count=1, cross_check="one source", table_size=4, malformed_entries=0, duplicate_names=[],
+              groups=[_g64(), {"name": "gX", "error": "no kerning group named 'gX' in master 'Regular' of this font"}], glyphs=[{"name": "a", "kerning_groups": [{"group": "gL", "side": "left", "confirmed": None}]}])),
+          "rename_kerning_group": (("POST", "/kerning/group/rename"), {"group": "gL", "new_name": "gM"}, dict(_b64, group="gL", new_name="gM", renamed=True, group_after=_g64("gM"), id_before=None, id_after=None)),
+          "remove_kerning_group": (("POST", "/kerning/group/remove"), {"group": "gL", "pairs": "keep"}, dict(_b64, group="gL", pairs="keep", removed=True, group_before=_g64())),
+          "create_kerning_group": (("POST", "/kerning/group/create"), {"group": "gL", "side": "left", "glyphs": ["a", "b"]}, dict(_b64, group="gL", verified=True, group_after=_g64(), moved=[], kept_in_both=[])),
+          "change_kerning_group_members": (("POST", "/kerning/group/members"), {"group": "gL", "add": ["b"]}, dict(_b64, group="gL", verified=True, group_after=_g64(), moved=[], kept_in_both=[])),
+          "remove_kerning": (("POST", "/kerning/remove"), {"pairs": [["a", "b"]]}, dict(_b64, table_size_after=3, table_size_as_expected=True, results=[_pr64])),
+          "set_kerning": (("POST", "/kerning/set"), {"pairs": [["@gL", "@gR", -44]]}, dict(_b64, table_size_after=5, table_size_as_expected=True, units_per_em=1000, results=[_ps64]))}
+def _run64(n, master="Regular", version="0.292", body=None, **over):
+    k, kw, r = _all64[n]; _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[k] = ({**r, **over, **(body or {})}, h59("Bold", 2))
+    try: return getattr(s63, n)(**kw, **({"master": master} if master else {}))
+    except ToolError as e: return str(e)
+_two64 = "both of FontLab's sources"
+for _n in _all64:
+    _r = _run64(_n); _sent = [(q[1], q[2]) for q in _O.reqs if q[1] != "/version"]; _i = _r["agent_instruction"] if isinstance(_r, dict) else _r
+    print("64a", _n.ljust(28), "->", _sent, {k: _r[k] for k in ("master", "current_master", "current_master_unchanged", "other_masters_unchanged", "cross_check", "unconfirmed", "groups", "glyphs", "fontlab_caught_up", "id", "id_before") if k in _r})
+    print("     says the current master:", "the current master" in _i, "| two sources:", _two64 in _i, "| a new id:", "NEW id" in _i, "| the one source:", "the only source" in _i.replace("the only \" \"source", ""), "| names Regular:", "master Regular" in _i, "| others:", "compared before and after" in _i, "| WARNING:", "WARNING" in _i)
+    print("     0.291:", (_run64(_n, version="0.291") if _n != "set_kerning" else "its route takes a master since 0.239")[:110] if _n != "set_kerning" else "its route takes a master since 0.239")
+print("64b the rename in full:", _run64("rename_kerning_group")["agent_instruction"]); print("64b2 the read in full:", _run64("get_kerning_groups")["agent_instruction"])
+_two = dict(master="Bold", master_requested="Bold", fontlab_caught_up={"checked": True, "caught_up": True, "glyph": "a", "group_id_read": 9, "expected": 9})
+_x64 = {k: v for k, v in _all64["rename_kerning_group"][2].items() if not k.startswith("other_masters")}
+for _t64, _m in (("the current master named", "Bold"), ("none named", None)):
+    _all64["rename_kerning_group"] = (_all64["rename_kerning_group"][0], _all64["rename_kerning_group"][1], _x64)
+    _r = _run64("rename_kerning_group", _m, group_after=_g64("gM", one=False), id_before=7, id_after=9, body=_two); _i = _r["agent_instruction"]
+    print("64c rename,", _t64, ":", {k: _r.get(k) for k in ("master", "id_after", "fontlab_caught_up", "other_masters_unchanged")}, "| two sources:", _two64 in _i, "| new id:", "NEW id" in _i, "| compared:", "compared before" in _i, "| says 'in the current master':", "in the current master (master names it)" in _i)
+for _t64, _v in (("changed", False), ("not readable", None)):
+    for _n in ("remove_kerning", "set_kerning"):
+        _r = _run64(_n, other_masters_unchanged=_v); print("64d", _n, "another master", _t64, ":", _r["other_masters_unchanged"], "| denied:", "Other masters" in _r["agent_instruction"], "|", _r["agent_instruction"][_r["agent_instruction"].index(" WARNING"):])
+print("64e a group edit not confirmed:", _run64("rename_kerning_group", renamed=False, reason="the re-read shows the change, but the kerning groups or the table size of ['Bold'] changed too")[:230])
+_bad = _g64(); _bad["confirmed"] = None; del _bad["one_source"]
+print("64f confirmed null without one_source:", _run64("get_kerning_groups", groups=[_bad, {"name": "gX", "error": "x"}])["groups"][0], "| a side not known:", _run64("get_kerning_groups", groups=[dict(_g64(), side="unknown"), {"name": "gX", "error": "x"}])["groups"][0])
+_O.replies[("GET", "/version")] = ({"version": "0.292"}, {}); _O.replies[("POST", "/kerning/groups")] = ({"open": True, "needs_confirmation": True, "group_count": 300, "master_requested": "Regular", "current_master": "Bold"}, h59("Bold", 2))
+for _m in ("Regular", None):
+    try: s63.get_kerning_groups(all_groups=True, **({"master": _m} if _m else {})); _t = "no refusal"
+    except ToolError as e: _t = str(e)
+    print("64g over 250 groups, named", _m, ":", _t[:70])
+_six64 = [n for n in _all64 if n != "set_kerning"]
+print("64h described:", [("Needs listener 0.292" in getattr(s63, n).__doc__, "MASTER_KERN" in getattr(s63, n).__doc__, list(_inspect.signature(getattr(s63, n)).parameters)[-2:]) for n in _six64], "| set_kerning's class side:", "not current 0.292" in s63.set_kerning.__doc__)
+_O.replies[("GET", "/version")] = ({"version": "0.290"}, {})
 print("63z versions:", s63.SERVER_VERSION, s63._TARGET_MIN_LISTENER, "| routes the same as the listener's:", sorted(s63._TARGET_ROUTES) == sorted(ns["_TARGET_ROUTES"]))
 
 print()
@@ -4967,7 +5015,7 @@ c69("69j refused by the listener   ", "reverse_contours", _R69, {"open": True, "
 c69("69k changed, not confirmed    ", "reverse_contours", _R69, {"open": True, "reordered": False, "changed": True, "reason": "differs", "mismatches": ["m"], "before": _AFTER69, "after": _AFTER69})
 _d69 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in ("reverse_contours", "set_start_point")]
 print("69l descriptions             -> never save:", all("NEVER saves" in d for d in _d69), "| needs 0.253:", all("Needs listener 0.253" in d for d in _d69),
-      "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d69), "| several masters refused:", all("several masters" in d for d in _d69))
+      "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d69), "| several masters described:", all("SEVERAL MASTERS" in d for d in _d69))
 srv._call_listener, srv._call_listener_post = _save69
 print("69z version:", srv.SERVER_VERSION)
 
@@ -5004,7 +5052,7 @@ c70("70t remove with a fraction    ", "remove_nodes", [dict(_N70, fraction=0.5)]
 for f in (0, 1, True, "0.5"): c70("70u insert, fraction %-9r" % (f,), "insert_nodes", [dict(_N70, fraction=f)])
 _d70 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in ("insert_nodes", "remove_nodes")]
 print("70v descriptions             -> never save:", all("NEVER saves" in d for d in _d70), "| needs 0.258:", all("Needs listener 0.258" in d for d in _d70), "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d70),
-      "| several masters refused:", all("several masters" in d for d in _d70), "| lengths", [len(getattr(srv, t).__doc__) < 4096 for t in ("insert_nodes", "remove_nodes")])
+      "| several masters described:", all("SEVERAL MASTERS" in d for d in _d70), "| lengths", [len(getattr(srv, t).__doc__) < 4096 for t in ("insert_nodes", "remove_nodes")])
 srv._call_listener, srv._call_listener_post = _save70
 
 # ================= v0.131: convert_segments and set_smooth =================
@@ -5033,7 +5081,7 @@ c71("71m to a curve, sent          ", "convert_segments", [dict(_C71, to="curve"
 c71("71o a corner, sent            ", "set_smooth", [dict(_S71, smooth=False)], dict(_OKS), keys=("applied",)); print("71p                          ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:])
 _d71 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in ("convert_segments", "set_smooth")]
 print("71v descriptions             -> never save:", all("NEVER saves" in d for d in _d71), "| needs 0.260:", all("Needs listener 0.260" in d for d in _d71), "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d71),
-      "| several masters refused:", all("several masters" in d for d in _d71), "| lengths", [len(getattr(srv, t).__doc__) < 4096 for t in ("convert_segments", "set_smooth")])
+      "| several masters described:", all("SEVERAL MASTERS" in d for d in _d71), "| lengths", [len(getattr(srv, t).__doc__) < 4096 for t in ("convert_segments", "set_smooth")])
 srv._call_listener, srv._call_listener_post = _save71
 
 # ================= v0.132: replace_contours =================
@@ -5063,7 +5111,7 @@ c72("72s two points                ", [dict(_E72, points=_E72["points"][:2])]); 
 c72("72v refused                   ", [_E72], {"open": True, "replaced": False, "changed": False, "reason": "why"}); c72("72w not confirmed             ", [_E72], {"open": True, "replaced": False, "changed": True, "reason": "differs", "mismatches": ["m"], "before": [_OLD72], "after": [_NEW72]})
 c72("72x unknown state             ", [_E72], {"open": True, "replaced": False, "changed": "unknown", "reason": "unreadable"}); c72("72y no font                   ", [_E72], {"open": False}); c72("72y no glyph                  ", [_E72], {"open": True, "found": False})
 _d72 = " ".join((srv.replace_contours.__doc__ or "").split())
-print("72z description              -> never saves:", "NEVER saves" in _d72, "| needs 0.262:", "Needs listener 0.262" in _d72, "| placeholder gone:", "SAVE_KEYS" not in _d72, "| several masters refused:", "several masters" in _d72, "| length", len(srv.replace_contours.__doc__) < 4096)
+print("72z description              -> never saves:", "NEVER saves" in _d72, "| needs 0.262:", "Needs listener 0.262" in _d72, "| placeholder gone:", "SAVE_KEYS" not in _d72, "| several masters described:", "SEVERAL MASTERS" in _d72, "| length", len(srv.replace_contours.__doc__) < 4096)
 srv._call_listener, srv._call_listener_post = _save72
 
 # ================= v0.133: several shapes in the newer edit tools =================
@@ -5117,3 +5165,104 @@ _g74 = [{"font": "Unnamed2 Regular", "font_key": "fgId:9", "changed": 2, "first"
 print("74m renamed mid-package: one row     ->", srv._fonts_changed_rows(_g74, set(), None), "| any order:", srv._fonts_changed_rows(_g74[::-1], set(), None))
 print("74n no tool text says unsaved refused->", "for example a new, unsaved font" not in " ".join(_re74.split()) if (_re74 := open(srv.__file__, encoding="utf-8").read()) else None)
 
+
+# ================= v0.148: masters_match and masters_note (listener 0.294) =================
+print("\n==== v0.148 masters_match ====")
+_mf65, _M65, _D65 = srv._match_fields, {"state": "match"}, {"state": "different", "nodes": [[4], [5]], "open_closed": []}
+def g65(before, after, glyph="a", master="Regular", other="Bold"): return {"glyph": glyph, "master": master, "others": {other: {"before": before, "after": after}}}
+def p65(tag, *replies):
+    r = _mf65(list(replies)); print(tag, "->", r.get("masters_match"), "|", r.get("masters_note"))
+_dir, _start, _order = dict(_M65, direction=[0]), dict(_M65, start=[1]), dict(_M65, order=[[0, 1]])
+_line = {"state": "line_against_curve", "contours": [0]}
+p65("75a still alike              ", g65(_M65, _M65)); p65("75b a node more              ", g65(_M65, _D65)); p65("75c again alike              ", g65(_D65, _M65)); p65("75d differed before, as now  ", g65(_D65, _D65))
+p65("75e differed before, now more", g65(_D65, dict(_D65, nodes=[[4], [6]]))); p65("75f reversed                 ", g65(_M65, _dir)); p65("75g a likely start           ", g65(_M65, _start)); p65("75h a likely order           ", g65(_M65, _order))
+p65("75i a line against a curve   ", g65(_M65, _line)); p65("75j all of it, several       ", g65(_M65, dict(_line, contours=[0, 2, 3], direction=[0, 1], start=[2, 3], order=[[4, 5], [6, 7]])))
+p65("75k contours                 ", g65(_M65, dict(_D65, nodes=[[4], [4, 4]]))); p65("75l several contours differ  ", g65(_M65, dict(_D65, nodes=[[4, 5, 6], [5, 6, 6]]))); p65("75l2 three                   ", g65(_M65, dict(_D65, nodes=[[4, 5, 6], [5, 6, 7]])))
+p65("75m open against closed      ", g65(_M65, dict(_D65, nodes=[[4], [4]], open_closed=[0]))); p65("75n FontLab says no          ", g65(_M65, dict(_D65, nodes=[[4], [4]])))
+p65("75o the other one empty      ", g65({"state": "not_drawn"}, {"state": "not_drawn"})); p65("75p drawn, alike             ", g65({"state": "not_drawn"}, _M65)); p65("75q drawn, unlike            ", g65({"state": "not_drawn"}, _D65)); p65("75r emptied                  ", g65(_M65, {"state": "not_drawn"}))
+p65("75s unknown before           ", g65({"state": "unknown", "reason": "x"}, _D65)); p65("75t unknown after            ", g65(_M65, {"state": "unknown", "reason": "x"})); p65("75u a likely start before, gone ", g65(_start, _M65))
+p65("75v two glyphs, two masters  ", {"glyph": "a", "master": "Regular", "others": {"Bold": {"before": _M65, "after": _D65}, "Light": {"before": _M65, "after": _M65}}}, g65(_M65, _dir, glyph="b"))
+p65("75w two requests: first and last", g65(_M65, _D65), g65(_D65, _M65)); p65("75w2                         ", g65(_D65, _M65), g65(_M65, _M65)); p65("75x more than five           ", *[g65(_M65, _D65, glyph=f"g{i}") for i in range(7)])
+p65("75y more than five again alike", *[g65(_D65, _M65, glyph=f"g{i}") for i in range(7)])
+for _t, _bad in (("no replies", []), ("not a glyph", [{"glyph": 5, "others": {}}]), ("others not a dict", [{"glyph": "a", "others": [1]}]), ("a pair not a dict", [{"glyph": "a", "others": {"Bold": 3}}]), ("states missing", [g65(None, None)]), ("a new word", [g65(_M65, {"state": "odd"})])):
+    print("75z", _t.ljust(18), "->", _mf65(_bad))
+# through the real request code: a success, a refusal with nothing changed, a failure after a change
+from io import BytesIO as _B65
+_O.replies[("GET", "/version")] = ({"version": "0.294"}, {}); _R65 = ("POST", "/glyph/contours/reverse"); _c65 = {"index": 0, "node_count": 4, "start": {"x": 0, "y": 0}}
+def r65(tag, body, match):
+    _O.replies[_R65] = (dict(body, **({"masters_match": match} if match is not None else {})), h59("Bold", 2))
+    try: r = s63.reverse_contours("a", 1, [_c65]); print(tag, "->", {k: r.get(k) for k in ("masters_match", "masters_note")}, "| left over", s63._MATCH_REPLIES)
+    except ToolError as e: print(tag, "-> refused:", str(e)[-420:], "| left over", s63._MATCH_REPLIES)
+_ok65 = {"open": True, "found": True, "reordered": True, "changed": True, "nodes_match": True, "contours": 1}
+r65("76a a success                 ", _ok65, [g65(_M65, _dir)]); r65("76b an older listener         ", _ok65, None); r65("76c refused, nothing changed   ", {"open": True, "found": True, "reordered": False, "changed": False, "reason": "why"}, [g65(_D65, _D65)])
+r65("76d failed after a change      ", {"open": True, "found": True, "reordered": False, "changed": True, "reason": "differs"}, [g65(_M65, _dir)]); r65("76e not a list                 ", _ok65, "x"); r65("76e2 a number                  ", _ok65, 5)
+s63._MATCH_REPLIES.append(g65(_M65, _D65, glyph="old")); r65("76e3 nothing left from before  ", _ok65, [g65(_M65, _M65)])
+def _boom65():
+    s63._MATCH_REPLIES.append(g65(_M65, _dir)); raise ToolError("It failed after the edit.")
+try: s63._with_font(_boom65)
+except ToolError as e: print("76f a refusal carries the note ->", str(e)[:140], "| left over", s63._MATCH_REPLIES)
+p65("75i2 unlike, then line against curve", g65(_D65, _line)); p65("75i3 line against curve and start    ", g65(_line, dict(_line, start=[0])))
+_O.replies[_R65] = ({"open": True, "preview_refused": True, "error": "FontLab shows its interpolation preview, so nothing was changed"}, {})
+for _t65, _f65 in (("76g the preview is selected, an edit", lambda: s63.reverse_contours("a", 1, [_c65])), ("76h with a master named", lambda: s63.reverse_contours("a", 1, [_c65], master="Bold"))):
+    try: _f65(); print(_t65, "-> NOT REFUSED")
+    except ToolError as e: print(_t65, "->", type(e).__name__, e)
+_t65 = ("draw_polygon", "draw_path", "add_contours", "remove_contours", "reverse_contours", "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "replace_contours", "add_component", "remove_component")
+print("77 described:", all("masters_match" in getattr(srv, t).__doc__ and "listener 0.294" in getattr(srv, t).__doc__ for t in _t65), "| no old wording:", [t for t in _t65 if "tell the person when their font has several masters" in getattr(srv, t).__doc__],
+      "| not in width, sidebearings, moves:", not any("masters_match" in getattr(srv, t).__doc__ for t in ("set_glyph_width", "set_glyph_sidebearings", "move_nodes")))
+
+
+# ================= v0.149: all_masters, one edit on every master (listener 0.297) =================
+print("\n==== v0.149 all_masters ====")
+_B66 = []
+_open66 = _O63.open
+def _o66(self, req, timeout=None):
+    if req.data: _B66.append(json.loads(req.data.decode()))
+    return _open66(self, req, timeout)
+_O63.open = _o66
+def rows66(w, mid=False, kinds=None): return [{"closed": True, "nodes": [{"x": float(x), "y": float(y), "kind": "On", "smooth": False} for x, y in [(0, 0)] + ([(w / 2, 0)] if mid else []) + [(w, 0), (w, 300), (0, 300)]]}]
+_mk66 = {"called": True, "glyph_has_changes": True}
+def one66(flag, w, mid=False, **k): return dict({"open": True, flag: True, "changed": True, "nodes_match": True, "mismatches": [], "after": rows66(w, mid), "margins": {"lsb": 0.0, "rsb": 0.0, "advance": 700.0}, "fontlab_changed_mark": _mk66, "sync_check": "not_applicable"}, **k)
+_W66 = {"Regular": 200, "Bold": 300, "Light": 100}
+def all66(flag, per, **k): return dict({"open": True, "found": True, "name": "a", "all_masters": True, "changed": True, "read_from": "Regular", "masters": list(_W66), "current_master": "Regular", "already": [], "per_master": per, flag: True, "current_master_unchanged": True}, **k)
+_n66 = {"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}}; _k66 = {"index": 0, "node_count": 4, "start": {"x": 0, "y": 0}}
+def c66(tag, tool, args, route, body, version="0.297", keep=None, match=None, **kw):
+    _O.reqs.clear(); _B66.clear(); s63._MASTER_SEEN.clear(); s63._EXPECT_SEEN.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", route)] = (dict(body, **({"masters_match": match} if match else {})), h59("Regular", 3))
+    try: r = getattr(s63, tool)("a", *args, **kw)
+    except ToolError as e: r = "refused: " + str(e)
+    if isinstance(r, dict) and keep: r = {k: r.get(k) for k in keep if k in r}
+    print(tag, "->", r, "| sent", [(p, m) for v, p, m in _O.reqs if v == "POST"], [b.get("all_masters") for b in _B66], "| told of the master:", bool(s63._MASTER_SEEN), "| left over", s63._ALL_MASTERS, s63._TARGET["name"])
+    return r
+_ins66 = {m: one66("inserted", w, True, inserted_nodes=[{"contour": 0, "node": 1, "x": w / 2, "y": 0.0, "smooth": False}]) for m, w in _W66.items()}
+_NI, _NR, _NC, _NS, _CR, _CS, _CX = "/glyph/nodes/insert", "/glyph/nodes/remove", "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/contours/reverse", "/glyph/contours/start", "/glyph/contours/remove"
+c66("78a insert_nodes", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66), all_masters=True, match=[{"glyph": "a", "master": "Regular", "others": {m: {"before": _M65, "after": _M65} for m in ("Bold", "Light")}}])
+c66("78b remove_nodes", "remove_nodes", ([_n66],), _NR, all66("removed", {m: one66("removed", w, removed_nodes=[{"contour": 0, "node": 0, "edge": "line", "largest_gap": w / 10, "nodes": [], "handles_before": []}]) for m, w in _W66.items()}), all_masters=True, keep=("removed", "per_master", "undo_note", "note"))
+c66("78c convert_segments", "convert_segments", ([dict(_n66, to="line")],), _NC, all66("converted", {m: one66("converted", w, converted_segments=[{"contour": 0, "node": 0, "to": "line", "start": [0, 0], "end": [w, 0], "handles_before": [], "largest_gap": 0.0}]) for m, w in _W66.items()}), all_masters=True, keep=("converted", "per_master", "undo_note"))
+_sm66 = lambda w: one66("applied", w, smooth_nodes=[{"contour": 0, "node": 0, "x": 0.0, "y": 0.0, "smooth": True, "turned": [], "largest_gap": 0.0}])
+c66("78d set_smooth, Bold is so already", "set_smooth", ([dict(_n66, smooth=True)],), _NS, all66("applied", {"Regular": _sm66(200), "Light": _sm66(100)}, already=["Bold"]), all_masters=True, keep=("applied", "masters_changed", "already_so", "per_master", "undo_note"))
+c66("78e the one read is so already", "set_smooth", ([dict(_n66, smooth=True)],), _NS, all66("applied", {"Light": _sm66(100)}, already=["Regular", "Bold"]), all_masters=True, keep=("masters_changed", "already_so", "after", "after_master"))
+c66("78f reverse_contours", "reverse_contours", (1, [_k66]), _CR, all66("reordered", {m: one66("reordered", w, contours_requested=[0]) for m, w in _W66.items()}), all_masters=True, keep=("reordered", "verified", "per_master", "note", "undo_note", "agent_instruction", "font_modified"))
+c66("78g set_start_point", "set_start_point", (1, [dict(_k66, node=2, at={"x": 200, "y": 300})]), _CS, all66("reordered", {m: one66("reordered", w, contours_requested=[0], old_start_nodes=[{"index": 0, "node": 2}]) for m, w in _W66.items()}), all_masters=True, keep=("per_master", "note", "undo_note"))
+_rm66 = {m: one66("removed", w, removed_contours=rows66(w)) for m, w in _W66.items()}
+c66("78h remove_contours", "remove_contours", (2, [_k66]), _CX, all66("removed", _rm66), all_masters=True, keep=("removed", "per_master", "note", "undo_note")); c66("78h2 all of them", "remove_contours", (1, [_k66]), _CX, all66("removed", {m: dict(r, after=[]) for m, r in _rm66.items()}), all_masters=True, keep=("per_master", "after"))
+for _t, _b in (("No", {"user_declined": True}), ("not answered", {"not_answered": True, "dialog": {"seconds": 45}}), ("no dialog", {"dialog_error": "x"})): c66("78i " + _t, "remove_contours", (1, [_k66]), _CX, dict(all66("removed", {}, changed=False), removed=False, **_b), all_masters=True)
+c66("79a Bold named", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66, read_from="Bold"), all_masters=True, master="Bold", keep=("read_from", "after", "master", "current_master", "master_count", "master_note", "current_master_unchanged"))
+c66("79b an old listener", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66), all_masters=True, version="0.296"); c66("79c not a bool", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66), all_masters="yes"); c66("79c2 a number", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66), all_masters=1)
+for _v in (None, False): c66(f"79d {_v}: the plain edit", "insert_nodes", ([_n66],), _NI, _ins66["Regular"], all_masters=_v, version="0.296", keep=("inserted", "all_masters", "master", "master_note"))
+c66("79e one master in the font: the plain reply", "insert_nodes", ([_n66],), _NI, _ins66["Regular"], all_masters=True, keep=("inserted", "all_masters", "per_master", "inserted_nodes"))
+def no66(**k): return dict({"open": True, "name": "a", "all_masters": True, "changed": False, "read_from": "Regular", "masters": list(_W66), "reason": "the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed"}, **k)
+c66("80a unlike masters", "insert_nodes", ([_n66],), _NI, no66(masters_differ={"Bold": _D65, "Light": dict(_M65, start=[0])}), all_masters=True)
+c66("80b not drawn, unknown, a line against a curve", "reverse_contours", (1, [_k66]), _CR, no66(masters_differ={"Bold": {"state": "not_drawn"}, "Light": {"state": "unknown", "reason": "x"}, "Black": _line}), all_masters=True)
+c66("80c one cannot take it", "remove_contours", (1, [_k66]), _CX, no66(master_refused="Light", reason="master 'Light': too short: nothing was removed"), all_masters=True); c66("80d no such glyph", "insert_nodes", ([_n66],), _NI, no66(found=False), all_masters=True); c66("80e no font", "insert_nodes", ([_n66],), _NI, {"open": False}, all_masters=True)
+_st66 = lambda **k: dict(all66("inserted", {"Regular": _ins66["Regular"], "Bold": dict(one66("inserted", 300), inserted=False, mismatches=["m1", 5], **k)}), inserted=False, stopped_at="Bold", not_reached=["Light"], reason="differs", before={"Regular": rows66(200), "Bold": rows66(300)})
+c66("80f stopped on Bold", "insert_nodes", ([_n66],), _NI, _st66(), all_masters=True, match=[{"glyph": "a", "master": "Regular", "others": {"Light": {"before": _M65, "after": _D65}}}])
+c66("80g stopped, Bold unchanged", "insert_nodes", ([_n66],), _NI, _st66(changed=False), all_masters=True, keep=("inserted", "verified", "masters_changed", "stopped_at", "not_reached", "after"))
+c66("80h not known what changed", "insert_nodes", ([_n66],), _NI, dict(_st66(), changed="unknown"), all_masters=True, keep=("changed", "font_modified", "agent_instruction")); c66("80i nothing changed after all", "insert_nodes", ([_n66],), _NI, dict(all66("inserted", {"Regular": {"changed": False}}), changed=False, inserted=False, reason="gone"), all_masters=True)
+_g66 = dict(_ins66, Bold=dict(_ins66["Bold"], synced_with_fontlab=False, composites_refresh={"called": False, "reason": "why", "master": "Bold"}))
+c66("80j one master's sync failed", "insert_nodes", ([_n66],), _NI, all66("inserted", _g66), all_masters=True, keep=("synced_with_fontlab", "composites_refreshed", "composites_note", "agent_instruction"))
+c66("80j2 only the first one's sync", "insert_nodes", ([_n66],), _NI, all66("inserted", dict(_ins66, Regular=dict(_ins66["Regular"], synced_with_fontlab=False))), all_masters=True, keep=("synced_with_fontlab",))
+_u66 = _st66(changed="unknown"); c66("80h2 Bold: not known", "insert_nodes", ([_n66],), _NI, _u66, all_masters=True, keep=("changed", "masters_changed"))
+s63._CHANGES.update(package=0, package_unsure=0); c66("80h3 counted", "insert_nodes", ([_n66],), _NI, dict(_st66(), changed="unknown"), all_masters=True, keep=("changed",)); print("     ", s63._CHANGES["package"], s63._CHANGES["package_unsure"]); c66("80h4 counted once", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66), all_masters=True, keep=("inserted",)); print("     ", s63._CHANGES["package"], s63._CHANGES["package_unsure"])
+c66("80k one master not marked", "insert_nodes", ([_n66],), _NI, all66("inserted", dict(_ins66, Regular=dict(_ins66["Regular"], fontlab_changed_mark={"called": False, "reason": "x"}))), all_masters=True, keep=("fontlab_changed_mark", "save_question_note"))
+c66("80l FontLab's master moved", "insert_nodes", ([_n66],), _NI, all66("inserted", _ins66, current_master_unchanged=False, current_master_note="It moved."), all_masters=True, keep=("current_master_unchanged", "current_master_note"))
+print("81 the seven tools:", all("all_masters (optional)" in getattr(srv, t).__doc__ and "unless all_masters is true" in getattr(srv, t).__doc__ for t in srv._ALL_TOOLS), len(srv._ALL_TOOLS), "| no other:", [n for n, f in vars(srv).items() if callable(f) and "all_masters (optional)" in (getattr(f, "__doc__", None) or "") and n not in srv._ALL_TOOLS], "| placeholder left:", [t for t in srv._ALL_TOOLS if "ALL_MASTERS_PARAM" in getattr(srv, t).__doc__], "| asks first:", "ask before the edit" in srv.ALL_MASTERS_NOTE)
+_O63.open = _open66

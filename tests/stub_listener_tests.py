@@ -8262,6 +8262,7 @@ print("2941a  call, after, state       :", d.get("call"), "| after", te_outline(
       "| nodes", (d.get("state_after") or {}).get("nodes"))
 print("2941b  sync, mark               :", d.get("synced_with_fontlab"), "| changed mark", d.get("fontlab_changed_mark"), "| repainted", d.get("display_refreshed"))
 te_empty_setup(); P72["widths"]["edpempty"] = 500.0     # as 2312d: the legacy view agrees, so the sync is confirmed and the mark made
+te("2940m an mx name: past the name check    ", QR + "mx3_a&go=yes"); te("2940n mx without a digit              ", QR + "mxa_a&go=yes"); te("2940o mx in another stage             ", QE + "stage=removecontour&contour=0&name=mx3_a&go=yes")
 te("2941c removeshape, the legacy view agrees", QR + "edpempty&go=yes", keys=("edited", "changed", "synced_with_fontlab", "fontlab_changed_mark"))
 te_empty_setup()
 d = te("2942 a shape holding a contour    ", QR + "edpb&go=yes", keys=EKR)
@@ -11424,6 +11425,30 @@ print("2962a  after                       :", adc_after(d))
 d = rmc("2963 both, the sync drops the shape", dict(R0, contours=[E(0, 4, 0, 0), E(1, 3, 50, 50)]), mode={"sync_drops_empty": 1}, legacy_empty=True)
 print("2963a  after / sync state / question:", adc_after(d), "|", d.get("state_after_sync"), "|", RCD["seen"][0][1].split("\n\n")[1])
 rmc("2963b both, an empty shape stays   ", dict(R0, contours=[E(0, 4, 0, 0), E(1, 3, 50, 50)]), legacy_empty=True)
+_b300 = dict(R0, contours=[E(0, 4, 0, 0), E(1, 3, 50, 50)])     # v0.300: the shape that FontLab's sync left (3588-3590) is removed by a call
+_c300 = lambda: [x for x in TC["calls"] if isinstance(x, tuple) and x[0] == "removeShape"]
+print("2963e the call, after the sync:", _c300())
+_r300 = TCLayer.removeShape
+def _f300(raises):
+    def f(s, sh, rec):
+        TC["calls"].append(("removeShape", "stub", rec))
+        if raises: raise RuntimeError("removeShape boom")
+    return f
+for _t, _f in (("does nothing", _f300(False)), ("raises", _f300(True))):
+    TCLayer.removeShape = _f
+    try: rmc("2963f removeShape " + _t, _b300, legacy_empty=True, keys=("removed", "changed", "glyph_empty", "mismatches")); print("      calls", _c300())
+    finally: TCLayer.removeShape = _r300
+class _L300:
+    def __init__(s, shapes): s.shapes, s.gone = shapes, []
+    def removeShape(s, sh, rec): s.gone.append((s.shapes.index(sh), rec))
+class _S300:
+    def __init__(s, n=0, comp=False, brush=False): s.n, s.comp, s.brush = n, comp, brush
+    def isComponent(s): return s.comp
+    def isComposite(s): return s.brush
+    def getContours(s): return None if s.n is None else [0] * s.n
+for _t, _sh, _i, _n in (("two of three", [_S300(), _S300(1), _S300()], [0, 2], 3), ("gone already", [_S300(1)], [0], 2), ("one not empty", [_S300(), _S300(1)], [0, 1], 2),
+                        ("a component", [_S300(comp=True)], [0], 1), ("a brush", [_S300(brush=True)], [0], 1), ("unreadable", [_S300(None)], [0], 1)):
+    _l = _L300(_sh); print("2963g", _t, ":", ns["_drop_emptied_shapes"](_l, _i, _n), "| calls", _l.gone)
 d = rmc("2963c one contour, the only one   ", {"name": "cpp1", "expected_contours": 1, "contours": [E(0, 4, 0, 0)]}, shapes=lambda: [_contour()],
         mode={"sync_drops_empty": 1}, legacy_empty=True)
 print("2963d  margins absent when empty   :", "margins" not in d, "| removed_contours", adc_after(d, "removed_contours"))
@@ -11461,13 +11486,86 @@ for tag, mode in (("2968a removeContour raises       ", {"remc_raises": 1}), ("2
     print("       before / expected / after  :", adc_after(d, "before"), "|", adc_after(d, "expected_after"), "|", adc_after(d))
 rmc("2968d the legacy view lags: not synced", R0, legacy=7)
 rmc("2968e an empty extra shape appears", R0, mode={"remc_extra_shape": 1})
-_srcrc = "\n".join(l for l in src[src.index("# POST /glyph/contours/remove (v0.210)"):src.index("# POST /glyph/component (v0.169)")].split("\n") if not l.lstrip().startswith("#"))
+_srcrc = "\n".join(l for l in src[src.index("# POST /glyph/contours/remove (v0.210)"):src.index("def _remove_contours_route(")].split("\n") if not l.lstrip().startswith("#"))
 _rcf = _srcrc[_srcrc.index("def remove_contours("):]
 print("2969 static scan of remove_contours: forbidden call syntax:",
-      _re83.findall(r"\.(?:update|save\w*|export\w*|close|release|removeGlyph|removeShape|removeAllShapes|clearContours|addShape|addContour|replaceShape|decomposite|ejectTo|activateBuilder|resetMetrics\w*|applyTransform)\s*\(|shapeBuilder|font\.update|resetInkBox", _srcrc.replace("base.update(", "")),
+      _re83.findall(r"\.(?:update|save\w*|export\w*|close|release|removeGlyph|removeAllShapes|clearContours|addShape|addContour|replaceShape|decomposite|ejectTo|activateBuilder|resetMetrics\w*|applyTransform)\s*\(|shapeBuilder|font\.update|resetInkBox", _srcrc.replace("base.update(", "")),
+      "| removeShape only in the helper, once:", _srcrc.count("layer.removeShape(s, False)") == 1 and "removeShape" not in _rcf,
       "| one removeContour call:", _srcrc.count("sd.removeContour(") == 1 and _srcrc.count(".removeContour(") == 2, "| the question before it:", _rcf.index("_ask_yes_no(") < _rcf.index("sd.removeContour("),
       "| read again after the Yes:", _rcf.count("_remove_contours_read(name, w,") == 2 and _rcf.count("_remove_contours_problems(before,") == 2,
       "| highest index first:", "gone = sorted({p[\"index\"] for p in picks}, reverse=True)" in _rcf)
+# ================= v0.297: one edit on every master (all_masters_edit); the real edit functions, one stub layer per master =================
+print("\n==== v0.297 all_masters: remove_contours ====")
+AM = {}
+def am_swap(m):
+    lay = P72["layers"][AM["name"]]
+    if AM["at"] is not None: AM["shapes"][AM["at"]] = lay._shapes
+    lay._shapes, AM["at"] = AM["shapes"][m], m
+def am_as(fn, *a):
+    am_swap(ns["_REQUEST_TARGET"]["master"] or AM["current"]); was, AM["inner"] = AM["inner"], True
+    try: return fn(*a)
+    finally: AM["inner"] = was
+def am_masters(w):
+    if AM["inner"]: return {"master": "x", "masters": ["x"], "count": 1}
+    if AM.get("mi"): return dict(AM["mi"])
+    t = ns["_REQUEST_TARGET"]["master"]; ms_ = list(AM["shapes"])
+    return dict({"master": t or AM["current"], "masters": ms_, "count": len(ms_)}, **({"current_master": AM["current"]} if t else {}))
+def am_state(w, a, masters):
+    out = {}
+    for m in masters:
+        ns["_REQUEST_TARGET"]["master"] = m; k = [[n["kind"] for n in c["nodes"]] for c in ns["_move_snapshot"](AM["name"])["contours"]]
+        out[m] = k
+    return {m: AM["states"].get(m) or ({"state": "match"} if out[m] == out[a] else {"state": "different", "nodes": [[len(c) for c in out[a]], [len(c) for c in out[m]]], "open_closed": []}) for m in masters if m != a}
+def am_run(path, payload):
+    m, chk = ns["_REQUEST_TARGET"]["master"], ns["_ALL_MASTERS"]["check"]; AM["log"].append(("check " if chk else "EDIT ") + str(m)); f = AM["fail"].get((m, chk))
+    if isinstance(f, Exception): raise f
+    if isinstance(f, tuple): return f
+    return am_as(AM["run"], path, payload)
+_am_keys = ("_move_snapshot", "_glyph_masters", "_match_state", "_all_run")
+def am(tag, path, payload, name, shapes, current="Regular", named=None, states=None, fail=None, mi=None, keys=(), show=True, direct=False):
+    AM.clear(); AM.update(name=name, shapes={m: list(v) for m, v in shapes.items()}, at=None, current=current, states=states or {}, log=[], fail=fail or {}, inner=False, mi=mi, run=ns["_all_run"])
+    saved = {k: ns[k] for k in _am_keys}
+    ns["_move_snapshot"] = lambda n, _f=saved["_move_snapshot"]: am_as(_f, n) if not AM["inner"] else _f(n)
+    ns.update(_glyph_masters=am_masters, _match_state=am_state, _all_run=am_run)
+    try:
+        if named or direct:
+            ns["_REQUEST_TARGET"]["master"] = named; code, d = ns["all_masters_edit"](path, dict(payload, name=name, all_masters=True)); code = str(code); d = json.loads(json.dumps(d))
+        else: code, d = sbpost(path, dict({"name": name, "all_masters": True}, **payload))
+        left = (dict(ns["_ALL_MASTERS"]), ns["_REQUEST_TARGET"]["master"])
+        after = {}
+        for m in AM["shapes"]:
+            if m in shapes:
+                ns["_REQUEST_TARGET"]["master"] = m; after[m] = [[(n["x"], n["y"]) + (("h",) if n["kind"] != "On" else ()) + (("s",) if n["smooth"] else ()) for n in c["nodes"]] for c in ns["_move_snapshot"](name).get("contours", [])]
+    finally:
+        ns.update(saved); ns["_REQUEST_TARGET"]["master"] = None
+    pm = d.get("per_master") or {}
+    print(tag, ":", code, {k: d.get(k) for k in ("open", "found", "inserted", "removed", "converted", "applied", "reordered", "changed", "read_from", "current_master", "masters", "already", "masters_differ", "master_refused", "stopped_at", "not_reached", "reason", "error") + tuple(keys) if k in d},
+          "| per master", {m: (r.get("changed"), len(r.get("mismatches") or [])) for m, r in pm.items()}, "| order", AM["log"], "| left over", left)
+    if show:
+        for m, v in after.items(): print("      ", m, v)
+    return d
+def am_two(dx=0): return [TCShape([te_contour([(x + (dx if i in (1, 2) else 0), *r) for i, (x, *r) in enumerate(TE_SQ)]), te_contour([(x + dx, *r) for x, *r in TE_TRI])])]
+def amr(tag, picks=None, expect=2, answer="yes", during=None, mode=None, **kw):
+    tls(lambda: am_two(), mode=mode); RCD.update(answer=answer, seen=[], during=during)
+    d = am(tag, "/glyph/contours/remove", {"expected_contours": expect, "contours": picks or [E(1, 3, 50, 50)], "dialog_seconds": 20}, "cpp1", kw.pop("shapes", None) or {"Regular": am_two(), "Bold": am_two(100), "Light": am_two(-20)}, **kw)
+    print("       asked", len(RCD["seen"]), "| dialog in the reply:", d.get("dialog"), "| Update", TE["updates"], "| forbidden", TE["forbidden"], "| user_declined", d.get("user_declined"), "| not_answered", d.get("not_answered"), "| dialog_error", d.get("dialog_error"))
+    return d
+d = amr("3748 the triangle, on every master"); print("       the question:", repr(RCD["seen"][0][1]), RCD["seen"][0][2:])
+amr("3748b both contours               ", [E(0, 4, 0, 0), E(1, 3, 50, 50)], mode={"sync_drops_empty": 1}); print("       the question:", repr(RCD["seen"][0][1]))
+amr("3748c the numbers of Bold          ", [E(1, 3, 150, 50)], named="Bold"); print("       the question:", repr(RCD["seen"][0][1]))
+for a in ("no", "not_answered", "unclear", "not_shown"): amr("3748d answered %-20s" % a, answer=a, show=False)
+def _am_edit(): AM["shapes"]["Light" if AM["at"] != "Light" else "Bold"][0].shapeData._contours[1].rows[0]["x"] += 5
+def _am_drop(): AM["shapes"]["Light"][0].shapeData._contours.pop(); am_swap("Regular")
+def _am_first(): AM["shapes"]["Regular"][0].shapeData._contours[1].rows[0]["x"] += 5
+amr("3748e another master moved meanwhile", during=_am_edit); amr("3748f a contour went on Light       ", during=_am_drop, show=False); amr("3748g the read one moved            ", during=_am_first, show=False)
+amr("3748h a wrong start: never asked    ", [E(1, 3, 51, 50)], show=False)
+amr("3748i more than twelve masters      ", shapes={"M%d" % i: am_two(i) for i in range(14)}, current="M0", show=False); print("       the question:", repr(RCD["seen"][0][1]))
+def _am_one(): AM["mi"] = {"master": "Regular", "masters": ["Regular"], "count": 1}
+amr("3748j one master left meanwhile     ", during=_am_one, show=False)
+def _am_gone(): ns["_find_glyph"] = lambda f, n: None
+_am_fg = ns["_find_glyph"]; amr("3748k the glyph went meanwhile      ", during=_am_gone, show=False); ns["_find_glyph"] = _am_fg
+amr("3748l Bold fails after the Yes      ", fail={("Bold", False): (200, {"removed": False, "changed": True, "reason": "differs"})}, keys=("before",))
+RCD.update(answer="yes", seen=[], during=None)
 print("2969a route documented:", "POST /glyph/contours/remove" in src, "| dispatched:", 'if path == "/glyph/contours/remove":' in src, "| mark title:",
       ns["_MARK_TITLES"].get("remove_contours"), "| guard kind full:", "remove_contours" in ns["_GUARD_FULL_KINDS"], "| activity kind:",
       ns["_ACT_WRITES"].get("/glyph/contours/remove"), "| the delete question unchanged:", repr(ns["_deletion_text"]("x"))[:60])
@@ -15623,7 +15721,8 @@ class NNContour(TEContour):
     def paramT1(s): return "n/a" if TE["mode"].get("t1_unreadable") else float(len(_nn_ons(s)) - (0 if s._closed else 1))
     def getT(s, node):
         if TE["mode"].get("gett_raises"): raise RuntimeError("getT boom")
-        return float(_nn_ons(s).index(next(i for i, r in enumerate(s.rows) if r is node._r)))
+        t = _nn_ons(s).index(next(i for i, r in enumerate(s.rows) if r is node._r))
+        return float(t if s._closed else min(t, len(_nn_ons(s)) - 2))     # live 3583: the last node of an open contour gives the t of the one before it
     def convertTtoEx(s, t): return t * 10.0
     def findNearest(s, p):
         TE["calls"].append(("findNearest", p.x(), p.y()) if callable(getattr(p, "x", None)) else ("findNearest", p.x, p.y))
@@ -15837,7 +15936,7 @@ en("3419 insert, fractions stay        ", ENI, [1], name="edpF")
 en("3420 insert, in the wrong place    ", ENI, [0], mode={"insert_shift": 0.25}); en("3420a insert, 0.4 off, a fraction ", ENI, [0], mode={"insert_shift": 0.001}); en("3421 insert, nothing happens       ", ENI, [0], mode={"insert_noop": 1})
 en("3422 insert raises                 ", ENI, [0], mode={"insert_raises": 1}); en("3423 insert, old smooth flags change", ENI, [0], mode={"insert_unsmooths": 1}, after=False)
 en("3424 insert, getT unreadable       ", ENI, [0, 1], mode={"gett_raises": 1}); en("3425 insert, paramT1 unreadable    ", ENI, [0, 5], mode={"t1_unreadable": 1})
-en("3426 insert, open contour          ", ENI, [1], name="edpO"); en("3427 insert, end of an open contour", ENI, [5], name="edpO")
+en("3426 insert, open contour          ", ENI, [1], name="edpO"); en("3426b insert, its last segment      ", ENI, [4], name="edpO"); en("3426c and all three at once        ", ENI, [0, 1, 4], name="edpO"); en("3426d paramT1 unreadable           ", ENI, [4], name="edpO", mode={"t1_unreadable": 1}); en("3427 insert, end of an open contour", ENI, [5], name="edpO")
 en("3428 insert, from a control point  ", ENI, [2]); en("3429 insert, a segment 1 unit long ", ENI, [0], name="edp1"); en("3430 insert, a lone handle         ", ENI, [0], name="edpQ")
 for _p, _n in ((ENI, "insert"), (ENR, "remove")):
     en(f"3431 {_n}, a wrong position       ", _p, [(1, {"at": {"x": 401, "y": 0}})]); en(f"3432 {_n}, a wrong node count     ", _p, [(1, {"node_count": 7})])
@@ -16050,6 +16149,46 @@ for _r in ({"open": True, "converted": True}, {"open": True, "converted": False,
 print("3562 log line, smooth           :", ns["_act_describe_write"](CSS, {"name": "a", "nodes": [1]}, 200, {"open": True, "applied": True}),
       "| titles:", ns["_MARK_TITLES"].get("convert_segments"), "/", ns["_MARK_TITLES"].get("set_smooth"), "| guard full:", all(k in ns["_GUARD_FULL_KINDS"] for k in ("convert_segments", "set_smooth")))
 print("3563 forbidden over the block   :", sorted(set(TE_ALL_FORBIDDEN)))
+print("\n==== v0.297 all_masters: the node and contour tools ====")
+def am_d(w=400, smooth=False): return [TEShape([nn_contour([(0, 0), (w, 0, True, True) if smooth else (w, 0), (w + 40, 80, False), (w + 40, 240, False), (w, 320), (0, 320)])])]
+def am_p(node, w=400, y=0, **k): return dict({"contour": 0, "node_count": 6, "node": node, "at": {"x": w if node in (1, 4) else 0, "y": y}}, **k)
+def am_c(w=400, **k): return dict({"index": 0, "node_count": 6, "start": {"x": 0, "y": 0}}, **k)
+AM3 = lambda: {"Regular": am_d(), "Bold": am_d(600), "Light": am_d(200)}
+def ama(tag, path, picks, shapes=None, mode=None, **kw):
+    nn_setup(mode=dict({"reverse_keeps_start": 1}, **(mode or {}))); body = {"nodes": picks} if "/nodes/" in path else {"expected_contours": 1, "contours": picks}
+    d = am(tag, path, body, "edpD", shapes or AM3(), **kw); print("       calls", TE["calls"], "| marks", len(TE["marks"]), "| forbidden", TE["forbidden"]); return d
+_IN = [am_p(0, fraction=0.5)]
+ama("3749 insert_nodes                 ", ENI, _IN); ama("3749b remove_nodes                ", ENR, [am_p(4, y=320)]); ama("3749c convert_segments            ", CSC, [am_p(1, to="line")]); ama("3749d the closing line, to a curve", CSC, [dict(am_p(5), at={"x": 0, "y": 320}, to="curve")])
+ama("3749e set_smooth                  ", CSS, [am_p(1, smooth=True)]); ama("3749f reverse_contours            ", "/glyph/contours/reverse", [am_c()]); ama("3749g set_start_point             ", "/glyph/contours/start", [am_c(node=4, at={"x": 400, "y": 320})])
+ama("3750 the numbers of Bold, named    ", CSC, [am_p(1, 600, to="line")], named="Bold"); ama("3750b Bold named, Regular's numbers", CSC, [am_p(1, 400, to="line")], named="Bold", show=False); ama("3750c Bold's numbers, none named    ", CSC, [am_p(1, 600, to="line")], show=False)
+ama("3750d Bold is FontLab's            ", CSC, [am_p(1, 600, to="line")], current="Bold", show=False)
+_sm = {"Regular": am_d(), "Bold": am_d(600, True), "Light": am_d(200)}
+ama("3751 smooth on Bold already        ", CSS, [am_p(1, smooth=True)], shapes=_sm); ama("3751b smooth on the one read        ", CSS, [am_p(1, 600, smooth=True)], shapes={"Regular": am_d(), "Bold": am_d(600, True)}, named="Bold")
+ama("3751c so on all of them            ", CSS, [am_p(1, smooth=False)], show=False); ama("3751d two nodes, one so already     ", CSS, [am_p(1, smooth=True), am_p(4, y=320, smooth=True)], shapes=_sm)
+ama("3751e already so, a wrong place     ", CSS, [am_p(1, 401, smooth=True)], shapes={"Regular": am_d(400, True), "Bold": am_d(600)}, show=False); ama("3751f already so: a control point   ", CSS, [dict(am_p(2, y=80, smooth=False), at={"x": 440, "y": 80})], show=False)
+nn_setup(); print("3751g without all_masters: refused  :", {k: v for k, v in sbpost(CSS, {"name": "edpD", "nodes": [am_p(1, smooth=False)]})[1].items() if k in ("applied", "reason", "check_passed")})
+for _st in ({"state": "different", "nodes": [[6], [7]], "open_closed": []}, {"state": "line_against_curve", "contours": [0]}, {"state": "match", "start": [0]}, {"state": "match", "direction": [0]}, {"state": "match", "order": [[0, 1]]}, {"state": "not_drawn"}, {"state": "unknown", "reason": "x"}):
+    ama("3752 Bold %-26s" % " ".join(str(v) for v in _st.values() if not isinstance(v, list))[:26], ENI, _IN, states={"Bold": _st}, show=False)
+_nar = lambda: {"Regular": am_d(), "Bold": am_d(600), "Light": am_d(1)}
+ama("3753 Light cannot take it          ", ENI, _IN, shapes=_nar()); ama("3753b two would be refused: the first", ENI, _IN, shapes={"Regular": am_d(), "Bold": am_d(1), "Light": am_d(1)}, show=False); ama("3753c the read one cannot           ", ENI, [am_p(0, fraction=0.5)], shapes={"Regular": am_d(1), "Bold": am_d(600)}, show=False)
+ama("3753d a control point               ", ENI, [dict(am_p(2, y=80, fraction=0.5), at={"x": 440, "y": 80})], show=False, keys=("problems",)); ama("3753e the form: HTTP 400            ", ENI, [am_p(0)], show=False); ama("3753f a check raises                ", ENI, _IN, fail={("Bold", True): RuntimeError("boom")}, show=False)
+ama("3753g a check gives nothing         ", ENI, _IN, fail={("Bold", True): (200, {})}, show=False); ama("3753h a contour that is not there   ", ENI, [dict(_IN[0], contour=3)], show=False)
+_no = lambda ch: (200, {"inserted": False, "changed": ch, "reason": "differs", "mismatches": ["m"]})
+ama("3754 Bold differs after its edit    ", ENI, _IN, fail={("Bold", False): _no(True)}, keys=("before",)); ama("3754b Regular refuses, unchanged     ", ENI, _IN, fail={("Regular", False): _no(False)}, keys=("before",), show=False); ama("3754c Bold refuses, unchanged        ", ENI, _IN, fail={("Bold", False): _no(False)}, keys=("before",), show=False)
+ama("3754d Bold raises                    ", ENI, _IN, fail={("Bold", False): RuntimeError("boom")}, keys=("before",), show=False); ama("3754e Regular: HTTP 500             ", ENI, _IN, fail={("Regular", False): (500, {"error": "boom"})}, keys=("before",), show=False); ama("3754f Light, the last                ", ENI, _IN, fail={("Light", False): _no("unknown")}, show=False)
+ama("3754h Bold is so already, Regular fails", CSS, [am_p(1, smooth=True)], shapes={"Regular": am_d(), "Bold": am_d(600, True), "Light": am_d(200)}, fail={("Regular", False): (200, {"applied": False, "changed": True, "reason": "differs"})}, show=False)
+_ok = {"inserted": True, "changed": True}; ama("3754i the sync of the first failed", ENI, _IN, fail={("Regular", False): (200, dict(_ok, synced_with_fontlab=False))}, keys=("synced_with_fontlab",), show=False)
+ama("3755j one master, so already: refused as without the flag", CSS, [am_p(1, smooth=False)], shapes={"Regular": am_d()}, show=False)
+ama("3754g a refusal without \"changed\"    ", ENI, _IN, fail={("Regular", False): (200, {"inserted": False, "reason": "gone"})}, show=False)
+ama("3755 one master: the plain edit       ", CSC, [am_p(1, to="line")], shapes={"Regular": am_d()}, show=False); ama("3755b the masters unreadable           ", ENI, _IN, mi={"error": "no masters"}, show=False)
+_am_w = ns["_modern_wrapper"]; ns["_modern_wrapper"] = lambda g, f: 1 / 0; ama("3755c the glyph unreachable            ", ENI, _IN, show=False); ns["_modern_wrapper"] = _am_w
+nn_setup(); print("3755d no such glyph                :", sbpost(ENI, {"name": "nope", "nodes": _IN, "all_masters": True})); print("3755e an empty name                 :", sbpost(ENI, {"name": " ", "nodes": _IN, "all_masters": True})); nn_setup(count=0); _am_of = ns["_open_font"]; ns["_open_font"] = lambda: None; print("3755f no font                       :", sbpost(ENI, {"name": "edpD", "nodes": _IN, "all_masters": True})); ns["_open_font"] = _am_of
+nn_setup(); print("3755g not a bool                    :", [sbpost(ENI, {"name": "edpD", "nodes": _IN, "all_masters": v}) for v in (1, "true", None)]); _d = sbpost(ENI, {"name": "edpD", "nodes": _IN, "all_masters": False})[1]; print("3755h false: the plain edit          :", _d.get("inserted"), "all_masters" in _d)
+print("3755i other routes                  :", [sbpost(p, {"name": "edpD", "all_masters": True})[0] for p in ("/glyph/move", "/glyph/contours/replace", "/glyph/contours/add")], "| not JSON:", ns["_route"]("POST", ENI, b'{"all_masters"').split(b"\r\n")[0].decode(), "| a list:", ns["_route"]("POST", ENI, b'["all_masters"]').split(b"\r\n")[0].decode())
+_am_rep = ns["_target_master_report"]; ns["_target_master_report"] = lambda: {"current_master_unchanged": True}; ama("3756 the current master read again   ", CSC, [am_p(1, to="line")], show=False, keys=("current_master_unchanged",)); ns["_target_master_report"] = _am_rep
+_d = {"open": True, "all_masters": True, "masters": ["R", "B"], "inserted": True, "changed": True}; print("3757 the lines:", ns["_act_describe_write"](ENI, {"name": "a", "nodes": [1]}, 200, _d), ns["_act_describe_write"](ENI, {"name": "a", "nodes": [1]}, 200, dict(_d, inserted=False, reason="x")), ns["_act_describe_write"](ENI, {"name": "a", "nodes": [1]}, 200, dict(_d, synced_with_fontlab=False)), "| verdicts", [ns["_change_verdict"](ENI, 200, dict(_d, changed=c)) for c in (True, "unknown", False)])
+_s297 = src[src.index("# v0.297: one edit on every master (the user's design"):src.index("# POST /glyph/component (v0.169) - add_component")]
+print("3758 routes", sorted(ns["_ALL_TOOLS"]) == sorted(r for r in ns["_ALL_TOOLS"] if r in ns["_MATCH_ROUTES"] and ("POST", r) in ns["_TARGET_ROUTES"]), len(ns["_ALL_TOOLS"]), "| flags:", {t: ns["_NODES_FLAG"].get(t, ns["_EDIT_DONE"][t]) == f for t, _k, f in ns["_ALL_TOOLS"].values() if _k == "nodes"}, "| never:", [x for x in ("Update(", ".save", "setActive", "applyTransform", "eval(", "activeLayer", ".findLayer(") if x in _s297])
 del TENode.smooth; TENode.convertToLine = _cs_old[0]
 for _c, _a, _v in ((TEShape, "transform", _cs_old[1]), (TENode, "isCurve", _cs_old[2])):
     if _v is None: delattr(_c, _a)
@@ -16658,3 +16797,297 @@ print("3714 never called:", [x for x in ("font.update(", ".save", "setActive(", 
 ns.update(_fo_saved)
 if _fo_mod is None: _sys286.modules.pop("fontlab", None)
 else: _sys286.modules["fontlab"] = _fo_mod
+
+# ================= v0.291, v0.292: kerning groups, removals and class sides on a named master that is not current =================
+print("\n==== v0.291 kerning groups on a named master ====")
+KM = {}
+_KM_MODE = {"left": "KernLeft", "right": "KernRight", "both": "KernBothSide"}
+class KMGroups:
+    def __init__(s, m): s._m = m
+    def __len__(s): return len(KM["groups"][s._m])
+    def __getattr__(s, n): KM["log"].append(("FORBIDDEN group", n)); raise AttributeError(n)
+    def items(s):
+        if KM["cfg"].get("unread") == s._m or (KM["cfg"].get("unread_after") == s._m and KM["wrote"]): raise RuntimeError("items boom")
+        return [(n, (list(g[1]), _KM_MODE.get(g[0], g[0]))) for n, g in KM["groups"][s._m].items()]
+    def _spoil(s, what):
+        KM["log"].append((what, s._m)); KM["wrote"] = True
+        if KM["cfg"].get("spoil") == "group": KM["groups"]["Regular"]["gL"] = ("left", ["mx28a"])
+        if KM["cfg"].get("spoil") == "table": KM["table"]["Regular"][(("mx28a", False), ("mx28a", False))] = 1.0
+        if KM["cfg"].get("spoil") == "master": KM["current"] = "Bold"
+    def __setitem__(s, k, v):
+        s._spoil("assign " + k); KM["groups"][s._m][k] = ({w: q for q, w in _KM_MODE.items()}[v[1]], list(v[0]))
+    def rename(s, a, b):
+        s._spoil(f"rename {a} {b}"); G, T = KM["groups"][s._m], KM["table"][s._m]
+        if KM["cfg"].get("ignore"): return None
+        G[b] = G.pop(a)
+        for k in [k for k in T if (a, True) in k]: T[tuple((b, True) if x == (a, True) else x for x in k)] = T.pop(k)
+        return True
+    def remove(s, a, *more):
+        s._spoil(f"remove {a} {more}"); T = KM["table"][s._m]
+        if KM["cfg"].get("ignore"): return None
+        KM["groups"][s._m].pop(a)
+        for k in [k for k in T if (a, True) in k]: T.pop(k)
+class KMKern:
+    def __init__(s, m): s._m = m
+    def __len__(s): return len(KM["table"][s._m])
+    def __getattr__(s, n): KM["log"].append(("FORBIDDEN kerning", n)); raise AttributeError(n)
+    @property
+    def groups(s): return KMGroups(s._m)
+    def get(s, k): return KM["table"][s._m].get(k)
+    def set(s, k, v): KMGroups(s._m)._spoil("set"); KM["table"][s._m][k] = v
+    def remove(s, k): KMGroups(s._m)._spoil("unset"); KM["table"][s._m].pop(k, None)
+class KMPkg:
+    fgId = 77; masters = ["Regular", "Bold"]; path = ""; upm = 1000
+    def isNull(s): return False
+    @property
+    def master(s): return KM["current"]
+    def kerning(s, m): return KMKern(m)
+    def getAllGroups(s):       # FontLab's class list: the CURRENT master's groups, and the OpenType classes
+        if KM["cfg"].get("list_raise"): raise RuntimeError("list boom")
+        return [(True, n, 900 + i, 0, list(g[1])) for i, (n, g) in enumerate(KM["groups"][KM["current"]].items())] + [(False, "otc", 5, 0, ["mx28a"])]
+class KMGlyph:
+    def __init__(s, n): s.name = n; s.kerningLeft = s.kerningRight = 999
+class KMWs:
+    currentPackage = KMPkg()
+    def packages(s): return [KMWs.currentPackage]
+_km_ws = KMWs()
+_km_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flWorkspace", "flItems")]
+_km_keep = {k: ns[k] for k in ("_mark_through_first", "_confirm_group_removal", "_change_log_note", "_activity_note")}
+def km_setup( names="abcdefgh", path="", current="Regular", answer="yes", **cfg):
+    KM.update(cfg=cfg, log=[], wrote=False, current=current, dialogs=[], refreshes=0)
+    KM["groups"] = {"Regular": {"gL": ("left", ["mx28a", "mx28b"]), "gR": ("right", ["mx28c", "mx28d"]), "gOnlyR": ("left", ["mx28e"])},
+                    "Bold": {"gL": ("left", ["mx28a", "mx28b", "mx28g"]), "gR": ("right", ["mx28c", "mx28d"]), "gB": ("left", ["mx28a", "mx28h"])}}
+    KM["table"] = {"Regular": {(("gL", True), ("gR", True)): -60.0, (("mx28e", False), ("mx28f", False)): -20.0},
+                   "Bold": {(("gL", True), ("gR", True)): -80.0, (("mx28e", False), ("mx28f", False)): -30.0}}
+    KM["groups"]["Bold"].update(cfg.get("extra", {}))
+    gl = [KMGlyph(n) for n in [".notdef"] + ["mx28" + c for c in names] + list(cfg.get("more", ()))]
+    font = type("KMFont", (), {"glyphs": gl, "path": path, "info": type("I", (), {"familyName": "KM", "styleName": "Regular"})()})()
+    for m in _tf_mods:
+        m.CountFonts = lambda: 1; m.CurrentFont = lambda: font; m.flWorkspace = type("W", (), {"instance": staticmethod(lambda: _km_ws)})
+        m.flItems = type("FI", (), {"notifyPackageContentUpdated": staticmethod(lambda p: KM.update(refreshes=KM["refreshes"] + 1))})
+    ns["_mark_through_first"] = lambda f, c, how: {"called": True, "via_glyph": c[0]}
+    ns["_confirm_group_removal"] = lambda text, seconds=45: KM["dialogs"].append(text) or {"answer": answer, "seconds": seconds}
+    ns["_change_log_note"] = ns["_activity_note"] = lambda *a, **k: None
+def km(tag, route, body, target="Bold", keys=None, state=True, **kw):
+    km_setup(**kw); was = json.dumps([KM["groups"]["Regular"], str(KM["table"]["Regular"])]); st, r = mt_send("POST", "/kerning/" + route, body, target)
+    show = r if keys is None else {k: r[k] for k in keys if k in r}
+    print(tag, ":", st, show, "| calls", KM["log"], "| dialogs", len(KM["dialogs"]))
+    if state: print("       Bold:", KM["groups"]["Bold"], {str(k): v for k, v in KM["table"]["Bold"].items()}, "| Regular as before:", was == json.dumps([KM["groups"]["Regular"], str(KM["table"]["Regular"])]))
+    return r
+_KMV = ("error", "target_master_refused", "master", "current_master", "verified", "renamed", "removed", "changed", "reason", "group_after", "id_before", "id_after",
+        "other_masters_unchanged", "other_masters_changed", "current_master_unchanged", "current_master_note", "fontlab_caught_up")
+_KMR = [("groups", {"all_groups": True}), ("remove", {"pairs": [["mx28e", "mx28f"]]}), ("group/rename", {"group": "gL", "new_name": "gL2"}), ("group/remove", {"group": "gL", "pairs": "keep"}),
+        ("group/create", {"group": "gN", "side": "left", "glyphs": ["mx28f"]}), ("group/members", {"group": "gL", "add": ["mx28f"]}), ("set", {"pairs": [["@gL", "@gR", -90]]})]
+for p, b in _KMR: km("3720 a saved font with a real glyph " + p.ljust(13), p, b, more=("A",), path="C:/x.vfc", keys=("error", "verified", "renamed", "removed", "set_count", "removed_count", "group_count", "other_masters_unchanged"), state=False)
+r = km("3721 every group of Bold", "groups", {"all_groups": True}, keys=("master", "current_master", "group_count", "cross_check", "groups"))
+km("3721b named groups      ", "groups", {"groups": ["gL", "gOnlyR", "otc"], "glyphs": ["mx28a", "mx28e"]}, keys=("groups", "glyphs"))
+km("3721c Regular, named, is current: both sources", "groups", {"groups": ["gL", "gB"]}, target="Regular", keys=("cross_check", "groups"), state=False)
+km("3721d a side not known  ", "groups", {"groups": ["gO"]}, extra={"gO": ("Odd", ["mx28f"])}, keys=("groups",), state=False)
+km("3721e the class list fails", "groups", {"groups": ["gL"]}, list_raise=True, keys=("cross_check", "groups"), state=False)
+print("--- edits")
+km("3722 add a member       ", "group/members", {"group": "gL", "add": ["mx28f"]}, keys=_KMV)
+km("3722b a group of Regular only", "group/members", {"group": "gOnlyR", "add": ["mx28f"]}, keys=_KMV)
+km("3722c a conflict on Bold", "group/members", {"group": "gB", "add": ["mx28b"]}, keys=("error", "conflicts"))
+km("3722d no conflict there: in a group of Regular only", "group/members", {"group": "gB", "add": ["mx28e"]}, keys=_KMV)
+km("3722e moved out of gL   ", "group/members", {"group": "gB", "add": ["mx28b"], "existing": "move"}, keys=("verified", "moved", "other_masters_unchanged"))
+km("3723 create gN          ", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28f"]}, keys=_KMV)
+km("3723b a name Regular has", "group/create", {"group": "gOnlyR", "side": "left", "glyphs": ["mx28f"]}, keys=_KMV)
+km("3723c an OpenType class's name", "group/create", {"group": "otc", "side": "left", "glyphs": ["mx28f"]}, keys=("error",))
+km("3723d a name Bold has   ", "group/create", {"group": "gB", "side": "right", "glyphs": ["mx28f"]}, keys=("error",))
+km("3723e the class list fails: refused", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28f"]}, list_raise=True, keys=("error",))
+km("3724 rename gL          ", "group/rename", {"group": "gL", "new_name": "gL2"}, keys=_KMV)
+km("3724b onto a name of Regular only", "group/rename", {"group": "gB", "new_name": "gOnlyR"}, keys=("renamed", "error"))
+km("3724c onto a name of Bold", "group/rename", {"group": "gL", "new_name": "gB"}, keys=("error",))
+km("3724d FontLab ignores it", "group/rename", {"group": "gL", "new_name": "gL2"}, ignore=True, keys=_KMV)
+km("3725 remove gL, delete  ", "group/remove", {"group": "gL", "pairs": "delete"}, keys=_KMV); print("       the question:", KM["dialogs"][0].split("(Kerning")[0])
+km("3725b No                ", "group/remove", {"group": "gL", "pairs": "delete"}, answer="no", keys=("removed", "user_declined"))
+km("3725c FontLab ignores it", "group/remove", {"group": "gL", "pairs": "delete"}, ignore=True, keys=_KMV)
+print("--- pairs")
+_KMP = ("error", "set_count", "removed_count", "no_entry_count", "table_size_before", "table_size_after", "other_masters_unchanged", "current_master_unchanged")
+km("3726 remove a glyph pair", "remove", {"pairs": [["mx28e", "mx28f"]]}, keys=_KMP)
+r = km("3726b remove a class entry", "remove", {"pairs": [["@gL", "@gR"]]}, keys=_KMP); print("       sample:", r["results"][0]["sample"], r["results"][0]["status"])
+r = km("3727 a class value on gB, only on Bold", "set", {"pairs": [["@gB", "@gR", -44]]}, keys=_KMP); print("       sample (mx28a is in two left groups):", r["results"][0]["sample"], r["results"][0]["sample_verdict"])
+r = km("3727b every member in two groups", "set", {"pairs": [["@gB", "@gR", -44]]}, extra={"gB": ("left", ["mx28a"])}, keys=_KMP); print("       :", r["results"][0]["sample"], r["results"][0]["sample_verdict"])
+km("3727c a group of Regular only", "set", {"pairs": [["@gOnlyR", "@gR", -44]]}, keys=("error",))
+km("3727d an OpenType class ", "set", {"pairs": [["@otc", "@gR", -44]]}, keys=("error",)); km("3727e a right group on the left", "set", {"pairs": [["@gR", "@gR", -44]]}, keys=("error",))
+km("3727f glyph pairs: no comparison", "set", {"pairs": [["mx28e", "mx28f", -31]]}, more=("A",), keys=_KMP)
+km("3727g two groups the other way, a both group", "set", {"pairs": [["@gBo", "@gBo", -5]]}, extra={"gBo": ("both", ["mx28c", "mx28a", "mx28f"])}, keys=_KMP)
+print("--- another master changes, or cannot be read")
+for tag, p, b in (("members", "group/members", {"group": "gL", "add": ["mx28f"]}), ("create", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28f"]}), ("rename", "group/rename", {"group": "gL", "new_name": "gL2"}),
+                  ("remove", "group/remove", {"group": "gL", "pairs": "delete"}), ("pairs", "remove", {"pairs": [["mx28e", "mx28f"]]}), ("class", "set", {"pairs": [["@gL", "@gR", -90]]})):
+    _kk = ("error", "verified", "renamed", "removed", "removed_count", "set_count", "changed", "reason", "other_masters_unchanged", "other_masters_changed")
+    for c in ("group", "table"): km(f"3728 {tag}, Regular's {c} changes", p, b, spoil=c, keys=_kk, state=False)
+    km(f"3728b {tag}, Regular unreadable before", p, b, unread="Regular", keys=_kk, state=False); km(f"3728c {tag}, unreadable after", p, b, unread_after="Regular", keys=_kk, state=False)
+km("3728d FontLab's master moves: told, not blocked", "group/rename", {"group": "gL", "new_name": "gL2"}, spoil="master", keys=("renamed", "current_master_unchanged", "current_master_note"), state=False)
+print("--- the current master, named or not: as before")
+for tg in ("Regular", None):
+    km(f"3729 rename, target {tg}", "group/rename", {"group": "gL", "new_name": "gL2"}, target=tg, keys=_KMV + ("master_unconfirmed",), state=False)
+    km(f"3729b class value, target {tg}", "set", {"pairs": [["@gL", "@gR", -61]]}, target=tg, keys=_KMP + ("master_unconfirmed",), state=False)
+print("3730 nothing forbidden:", [c for c in KM["log"] if "FORBIDDEN" in c[0]], "| on trial:", ns["_TARGET_TRIAL_ROUTES"], "| routes that take a master:", len(ns["_TARGET_ROUTES"]),
+      "| no setMaster:", "setMaster(" not in "\n".join(l.split("#")[0] for l in src[src.index("class _KgrOneSource"):src.index("_KERN_CLASS_SOURCES = (")].splitlines()))
+_KMO = {"open": True, "master_requested": "Bold", "current_master": "Regular"}
+print("3731 OUTPUT:", _aw(_RN, {"group": "gL"}, 200, dict(_KMO, renamed=True, new_name="gL2", id_before=None, id_after=None, fontlab_caught_up={"not_applicable": True})))
+print("3731b      :", _aw("/kerning/remove", {"pairs": [["a", "b"]]}, 200, dict(_KMO, results=[{"left": "a", "right": "b", "removed": True, "before": {"value": -5}, "after": {"value": 0}}])),
+      _aw("/kerning/remove", {"pairs": [["a", "b"], ["a", "c"]]}, 200, dict(_KMO, results=[{"removed": True}, {"status": "no entry"}])), _aw("/kerning/remove", {"pairs": [["a", "b"]]}, 200, dict(_KMO, results=[{"left": "a", "right": "b", "status": "no entry"}])))
+ns.update(_km_keep); NT(None)
+for m, a, v in _km_saved:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
+
+# ================= v0.293: /debug/trycompat, one flLayer.isCompatible between two masters (research) =================
+print("\n==== v0.293 /debug/trycompat ====")
+TC = {}
+class TCNode:
+    isOn, isCurve, smooth = True, False, False
+    def __init__(s, p): s.x, s.y = p
+class TCContour:
+    closed = True
+    def __init__(s, p): s.p = p
+    def nodesCount(s): return len(s.p)
+    def getNodeAt(s, i): return TCNode(s.p[i])
+class TCLayer:
+    advanceWidth = 500.0
+    def __init__(s, n, cs): s.name, s.cs = n, cs
+    shapes = property(lambda s: [])
+    autoLayer, recipe = False, None
+    def getContours(s): return [TCContour(c) for c in s.cs] if TC.get("unread") != s.name or (TC.get("unread_after") and not TC["calls"]) else None
+    def __getattr__(s, n): TC["calls"].append(("FORBIDDEN", n)); raise AttributeError(n)
+    def isCompatible(s, other, strong):
+        TC["calls"].append((s.name, other.name, strong))
+        if TC.get("raises"): raise RuntimeError("compat boom")
+        if TC.get("moves"): s.cs = [[(9, 9)]]
+        if TC.get("activates"): TC["active"] = "Bold"
+        return TC.get("answer", [len(c) for c in s.cs] == [len(c) for c in other.cs])
+class TCW:
+    def findLayer(s, m): return TC["L"].get(m)
+    activeLayer = property(lambda s: TC["L"][TC["active"]])
+class TCFont: path = property(lambda s: TC["path"])
+_tc_saved = {k: ns[k] for k in ("_open_font", "_find_glyph", "_modern_wrapper", "_glyph_masters")}
+_tc_count = getattr(ns["fl"], "CountFonts", None)
+ns["_open_font"] = lambda: TCFont() if TC.get("font", True) else None
+ns["_find_glyph"] = lambda f, n: n if n == "mx1a" else None
+ns["_modern_wrapper"] = lambda g, f: (TCW(), "built")
+ns["_glyph_masters"] = lambda w: {"master": "Regular", "masters": ["Regular", "Bold", "Light"], "count": 3}
+_TCS = [(0, 0), (10, 0), (10, 10), (0, 10)]
+def tc(tag, q="name=mx1a&a=Regular&b=Bold&strong=0&go=yes", bold=None, count=1, calls=0, **kw):
+    TC.clear(); TC.update(dict(dict(calls=[], path="", active="Regular"), **kw))
+    TC["L"] = {"Regular": TCLayer("Regular", [_TCS]), "Bold": TCLayer("Bold", [_TCS] if bold is None else bold)}
+    if kw.get("instance"): TC["L"]["#instance"] = TCLayer("#instance", [])
+    ns["fl"].CountFonts = lambda: count; ns["_COMPAT"]["calls"] = calls
+    st, d = call("/debug/trycompat?" + q); times = [type(d.pop(k, None)).__name__ for k in ("call_ms", "read_ms")]
+    print(tag, ":", st, d, "| times", times, "| calls", TC["calls"], "| counted", ns["_COMPAT"]["calls"])
+_TCQ = "name=mx1a&a=Regular&b=Bold&strong="
+tc("3732 alike, not strong     "); tc("3732b alike, strong, the other way", "name=mx1a&a=Bold&b=Regular&strong=1&go=yes"); tc("3732c a node more           ", bold=[_TCS + [(0, 5)]])
+tc("3732d an empty master      ", bold=[]); tc("3732e #instance present     ", instance=True)
+for tag, q in (("3733a no go        ", _TCQ + "0"), ("3733b go must be yes", _TCQ + "0&go=Yes"), ("3733c strong missing", "name=mx1a&a=Regular&b=Bold&go=yes"), ("3733d strong=2     ", _TCQ + "2&go=yes"),
+               ("3733e a real glyph ", "name=A&a=Regular&b=Bold&strong=0&go=yes"), ("3733f one master twice", "name=mx1a&a=Bold&b=Bold&strong=0&go=yes"), ("3733g b missing    ", "name=mx1a&a=Bold&strong=0&go=yes"),
+               ("3733h no such master", "name=mx1a&a=Regular&b=Black&strong=0&go=yes"), ("3733i no layer there", "name=mx1a&a=Regular&b=Light&strong=0&go=yes"), ("3733j no such glyph", "name=mx9&a=Regular&b=Bold&strong=0&go=yes")): tc(tag, q)
+tc("3734a a saved font       ", path="C:/x.vfc"); tc("3734b two fonts          ", count=2); tc("3734c no font open       ", count=0); tc("3734d count unreadable   ", count="1"); tc("3734e no current font    ", font=False)
+tc("3734f the last call      ", calls=ns["_COMPAT_MAX"] - 1); tc("3734g the cap            ", calls=ns["_COMPAT_MAX"]); tc("3734h a layer unreadable  ", unread="Bold")
+tc("3735a the call raises    ", raises=True); tc("3735b not a bool         ", answer=1); tc("3735c None               ", answer=None)
+tc("3735d the call moves nodes", moves=True); tc("3735e the active layer moves", activates=True); tc("3735f unreadable afterwards", unread="Bold", unread_after=True)
+_s293 = src[src.index("_COMPAT = {"):src.index("# /debug/tryfollow (v0.286) - RESEARCH")]
+print("3736 one call in the source:", _s293.count("].isCompatible("), "| never:", [x for x in ("Update(", ".update(", ".save", "setActive(", "eval(", "applyTransform") if x in _s293],
+      "| counted before the call:", _s293.index('_COMPAT["calls"] += 1') < _s293.index("].isCompatible("), "| documented:", "/debug/trycompat      name=" in src, "| dispatched once:", src.count('if path == "/debug/trycompat"') == 1,
+      "| calls in the file (the probe, masters_match):", src.count("].isCompatible("))
+ns.update(_tc_saved)
+if _tc_count is None: del ns["fl"].CountFonts
+else: ns["fl"].CountFonts = _tc_count
+
+# ================= v0.294: masters_match, does an edited glyph still match between its masters? =================
+print("\n==== v0.294 masters_match ====")
+class XNode(TCNode):
+    def __init__(s, p): s.x, s.y = p[0], p[1]; s.isOn = len(p) == 2; s.isCurve = len(p) == 3
+class XContour(TCContour):
+    def __init__(s, p, closed): s.p, s.closed = p, closed
+    def getNodeAt(s, i): return XNode(s.p[i])
+class XShape:
+    isComponent = False; shapeData = None
+    def __init__(s, composite=False, dx=0.0, component=False): s.isComposite = composite; s.isComponent = component; s.transform = FOTx(1, 0, 0, 1, dx, 0)
+class XLayer:
+    def __init__(s, cs, composite=False, dx=0.0, unread=False, **answers): s.cs, s.sh, s.unread, s.answers, s.asked = cs, [XShape(composite, dx)] if cs else [], unread, answers, []
+    shapes = property(lambda s: list(s.sh))
+    def getContours(s): return None if s.unread else [XContour(c[1:], False) if c[0] == "open" else XContour(c, True) for c in s.cs]
+    def isCompatible(s, o, strong):
+        s.asked.append(strong)
+        if "raises" in s.answers: raise RuntimeError("x")
+        k = [[len(p) for p in c if p != "open"] for c in s.cs]; j = [[len(p) for p in c if p != "open"] for c in o.cs]
+        weak = [len([v for v in c if v == 2]) for c in k] == [len([v for v in c if v == 2]) for c in j]
+        return s.answers.get("answer", k == j if strong else weak)
+class XW:
+    def __init__(s, **L): s.L = L
+    def findLayer(s, m):
+        if m == "Boom": raise RuntimeError("boom")
+        return s.L.get(m)
+XS = [(50, 0), (350, 0), (350, 400), (50, 400)]; XI = [(120, 100), (120, 300), (280, 300), (280, 100)]; XU = [(500, 0), (900, 0), (900, 200), (500, 200)]
+XC = [(50, 0), (350, 0), (350, 133, 1), (350, 267, 1), (350, 400), (50, 400)]
+def xm(tag, a, b, **kw):
+    la = XLayer(a, **kw) if a is not None else None; lb = b if isinstance(b, XLayer) else (XLayer(b) if b is not None else None)
+    print(tag, ":", ns["_match_state"](XW(Regular=la, Bold=lb), "Regular", ["Regular", "Bold"])["Bold"], "| asked", la.asked if la else None)
+xm("3737 alike                     ", [XS], [XS]); xm("3737b wider, moved              ", [XS], [[(x * 2 + 90, y) for x, y in XS]]); xm("3737c a node more               ", [XS], [XS + [(50, 200)]])
+xm("3737d a contour more            ", [XS], [XS, XI]); xm("3737e a line against a curve    ", [XS, XI], [XC, XI]); xm("3737f the other one empty        ", [XS], []); xm("3737g no layer there            ", [XS], None); xm("3737h the edited one empty       ", [], [XS])
+xm("3738 reversed                   ", [XS], [[XS[0]] + XS[:0:-1]]); xm("3738b reversed, its last node first", [XS], [XS[::-1]]); xm("3738c only the second            ", [XS, XI], [XS, [XI[0]] + XI[:0:-1]])
+xm("3738d no area: not judged        ", [[(0, 0), (100, 0), (200, 0)]], [[(0, 0), (200, 0), (100, 0)]])
+for k in (1, 2, 3): xm(f"3739 start {k} on               ", [XS], [XS[k:] + XS[:k]])
+xm("3739b start moved, a curve       ", [XC], [XC[4:] + XC[:4]]); xm("3739c a slanted, wider one       ", [XS], [[(x + y * 0.2, y) for x, y in XS]]); xm("3739d line against curve and start", [XS], [XC[4:] + XC[:4]])
+XK = [(0, 0), (300, 0), (300, 100), (100, 100), (100, 300), (0, 300)]
+xm("3739e another shape, no start fits", [XK], [[(0, 0), (300, 0), (300, 300), (200, 300), (200, 40), (0, 40)]])
+xm("3740 two changed places          ", [XS, XU], [XU, XS]); xm("3740b and one of them reversed   ", [XS, XU], [XU, [XS[0]] + XS[:0:-1]]); xm("3740c three, the outer two       ", [XS, XI, XU], [XU, XI, XS])
+xm("3740d a shape with a transform    ", [XS, XU], [XU, XS], dx=5.0); xm("3740e the other one transformed   ", [XS, XU], XLayer([XU, XS], dx=5.0)); xm("3740f node counts differ          ", [XS, XK], [XS, XK])
+_xf = lambda c, dx: [(x + dx, y) for x, y in c]
+xm("3740g places changed, other counts ", [XS, _xf(XK, 500)], [_xf(XS, 500), XK]); xm("3740h a contour in one pair only   ", [XS, XU, _xf(XU, 5)], [XU, XS, _xf(XS, 5)])
+xm("3738e two bow-ties, hardly any area", [[(0, 0), (100, 100), (100, 0), (0, 102)]], [[(0, 0), (100, 102), (100, 0), (0, 100)]])
+_xr = [(round(200 + 200 * __import__("math").cos(i * 0.157)), round(200 + 200 * __import__("math").sin(i * 0.157))) for i in range(40)]
+xm("3739f 40 nodes, the start 1 on: missed", [_xr], [_xr[1:] + _xr[:1]]); xm("3739g the start 5 on               ", [_xr], [_xr[5:] + _xr[:5]])
+_xo = [(0, 0), (100, 0), (100, 300)]
+xm("3741 open, alike                ", [["open"] + _xo], [["open"] + _xo]); xm("3741b open, from the other end    ", [["open"] + _xo], [["open"] + _xo[::-1]]); xm("3741c open against closed         ", [["open"] + _xo], [_xo]); xm("3741d open, never a start         ", [["open"] + XS], [["open"] + XS[2:] + XS[:2]])
+xm("3742 the call raises             ", [XS], [XS], raises=True); xm("3742b not a bool                 ", [XS], [XS], answer=1); xm("3742c a Power Brush shape         ", [XS], [XS], composite=True); xm("3742d the other one              ", [XS], XLayer([XS], composite=True))
+_xc = XLayer([XS], composite=True); _xc.sh = [XShape(True, 5.0, True)]; xm("3742i a component is no brush shape", [XS], _xc)
+xm("3742e unreadable                 ", [XS], XLayer([XS], unread=True)); print("3742f a lookup raises              :", ns["_match_state"](XW(Regular=XLayer([XS])), "Regular", ["Regular", "Boom"]))
+xm("3742g FontLab says no, counts alike", [XS], [XS], answer=False)
+_xk = ns["_match_pair"]; ns["_match_pair"] = lambda a, b: 1 / 0; print("3742h anything raises              :", ns["_match_state"](XW(Regular=XLayer([XS])), "Regular", ["Regular", "Bold"])); ns["_match_pair"] = _xk
+# through a route: read before the edit and when the reply is built
+_xkeep = {k: ns[k] for k in ("reorder_contours", "set_glyph_width", "move_nodes") if k in ns}
+def xroute(tag, path, again=False, raises=False):
+    w = XW(Regular=XLayer([XS]), Bold=XLayer([XS]), Light=XLayer([]))
+    def edit(*a, **k):
+        ns["_match_before"]("mx1a", w, "Regular", ["Regular", "Bold", "Light"]); w.L["Regular"] = XLayer([[XS[0]] + XS[:0:-1]])
+        if again: ns["_match_before"]("mx1a", w, "Regular", ["Regular", "Bold", "Light"])
+        if raises: raise RuntimeError("route boom")
+        return {"open": True, "done": 1}
+    for k in _xkeep: ns[k] = edit
+    raw = ns["_route"]("POST", path, json.dumps({"name": "mx1a", "width": 500} if path.endswith("width") else
+                       {"name": "mx1a", "expected_contours": 1, "contours": [{"index": 0, "node_count": 4, "start": {"x": 50, "y": 0}}]}).encode())
+    r = json.loads(raw.split(b"\r\n\r\n", 1)[1]); print(tag, ":", raw.split(b"\r\n", 1)[0].decode(), r, "| left over", ns["_REQUEST_MATCH"]["glyphs"])
+xroute("3743 reversed by the route        ", "/glyph/contours/reverse"); xroute("3743b looked at twice: the first stays", "/glyph/contours/reverse", again=True); xroute("3743c the route fails after the edit", "/glyph/contours/reverse", raises=True)
+xroute("3743d a width: not asked           ", "/glyph/width")
+ns.update(_xkeep); ns["_REQUEST_MATCH"].update(on=False, glyphs={})
+_x4 = (MMFONT, [(m, getattr(m, "Update", None)) for m, _u in _mm_mods])
+for on, target in ((True, None), (True, "Regular"), (False, "Regular")):
+    t9_setup(); NT(target); cws(MMPkg(["Regular", "Bold"], "Bold")); ns["_REQUEST_MATCH"].update(on=on, glyphs={}); mm_told(None) if target is None else None
+    c, r = T("mm_a", mm="ok"); g = ns["_REQUEST_MATCH"]["glyphs"]
+    print("3744 from the target, on", on, "named", target, ":", {k: (v["master"], v["masters"], {m: p["state"] for m, p in v["before"].items()}) for k, v in g.items()}, "| refused", bool(r), "| the context as before:", sorted(k for k in c if "match" in k) if c else None)
+ns["_REQUEST_MATCH"].update(on=False, glyphs={}); NT(None); MMFONT = _x4[0]; ns.update(_t9_saved)
+for m, _u in _x4[1]: m.Update = _u
+_s294 = src[src.index("_MATCH_ROUTES = frozenset"):src.index("def _modern_edit_target(name")]
+print("3745 routes:", len(ns["_MATCH_ROUTES"]), "| each takes a master:", all(("POST", r) in ns["_TARGET_ROUTES"] for r in ns["_MATCH_ROUTES"]), "| never:", [x for x in ("Update(", ".save", "setActive(", "applyTransform", "eval(", "activeLayer") if x in _s294],
+      "| limits", ns["_MATCH_COST"], ns["_MATCH_BETTER"], "| before every write, after every check:", src.count("    _match_before(name, w, master, mi["))
+# v0.295: FontLab's #instance among the masters
+_x5 = (MMFONT, [(m, getattr(m, "Update", None)) for m, _u in _mm_mods])
+for masters, cur in ((["Regular", "Bold", "#instance"], "Bold"), (["Regular", "#instance"], "Regular"), (["#instance", "Regular", "Bold"], "#instance")):
+    t9_setup(); NT(None); pk = MMPkg(masters, cur); cws(pk); w5 = type("W5", (), {"package": pk})()
+    print("3746", masters, cur, ":", ns["_glyph_masters"](w5), "| front", ns["_front_master_count"](), "| several:", ns["_several_masters"](ns["_glyph_masters"](w5)), "| headers", mm_headers())
+    NT("%23instance"); print("      named #instance:", mt_ref(TR("POST", "/glyph/path"))); NT(None)
+print("3746b not a list:", ns["_pkg_masters"](type("P5", (), {"masters": "Regular"})()), "| raises:", ns["_pkg_masters"](object())[0])
+print("3746c read raw only by probes and the one-master check:", sorted({src[:m.start()].rsplit("\ndef ", 1)[1].split("(")[0] for m in _re295.finditer(r'_pkg_get\(pkg, "masters"\)', src)}) if (_re295 := __import__("re")) else None)
+print("3747 refused while #instance is selected:")
+for cur in ("#instance", "Bold"):
+    cws(MMPkg(["Regular", "Bold", "#instance"], cur)); out = {}
+    for m5, p5 in (("GET", "/glyph/outline?name=zz"), ("POST", "/glyph/path"), ("POST", "/kerning/pairs"), ("POST", "/glyph/create"), ("POST", "/glyph/delete"), ("GET", "/version"), ("GET", "/debug/mmtrial")):
+        out[p5.split("?")[0]] = json.loads(ns["_route"](m5, p5, b"{}").split(b"\r\n\r\n", 1)[1]).get("preview_refused")
+    print("     current", cur, ":", out)
+for m in _tf_mods: m.flWorkspace = None
+print("     no workspace:", ns["_preview_refusal"]("/glyph/path"))
+MMFONT = _x5[0]; ns.update(_t9_saved)
+for m, _u in _x5[1]: m.Update = _u

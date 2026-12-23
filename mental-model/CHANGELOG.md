@@ -4,6 +4,63 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.300 (2026-12-23; server unchanged at v0.150): `remove_contours` may empty a shape on several masters
+
+- **On a font with several masters FontLab's sync leaves a shape that lost its last contour** (3588, 3589; on one master it removes it, 1715). The call then reported a failure, with `all_masters` it stopped at the first master, and nothing could be drawn there (3590). The tool now takes that shape away with `layer.removeShape`, after checking that it is plain and empty, and syncs again. It acts only when the shape is still there after the sync, so nothing changes on one master.
+- Tests: listener 2963b, 2967b, 3003f and 3694c now succeed; 2963e–2963g new; 9 of 9 mutations caught. Run live as a script, 3595–3597.
+
+## Listener v0.299 (2026-12-23): the empty shape, by probe (research)
+
+- `/debug/tryedit?stage=removeshape` also takes glyphs named `mx` and a digit, and works on the current master of a font with several. Run live 3594.
+
+## Listener v0.298 (2026-12-23; server unchanged at v0.150): `insert_nodes` in the last segment of an open contour
+
+- That segment was refused ("FontLab gave no usable position"), on one master or several, with nothing changed (3583). `getT` of an open contour's last node gives the `t` of the node before it; the end of the segment is now read from `paramT1`, as for a closed contour's closing segment.
+- The stub gave the last node a `t` of its own, which hid the fault; it follows FontLab now and fails without the fix. Tests: listener 3426b–3426d. Run live as a script, 3586 (a line) and 3587 (a curve).
+
+## Server v0.150 (2026-12-23; listener unchanged at v0.297): the places in `reverse_contours`' `per_master`
+
+- With `all_masters`, the reply of `reverse_contours` asked the agent to compare the places in `per_master`, but its rows were empty (3570). Each row now gives where every reversed contour starts, as `set_start_point`'s does.
+- Tests: create_unicode 78f; undoing the fix makes it fail. Run live as a script, 3574.
+
+## Listener v0.297 / server v0.149 (2026-12-23): one edit on every master
+
+- **`all_masters=true`** on `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `reverse_contours`, `set_start_point` and `remove_contours` makes the edit on every master of the glyph in one call. The agent gives one master's numbers; the listener finds each other master's coordinates by contour and node number. Refused, with nothing changed, unless every master matches and every check of the tool passes on every master. `per_master` gives what was edited on each. A failure halfway stops the call and names the masters changed, with their old outlines (`before`). `remove_contours` asks once, for all masters. On a font with one master the flag changes nothing. Facts: [topics/masters-all-at-once.md](topics/masters-all-at-once.md).
+- No new FontLab call: the tools' own functions run once per master. The route of `remove_contours` became a function of its own (`_remove_contours_route`).
+- Tests: listener 3748–3758, server 78–81; 72 mutations, all caught but two that change no result. Run live as a script, ALL 3556–3565.
+
+## Listener v0.294–v0.296 / server v0.148 (2026-12-23): a warning when an edit leaves the masters unlike each other
+
+- **On a font with several masters, the tools that can change a glyph's structure compare the edited master with every other one, before and after the edit** (drawing, adding, removing, replacing, reversing contours, start points, inserting, removing, converting and smoothing nodes, components, the expansion; not widths, sidebearings or `move_nodes`). `masters_match` gives one word per master: `match`, `line_against_curve`, `probably_different`, `different`, `not_drawn`, `unknown`. `masters_note` comes only when this edit changed whether they match, says what differs, and asks the agent to make the same change on the other masters first and to tell the person only if they still differ in the end.
+- **FontLab's own check decides (`flLayer.isCompatible`), and three cases it misses are added:** a contour that runs the other way (from its area), and, as likely ones, another start point and two contours that changed places (the user's choice). Their limits were set on nine variable fonts, see [topics/masters.md](topics/masters.md) §21.
+- Nothing is refused or changed by it, and `verified` keeps its meaning.
+- **0.295, two faults found in the run (3532, 3540):** FontLab can list its interpolation preview, `#instance`, among the masters; it was counted as one and new glyphs got a layer for it. The tools leave it out now. Components read as `unknown` in `masters_match`.
+- **0.296 (3545):** while the person has `#instance` selected, FontLab gives it as the current master, and an edit would have gone into the preview. The glyph and kerning tools refuse then, and say to click a master (not `delete_glyph` and `set_glyph_unicode`).
+- Tests: listener 3737–3747, server 75–77; 56 mutations, all caught but one that changes nothing. Run live as a script, MA 3532–3547; in Claude Code, MA2 3548–3555.
+
+## Listener v0.293 (2026-12-23): does FontLab say whether two masters match? (research)
+
+- **No tool changed for agents** (server 0.147). `/debug/trycompat?name=mx..&a=M1&b=M2&strong=0|1&go=yes` makes ONE `flLayer.isCompatible(flLayer, bool strong)` between the layers of two masters, found by name, and gives the answer, its time, and whether anything changed. Gated, 80 per listener run, one font open, never saved, glyphs named `mx` and a digit.
+- It is meant for a warning when an edit leaves a glyph's masters unlike each other.
+- Tests: listener 3732–3736; 21 of 21 mutations caught. Run live 3519–3529: it agrees with FontLab's edge colours, and misses a reversed contour and another start point ([topics/masters.md](topics/masters.md) §21).
+
+## Listener v0.292 / server v0.147 (2026-12-23): the kerning group tools on a named master
+
+- **`get_kerning_groups`, `create_kerning_group`, `change_kerning_group_members`, `rename_kerning_group`, `remove_kerning_group` and `remove_kerning` take `master`,** and `set_kerning` takes class sides on a named master that is not current (the user's request). FontLab stays on its own master. Thirty-one tools take a master now. The rules are those tried in 0.291.
+- **The replies never claim the second source where it cannot speak:** on a master that is not current a group read says `one_source` true and `confirmed` null, a group edit says it was verified from that master's own groups, gives no id and marks `fontlab_caught_up` as `not_applicable`; `other_masters_unchanged` is passed on. If another master changed or could not be read again, a pair write or removal warns instead of saying that other masters were not changed.
+- The kerning instructions name the named master throughout, not only in `get_kerning` and `set_kerning`.
+- An older listener refuses the parameter, with nothing sent. `mark_intended_collisions` takes none: its marks belong to the font.
+- Tests: listener 3720–3731 adapted, server 64a–64h; 24 of 24 further mutations caught. Run live 3508–3518 as a script, on two and three masters, all as predicted.
+
+## Listener v0.291 (2026-12-23): kerning groups on a named master, on trial (research)
+
+- **No tool changed for agents** (server 0.146). While `/debug/mmtrial` is on, `get_kerning_groups`, the four group tools, `remove_kerning` and class sides in `set_kerning` accept a named master at the listener, only in a font never saved whose glyphs, `.notdef` aside, are all named `mx` and a digit.
+- **On a master that is not current,** FontLab's class list and the glyphs' group ids cannot speak for it (3325), so its groups come from its own `items()` alone: `one_source` true and `confirmed` null instead of `confirmed` true, no id, no catch-up check. The class list still guards against the names of OpenType classes.
+- **Every other master's groups and table size are read before and after;** a change there, or an unreadable re-read, makes a group edit unverified, and an unreadable master refuses the edit. For pairs the reply says it in `other_masters_unchanged`. A changed value that keeps the size is not seen.
+- The sample pair of a class value skips members that stand in two groups on that side. The removal question names both masters; OUTPUT names the master written.
+- On the current master, named or not, the groups are read and checked as before.
+- Tests: listener 3720–3731; 22 of 22 mutations caught. Run live 3497–3507, all as predicted.
+
 ## Listener v0.290 / server v0.146 (2026-12-23): `remove_component` and `expand_transformation` on a named master
 
 - **Both take `master`** (the user's request). They work on that master's layer found by name; nothing is made active. The advance width checked, and for a removal written back, is that layer's.

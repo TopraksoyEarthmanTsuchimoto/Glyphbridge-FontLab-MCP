@@ -1,6 +1,6 @@
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
 /health ('200', {'status': 'ok', 'started_by': 'scripting_panel', 'output_route': 'print'})
-/version ('200', {'version': '0.290'})
+/version ('200', {'version': '0.300'})
 /font/current ('200', {'open': True, 'path': 'x', 'glyph_count': 3, 'glyph_count_source': 'older font view', 'glyph_count_fallback_reason': "the number of open fonts is unknown, so the font's package cannot be matched", 'family_name': 'F', 'style_name': 'R', 'postscript_font_name': '', 'postscript_full_name': '', 'units_per_em': 1000, 'ascender': 800, 'descender': -200, 'cap_height': 700, 'x_height': 500, 'weight_class': 400, 'package_names_unavailable': "the number of open fonts is unknown or not a positive number, so the font's package cannot be matched to it"})
 /font/glyphs ('200', {'open': True, 'count': 3, 'names': ['A', 'empty', 'B']})
 /glyph/width?name=A ('200', {'open': True, 'found': True, 'name': 'A', 'advance_width': None, 'legacy_width': 500.0, 'width': 500.0, 'source': 'legacy', 'modern_reason': "FontLab's modern glyph could not be reached (the fontlab module has no flGlyph class)"})
@@ -271,7 +271,7 @@ shape_count in outline: 1
 207 bad route       : unknown route 'bogus': use rou
 208 unknown tri glyph: False no glyph named 'trinope'
 209 no font open    : {'open': False}
-210 version         : {'version': '0.290'}
+210 version         : {'version': '0.300'}
 220 legacy lsb refused: True refused: the legacy setters glyph.leftMargin / glyph.rightMa | leftMargin 0.0 | calls []
 221 legacy rsb refused: True | rightMargin -500.0
 222 legacy width still allowed: glyph.width = 600.0 | width 600.0
@@ -393,7 +393,7 @@ shape_count in outline: 1
 341g unchanged      : {'set': False, 'route': 'modern', 'before': 500.0, 'after': 500.0, 'requested': 700.0, 'width_rounded': None, 'changed': None, 'reason': 'width did not change to the requested value after setting'} | mark False
 341h OUTPUT line     : ('NOT DONE width tri: width did not change to the requested value after setting', False)
 341i legacy route rounds: {'set': True, 'route': 'legacy_empty_glyph', 'before': 500.0, 'after': 641.0, 'requested': 640.5, 'width_rounded': {'requested': 640.5, 'written': 641.0}, 'changed': None, 'reason': None} | legacy width 641.0
-342 version          : {'version': '0.290'}
+342 version          : {'version': '0.300'}
 343 state            : 200 {'is_none': True} 0 | findLayer {'is_none': True} | nocreate {'is_none': True} | ref True | calls [('findLayer', 'Master'), ('getLayerByName', 'Master', False)]
 344 create without go: 200 refused: stage=create can change the fon | calls []
 345 findLayerCreate  : 200 w.findLayerCreate('Master') | returned {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | same {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | rebuilt built {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0}
@@ -410,14 +410,14 @@ shape_count in outline: 1
 356 no name          : 400
 357 unknown glyph    : {'open': True, 'found': False, 'reason': "no glyph named 'nope'", 'font_master': {'error': "AttributeError: 'TsFont' object has no attribute 'master'"}}
 358 no font          : {'open': False}
-359 version          : {'version': '0.290'}
+359 version          : {'version': '0.300'}
 360 font_master      : 200 {'is_none': False, 'type': 'FmLayer', 'public_names': ['id', 'isBodyLayer', 'isMasterLayer', 'mutate', 'name'], 'name': 'test_font', 'id': 7, 'isMasterLayer': True, 'isBodyLayer': False}
 361 master, no glyph : False test_font
 362 create has no section: False
 363 master is None   : {'is_none': True}
 364 master raises    : {'error': 'RuntimeError: no master'}
 365 no master member : {'error': "AttributeError: 'TsFont' object has no attribute 'master'"}
-366 version          : {'version': '0.290'}
+366 version          : {'version': '0.300'}
 400 width, new glyph  : 200 {'set': True, 'route': 'modern', 'layer_created': 'test_font', 'before': 0.0, 'after': 600.0} | calls [('findLayerCreate', 'fresh', 'test_font'), ('advanceWidth', 'fresh', 600.0)]
 401 width again       : True modern | layer_created None | creates 1
 402 names disagree    : True legacy_empty_glyph | the glyphs of this font have different layer names (['Alpha' | creates [] | legacy width 600.0
@@ -454,7 +454,7 @@ shape_count in outline: 1
 434 reader, agree     : 3 | modern_check {'available': True, 'modern_layer': True, 'modern_nodes': 3, 'modern_shapes': 1, 'agree': True, 'margins_agree': True}
 435 reader, modern=no : False
 436 reader, no modern : 3 | modern_check {'available': True, 'modern_layer': False}
-437 version           : {'version': '0.290'}
+437 version           : {'version': '0.300'}
 440 stage=layer       : 200 1 | getContours {'type': 'list', 'python_sequence': True, 'len': 1} | getShapes {'type': 'list', 'python_sequence': True, 'len': 1} | shapes {'type': 'R73Native', 'python_sequence': False, 'len': 2} | shapesCount 1
 441 stage=contour     : 1 True False 4 {'type': 'list', 'python_sequence': True, 'len': 4}
 442 node via getNodeAt: {'type': 'R73Node', 'x': 400, 'y': 300, 'isOn': True, 'isOff': False, 'isCurve': False, 'smooth': False, 'index': 2} | calls [('getNodeAt', 2)]
@@ -477,7 +477,7 @@ shape_count in outline: 1
 459 no modern layer    : this glyph has no modern active layer, so there is nothing to read
 460 no font            : {'open': False}
 461 read-only          : calls [] | shapes still 1
-462 version           : {'version': '0.290'}
+462 version           : {'version': '0.300'}
 470 modern_outline    : True | nodes 5 of 5 | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0} | check agree False
 471 contour 0         : {'index': 0, 'closed': True, 'clockwise': True, 'nodesCount': 5}
 472 nodes             : [(10.0, 20.0, True), (410.0, 20.0, True), (410.0, 220.0, True), (210.0, 320.0, True), (10.0, 220.0, True)]
@@ -493,7 +493,7 @@ shape_count in outline: 1
 482 count mismatch    : {'available': False, 'error': 'read 5 nodes but the layer reports 6: the outline is not trusted'}
 483 too many nodes    : {'available': False, 'error': 'the layer has 5 nodes, more than the 3 that are read'}
 484 no QTransform     : margins key False | available True
-485 version           : {'version': '0.290'}
+485 version           : {'version': '0.300'}
 490 two contours      : 200 {'drawn': True, 'points': 8, 'contours': 2, 'contour_sizes': [4, 4], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'contours_ok': True}, 'layer_created': 'test_font'} | after {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 8, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P72Layer' object has no attribute 'shapes')"}
 491 calls             : [('findLayerCreate', 'fresh', 'test_font'), 'flContour', 'flContour', 'addShape']
 492 read back         : True | contours 2 [4, 4]
@@ -513,7 +513,7 @@ shape_count in outline: 1
 506 second contour dropped: False | after drawing, the layer reads 1 shape(s), 4 node(s) and 1 contour(s); expected 1, 8 and 2 | changed True | checks {'shapes_ok': True, 'nodes_ok': False, 'contours_ok': False}
 507 getContours unreadable: True | checks {'shapes_ok': True, 'nodes_ok': True, 'contours_ok': None}
 508 not empty         : False | the glyph's layer is not KNOWN to be empty (needs  | calls []
-509 version           : {'version': '0.290'}
+509 version           : {'version': '0.300'}
 510 curve probe        : 200 curve | call node(index 1).convertToCurve(False) | returned True | nodes_added 2 | may_change False
     before             : 4 True ['0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '1: (400.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '2: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '3: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False']
     after              : 6 True ['0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '1: (132.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False', '2: (268.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False', '3: (400.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '4: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '5: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False']
@@ -531,7 +531,7 @@ shape_count in outline: 1
 520 bogus stage        : unknown stage 'bogus' for route=modern: use stage=names or stage=build or stage=attach or stage=refresh
 521 bogus variant      : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
 522 curve without go   : 200 refused: this probe can change the font 
-523 version           : {'version': '0.290'}
+523 version           : {'version': '0.300'}
 524 curve2 normal | may_change False | keys []
     A plan: convertToCurve(False) on node 1; setPoint(1, QPointF(100, 60 | error: None | note: None | final_as_expected: True
       step getNodeAt(1).convertToCurve(False) | returned True | error None | as_expected None | n 6
@@ -616,7 +616,7 @@ shape_count in outline: 1
 537 QPointF missing    : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 538 curve2 without go  : 200 refused: this probe can change the font 
 539 variant=curve still works: 2 1: (132.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False
-540 version           : {'version': '0.290'}
+540 version           : {'version': '0.300'}
 541 build (dry run)   : 200 curve3 | built {'contour': {'nodesCount': 7, 'closed': True, 'clockwise': False}, 'shape': {'contoursCount': 1, 'isEmpty': False}} | may_change False | layer shapes/nodes 0 0
     calls             : ['flContour([5 QPointF])', 'contour.closed = True', 'getNodeAt(2).convertToCurve(False)', 'setPoint(2, QPointF(355.0, 0.0))', 'setPoint(3, QPointF(400.0, 45.0))', 'flShape()', 'shape.shapeData', 'shapeData.addContour(contour)']
     notes             : ['detached nodes before attach: 0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 1: (300.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 2: (355.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False | 3: (400.0, 45.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False | 4: (400.0, 100.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 5: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 6: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', "after adding the contour, the detached shape reads {'contoursCount': 1, 'hasContours': True, 'isEmpty': False}"]
@@ -641,7 +641,7 @@ shape_count in outline: 1
 557 attach without go : 200 refused: this probe can change the font 
 558 second attach refused: True | layer 1 7
 559 variant=single unchanged: single {'nodesCount': 3, 'closed': True, 'clockwise': False}
-560 version           : {'version': '0.290'}
+560 version           : {'version': '0.300'}
 561 curve3 whole-number handles: None | built {'contour': {'nodesCount': 7, 'closed': True, 'clockwise': False}, 'shape': {'contoursCount': 1, 'isEmpty': False}} | calls ['setPoint(2, QPointF(355.0, 0.0))', 'setPoint(3, QPointF(400.0, 45.0))']
 562 curve3 attach     : True {'shapes': 1, 'nodes': 7} | layer 1 7
 563 curve3, FontLab rounds everything: None | layer 1 7
@@ -708,7 +708,7 @@ shape_count in outline: 1
 573 QPointF missing   : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 574 curve4 without go : 200 refused: this probe can change the font 
 575 bogus variant     : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
-576 version           : {'version': '0.290'}
+576 version           : {'version': '0.300'}
 577 curve5, everything works (stub assumptions) | may_change False | error None
      T1 closing segment: convertToCurve(False) on node 0 of a square | {'returned': True, 'handle_indices': [4, 5], 'nodesCount': 6}
      T2a convertToCurve(True) on node 1 of a square | {'returned': True, 'smooth_flags': [False, False, False, True, False, False]}
@@ -764,7 +764,7 @@ shape_count in outline: 1
 586 QPointF missing   : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 587 curve5 without go : 200 refused: this probe can change the font 
 588 bogus variant     : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
-589 version           : {'version': '0.290'}
+589 version           : {'version': '0.300'}
 600 one curved segment       : {'drawn': True, 'nodes_match': True, 'points': 4, 'segments_curved': 1, 'contour_sizes': [6], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'nodes_match': True}} | rounded 0 | reason 
 601 nodes read back       : [[(0.0, 0.0, 'on', False), (400.0, 0.0, 'on', False), (500.0, 100.0, 'h', False), (500.0, 300.0, 'h', False), (400.0, 400.0, 'on', False), (0.0, 400.0, 'on', False)]] | after {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 6, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"} | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0}
 602 calls                 : [('findLayerCreate', 'fresh', 'test_font'), 'flContour', 'convertToCurve', 'addShape'] | layer_created test_font
@@ -824,7 +824,7 @@ shape_count in outline: 1
 667 second draw refused   : False | the glyph's layer is not KNOWN to be empty (needs 
 668 plain triangle via path : {'drawn': True, 'nodes_match': True, 'points': 3, 'segments_curved': 0, 'contour_sizes': [3], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'nodes_match': True}} | rounded 0 | reason 
 669 no convert calls      : 0
-671 version               : {'version': '0.290'}
+671 version               : {'version': '0.300'}
 672 pure helpers          : 3.0 -2.0 0.0 0.0 0.0 -3.0
 700 first draw             : True | layer_created test_font | layer (1, 6, 1) | creates 1
 701 legacy view lags       : True | wrapper activeLayer None
@@ -836,7 +836,7 @@ shape_count in outline: 1
 708 findLayer missing        : False | the glyph may already have a layer (the glyph has no findLayer to ask with), so no layer was created | creates 0 | layer None
 709 glyph without layer, nobody answers yes: True | layer_created test_font | creates 1
 710 width on a glyph with no layer still works: True modern | layer_created test_font | creates 1
-711 version                : {'version': '0.290'}
+711 version                : {'version': '0.300'}
 720 state, nothing open        : 200 {'CountFonts': 0, 'CurrentFont': None, 'packages_len': 0, 'currentPackage': None, 'hasPackage': None} | constructed False | attached False | calls []
 721 default stage is state     : 200 state
 722 construct without go       : 200 stage=construct constructs ONE native flPackage object (it is not attached to anything). Add &go=yes to run it. | calls []
@@ -860,15 +860,15 @@ shape_count in outline: 1
 738 no flPackage class         : 200 the fontlab module has no flPackage class; nothing was constructed | constructed False
 739 forbidden members called   : [] | calls ['flPackage()', 'addPackage']
 740 static scan of the probe   : forbidden call syntax found: [] | real addPackage calls: 1 | scanned chars > 3000: True
-741 version                    : {'version': '0.290'}
+741 version                    : {'version': '0.300'}
 750 first glyph of a new font, polygon    : {'drawn': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
-751 what was read             : ['cp', 'cp_fgId', 'cp_isNull', 'defaultMaster', 'glyphsCount', 'gp', 'gp_fgId', 'isNull', 'master', 'masters', 'mastersCount', 'packages', 'upm'] | reads 18
+751 what was read             : ['cp', 'cp_fgId', 'cp_isNull', 'defaultMaster', 'glyphsCount', 'gp', 'gp_fgId', 'isNull', 'master', 'masters', 'mastersCount', 'packages', 'upm'] | reads 20
 752 first glyph, width               : {'set': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
 753 first glyph, curved draw_path      : {'drawn': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
 754 other glyph has a layer: it wins    : {'drawn': True, 'layer_created': 'test_font', 'layer_name_source': 'other glyphs'} | creates ['test_font'] | why: - | forbidden []
-755 the package was not consulted: ['packages', 'cp', 'cp_isNull', 'gp', 'masters', 'master']
+755 the package was not consulted: ['cp', 'master', 'packages', 'cp', 'cp_isNull', 'gp', 'masters', 'master']
 756 glyphs disagree: NOT overridden     : {'drawn': False} | creates [] | why: the glyph has no layer yet and one could not be created automatically: the glyphs of this  | forbidden []
-757 the package was not consulted: ['packages', 'cp', 'cp_isNull', 'gp', 'masters', 'master'] | note ', 'Beta']), so the right one cannot be chosen automatically
+757 the package was not consulted: ['cp', 'master', 'packages', 'cp', 'cp_isNull', 'gp', 'masters', 'master'] | note ', 'Beta']), so the right one cannot be chosen automatically
 758 second draw: guard unchanged  : False | the glyph already has a layer named 'Regular', which is no | creates ['Regular']
 761 no font counted               : {'drawn': False} | creates [] | why:  | forbidden []
 762 CountFonts raises             : {'drawn': False} | creates [] | why: CountFonts() failed (RuntimeError: count boom)) | forbidden []
@@ -920,7 +920,7 @@ shape_count in outline: 1
 798 forbidden members called, whole run: [] | addShape calls 1
 799 static scan of the fallback  : forbidden call syntax found: [] | scanned chars > 3000: True
 799b v0.150 no isEqual in the product: layer name False | create_font False | calls in the whole listener: 4 (4: research probes only, trynotify 1 call + 1 docstring, trypackage 2) | w.package read: True
-800 version                      : {'version': '0.290'}
+800 version                      : {'version': '0.300'}
 810 state, one font open               : 200 {'stage': 'state', 'state': {'package_isChanged': False, 'workspace_isChanged': False, 'package_glyphsCount': 1}, 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 811 default stage is state           : 200 {'stage': 'state', 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 812 package_update without go        : 200 {'error': "stage=package_update calls flPackage.update() ONCE on the font's package. Add &go=yes to run it."} | calls []
@@ -951,7 +951,7 @@ shape_count in outline: 1
 842 the module has no CountFonts     : 200 {'error': 'the fontlab module has no CountFonts, so the number of open fonts is unknown', 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 843 forbidden members called    : [] | calls ['flPackage.update()', 'flWorkspace.update()']
 844 static scan of the probe     : forbidden call syntax found: [] | real update calls: 1 | scanned chars > 3000: True
-845 version                      : {'version': '0.290'}
+845 version                      : {'version': '0.300'}
 850 no go                         : 200 {'error': 'how=plain calls font.createGlyph(name) ONLY and adds ONE glyph. Add &go=yes to run it.'} | names ['.notdef', 'A'] | calls []
 851 go must be exactly yes           : 200 {'error': 'how=plain calls font.createGlyph(name) ONLY and adds ONE glyph. Add &go=yes to run it.'} | names ['.notdef', 'A'] | calls []
 852 unknown how                      : 200 {'error': 'how must be "plain" (createGlyph only), "legacy_update" (createGlyph, then font.update()) or "notify" (createGlyph, then one notifyPackageContentUpdated)'} | names ['.notdef', 'A'] | calls []
@@ -983,7 +983,7 @@ shape_count in outline: 1
 878 forbidden members called     : [] | calls ['createGlyph', 'createGlyph', 'update'] | names ['.notdef', 'A', 'P1', 'P2']
 879 static scan of the probe     : forbidden call syntax found: [] | real createGlyph calls: 1 | real font.update calls: 1 | scanned chars > 2000: True
 880 create_glyph itself unchanged: True | still calls font.update(): True
-881 version                      : {'version': '0.290'}
+881 version                      : {'version': '0.300'}
 890 nothing tracked: update runs       : 200 {'created': True} | calls ['createGlyph', 'font.update'] | layers ['ref'] | tracked []
 891 draw: reply says not synced         : 200 {'drawn': True, 'synced_with_fontlab': False} | calls [] | layers ['fresh', 'ref'] | tracked ['fresh']
 891b durability note present  : True | mentions create_glyph: True
@@ -1026,7 +1026,7 @@ shape_count in outline: 1
 3165 delete, nothing tracked: no update  : 200 {'deleted': True, 'display_refresh': 'skipped', 'display_refresh_reason': 'power_brush_protection', 'guard_checks_ok': True} | calls ['createGlyph', 'removeGlyph'] | layers ['ref'] | tracked []
 3166 switch off: update runs again    : 200 {'created': True} | calls ['createGlyph', 'font.update'] | layers ['ref'] | tracked []
 3167 switch off, nothing tracked: allow True | {} | switch left off (the default): True
-916 version                      : {'version': '0.290'}
+916 version                      : {'version': '0.300'}
 917 sidebearings change remembered: 200 {'set': True, 'changed': True, 'synced_with_fontlab': False} | tracked ['tri']
 918 same values again: not remembered: {'set': True, 'changed': False, 'synced_with_fontlab': None} | tracked []
 920 margins agree                    : 200 node_count 3 | check {'modern_nodes': 3, 'modern_shapes': 1, 'agree': True, 'margins_agree': True} | modern_outline None
@@ -1049,7 +1049,7 @@ shape_count in outline: 1
 936 margins argument not a dict  : {'available': True, 'modern_layer': True, 'modern_nodes': 3, 'modern_shapes': 1, 'agree': True}
 937 direct compare, missing key  : {'margins_agree': None, 'margins_note': 'the legacy margins are not numbers, so they could not be compared'}
 938 static scan of the compare   : forbidden call syntax found: [] | getLSB / getRSB reads in the helper: 1 | scanned chars > 1500: True
-939 version                      : {'version': '0.290'}
+939 version                      : {'version': '0.300'}
 940 state, drawn glyph                  : 200 {'stage': 'state', 'name': 'fresh', 'glyph': {'found': True, 'legacy': {'layers': 0, 'components': 0, 'body_layer': 'None'}, 'modern': {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 4, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"}, 'updated_fg_glyphs': {'count': 0, 'ids': []}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'}, 'registry': {'fresh': 'at_risk'}, 'calls_so_far': {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}} | calls ['updatedFgGlyphs']
 940b                              : {'found': True, 'legacy_layers': 0, 'modern': 'present', 'modern_nodes': 4, 'updated_fg_glyphs': {'count': 0, 'ids': []}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'} | registry {'fresh': 'at_risk'} | counters {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}
 941 state, updatedFgGlyphs ids          : 200 {'stage': 'state', 'name': 'fresh', 'glyph': {'found': True, 'legacy': {'layers': 0, 'components': 0, 'body_layer': 'None'}, 'modern': {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 4, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"}, 'updated_fg_glyphs': {'count': 2, 'ids': [5, 7]}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'}, 'registry': {'fresh': 'at_risk'}, 'calls_so_far': {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}} | calls ['updatedFgGlyphs']
@@ -1137,7 +1137,7 @@ shape_count in outline: 1
 981 forbidden members called     : [] | pkg.update / other recorded package calls: []
 982 static scan of the probe     : forbidden call syntax found: ['.update(', '.update('] | real calls: Update 2 UpdateAll 1 fillFgData 1 prepareFontGateData 1 addGlyph 1 flGlyph() 1 | scanned chars > 6000: True
 983 no other tool changed        : True | create_glyph still calls font.update(): True
-984 version                      : {'version': '0.290'}
+984 version                      : {'version': '0.300'}
 990 polygon, Update syncs           : 200 {'drawn': True} | synced_with_fontlab True | fontlab_sync {'attempted': True, 'verdict': 'synced', 'synced': True} | note Glyphbridge asked Font | calls [('Update', 'M88Mod')] | tracked []
 990b                              : unsynced note gone: True | layer kept: True | legacy layers: 1
 991 polygon, Update has no effect     : 200 {'drawn': True} | synced_with_fontlab False | fontlab_sync {'attempted': True, 'verdict': 'at_risk', 'synced': False} | note This change exists onl | calls [('Update', 'M88Mod')] | tracked ['fresh']
@@ -1162,7 +1162,7 @@ shape_count in outline: 1
 1005 calls over all cases        : UpdateAll called: False | forbidden: [] | Update calls: 10 | all Update args are the modern wrapper: True
 1006 static scan of the sync     : forbidden call syntax found: [] | upd(w) calls: 1 | scanned chars > 900: True
 1007 constants                   : shipped default ['True'] | synced note mentions legacy view: True
-1008 version                     : {'version': '0.290'}
+1008 version                     : {'version': '0.300'}
 
 ==== v0.90 /debug/fontdir ====
 1010 dir                     : 200 {'open': True, 'count_fonts': 1, 'stage': 'dir', 'font_type': 'FDFont'} | names ['boom', 'familyName', 'flag', 'kerning', 'lenboom', 'method', 'nolen', 'nothing', 'unitsPerEm'] | doc len None | touched [] | called []
@@ -1775,12 +1775,12 @@ shape_count in outline: 1
 1328 poll: health, shutdown, version : raised None | accepts 2 | left 1 | socket closed True | timer stopped True | listener running False
 1329 replies                       : 200 {"status": "ok", "started_by": "scripting_panel", "output_route": "print"} | 200 {"status": "shutting down"} | (nothing sent) | closed True True
 1330 poll: one request, then none : raised None | accepts 2 | left 0 | socket closed False | timer stopped False | listener running True
-1331 reply                         : 200 {"version": "0.290"}
+1331 reply                         : 200 {"version": "0.300"}
 1332 poll after stop()             : returns quietly
 [glyphbridge] Listener stopped.
 1333 poll: shutdown as 8th request : raised None | accepts 8 | left 0 | socket closed True | timer stopped True | listener running False
 1334 start() prints:
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.290
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.300
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
@@ -1789,19 +1789,19 @@ shape_count in outline: 1
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
 1335 (one line above, none for the second /health)
 3140 macOS: the option before the bind
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.290
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.300
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('setsockopt', 11, 22, 1), ('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
 3141 Windows: no option
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.290
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.300
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
 3142 another system: no option
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.290
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.300
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
@@ -2585,7 +2585,7 @@ shape_count in outline: 1
 1621 forbidden members called    : [] | calls [('createGlyph', 'P1'), ('createGlyph', 'P2'), ('flGlyph', 'P2'), ('Update', ['P2']), ('flGlyph', 'A'), ('set unicode', 'A', 57346), ('Update', ['A'])] | names ['.notdef', 'A', 'P1', 'P2']
 1622 static scan of the probe     : forbidden call syntax found: [] | real calls: createGlyph 1 upd(w) 2 unicode set 1 | scanned chars > 6000: True
 1623 no product route changed    : create_glyph still calls font.update(): True | mentions of debug_try_refresh( (its def and its route): 2 | route wired: True
-1624 version                      : {'version': '0.290'}
+1624 version                      : {'version': '0.300'}
 
 ==== v0.120 F1: modern-only reads, the light sync check, the box probe ====
 1630 outline, modern nodes        : 200 {'source': 'modern', 'node_count': 3, 'contour_count': 1, 'component_count': 0, 'shape_count': 1, 'layer_route': 'body'} | legacy members touched []
@@ -2631,7 +2631,7 @@ shape_count in outline: 1
 1665 static scan light part of _guard_classify  : legacy members named: [] | scanned chars True
 1665 static scan _guard_is_light                : legacy members named: [] | scanned chars True
 1666 shipped switch              : ['True'] | full kinds ('draw_polygon', 'draw_path', 'layer_created', 'move_nodes', 'add_component', 'remove_component', 'add_contours', 'remove_contours', 'expand', 'reverse_contours', 'set_start_point', 'insert_nodes', 'remove_nodes', 'convert_segments', 'set_smooth', 'replace_contours') | light kinds ('width', 'sidebearings', 'trycomponent_light')
-1667 version                     : {'version': '0.290'}
+1667 version                     : {'version': '0.300'}
 
 ==== v0.121: fontlab_ink_box on the modern-only outline read ====
 1668 ink box, read once           : 200 | source modern | fontlab_ink_box {'type': 'SimpleNamespace', 'left': 192.466, 'right': 464.534, 'top': 0.0, 'bottom': 700.0, 'width': 272.068, 'height': 700.0} | inkBox calls [((), {})] | outline kept True | legacy members touched []
@@ -3034,8 +3034,9 @@ shape_count in outline: 1
 2787b class side, named Bold, current Bold : 200 {'open': True, 'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Bold', 'master_count': 2, 'units_per_em': 2048.0, 'count': 1, 'set_count': 1, 'stopped': False, 'table_size_before': 1370, 'table_size_after': 1370, 'table_size_as_expected': True, 'fontlab_changed_mark': {'called': False, 'reason': 'none of the 2 glyphs tried could be notified (the fontlab module has no flItems)'}, 'fontlab_panel_refresh': {'called': False, 'reason': 'the fontlab module has no flItems'}} | set calls [((('Aring', True), ('Y', True)), -100.0)] | forbidden []
        {'left': '@Aring', 'right': '@Y', 'requested': -100, 'kind': 'class : class', 'classes': {'Aring': {'side': 'left', 'member_count': 3}, 'Y': {'side': 'right', 'member_count': 1}}, 'sample': {'left': 'Aacute', 'right': 'Ydieresis.c2sc'}, 'before': {'value': -152.0, 'kerned': True, 'source': 'class : class', 'left_class': 'Aring', 'right_class': 'Y'}, 'after': {'value': -100.0, 'kerned': True, 'source': 'class : class', 'left_class': 'Aring', 'right_class': 'Y'}, 'sample_verdict': 'applied', 'entry_before': -152.0, 'status': 'set', 'set': True, 'changed': True}
        group container members: ['items'] | getAllGroups calls 1
-2787b class side, named Bold, current Regular : 200 {'open': True, 'master': 'Bold', 'master_count': 2, 'error': "a kerning group (@name) can be written only on FontLab's current master, 'Regular', not on the named master 'Bold': the person can make that master current in FontLab; nothing was set"} | set calls [] | forbidden []
-       group container members: [] | getAllGroups calls 0
+2787b class side, named Bold, current Regular : 200 {'open': True, 'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Bold', 'master_count': 2, 'units_per_em': 2048.0, 'count': 1, 'set_count': 1, 'stopped': False, 'table_size_before': 1370, 'table_size_after': 1370, 'table_size_as_expected': True, 'fontlab_changed_mark': {'called': False, 'reason': 'none of the 2 glyphs tried could be notified (the fontlab module has no flItems)'}, 'fontlab_panel_refresh': {'called': False, 'reason': 'the fontlab module has no flItems'}, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True} | set calls [((('Aring', True), ('Y', True)), -100.0)] | forbidden []
+       {'left': '@Aring', 'right': '@Y', 'requested': -100, 'kind': 'class : class', 'classes': {'Aring': {'side': 'left', 'member_count': 3}, 'Y': {'side': 'right', 'member_count': 1}}, 'sample': {'left': 'Aacute', 'right': 'Ydieresis.c2sc'}, 'before': {'value': -152.0, 'kerned': True, 'source': 'class : class', 'left_class': 'Aring', 'right_class': 'Y'}, 'after': {'value': -100.0, 'kerned': True, 'source': 'class : class', 'left_class': 'Aring', 'right_class': 'Y'}, 'sample_verdict': 'applied', 'entry_before': -152.0, 'status': 'set', 'set': True, 'changed': True}
+       group container members: ['items'] | getAllGroups calls 1
 2788 glyph B, group B, no class id: no note : 200 {'open': True, 'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 2048.0, 'count': 1, 'set_count': 1, 'stopped': False, 'table_size_before': 1370, 'table_size_after': 1371, 'table_size_as_expected': True, 'fontlab_changed_mark': {'called': False, 'reason': 'none of the 2 glyphs tried could be notified (the fontlab module has no flItems)'}, 'fontlab_panel_refresh': {'called': False, 'reason': 'the fontlab module has no flItems'}} | set calls [((('B', False), ('o', False)), -10.0)] | forbidden []
        {'left': 'B', 'right': 'o', 'requested': -10, 'before': {'value': 0, 'kerned': False, 'source': 'none'}, 'after': {'value': -10.0, 'kerned': True, 'source': 'glyph : glyph'}, 'status': 'set', 'set': True, 'changed': True, 'exception_over_class': False}
        group container members: ['items'] | getAllGroups calls 0
@@ -3667,7 +3668,7 @@ shape_count in outline: 1
 --- static checks
 2308a forbidden call syntax           : [] | scanned chars > 6000: True
 2308b one construction, one mark      : True True | no per-run counter: True
-2308c route registered once, documented: True True | in the activity writes: create font | version 0.290
+2308c route registered once, documented: True True | in the activity writes: create font | version 0.300
 2308d one shared family check        : True | probe uses it: True | route uses it: True | psn limit 63 | forbidden [](){}<>/%
 
 ==== v0.148 /debug/trypackage ====
@@ -3701,7 +3702,7 @@ shape_count in outline: 1
 2309ab request 21 refused           : 200 {'error': 'the probe already ran 20 times in this listener run; restart the listener to repeat it', 'runs_so_far': 20} | isEqual [('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg')] | forbidden []
 2309ac  isEqual calls in 21 requests: 20
 2309ad static scan of the probe   : forbidden call syntax: [] | fgPackage: False | subscripts of a native object: [] | one isEqual per stage: True | counter before the first read: True | scanned chars > 4000: True
-2309ae route documented, registered once: True True | version 0.290
+2309ae route documented, registered once: True True | version 0.300
 --- v0.149 stage=cached
 2310a cached without go            : 200 {'error': 'reads flGlyph.package and calls isEqual on it, which have not been called live before. Add &go=yes to run it.'} | isEqual [] | forbidden []
 2310b cached with a name           : 200 {'error': "stage=cached takes no name: it reads the wrappers already in the listener's cache"} | isEqual [] | forbidden []
@@ -3810,6 +3811,9 @@ shape_count in outline: 1
 2941 removeshape on an empty shape : 200 {'shapes_before': 1, 'shapes_after': 0, 'edited': True, 'changed': True, 'mismatches': [], 'smooth_changed': [], 'side_effect_detected': False, 'glyph_count_before': 9, 'glyph_count_after': 9, 'calls_so_far': 1} | edit calls [('removeShape', False)] | Update [('P72Mod',)] | marks []
 2941a  call, after, state       : layer.removeShape(shape, False) | after [] | state_after shapes 0 | nodes 0
 2941b  sync, mark               : False | changed mark {'called': False, 'reason': "FontLab's sync of this glyph was not confirmed"} | repainted True
+2940m an mx name: past the name check     : 200 {'error': "the glyph cannot be edited: no glyph named 'mx3_a'", 'calls_so_far': 1} | edit calls [] | Update [] | marks []
+2940n mx without a digit               : 200 {'error': 'name must start with "edp" and be 4 to 40 characters from A-Z a-z 0-9 . _ -'} | edit calls [] | Update [] | marks []
+2940o mx in another stage              : 200 {'error': 'name must start with "edp" and be 4 to 40 characters from A-Z a-z 0-9 . _ -'} | edit calls [] | Update [] | marks []
 2941c removeshape, the legacy view agrees : 200 {'edited': True, 'changed': True, 'synced_with_fontlab': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': 'unknown'}} | edit calls [('removeShape', False)] | Update [('P72Mod',)] | marks [('Glyphbridge edit', 'P72Mod', False)]
 2942 a shape holding a contour     : 200 {'glyph_count_before': 9, 'error': 'the shape is not empty (layer.getContours() gives 1 contour(s), the layer reads 4 node(s)); stage=removeshape removes only an empty shape: nothing was touched', 'calls_so_far': 1} | edit calls [] | Update [] | marks []
 2942a  outline unchanged        : [('closed', [(0.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (400.0, 300.0, 'O', False), (0.0, 300.0, 'O', False)])] | layer shapes 1
@@ -6343,7 +6347,7 @@ shape_count in outline: 1
       widths {'Regular': 1.0, 'test_font': 640.0} | active Regular | Regular 1 [('top', 5.0, 5.0)] | working ['plain', ('comp', 'cppsrc2'), ('comp', 'cppsrc')] [] | layers left ['Regular'] | widths set [('layer width', 'test_font', 640.0)] | setActive ['Regular']
 3716q beside, a width that cannot be written back : {'placed': False, 'changed': True, 'placement': 'temporary layer', 'width_set_by_build': 777.0, 'advance_width_after': 777.0, 'reason': 'the shapes set aside failed: RuntimeError: putting everything back: width boom: failed checks: layers, components, width_unchanged', 'restore': {'restored': False, 'removed_from_working_layer': 3, 'put_back': 2, 'error': 'RuntimeError: width boom', 'temporary_layer_kept': True}, 'error': 'the shapes set aside failed: RuntimeError: putting everything back: width boom'} | not true: ['layers', 'components', 'width_unchanged']
       widths {'Regular': 500.0, 'test_font': 777.0} | active Regular | Regular 1 [('top', 5.0, 5.0)] | working ['plain', ('comp', 'cppsrc2')] [] | layers left ['Regular', 'gb_temp_component'] | widths set [('layer width', 'test_font', 640.0), ('layer width', 'test_font', 640.0)] | setActive ['Regular']
-3716r the route takes a master: True 23 | the remove and expand routes too (v0.290): True
+3716r the route takes a master: True 30 | the remove and expand routes too (v0.290): True
 3718a one, beside a contour : {'changed': True, 'advance_width_after': 640.0, 'cleanup': {}} | not true: []
       widths {'Regular': 500.0, 'test_font': 640.0} | active Regular | Regular 1 [('top', 5.0, 5.0)] | working ['plain'] [] | layers left ['Regular'] | widths set [] | setActive []
       removed True | states ['removed'] | width changed by it None | reason none
@@ -6450,13 +6454,24 @@ shape_count in outline: 1
 3694d the question: A request through Glyphbridge asks to remove 1 of the 2 contours of the glyph 'cpp1', master 'Bold', in a font without a name (file ts): / contour 1: 3 nodes, starting at (50, 50) /  / This is not the master FontLab shows now. /  / FontLab's Edit > Undo cannot bring them back. Allow this removal?
 3694c the current one : 200 {'removed': True} | calls [('removeContour', 1)] | asked 1 | Update [('P72Mod',)] | marks [('Glyphbridge remove contours', 'P72Mod', False)]
 3694d the question: A request through Glyphbridge asks to remove 1 of the 2 contours of the glyph 'cpp1', master 'Bold', in a font without a name (file ts): / contour 1: 3 nodes, starting at (50, 50) /  / FontLab's Edit > Undo cannot bring them back. Allow this removal?
-3694c all of it       : 200 {'removed': False} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks []
+3694c all of it       : 200 {'removed': True} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',), ('P72Mod',)] | marks [('Glyphbridge remove contours', 'P72Mod', False)]
 3694d the question: A request through Glyphbridge asks to remove 2 of the 2 contours of the glyph 'cpp1', master 'Bold', in a font without a name (file ts): / contour 0: 4 nodes, starting at (0, 0) / contour 1: 3 nodes, starting at (50, 50) /  / This is not the master FontLab shows now. /  / This removes every contour: the glyph will be empty on this master. /  / FontLab's Edit > Undo cannot bring them back. Allow this removal?
 2962 the square (contour 0)        : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'shapes_after_sync': 1, 'contours_now': 1, 'mismatches': [], 'synced_with_fontlab': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': 'unknown'}} | calls [('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks [('Glyphbridge remove contours', 'P72Mod', False)]
 2962a  after                       : [('closed', [(50.0, 50.0, 'O', False), (150.0, 50.0, 'O', False), (100.0, 150.0, 'O', False)])]
 2963 both, the sync drops the shape : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'glyph_empty': True, 'shapes_after_sync': 0, 'contours_now': 0, 'mismatches': [], 'synced_with_fontlab': False, 'fontlab_changed_mark': {'called': False, 'reason': "FontLab's sync of this glyph was not confirmed"}} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks []
 2963a  after / sync state / question: [] | {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 0, 'nodes': 0, 'fontlab_components_count': 0, 'components': 0} | This removes every contour: the glyph will be empty.
-2963b both, an empty shape stays    : 200 {'removed': False, 'nodes_match': False, 'changed': True, 'glyph_empty': False, 'shapes_after_sync': 1, 'contours_now': 0, 'mismatches': ["every contour was removed, but the layer reads 1 shape(s) after FontLab's sync, 0 expected (an empty shape may be left)"], 'reason': "the re-read outline does not match the request: every contour was removed, but the layer reads 1 shape(s) after FontLab's sync, 0 expected (an empty shape may be left)", 'synced_with_fontlab': False, 'fontlab_changed_mark': {'called': False, 'reason': "FontLab's sync of this glyph was not confirmed"}} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks []
+2963b both, an empty shape stays    : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'glyph_empty': True, 'shapes_after_sync': 0, 'contours_now': 0, 'mismatches': [], 'synced_with_fontlab': False, 'fontlab_changed_mark': {'called': False, 'reason': "FontLab's sync of this glyph was not confirmed"}} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',), ('P72Mod',)] | marks []
+2963e the call, after the sync: [('removeShape', 'TCShape', False)]
+2963f removeShape does nothing : 200 {'removed': False, 'changed': True, 'glyph_empty': False, 'mismatches': ["every contour was removed, but the layer reads 1 shape(s) after FontLab's sync, 0 expected (an empty shape may be left)"]} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',), ('P72Mod',)] | marks []
+      calls [('removeShape', 'stub', False)]
+2963f removeShape raises : 200 {'removed': False, 'changed': True, 'glyph_empty': False, 'mismatches': ['a shape left empty could not be removed: layer.removeShape(shape 0, False) failed (RuntimeError: removeShape boom)', "every contour was removed, but the layer reads 1 shape(s) after FontLab's sync, 0 expected (an empty shape may be left)"]} | calls [('removeContour', 1), ('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks []
+      calls [('removeShape', 'stub', False)]
+2963g two of three : ([2, 0], None) | calls [(2, False), (0, False)]
+2963g gone already : ([], None) | calls []
+2963g one not empty : ([], 'shape 1 is not known to be empty') | calls []
+2963g a component : ([], 'shape 0: isComponent reads True') | calls []
+2963g a brush : ([], 'shape 0: isComposite reads True') | calls []
+2963g unreadable : ([], 'shape 0 is not known to be empty') | calls []
 2963c one contour, the only one    : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'glyph_empty': True, 'shapes_after_sync': 0, 'contours_now': 0, 'mismatches': [], 'synced_with_fontlab': False, 'fontlab_changed_mark': {'called': False, 'reason': "FontLab's sync of this glyph was not confirmed"}} | calls [('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks []
 2963d  margins absent when empty   : True | removed_contours [('closed', [(0.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (400.0, 300.0, 'O', False), (0.0, 300.0, 'O', False)])]
 2964a answered No                 : 200 {'removed': False, 'changed': False, 'reason': 'the removal was not approved in FontLab (answered No)', 'user_declined': True} | calls [] | asked 1 | Update [] | marks []
@@ -6474,7 +6489,7 @@ shape_count in outline: 1
 2966d v0.211 hint at the end, once: [True, True, True, True, True, True, True] | not in problems: True
 2966c a shape is added during it    : 200 {'removed': False, 'changed': False, 'reason': 'the glyph changed while the question was open, nothing was removed: the glyph holds 3 contour(s), not the expected 2: it may have changed since it was read. Read the glyph again with get_glyph_outline.'} | calls [] | asked 1 | Update [] | marks []
 2967a an empty layer              : 200 {'removed': False, 'changed': False, 'reason': 'the glyph holds no shape yet; remove_contours works on an existing outline: nothing was removed', 'edit_case': 'empty'} | calls [] | asked 0 | Update [] | marks []
-2967b two shapes                  : 200 {'removed': False, 'nodes_match': False, 'changed': True, 'shapes_after_sync': 2, 'contours_now': 1, 'mismatches': ['the layer holds 2 shape(s) after the edit, 1 expected'], 'reason': 'the re-read outline does not match the request: the layer holds 2 shape(s) after the edit, 1 expected', 'edit_case': 'several_shapes', 'synced_with_fontlab': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': 'unknown'}} | calls [('removeContour', 0)] | asked 1 | Update [('P72Mod',)] | marks [('Glyphbridge remove contours', 'P72Mod', False)]
+2967b two shapes                  : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'shapes_after_sync': 1, 'contours_now': 1, 'mismatches': [], 'edit_case': 'several_shapes', 'synced_with_fontlab': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': 'unknown'}} | calls [('removeContour', 0)] | asked 1 | Update [('P72Mod',), ('P72Mod',)] | marks [('Glyphbridge remove contours', 'P72Mod', False), ('Glyphbridge remove contours', 'P72Mod', False)]
 2967c a component                 : 200 {'removed': False, 'changed': False, 'reason': "the glyph holds only components (1 component shape, no plain shape); a component's contours belong to its source glyph, so remove_contours has no contour of this glyph's own to edit: edit the source glyph instead: nothing was removed", 'edit_case': 'component'} | calls [] | asked 0 | Update [] | marks []
 2967d a Power Brush shape         : 200 {'removed': False, 'changed': False, 'reason': "the glyph's shape is a Power Brush or other composite shape (its isComposite reads True); remove_contours never edits such a shape: nothing was removed", 'edit_case': 'composite'} | calls [] | asked 0 | Update [] | marks []
 2967e an element offset           : 200 {'removed': False, 'changed': False, 'reason': "the glyph's shape carries an element transform (m11 1, m12 0, m21 0, m22 1, dx 10, dy 0), so its stored node positions are not the positions FontLab draws; remove_contours does not support such a glyph yet: nothing was removed", 'edit_case': 'shape_transform'} | calls [] | asked 0 | Update [] | marks []
@@ -6488,7 +6503,58 @@ shape_count in outline: 1
        before / expected / after  : [('closed', [(0.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (400.0, 300.0, 'O', False), (0.0, 300.0, 'O', False)]), ('closed', [(50.0, 50.0, 'O', False), (150.0, 50.0, 'O', False), (100.0, 150.0, 'O', False)])] | [('closed', [(0.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (400.0, 300.0, 'O', False), (0.0, 300.0, 'O', False)])] | [('closed', [(50.0, 50.0, 'O', False), (150.0, 50.0, 'O', False), (100.0, 150.0, 'O', False)])]
 2968d the legacy view lags: not synced : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'shapes_after_sync': 1, 'contours_now': 1, 'mismatches': [], 'synced_with_fontlab': False, 'fontlab_changed_mark': {'called': False, 'reason': "FontLab's sync of this glyph was not confirmed"}} | calls [('removeContour', 1)] | asked 1 | Update [('P72Mod',)] | marks []
 2968e an empty extra shape appears : 200 {'removed': False, 'nodes_match': False, 'changed': True, 'shapes_after_sync': 2, 'contours_now': 1, 'mismatches': ["the layer reads 2 shape(s) after the removal and FontLab's sync, 1 expected"], 'reason': "the re-read outline does not match the request: the layer reads 2 shape(s) after the removal and FontLab's sync, 1 expected", 'synced_with_fontlab': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': 'unknown'}} | calls [('removeContour', 1)] | asked 1 | Update [('P72Mod',)] | marks [('Glyphbridge remove contours', 'P72Mod', False)]
-2969 static scan of remove_contours: forbidden call syntax: [] | one removeContour call: True | the question before it: True | read again after the Yes: True | highest index first: True
+2969 static scan of remove_contours: forbidden call syntax: [] | removeShape only in the helper, once: True | one removeContour call: True | the question before it: True | read again after the Yes: True | highest index first: True
+
+==== v0.297 all_masters: remove_contours ====
+3748 the triangle, on every master : 200 {'open': True, 'found': True, 'removed': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)]]
+       Bold [[(0.0, 0.0), (500.0, 0.0), (500.0, 300.0), (0.0, 300.0)]]
+       Light [[(0.0, 0.0), (380.0, 0.0), (380.0, 300.0), (0.0, 300.0)]]
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [('P72Mod',), ('P72Mod',), ('P72Mod',)] | forbidden [] | user_declined None | not_answered None | dialog_error None
+       the question: "A request through Glyphbridge asks to remove 1 of the 2 contours of the glyph 'cpp1', on all 3 masters ('Regular', 'Bold', 'Light'), in a font without a name (file ts):\ncontour 1: 3 nodes, starting at (50, 50)\n(places as on master 'Regular')\n\nFontLab's Edit > Undo cannot bring them back. Allow this removal?" (20, 'removed')
+3748b both contours                : 200 {'open': True, 'found': True, 'removed': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular []
+       Bold []
+       Light []
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [('P72Mod',), ('P72Mod',), ('P72Mod',)] | forbidden [] | user_declined None | not_answered None | dialog_error None
+       the question: "A request through Glyphbridge asks to remove 2 of the 2 contours of the glyph 'cpp1', on all 3 masters ('Regular', 'Bold', 'Light'), in a font without a name (file ts):\ncontour 0: 4 nodes, starting at (0, 0)\ncontour 1: 3 nodes, starting at (50, 50)\n(places as on master 'Regular')\n\nThis removes every contour: the glyph will be empty on every master.\n\nFontLab's Edit > Undo cannot bring them back. Allow this removal?"
+3748c the numbers of Bold           : 200 {'open': True, 'found': True, 'removed': True, 'changed': True, 'read_from': 'Bold', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Bold', 'check Regular', 'check Light', 'check Bold', 'check Regular', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, 'Bold')
+       Regular [[(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)]]
+       Bold [[(0.0, 0.0), (500.0, 0.0), (500.0, 300.0), (0.0, 300.0)]]
+       Light [[(0.0, 0.0), (380.0, 0.0), (380.0, 300.0), (0.0, 300.0)]]
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [('P72Mod',), ('P72Mod',), ('P72Mod',)] | forbidden [] | user_declined None | not_answered None | dialog_error None
+       the question: "A request through Glyphbridge asks to remove 1 of the 2 contours of the glyph 'cpp1', on all 3 masters ('Regular', 'Bold', 'Light'), in a font without a name (file ts):\ncontour 1: 3 nodes, starting at (150, 50)\n(places as on master 'Bold')\n\nFontLab's Edit > Undo cannot bring them back. Allow this removal?"
+3748d answered no                   : 200 {'open': True, 'found': True, 'removed': False, 'changed': False, 'reason': 'the removal was not approved in FontLab (answered No)'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'no', 'seconds': 20} | Update [] | forbidden [] | user_declined True | not_answered None | dialog_error None
+3748d answered not_answered         : 200 {'open': True, 'found': True, 'removed': False, 'changed': False, 'reason': 'nobody answered in FontLab within 20 s; the question closed by itself'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'not_answered', 'seconds': 20} | Update [] | forbidden [] | user_declined None | not_answered True | dialog_error None
+3748d answered unclear              : 200 {'open': True, 'found': True, 'removed': False, 'changed': False, 'reason': 'the removal was not approved in FontLab (No, or no answer in time: which one could not be read)'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'unclear', 'seconds': 20} | Update [] | forbidden [] | user_declined True | not_answered None | dialog_error None
+3748d answered not_shown            : 200 {'open': True, 'found': True, 'removed': False, 'changed': False, 'reason': 'no dialog could be shown, so nothing was removed'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'not_shown', 'seconds': 20, 'error': 'the dialog could not be set up to close by itself (boom); no dialog was shown'} | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error the dialog could not be set up to close by itself (boom); no dialog was shown
+3748e another master moved meanwhile : 200 {'open': True, 'found': True, 'removed': False, 'changed': False, 'reason': "the glyph changed on 'Bold' while the question was open: nothing was removed. Read the glyph again with get_glyph_outline."} | per master {} | order ['check Regular', 'check Bold', 'check Light', 'check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)], [(50.0, 50.0), (150.0, 50.0), (100.0, 150.0)]]
+       Bold [[(0.0, 0.0), (500.0, 0.0), (500.0, 300.0), (0.0, 300.0)], [(155.0, 50.0), (250.0, 50.0), (200.0, 150.0)]]
+       Light [[(0.0, 0.0), (380.0, 0.0), (380.0, 300.0), (0.0, 300.0)], [(30.0, 50.0), (130.0, 50.0), (80.0, 150.0)]]
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error None
+3748f a contour went on Light        : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Light': {'state': 'different', 'nodes': [[4, 3], [4]], 'open_closed': []}}, 'reason': 'after the Yes, the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error None
+3748g the read one moved             : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Regular', 'reason': "after the Yes, master 'Regular': the request does not match the glyph as it is now, nothing was removed: entry 0: contour 1 starts at (55, 50), not at the given start (50, 50). Read the glyph again with get_glyph_outline."} | per master {} | order ['check Regular', 'check Bold', 'check Light', 'check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error None
+3748h a wrong start: never asked     : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Regular', 'reason': "master 'Regular': the request does not match the glyph as it is now, nothing was removed: entry 0: contour 1 starts at (50, 50), not at the given start (51, 50). Read the glyph again with get_glyph_outline."} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 0 | dialog in the reply: None | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error None
+3748i more than twelve masters       : 200 {'open': True, 'found': True, 'removed': True, 'changed': True, 'read_from': 'M0', 'current_master': 'M0', 'masters': ['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13'], 'already': []} | per master {'M0': (True, 0), 'M1': (True, 0), 'M2': (True, 0), 'M3': (True, 0), 'M4': (True, 0), 'M5': (True, 0), 'M6': (True, 0), 'M7': (True, 0), 'M8': (True, 0), 'M9': (True, 0), 'M10': (True, 0), 'M11': (True, 0), 'M12': (True, 0), 'M13': (True, 0)} | order ['check M0', 'check M1', 'check M2', 'check M3', 'check M4', 'check M5', 'check M6', 'check M7', 'check M8', 'check M9', 'check M10', 'check M11', 'check M12', 'check M13', 'check M0', 'check M1', 'check M2', 'check M3', 'check M4', 'check M5', 'check M6', 'check M7', 'check M8', 'check M9', 'check M10', 'check M11', 'check M12', 'check M13', 'EDIT M0', 'EDIT M1', 'EDIT M2', 'EDIT M3', 'EDIT M4', 'EDIT M5', 'EDIT M6', 'EDIT M7', 'EDIT M8', 'EDIT M9', 'EDIT M10', 'EDIT M11', 'EDIT M12', 'EDIT M13'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',)] | forbidden [] | user_declined None | not_answered None | dialog_error None
+       the question: "A request through Glyphbridge asks to remove 1 of the 2 contours of the glyph 'cpp1', on all 14 masters ('M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', and 2 more), in a font without a name (file ts):\ncontour 1: 3 nodes, starting at (50, 50)\n(places as on master 'M0')\n\nFontLab's Edit > Undo cannot bring them back. Allow this removal?"
+3748j one master left meanwhile      : 200 {'open': True, 'found': True, 'changed': False, 'reason': 'after the Yes, the font has one master now: nothing was changed'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error None
+3748k the glyph went meanwhile       : 200 {'open': True, 'found': False, 'changed': False, 'reason': "after the Yes, no glyph named 'cpp1'"} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [] | forbidden [] | user_declined None | not_answered None | dialog_error None
+3748l Bold fails after the Yes       : 200 {'open': True, 'found': True, 'removed': False, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Bold', 'not_reached': ['Light'], 'reason': 'differs', 'before': {'Regular': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 400.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 400.0, 'y': 300.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 300.0, 'kind': 'On', 'smooth': False}]}, {'closed': True, 'nodes': [{'x': 50.0, 'y': 50.0, 'kind': 'On', 'smooth': False}, {'x': 150.0, 'y': 50.0, 'kind': 'On', 'smooth': False}, {'x': 100.0, 'y': 150.0, 'kind': 'On', 'smooth': False}]}], 'Bold': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 500.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 500.0, 'y': 300.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 300.0, 'kind': 'On', 'smooth': False}]}, {'closed': True, 'nodes': [{'x': 150.0, 'y': 50.0, 'kind': 'On', 'smooth': False}, {'x': 250.0, 'y': 50.0, 'kind': 'On', 'smooth': False}, {'x': 200.0, 'y': 150.0, 'kind': 'On', 'smooth': False}]}]}} | per master {'Regular': (True, 0), 'Bold': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)]]
+       Bold [[(0.0, 0.0), (500.0, 0.0), (500.0, 300.0), (0.0, 300.0)], [(150.0, 50.0), (250.0, 50.0), (200.0, 150.0)]]
+       Light [[(0.0, 0.0), (380.0, 0.0), (380.0, 300.0), (0.0, 300.0)], [(30.0, 50.0), (130.0, 50.0), (80.0, 150.0)]]
+       asked 1 | dialog in the reply: {'answer': 'yes', 'seconds': 20} | Update [('P72Mod',)] | forbidden [] | user_declined None | not_answered None | dialog_error None
 2969a route documented: True | dispatched: True | mark title: Glyphbridge remove contours | guard kind full: True | activity kind: remove contours | the delete question unchanged: "A request through Glyphbridge asks to delete the glyph 'x' 
 2969b log, removed             : ('remove contours cpp1: 2 contours after your Yes (verified, nodes match)', True) | change verdict: yes
 2969c log, removed, empty      : ('remove contours cpp1: 2 contours after your Yes (verified, nodes match, the glyph is empty now)', True) | change verdict: yes
@@ -6567,7 +6633,7 @@ departures from _EDIT_ACCEPTS: []
 3003c remove: the component's contour    : 200 {'removed': False, 'changed': False, 'edit_case': 'several_shapes', 'reason': "the request names a contour of a component, nothing was removed: entry 0: contour 1 belongs to the component of 'cppsrc' (shape 1); a component's contours belong to its source glyph: edit the source glyph 'cppsrc' instead", 'problems': ["entry 0: contour 1 belongs to the component of 'cppsrc' (shape 1); a component's contours belong to its source glyph: edit the source glyph 'cppsrc' instead"]} | calls [] | asked 0 | marks 0
 3003d remove: empties the plain shape beside a component : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'edit_case': 'several_shapes', 'shapes_emptied': [0], 'other_shapes_unchanged': True, 'sources_unchanged': True, 'contour_counts_after': [1], 'mismatches': []} | calls [('removeContour', 0)] | asked 1 | marks 0
 3003e  after, shapes left            : [[(350.0, 50.0), (450.0, 50.0), (400.0, 150.0)]] | [True]
-3003f remove: emptied shape stays (no sync drop) : 200 {'removed': False, 'nodes_match': False, 'changed': True, 'edit_case': 'several_shapes', 'shapes_emptied': [0], 'other_shapes_unchanged': False, 'sources_unchanged': True, 'contour_counts_after': [0, 1], 'mismatches': ['the layer holds 2 shape(s) after the edit, 1 expected'], 'reason': 'the re-read outline does not match the request: the layer holds 2 shape(s) after the edit, 1 expected'} | calls [('removeContour', 0)] | asked 1 | marks 0
+3003f remove: emptied shape stays (no sync drop) : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'edit_case': 'several_shapes', 'shapes_emptied': [0], 'other_shapes_unchanged': True, 'sources_unchanged': True, 'contour_counts_after': [1], 'mismatches': []} | calls [('removeContour', 0)] | asked 1 | marks 1
 3003g remove: one contour from each of two plain shapes : 200 {'removed': True, 'nodes_match': True, 'changed': True, 'edit_case': 'several_shapes', 'shapes_emptied': [0, 1], 'glyph_empty': True, 'other_shapes_unchanged': True, 'sources_unchanged': True, 'contour_counts_after': [], 'mismatches': []} | calls [('removeContour', 0), ('removeContour', 0)] | asked 1 | marks 0
 3003h  glyph empty, question         : True | This removes every contour: the glyph will be empty.
 3003i remove: the removal moves the source : 200 {'removed': False, 'nodes_match': False, 'changed': True, 'edit_case': 'several_shapes', 'other_shapes_unchanged': True, 'sources_unchanged': False, 'contour_counts_after': [1, 1], 'mismatches': ['contour 1 node 0: position (51.0, 50.0) instead of (50.0, 50.0)', "the component source glyph 'cppsrc' changed"], 'reason': "the re-read outline does not match the request: contour 1 node 0: position (51.0, 50.0) instead of (50.0, 50.0) | the component source glyph 'cppsrc' changed"} | calls [('removeContour', 1)] | asked 1 | marks 1
@@ -6795,15 +6861,16 @@ departures from _EDIT_ACCEPTS: []
 2880 a tick at the closing   : 200 {'countdown_ticks': 10, 'countdown_last_label': 'No (1)', 'countdown_label_after': 'No (1)', 'closed_without_click': True} | labels set ['No (2)', 'No (1)']
 2881 relabels fail from tick 2: 200 {'countdown_ticks': 9, 'countdown_last_label': 'No (9)', 'countdown_error': 'relabel at tick 2: RuntimeError: setText boom 3', 'closed_without_click': True}
 2878 dialog raises, countdown: 200 {'dialog_started': True, 'error': 'the dialog failed: RuntimeError: exec boom'} | both timers stopped [1, 1]
-2879 static scan             : font names in the code: [] | _open_font calls 0 | .text() calls: 0 | countdown in the docstring: True | version 0.290
+2879 static scan             : font names in the code: [] | _open_font calls 0 | .text() calls: 0 | countdown in the docstring: True | version 0.300
 
 ==== v0.203 self-closing Yes/No dialogs ====
 2882 dialog_seconds          : [(45, None), (30, None), (10, None), (50, None), (None, '"dialog_seconds" must be a whole number of seconds'), (None, '"dialog_seconds" must be a whole number of seconds'), (None, '"dialog_seconds" must be a whole number of seconds')]
 2883 no answer               : {'answer': 'not_answered', 'seconds': 12} | elapsed measured: True | text ends: If you don't answer, nothing will be deleted. | default 65536
 2883a last line              : Glyphbridge: Confirm Deletion -> If you don't answer, nothing will be deleted. | no seconds in the text: True | No button: ['No (45)']
 2883a last line              : Glyphbridge: Confirm Contour Removal -> If you don't answer, nothing will be removed. | no seconds in the text: True | No button: ['No (45)']
+2883a last line              : Glyphbridge: Confirm Contour Removal -> If you don't answer, nothing will be removed. | no seconds in the text: True | No button: ['No (45)']
 2883a last line              : Glyphbridge: Confirm Kerning Group Removal -> If you don't answer, nothing will be removed. | no seconds in the text: True | No button: ['No (45)']
-2883b product dialogs found  : 3
+2883b product dialogs found  : 4
 2884 its timers              : closing owned by the dialog: True | single True | interval 12000 | to the dialog's reject() | countdown interval 1000 | labels ['No (12)', 'No (11)', 'No (10)'] ... No (1) | both stopped: 1 1
 2884b both timers started    : 1 1
 2884c a tick lands at the close: labels ['No (3)', 'No (2)', 'No (1)'] | no 'No (0)': True | {'answer': 'not_answered', 'seconds': 3}
@@ -6835,7 +6902,7 @@ departures from _EDIT_ACCEPTS: []
 [Glyphbridge] 12:00:00 NOT DONE delete a: no dialog could be shown, so nothing was deleted
 [Glyphbridge] 12:00:00 kerning group remove geR: not answered within 45 s, nothing removed
 [Glyphbridge] 12:00:00 REFUSED kerning group remove geR: set-up boom; nothing was removed
-2907 static scan             : font names in the dialog: [] | exec_ calls: 1 | the closing timer is a Qt connection: True | no other QMessageBox in the listener: True | version 0.290
+2907 static scan             : font names in the dialog: [] | exec_ calls: 1 | the closing timer is a Qt connection: True | no other QMessageBox in the listener: True | version 0.300
 
 ==== v0.218 /debug/tryexpand ====
 3000a without go                     : 200 {'error': 'how=noarg makes ONE shape.applyTransform() on shape 0 of the glyph. Add &go=yes to run it.'} | applyTransform [] | Update [] | marks []
@@ -6892,7 +6959,7 @@ departures from _EDIT_ACCEPTS: []
 3014o  matrix before / after: (1.5, 0.0, 0.0, 1.0, 0.0, 0.0) / (1.0, 0.0, 0.0, 1.0, 0.0, 0.0) | deviations {'raw_vs_kept': 200.0, 'raw_vs_mapped': 0.0, 'matrix_vs_kept': 0.5, 'matrix_vs_identity': 0.0, 'matrix_vs_twice': 1.25} | ink boxes after: [(0.0, 600.0)]
 3015 the limit: call 7 is refused    : 200 {'error': 'the probe already ran 6 times in this listener run; restart the listener to repeat it', 'calls_so_far': 6} | applyTransform [('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1)] | Update [('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',)] | marks []
 3016 spies over all cases: forbidden members, subscripts, iterations: []
-3016a applyTransform statements: ['ret = target.applyTransform()', 'ret = target.applyTransform(own_tx)', '_v, err = _tl_call(lambda: layer.applyTransform(t))'] | forbidden call syntax: [] | counter before the read: True | route documented: True | dispatched: True | mark title: Glyphbridge expand | version 0.290
+3016a applyTransform statements: ['ret = target.applyTransform()', 'ret = target.applyTransform(own_tx)', '_v, err = _tl_call(lambda: layer.applyTransform(t))'] | forbidden call syntax: [] | counter before the read: True | route documented: True | dispatched: True | mark title: Glyphbridge expand | version 0.300
 
 ==== v0.219 /debug/tryhistory and the tryexpand bracket ====
 3020a without go                     : 200 {'error': "reads FontLab's history values of the glyph, its active layer and shape 0: hasHistoryStates, currentHistoryState(), initialHistoryState(), historyStates(True) and historyStates(False), each called once and never called before; nothing is changed. Add &go=yes to run it."} | edits [] | Update [] | marks []
@@ -6931,7 +6998,7 @@ departures from _EDIT_ACCEPTS: []
 3030a  trace: [('Started', 0, 0), ('applyTransform', 0), ('Finished', 0, 0)]
 3031 no flItems: not counted         : 200 {'error': 'bracket=yes needs fontlab.flItems, which is missing: nothing was touched', 'calls_so_far': 0} | applyTransform [] | Update [] | marks []
 3032 spies over all cases: forbidden members, subscripts, iterations: []
-3032a never called: [] | bracket call statements: ['ret = items.notifyEditActionStarted()', 'ret = items.notifyEditActionFinished()'] | Finished guarded by started: True | routes documented: True True | dispatched: True True | version 0.290
+3032a never called: [] | bracket call statements: ['ret = items.notifyEditActionStarted()', 'ret = items.notifyEditActionFinished()'] | Finished guarded by started: True | routes documented: True True | dispatched: True True | version 0.300
 
 ==== v0.220 /debug/tryexpand mark variants ====
 3040a mark=glyph                     : 200 {'error': 'mark must be "recursive" (notifyChangesApplied on the glyph, recursive) or "shape" (on the expanded shape), or left out'} | applyTransform [] | Update [] | marks []
@@ -6946,7 +7013,7 @@ departures from _EDIT_ACCEPTS: []
 3046 the variant mark raises         : 200 {'outcome': 'expanded', 'expanded': True, 'mark': 'shape', 'variant_mark': {'called': True, 'call': 'flItems.notifyChangesApplied(title, <the expanded shape>, False)', 'call_error': 'RuntimeError: notifyChangesApplied boom', 'glyph_has_changes': 'unknown'}, 'fontlab_changed_mark': {'called': False, 'reason': 'replaced by mark=shape (research)'}, 'synced_with_fontlab': True, 'calls_so_far': 1} | applyTransform [('applyTransform', 0)] | Update [('P72Mod',)] | marks [('Glyphbridge expand', 'XTShape', False)]
 3047 nothing changed: no mark        : 200 {'outcome': 'unchanged', 'expanded': False, 'mark': 'recursive', 'variant_mark': {'called': False, 'reason': 'the glyph did not change'}, 'calls_so_far': 1} | applyTransform [('applyTransform', 0)] | Update [] | marks []
 3048 spies over all cases: forbidden members, subscripts, iterations: []
-3048a notifyChangesApplied call statements: ['ret = items.notifyChangesApplied(_MARK_TITLES["tryexpand"], target, recursive)'] | never called: [] | route documented: True | dispatched: True | version 0.290
+3048a notifyChangesApplied call statements: ['ret = items.notifyChangesApplied(_MARK_TITLES["tryexpand"], target, recursive)'] | never called: [] | route documented: True | dispatched: True | version 0.300
 
 ==== v0.221 POST /glyph/expand ====
 3719a expand on a named master : 200 {'expanded': True, 'stopped_at': None, 'preview': False} | per glyph [{'expanded': True, 'verified': True, 'changed': True, 'verified_after_sync': True}] | applyTransform [('applyTransform', 0)] | Update 1 | marks [('Glyphbridge expand transformation', 'P72Mod', True)]
@@ -7007,7 +7074,7 @@ departures from _EDIT_ACCEPTS: []
 3078a OUTPUT line, write       : ('expand xt1a: 1 shape (verified)', True) | change verdict: yes
 3078b OUTPUT line, refused     : REFUSED expand xt1e: shape 0 is a component of 'xt9src'; expanding a component would break its link to its sou | change verdict: no
 3079 spies over all cases: forbidden members, subscripts, iterations: []
-3079a applyTransform statements: ['"""ONE shape.applyTransform() per named shape of one checked glyph, then the verdict, the sync and the recursive mark."""', 'step, touched = f"shape {p[\'index\']}: applyTransform()", True', 'chk["shapes"][p["index"]].applyTransform()'] | forbidden call syntax: [] | recursive mark: ('expand',) 1 | title: Glyphbridge expand transformation | guard full: True | activity: expand | route documented: True | dispatched: True | version 0.290
+3079a applyTransform statements: ['"""ONE shape.applyTransform() per named shape of one checked glyph, then the verdict, the sync and the recursive mark."""', 'step, touched = f"shape {p[\'index\']}: applyTransform()", True', 'chk["shapes"][p["index"]].applyTransform()'] | forbidden call syntax: [] | recursive mark: ('expand',) 1 | title: Glyphbridge expand transformation | guard full: True | activity: expand | route documented: True | dispatched: True | version 0.300
 
 ==== v0.222 /debug/trymaster ====
 3080 state     no go: nothing runs : 200 {'error': "stage=state reads, for every master by name, the glyph's layer: isMasterLayer(), isActive(), advanceWidth and inkBox(), never called live before; nothing is changed. Add &go=yes to run it."} | calls []
@@ -7151,7 +7218,7 @@ departures from _EDIT_ACCEPTS: []
 3182e a curve point refuses the nodes' box: (None, 'the layer holds a curve point; a box from the nodes is the ink box for straight contours only') | no outline: (None, "the layer's outline was not listed") | no width: {'error': "the layer's advance width was not read"}
 3183 width mr_e Bold 520           : 200 {'call': "findLayer('Bold').advanceWidth = value", 'current_master_after': 'Regular', 'current_master_unchanged': True} | writes [('advanceWidth=', 'mr_e', 'Bold', 520.0), ('Update', 'mr_e')]
 3099 spies over all cases: forbidden members touched: []
-3099a static scan: forbidden call syntax: [] | setActive calls: ['layer.setActive()', 'prev.setActive()', 'layer.setActive()'] | in stage setactive: 1 in route A: 2 | setMaster only in stage setmaster: True | in debug_try_master, the counter before setActive and the width: True | the new stages after the counter: True | one write per stage: 2 1 1 1 1 1 1 1 | marks: 1 | route registered once: True | in the module docstring: True True | max 10 | version 0.290
+3099a static scan: forbidden call syntax: [] | setActive calls: ['layer.setActive()', 'prev.setActive()', 'layer.setActive()'] | in stage setactive: 1 in route A: 2 | setMaster only in stage setmaster: True | in debug_try_master, the counter before setActive and the width: True | the new stages after the counter: True | one write per stage: 2 1 1 1 1 1 1 1 | marks: 1 | route registered once: True | in the module docstring: True True | max 10 | version 0.300
 3099b v0.237 static scan: addShape calls: 1 | in the draw branch: 1 | setActive in the draw branch: False | stage=draw in the module docstring: True
 
 ==== v0.224 several masters ====
@@ -7185,7 +7252,7 @@ departures from _EDIT_ACCEPTS: []
 3115c outline, Bold drawn: modern route modern Bold | legacy used False
 3115d outline, one master, no layer: the legacy route as before: {'LEGACY': True}
 3117 static scan of the v0.224 helpers: setActive calls: ['layer.setActive()'] | findLayerCreate calls: ['w.findLayerCreate(mm)'] | font.update / save / removeLayer / addMaster / setMaster: [] | Update(w) calls: 1
-3117a tools that opt in: mm=ok: ['_expand_check', 'add_component', 'add_components', 'add_contours', 'draw_path', 'draw_polygon', 'edit_nodes', 'move_nodes', 'remove_components', 'remove_contours', 'reorder_contours', 'replace_contours', 'set_glyph_sidebearings', 'set_glyph_width'] | mm=create: ['_create_glyph_layer'] | every call with mm=: 22
+3117a tools that opt in: mm=ok: ['_expand_check', 'add_component', 'add_components', 'add_contours', 'draw_path', 'draw_polygon', 'edit_nodes', 'move_nodes', 'remove_components', 'remove_contours', 'reorder_contours', 'replace_contours', 'set_glyph_sidebearings', 'set_glyph_width'] | mm=create: ['_create_glyph_layer'] | every call with mm=: 23
 3117b the refusal text: this tool has not yet been run on a font with several masters (this one has 2; the current master is 'Bold'), so it refuses here instead of guessing what FontLab does; nothing was changed. It works on fonts with one master. What would lift this: a live run of the tool on a font with two masters (mental-model/topics/refusals.md)
 
 ==== v0.225 master confirmation ====
@@ -7319,7 +7386,7 @@ departures from _EDIT_ACCEPTS: []
 3218b the refusal itself, as str(exc): HTTP/1.1 200 OK | as 'Type: exc': HTTP/1.1 200 OK
 3219 the rule is asked before each legacy stand-in: outline True | width True | calls of the rule: 2 | legacy outline and width calls: 1 1
 3214 the master check is skipped only under a named master: 2 | calls of the check: 7
-3214b routes: [('GET', '/glyph/outline'), ('GET', '/glyph/sidebearings'), ('GET', '/glyph/width'), ('GET', '/kerning/pairs'), ('POST', '/glyph/component'), ('POST', '/glyph/component/remove'), ('POST', '/glyph/contours/add'), ('POST', '/glyph/contours/remove'), ('POST', '/glyph/contours/replace'), ('POST', '/glyph/contours/reverse'), ('POST', '/glyph/contours/start'), ('POST', '/glyph/expand'), ('POST', '/glyph/move'), ('POST', '/glyph/nodes/convert'), ('POST', '/glyph/nodes/insert'), ('POST', '/glyph/nodes/remove'), ('POST', '/glyph/nodes/smooth'), ('POST', '/glyph/path'), ('POST', '/glyph/polygon'), ('POST', '/glyph/sidebearings'), ('POST', '/glyph/width'), ('POST', '/kerning/pairs'), ('POST', '/kerning/set')]
+3214b routes: [('GET', '/glyph/outline'), ('GET', '/glyph/sidebearings'), ('GET', '/glyph/width'), ('GET', '/kerning/groups'), ('GET', '/kerning/pairs'), ('POST', '/glyph/component'), ('POST', '/glyph/component/remove'), ('POST', '/glyph/contours/add'), ('POST', '/glyph/contours/remove'), ('POST', '/glyph/contours/replace'), ('POST', '/glyph/contours/reverse'), ('POST', '/glyph/contours/start'), ('POST', '/glyph/expand'), ('POST', '/glyph/move'), ('POST', '/glyph/nodes/convert'), ('POST', '/glyph/nodes/insert'), ('POST', '/glyph/nodes/remove'), ('POST', '/glyph/nodes/smooth'), ('POST', '/glyph/path'), ('POST', '/glyph/polygon'), ('POST', '/glyph/sidebearings'), ('POST', '/glyph/width'), ('POST', '/kerning/group/create'), ('POST', '/kerning/group/members'), ('POST', '/kerning/group/remove'), ('POST', '/kerning/group/rename'), ('POST', '/kerning/groups'), ('POST', '/kerning/pairs'), ('POST', '/kerning/remove'), ('POST', '/kerning/set')]
 3214c _handle notes the header before the route and forgets it after: True
 3214d _route checks a named master before any route: True
 3214e _build_response reads the master before the body is made: True
@@ -7426,7 +7493,7 @@ departures from _EDIT_ACCEPTS: []
 3156 static scan of /debug/trydelete (code only): forbidden call syntax: [] | font.update() calls: 1 | inside the legacy_update branch: True | removeGlyph calls: 1 | deleteGlyph calls: 1 | glyph.layer reads: 0 | subscripts of a native object: [] | scanned code tokens > 600: True
 3156a static scan of the notify helper: one notification: 1 | any update call: False
 3156b delete_glyph unchanged: removeGlyph then font.update(): True True
-3157 version: {'version': '0.290'}
+3157 version: {'version': '0.300'}
 
 ==== v0.236: the layer's own advance width when the layer read is not the glyph's active one ====
 3158 current Bold, mm_a active Bold         -> Bold | layer_metrics None
@@ -7435,7 +7502,7 @@ departures from _EDIT_ACCEPTS: []
 3161 one master                            -> has layer_metrics: False
 3162 refusal wording, no master named      -> the current master is 'Bold'
 3163 refusal wording, Bold named           -> the request named master 'Bold'
-3164 version: {'version': '0.290'}
+3164 version: {'version': '0.300'}
 
 ==== v0.244: the listener can start automatically every time FontLab starts (P7; research 2805-2814) ====
 3224 start mode, this harness's copy  : scripting_panel | output route: print
@@ -7496,7 +7563,7 @@ departures from _EDIT_ACCEPTS: []
 3240c no data folder -> (None, "the folder of FontLab's startup script could not be found (Qt gave no data folder)")
 3241 static scan: font calls in the new code: [] | print() outside _say: [] | routes documented: True | dispatched GET and POST: 2 | silent in the activity log: True
 3241a the Scripts-menu file: no font call: [] | menu action only as __main__: True | one block: 1
-3242 version: {'version': '0.290'}
+3242 version: {'version': '0.300'}
 
 ==== v0.245 /debug/trylib ====
 3243 no go: nothing runs             : 200 {'error': "this probe reads (stage=read) or WRITES one probe key (mutate, assign, remove) in the font's packageLib; add &go=yes to run it", 'writes_so_far': 0, 'reads_so_far': 0} | sets [] | store ['public.other'] | lib touched []
@@ -7621,7 +7688,7 @@ departures from _EDIT_ACCEPTS: []
 3267 probe raises: HTTP 500      : 500 {'error': 'RuntimeError: probe boom'} | kerning() args [] | sets [] | getAllGroups calls 0 | items calls 0 | gets []
 3268 spy over all cases          : forbidden package members: [] | package members touched anywhere: ['getAllGroups', 'isNull', 'kerning', 'master', 'masters'] | forbidden kerning members: [] | kerning members touched anywhere: ['get', 'groups'] | forbidden group container members: [] | group container members touched: ['items']
 3269 static scan                 : pkg members used: ['kerning'] | kerning members used: ['groups'] | container members used: [] | container[ assignments: 1 | kerning_of( calls: 1 | forbidden syntax: [] | del statements: 0 | subscripts: ['_TRYKGSET', '_TRYKGSET_SIDES', 'container', 'others', 'out'] | counter raised before the first kerning call: True | scanned chars > 6000: True
-3270 gate, cap, route, docstring  : True | max requests 10 | max members 20 | route registered once: True | listed in the module docstring: True | version 0.290
+3270 gate, cap, route, docstring  : True | max requests 10 | max members 20 | route registered once: True | listed in the module docstring: True | version 0.300
 
 ==== v0.248 /kerning/group/create and /kerning/group/members ====
 --- create
@@ -7758,7 +7825,7 @@ departures from _EDIT_ACCEPTS: []
 --- spies and scans
 3282 spy over all cases          : forbidden package members: [] | package members touched: ['fgId', 'getAllGroups', 'isNull', 'kerning', 'master', 'masters', 'tfn', 'tsn'] | forbidden kerning members: [] | kerning members touched: ['get', 'groups'] | forbidden container members: [] | container members touched: ['items']
 3283 static scan                 : container members used: [] | assignments: ['container[name] = value'] | forbidden syntax: [] | the mark, refresh and check through _kge_after_change: 1 | scanned chars > 9000: True
-3284 routes and docs             : dispatched once: True | documented: True | version 0.290
+3284 routes and docs             : dispatched once: True | documented: True | version 0.300
 --- v0.250 findName probe
 3286 no go: nothing called           200 {'error': 'this calls flPackage.findName once; add &go=yes to run it', 'calls_so_far': 0} | events: []
 3287 bad or missing name            200 {'refused': True, 'error': 'name must be 3 to 40 ASCII letters, digits, dot, underscore or hyphen, starting with fn and a digit', 'calls_so_far': 0} | events: []
@@ -7779,7 +7846,7 @@ departures from _EDIT_ACCEPTS: []
 3295a the 11th: no call, no control 200 {'refused': True, 'error': 'per-listener-run call limit reached', 'calls_so_far': 10} | events: []
 3296 spy over all cases            : forbidden: [] | {'found': ['advanceWidth', 'isNull', 'name'], 'package': ['findName', 'glyphsCount', 'hasChanges', 'isChanged', 'isNull'], 'wrapper': ['advanceWidth', 'fgGlyphId', 'name']}
 3297 static scan                   : pkg members: ['findName'] | found members: [] | pkg or found subscripted or iterated: [] | forbidden calls: ['result.update(', 'result.update('] | findName calls: 1 | scanned chars > 3000: True
-3298 routes and docs               : dispatched once: True | documented: True | version 0.290
+3298 routes and docs               : dispatched once: True | documented: True | version 0.300
 --- v0.265 findName probe: outline, control, several fonts
 3633 reads=outline, one font        200 {'matches': {'name': True, 'advance_width_legacy': True, 'advance_width_bridge': True, 'package_in_front': True, 'bridge_package_in_front': True, 'outline_bridge': True}, 'calls_so_far': 1}
 3633a found                        : {'kind': 'object', 'type': 'flGlyph', 'refCnt': 14, 'isNull': False, 'name': 'fn6a', 'advance_width': 410.0, 'ids': {'fgGlyphId': 7, 'isValid': True, 'package_fgId': 101}, 'outline': {'available': True, 'contours': 1, 'nodes': 3, 'fractional_nodes': 1, 'smooth_nodes': 0, 'margins': None}}
@@ -8101,6 +8168,11 @@ departures from _EDIT_ACCEPTS: []
 3425 insert, paramT1 unreadable     : 200 {'inserted': False, 'changed': False, 'reason': 'contour 0 node 5: FontLab gave no usable position for its segment (paramT1 is not a number): nothing was inserted'} | calls [] | marks [] | forbidden []
 3426 insert, open contour           : 200 {'inserted': True, 'changed': True, 'nodes_match': True, 'inserted_nodes': [{'contour': 0, 'node': 4, 'x': 430.0, 'y': 160.0, 'smooth': True, 'segment_from': 1}]} | calls [('insertNodeTo', 1.5)] | marks [] | forbidden []
       after: [('open', [(0.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (420.0, 40.0, 'C', False), (430.0, 100.0, 'C', False), (430.0, 160.0, 'O', True), (430.0, 220.0, 'C', False), (420.0, 280.0, 'C', False), (400.0, 320.0, 'O', False), (0.0, 320.0, 'O', False)])]
+3426b insert, its last segment       : 200 {'inserted': True, 'changed': True, 'nodes_match': True, 'inserted_nodes': [{'contour': 0, 'node': 5, 'x': 200.0, 'y': 320.0, 'smooth': False, 'segment_from': 4}]} | calls [('insertNodeTo', 2.5)] | marks [] | forbidden []
+      after: [('open', [(0.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (440.0, 80.0, 'C', False), (440.0, 240.0, 'C', False), (400.0, 320.0, 'O', False), (200.0, 320.0, 'O', False), (0.0, 320.0, 'O', False)])]
+3426c and all three at once         : 200 {'inserted': True, 'changed': True, 'nodes_match': True, 'inserted_nodes': [{'contour': 0, 'node': 1, 'x': 200.0, 'y': 0.0, 'smooth': False, 'segment_from': 0}, {'contour': 0, 'node': 5, 'x': 430.0, 'y': 160.0, 'smooth': True, 'segment_from': 1}, {'contour': 0, 'node': 9, 'x': 200.0, 'y': 320.0, 'smooth': False, 'segment_from': 4}]} | calls [('insertNodeTo', 2.5), ('insertNodeTo', 1.5), ('insertNodeTo', 0.5)] | marks [] | forbidden []
+      after: [('open', [(0.0, 0.0, 'O', False), (200.0, 0.0, 'O', False), (400.0, 0.0, 'O', False), (420.0, 40.0, 'C', False), (430.0, 100.0, 'C', False), (430.0, 160.0, 'O', True), (430.0, 220.0, 'C', False), (420.0, 280.0, 'C', False), (400.0, 320.0, 'O', False), (200.0, 320.0, 'O', False), (0.0, 320.0, 'O', False)])]
+3426d paramT1 unreadable            : 200 {'inserted': False, 'changed': False, 'reason': 'contour 0 node 4: FontLab gave no usable position for its segment (paramT1 is not a number): nothing was inserted'} | calls [] | marks [] | forbidden []
 3427 insert, end of an open contour : 200 {'inserted': False, 'changed': False, 'reason': 'entry 0: contour 0 node 5: no segment starts at node 5: nothing was inserted'} | calls [] | marks [] | forbidden []
 3428 insert, from a control point   : 200 {'inserted': False, 'changed': False, 'reason': 'entry 0: contour 0 node 2: it is a control point, not an on-curve node: nothing was inserted'} | calls [] | marks [] | forbidden []
 3429 insert, a segment 1 unit long  : 200 {'inserted': False, 'changed': False, 'reason': 'entry 0: contour 0 node 0: the new node would land on an end of its segment once rounded to whole units: nothing was inserted'} | calls [] | marks [] | forbidden []
@@ -8389,6 +8461,147 @@ departures from _EDIT_ACCEPTS: []
 3561 log line                   : ('NOT DONE convert segments a (2 segments): no; the glyph DID change', False)
 3562 log line, smooth           : ('set smooth a: 1 node (verified, nodes match)', True) | titles: Glyphbridge convert segments / Glyphbridge set smooth | guard full: True
 3563 forbidden over the block   : []
+
+==== v0.297 all_masters: the node and contour tools ====
+3749 insert_nodes                  : 200 {'open': True, 'found': True, 'inserted': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (200.0, 0.0), (400.0, 0.0), (440.0, 80.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (300.0, 0.0), (600.0, 0.0), (640.0, 80.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (100.0, 0.0), (200.0, 0.0), (240.0, 80.0, 'h'), (240.0, 240.0, 'h'), (200.0, 320.0), (0.0, 320.0)]]
+       calls [('insertNodeTo', 0.5), ('insertNodeTo', 0.5), ('insertNodeTo', 0.5)] | marks 0 | forbidden []
+3749b remove_nodes                 : 200 {'open': True, 'found': True, 'removed': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0), (0.0, 320.0)]]
+       calls [('removeNodesBetween', 1, 5), ('removeNodesBetween', 1, 5), ('removeNodesBetween', 1, 5)] | marks 0 | forbidden []
+3749c convert_segments             : 200 {'open': True, 'found': True, 'converted': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0), (200.0, 320.0), (0.0, 320.0)]]
+       calls ['convertToLine', 'convertToLine', 'convertToLine'] | marks 0 | forbidden []
+3749d the closing line, to a curve : 200 {'open': True, 'found': True, 'converted': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (440.0, 80.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0), (0.0, 214.0, 'h'), (0.0, 106.0, 'h')]]
+       Bold [[(0.0, 0.0), (600.0, 0.0), (640.0, 80.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0), (0.0, 214.0, 'h'), (0.0, 106.0, 'h')]]
+       Light [[(0.0, 0.0), (200.0, 0.0), (240.0, 80.0, 'h'), (240.0, 240.0, 'h'), (200.0, 320.0), (0.0, 320.0), (0.0, 214.0, 'h'), (0.0, 106.0, 'h')]]
+       calls [('convertToCurve', False), ('convertToCurve', False), ('convertToCurve', False)] | marks 0 | forbidden []
+3749e set_smooth                   : 200 {'open': True, 'found': True, 'applied': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0, 's'), (489.0, 0.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0, 's'), (689.0, 0.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0, 's'), (289.0, 0.0, 'h'), (240.0, 240.0, 'h'), (200.0, 320.0), (0.0, 320.0)]]
+       calls [('smooth', True), ('smooth', True), ('smooth', True)] | marks 0 | forbidden []
+3749f reverse_contours             : 200 {'open': True, 'found': True, 'reordered': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (0.0, 320.0), (400.0, 320.0), (440.0, 240.0, 'h'), (440.0, 80.0, 'h'), (400.0, 0.0)]]
+       Bold [[(0.0, 0.0), (0.0, 320.0), (600.0, 320.0), (640.0, 240.0, 'h'), (640.0, 80.0, 'h'), (600.0, 0.0)]]
+       Light [[(0.0, 0.0), (0.0, 320.0), (200.0, 320.0), (240.0, 240.0, 'h'), (240.0, 80.0, 'h'), (200.0, 0.0)]]
+       calls ['reverse', 'reverse', 'reverse'] | marks 0 | forbidden []
+3749g set_start_point              : 200 {'open': True, 'found': True, 'reordered': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(400.0, 320.0), (0.0, 320.0), (0.0, 0.0), (400.0, 0.0), (440.0, 80.0, 'h'), (440.0, 240.0, 'h')]]
+       Bold [[(600.0, 320.0), (0.0, 320.0), (0.0, 0.0), (600.0, 0.0), (640.0, 80.0, 'h'), (640.0, 240.0, 'h')]]
+       Light [[(200.0, 320.0), (0.0, 320.0), (0.0, 0.0), (200.0, 0.0), (240.0, 80.0, 'h'), (240.0, 240.0, 'h')]]
+       calls [('setStartPoint', 4), ('setStartPoint', 4), ('setStartPoint', 4)] | marks 0 | forbidden []
+3750 the numbers of Bold, named     : 200 {'open': True, 'found': True, 'converted': True, 'changed': True, 'read_from': 'Bold', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Bold', 'check Regular', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, 'Bold')
+       Regular [[(0.0, 0.0), (400.0, 0.0), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0), (200.0, 320.0), (0.0, 320.0)]]
+       calls ['convertToLine', 'convertToLine', 'convertToLine'] | marks 0 | forbidden []
+3750b Bold named, Regular's numbers : 200 {'open': True, 'changed': False, 'read_from': 'Bold', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Bold', 'reason': "master 'Bold': the request does not match the glyph as it is now, nothing was converted: entry 0: contour 0 node 1 is at (600, 0), not at the given at (400, 0). Read the glyph again with get_glyph_outline."} | per master {} | order ['check Bold'] | left over ({'on': False, 'check': False, 'answer': None}, 'Bold')
+       calls [] | marks 0 | forbidden []
+3750c Bold's numbers, none named     : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Regular', 'reason': "master 'Regular': the request does not match the glyph as it is now, nothing was converted: entry 0: contour 0 node 1 is at (400, 0), not at the given at (600, 0). Read the glyph again with get_glyph_outline."} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3750d Bold is FontLab's             : 200 {'open': True, 'found': True, 'converted': True, 'changed': True, 'read_from': 'Bold', 'current_master': 'Bold', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Bold', 'check Regular', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls ['convertToLine', 'convertToLine', 'convertToLine'] | marks 0 | forbidden []
+3751 smooth on Bold already         : 200 {'open': True, 'found': True, 'applied': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': ['Bold']} | per master {'Regular': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0, 's'), (489.0, 0.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0, 's'), (640.0, 80.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0, 's'), (289.0, 0.0, 'h'), (240.0, 240.0, 'h'), (200.0, 320.0), (0.0, 320.0)]]
+       calls [('smooth', True), ('smooth', True)] | marks 0 | forbidden []
+3751b smooth on the one read         : 200 {'open': True, 'found': True, 'applied': True, 'changed': True, 'read_from': 'Bold', 'current_master': 'Regular', 'masters': ['Regular', 'Bold'], 'already': ['Bold']} | per master {'Regular': (True, 0)} | order ['check Bold', 'check Regular', 'EDIT Regular'] | left over ({'on': False, 'check': False, 'answer': None}, 'Bold')
+       Regular [[(0.0, 0.0), (400.0, 0.0, 's'), (489.0, 0.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0, 's'), (640.0, 80.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0)]]
+       calls [('smooth', True)] | marks 0 | forbidden []
+3751c so on all of them             : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'reason': 'every named node is already as asked on every master: nothing was changed'} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3751d two nodes, one so already      : 200 {'open': True, 'found': True, 'applied': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0, 's'), (489.0, 0.0, 'h'), (489.0, 320.0, 'h'), (400.0, 320.0, 's'), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0, 's'), (640.0, 80.0, 'h'), (689.0, 320.0, 'h'), (600.0, 320.0, 's'), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0, 's'), (289.0, 0.0, 'h'), (289.0, 320.0, 'h'), (200.0, 320.0, 's'), (0.0, 320.0)]]
+       calls [('smooth', True), ('smooth', True), ('smooth', True)] | marks 0 | forbidden []
+3751e already so, a wrong place      : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold'], 'master_refused': 'Regular', 'reason': "master 'Regular': the request does not match the glyph as it is now, nothing was changed: entry 0: contour 0 node 1 is at (400, 0), not at the given at (401, 0). Read the glyph again with get_glyph_outline."} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3751f already so: a control point    : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Regular', 'reason': "master 'Regular': entry 0: contour 0 node 2: it is a control point, not an on-curve node: nothing was changed"} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3751g without all_masters: refused  : {'applied': False, 'reason': 'entry 0: contour 0 node 1: it is already a corner: nothing was changed'}
+3752 Bold different                  : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'different', 'nodes': [[6], [7]], 'open_closed': []}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3752 Bold line_against_curve         : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'line_against_curve', 'contours': [0]}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3752 Bold match                      : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'match', 'start': [0]}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3752 Bold match                      : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'match', 'direction': [0]}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3752 Bold match                      : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'match', 'order': [[0, 1]]}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3752 Bold not_drawn                  : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'not_drawn'}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3752 Bold unknown x                  : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'masters_differ': {'Bold': {'state': 'unknown', 'reason': 'x'}}, 'reason': 'the masters of this glyph do not all match, so the same numbers may not name the same places: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753 Light cannot take it           : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Light', 'reason': "master 'Light': entry 0: contour 0 node 0: the new node would land on an end of its segment once rounded to whole units: nothing was inserted"} | per master {} | order ['check Regular', 'check Bold', 'check Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (400.0, 0.0), (440.0, 80.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0), (640.0, 80.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (1.0, 0.0), (41.0, 80.0, 'h'), (41.0, 240.0, 'h'), (1.0, 320.0), (0.0, 320.0)]]
+       calls [] | marks 0 | forbidden []
+3753b two would be refused: the first : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Bold', 'reason': "master 'Bold': entry 0: contour 0 node 0: the new node would land on an end of its segment once rounded to whole units: nothing was inserted"} | per master {} | order ['check Regular', 'check Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753c the read one cannot            : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold'], 'master_refused': 'Regular', 'reason': "master 'Regular': entry 0: contour 0 node 0: the new node would land on an end of its segment once rounded to whole units: nothing was inserted"} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753d a control point                : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Regular', 'reason': "master 'Regular': entry 0: contour 0 node 2: it is a control point, not an on-curve node: nothing was inserted", 'problems': ['entry 0: contour 0 node 2: it is a control point, not an on-curve node']} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753e the form: HTTP 400             : 400 {'error': 'nodes entry 0: an object with exactly "at", "contour", "fraction", "node", "node_count"'} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753f a check raises                 : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Bold', 'reason': "master 'Bold': RuntimeError: boom"} | per master {} | order ['check Regular', 'check Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753g a check gives nothing          : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Bold', 'reason': "master 'Bold': the check gave no answer"} | per master {} | order ['check Regular', 'check Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3753h a contour that is not there    : 200 {'open': True, 'changed': False, 'read_from': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'master_refused': 'Regular', 'reason': "master 'Regular': the request does not match the glyph as it is now, nothing was inserted: entry 0: contour 3 does not exist (the glyph has 1). Read the glyph again with get_glyph_outline."} | per master {} | order ['check Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3754 Bold differs after its edit     : 200 {'open': True, 'found': True, 'inserted': False, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Bold', 'not_reached': ['Light'], 'reason': 'differs', 'before': {'Regular': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 400.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 440.0, 'y': 80.0, 'kind': 'Curve', 'smooth': False}, {'x': 440.0, 'y': 240.0, 'kind': 'Curve', 'smooth': False}, {'x': 400.0, 'y': 320.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 320.0, 'kind': 'On', 'smooth': False}]}], 'Bold': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 600.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 640.0, 'y': 80.0, 'kind': 'Curve', 'smooth': False}, {'x': 640.0, 'y': 240.0, 'kind': 'Curve', 'smooth': False}, {'x': 600.0, 'y': 320.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 320.0, 'kind': 'On', 'smooth': False}]}]}} | per master {'Regular': (True, 0), 'Bold': (True, 1)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       Regular [[(0.0, 0.0), (200.0, 0.0), (400.0, 0.0), (440.0, 80.0, 'h'), (440.0, 240.0, 'h'), (400.0, 320.0), (0.0, 320.0)]]
+       Bold [[(0.0, 0.0), (600.0, 0.0), (640.0, 80.0, 'h'), (640.0, 240.0, 'h'), (600.0, 320.0), (0.0, 320.0)]]
+       Light [[(0.0, 0.0), (200.0, 0.0), (240.0, 80.0, 'h'), (240.0, 240.0, 'h'), (200.0, 320.0), (0.0, 320.0)]]
+       calls [('insertNodeTo', 0.5)] | marks 0 | forbidden []
+3754b Regular refuses, unchanged      : 200 {'open': True, 'found': True, 'inserted': False, 'changed': False, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Regular', 'not_reached': ['Bold', 'Light'], 'reason': 'differs', 'before': {}} | per master {'Regular': (False, 1)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3754c Bold refuses, unchanged         : 200 {'open': True, 'found': True, 'inserted': False, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Bold', 'not_reached': ['Light'], 'reason': 'differs', 'before': {'Regular': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 400.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 440.0, 'y': 80.0, 'kind': 'Curve', 'smooth': False}, {'x': 440.0, 'y': 240.0, 'kind': 'Curve', 'smooth': False}, {'x': 400.0, 'y': 320.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 320.0, 'kind': 'On', 'smooth': False}]}]}} | per master {'Regular': (True, 0), 'Bold': (False, 1)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [('insertNodeTo', 0.5)] | marks 0 | forbidden []
+3754d Bold raises                     : 200 {'open': True, 'found': True, 'inserted': False, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Bold', 'not_reached': ['Light'], 'reason': 'RuntimeError: boom', 'before': {'Regular': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 400.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 440.0, 'y': 80.0, 'kind': 'Curve', 'smooth': False}, {'x': 440.0, 'y': 240.0, 'kind': 'Curve', 'smooth': False}, {'x': 400.0, 'y': 320.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 320.0, 'kind': 'On', 'smooth': False}]}], 'Bold': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 600.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 640.0, 'y': 80.0, 'kind': 'Curve', 'smooth': False}, {'x': 640.0, 'y': 240.0, 'kind': 'Curve', 'smooth': False}, {'x': 600.0, 'y': 320.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 320.0, 'kind': 'On', 'smooth': False}]}]}} | per master {'Regular': (True, 0), 'Bold': ('unknown', 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [('insertNodeTo', 0.5)] | marks 0 | forbidden []
+3754e Regular: HTTP 500              : 200 {'open': True, 'found': True, 'inserted': False, 'changed': 'unknown', 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Regular', 'not_reached': ['Bold', 'Light'], 'reason': 'boom', 'before': {'Regular': [{'closed': True, 'nodes': [{'x': 0.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 400.0, 'y': 0.0, 'kind': 'On', 'smooth': False}, {'x': 440.0, 'y': 80.0, 'kind': 'Curve', 'smooth': False}, {'x': 440.0, 'y': 240.0, 'kind': 'Curve', 'smooth': False}, {'x': 400.0, 'y': 320.0, 'kind': 'On', 'smooth': False}, {'x': 0.0, 'y': 320.0, 'kind': 'On', 'smooth': False}]}]}} | per master {'Regular': ('unknown', 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3754f Light, the last                 : 200 {'open': True, 'found': True, 'inserted': False, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Light', 'not_reached': [], 'reason': 'differs'} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': ('unknown', 1)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [('insertNodeTo', 0.5), ('insertNodeTo', 0.5)] | marks 0 | forbidden []
+3754h Bold is so already, Regular fails : 200 {'open': True, 'found': True, 'applied': False, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': ['Bold'], 'stopped_at': 'Regular', 'not_reached': ['Light'], 'reason': 'differs'} | per master {'Regular': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3754i the sync of the first failed : 200 {'open': True, 'found': True, 'inserted': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'synced_with_fontlab': False} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [('insertNodeTo', 0.5), ('insertNodeTo', 0.5)] | marks 0 | forbidden []
+3755j one master, so already: refused as without the flag : 200 {'open': True, 'applied': False, 'changed': False, 'reason': 'entry 0: contour 0 node 1: it is already a corner: nothing was changed'} | per master {} | order ['EDIT None'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3754g a refusal without "changed"     : 200 {'open': True, 'found': True, 'inserted': False, 'changed': False, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'stopped_at': 'Regular', 'not_reached': ['Bold', 'Light'], 'reason': 'gone'} | per master {'Regular': (None, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3755 one master: the plain edit        : 200 {'open': True, 'converted': True, 'changed': True} | per master {} | order ['EDIT None'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls ['convertToLine'] | marks 0 | forbidden []
+3755b the masters unreadable            : 200 {'open': True, 'changed': False, 'reason': 'no masters: nothing was changed'} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3755c the glyph unreachable             : 200 {'open': True, 'changed': False, 'reason': "the glyph's masters could not be reached (division by zero): nothing was changed"} | per master {} | order [] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls [] | marks 0 | forbidden []
+3755d no such glyph                : ('200', {'open': True, 'name': 'nope', 'all_masters': True, 'changed': False, 'found': False, 'reason': "no glyph named 'nope'"})
+3755e an empty name                 : ('400', {'error': '"name" must be a non-empty string'})
+3755f no font                       : ('200', {'open': False})
+3755g not a bool                    : [('400', {'error': '"all_masters" must be true or false'}), ('400', {'error': '"all_masters" must be true or false'}), ('400', {'error': '"all_masters" must be true or false'})]
+3755h false: the plain edit          : True False
+3755i other routes                  : ['400', '400', '400'] | not JSON: HTTP/1.1 400 Bad Request | a list: HTTP/1.1 400 Bad Request
+3756 the current master read again    : 200 {'open': True, 'found': True, 'converted': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold', 'Light'], 'already': [], 'current_master_unchanged': True} | per master {'Regular': (True, 0), 'Bold': (True, 0), 'Light': (True, 0)} | order ['check Regular', 'check Bold', 'check Light', 'EDIT Regular', 'EDIT Bold', 'EDIT Light'] | left over ({'on': False, 'check': False, 'answer': None}, None)
+       calls ['convertToLine', 'convertToLine', 'convertToLine'] | marks 0 | forbidden []
+3757 the lines: ('insert nodes a on all 2 masters: 1 node (verified, nodes match)', True) ('NOT DONE insert nodes a on all 2 masters (1 node): x; the glyph DID change', False) ('insert nodes a on all 2 masters: 1 node (verified, nodes match, NOT synced with FontLab)', False) | verdicts ['yes', 'unknown', 'no']
+3758 routes True 7 | flags: {'insert_nodes': True, 'remove_nodes': True, 'convert_segments': True, 'set_smooth': True} | never: []
 
 ==== v0.261 /debug/tryedit assign, swap ====
 3564 assign without go           : 200 {'error': 'stage=assign gives one contour of the glyph the outline of a fixed cubic circle, with a call never run. Add &go=yes to run it.'} | edit calls [] | Update [] | marks []
@@ -8759,7 +8972,7 @@ departures from _EDIT_ACCEPTS: []
 3673b one master: none named: None
 
 ==== v0.278 the trial for a named master ====
-3691 no tool on trial: {} | the nine take a master (v0.279): True 23
+3691 no tool on trial: {} | the nine take a master (v0.279): True 30
 3691a the trial off, accepted: [(None, False), (None, False), (None, False), (None, False), (None, False), (None, False), (None, False), (None, False), (None, False)]
 3691b any glyph of a saved font, its layer by name: True Regular None | calls [] | active Bold
 3691c an unknown master          : {'target_master_refused': True, 'master_requested': 'Black', 'masters': ['Regular', 'Bold'], 'error': "the font in front has no master named 'Black' (its masters: 'Regular', 'Bold'); nothing was read or changed. A"}
@@ -8837,3 +9050,208 @@ departures from _EDIT_ACCEPTS: []
 3715s the layer is missing             : {'called': False, 'master': 'Black', 'reason': "AttributeError: 'NoneType' object has no attribute 'shapes'"} | calls [('Update', 'mx1s'), ('mark',)] | nodes [[[(0, 0), (100, 0), (130, 120)]]]
 3715t the kinds: 12 all full kinds; not among them: ['add_component', 'expand', 'layer_created', 'remove_component']
 3714 never called: [] | counted before a call: True | documented: True | dispatched once: True
+
+==== v0.291 kerning groups on a named master ====
+3720 a saved font with a real glyph groups        : 200 {'group_count': 3} | calls [] | dialogs 0
+3720 a saved font with a real glyph remove        : 200 {'removed_count': 1, 'other_masters_unchanged': True} | calls [('unset', 'Bold')] | dialogs 0
+3720 a saved font with a real glyph group/rename  : 200 {'renamed': True, 'other_masters_unchanged': True} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+3720 a saved font with a real glyph group/remove  : 200 {'removed': True, 'other_masters_unchanged': True} | calls [('remove gL ()', 'Bold')] | dialogs 1
+3720 a saved font with a real glyph group/create  : 200 {'verified': True, 'other_masters_unchanged': True} | calls [('assign gN', 'Bold')] | dialogs 0
+3720 a saved font with a real glyph group/members : 200 {'verified': True, 'removed': [], 'other_masters_unchanged': True} | calls [('assign gL', 'Bold')] | dialogs 0
+3720 a saved font with a real glyph set           : 200 {'set_count': 1, 'other_masters_unchanged': True} | calls [('set', 'Bold')] | dialogs 0
+3721 every group of Bold : 200 {'master': 'Bold', 'current_master': 'Regular', 'group_count': 3, 'cross_check': 'one source', 'groups': [{'name': 'gL', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b', 'mx28g'], 'member_count': 3, 'id': None, 'confirmed': None, 'one_source': True}, {'name': 'gR', 'side': 'right', 'fontlab_side': 'KernRight', 'members': ['mx28c', 'mx28d'], 'member_count': 2, 'id': None, 'confirmed': None, 'one_source': True}, {'name': 'gB', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28h'], 'member_count': 2, 'id': None, 'confirmed': None, 'one_source': True}]} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3721b named groups       : 200 {'groups': [{'name': 'gL', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b', 'mx28g'], 'member_count': 3, 'id': None, 'confirmed': None, 'one_source': True}, {'name': 'gOnlyR', 'error': "no kerning group named 'gOnlyR' in master 'Bold' of this font"}, {'name': 'otc', 'error': "'otc' is a class but not a kerning group (an OpenType class or a tag): this tool reads kerning groups only"}], 'glyphs': [{'name': 'mx28a', 'kerning_groups': [{'group': 'gL', 'side': 'left', 'confirmed': None}, {'group': 'gB', 'side': 'left', 'confirmed': None}]}, {'name': 'mx28e', 'kerning_groups': [], 'note': 'in no kerning group on either side'}]} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3721c Regular, named, is current: both sources : 200 {'cross_check': 'done', 'groups': [{'name': 'gL', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b'], 'member_count': 2, 'id': 900, 'confirmed': True}, {'name': 'gB', 'error': "no kerning group named 'gB' in the current master of this font"}]} | calls [] | dialogs 0
+3721d a side not known   : 200 {'groups': [{'name': 'gO', 'side': 'unknown', 'fontlab_side': 'Odd', 'members': ['mx28f'], 'member_count': 1, 'id': None, 'confirmed': False, 'mismatch': "the side 'Odd' is not one this listener knows"}]} | calls [] | dialogs 0
+3721e the class list fails : 200 {'cross_check': 'one source', 'groups': [{'name': 'gL', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b', 'mx28g'], 'member_count': 3, 'id': None, 'confirmed': None, 'one_source': True}]} | calls [] | dialogs 0
+--- edits
+3722 add a member        : 200 {'master': 'Bold', 'current_master': 'Regular', 'verified': True, 'removed': [], 'changed': True, 'group_after': {'name': 'gL', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b', 'mx28g', 'mx28f'], 'member_count': 4, 'id': None, 'confirmed': None, 'one_source': True, 'as_expected': True}, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True, 'fontlab_caught_up': {'checked': False, 'not_applicable': True, 'reason': "the glyphs' group ids follow FontLab's current master only"}} | calls [('assign gL', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g', 'mx28f']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3722b a group of Regular only : 200 {'error': "'gOnlyR' is not the name of a kerning group in master 'Bold' of this font; nothing was changed", 'current_master': 'Regular'} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3722c a conflict on Bold : 200 {'error': '1 glyph already in a kerning group on the same side: mx28b in gL (left). Say existing "move" (out of that group) or "keep" (in both); nothing was changed', 'conflicts': [{'glyph': 'mx28b', 'group': 'gL', 'side': 'left'}]} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3722d no conflict there: in a group of Regular only : 200 {'master': 'Bold', 'current_master': 'Regular', 'verified': True, 'removed': [], 'changed': True, 'group_after': {'name': 'gB', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28h', 'mx28e'], 'member_count': 3, 'id': None, 'confirmed': None, 'one_source': True, 'as_expected': True}, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True, 'fontlab_caught_up': {'checked': False, 'not_applicable': True, 'reason': "the glyphs' group ids follow FontLab's current master only"}} | calls [('assign gB', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h', 'mx28e'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3722e moved out of gL    : 200 {'verified': True, 'moved': [{'glyph': 'mx28b', 'from': 'gL'}], 'other_masters_unchanged': True} | calls [('assign gB', 'Bold'), ('assign gL', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h', 'mx28b'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3723 create gN           : 200 {'master': 'Bold', 'current_master': 'Regular', 'verified': True, 'changed': True, 'group_after': {'name': 'gN', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28f'], 'member_count': 1, 'id': None, 'confirmed': None, 'one_source': True, 'as_expected': True}, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True, 'fontlab_caught_up': {'checked': False, 'not_applicable': True, 'reason': "the glyphs' group ids follow FontLab's current master only"}} | calls [('assign gN', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h']), 'gN': ('left', ['mx28f'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3723b a name Regular has : 200 {'master': 'Bold', 'current_master': 'Regular', 'verified': True, 'changed': True, 'group_after': {'name': 'gOnlyR', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28f'], 'member_count': 1, 'id': None, 'confirmed': None, 'one_source': True, 'as_expected': True}, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True, 'fontlab_caught_up': {'checked': False, 'not_applicable': True, 'reason': "the glyphs' group ids follow FontLab's current master only"}} | calls [('assign gOnlyR', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h']), 'gOnlyR': ('left', ['mx28f'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3723c an OpenType class's name : 200 {'error': "'otc' is already the name of a class (an OpenType class or a tag) in this font; nothing was created"} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3723d a name Bold has    : 200 {'error': "'gB' is already the name of a kerning group in this font; nothing was created"} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3723e the class list fails: refused : 200 {'error': 'the kerning groups could not be read (flPackage.getAllGroups() failed (RuntimeError: list boom)); nothing was created'} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3724 rename gL           : 200 {'master': 'Bold', 'current_master': 'Regular', 'renamed': True, 'changed': True, 'group_after': {'name': 'gL2', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b', 'mx28g'], 'member_count': 3, 'id': None, 'confirmed': None, 'one_source': True}, 'id_before': None, 'id_after': None, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True, 'fontlab_caught_up': {'checked': False, 'not_applicable': True, 'reason': "the glyphs' group ids follow FontLab's current master only"}} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+       Bold: {'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h']), 'gL2': ('left', ['mx28a', 'mx28b', 'mx28g'])} {"(('mx28e', False), ('mx28f', False))": -30.0, "(('gL2', True), ('gR', True))": -80.0} | Regular as before: True
+3724b onto a name of Regular only : 200 {'renamed': True} | calls [('rename gB gOnlyR', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gOnlyR': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3724c onto a name of Bold : 200 {'error': "'gB' is already the name of a kerning group in this font; nothing was renamed"} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3724d FontLab ignores it : 200 {'master': 'Bold', 'current_master': 'Regular', 'renamed': False, 'changed': False, 'reason': 'the re-read does not confirm the rename: the old name is still listed', 'group_after': None, 'id_before': None, 'id_after': None, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3725 remove gL, delete   : 200 {'master': 'Bold', 'current_master': 'Regular', 'removed': True, 'changed': True, 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True, 'fontlab_caught_up': {'checked': False, 'not_applicable': True, 'reason': "the glyphs' group ids follow FontLab's current master only"}} | calls [('remove gL (True,)', 'Bold')] | dialogs 1
+       Bold: {'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+       the question: test (via Glyphbridge) is requesting to remove the kerning group 'gL' from the font "KM Regular", master 'Bold' only (FontLab's current master is 'Regular') 
+3725b No                 : 200 {'removed': False, 'user_declined': True} | calls [] | dialogs 1
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3725c FontLab ignores it : 200 {'master': 'Bold', 'current_master': 'Regular', 'removed': False, 'changed': False, 'reason': 'the re-read does not confirm the removal: the group is still listed', 'other_masters_unchanged': True, 'other_masters_changed': [], 'current_master_unchanged': True} | calls [('remove gL (True,)', 'Bold')] | dialogs 1
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+--- pairs
+3726 remove a glyph pair : 200 {'removed_count': 1, 'no_entry_count': 0, 'table_size_before': 2, 'table_size_after': 1, 'other_masters_unchanged': True, 'current_master_unchanged': True} | calls [('unset', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0} | Regular as before: True
+3726b remove a class entry : 200 {'removed_count': 1, 'no_entry_count': 0, 'table_size_before': 2, 'table_size_after': 1, 'other_masters_unchanged': True, 'current_master_unchanged': True} | calls [('unset', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+       sample: {'left': 'mx28b', 'right': 'mx28c'} removed
+3727 a class value on gB, only on Bold : 200 {'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'other_masters_unchanged': True, 'current_master_unchanged': True} | calls [('set', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0, "(('gB', True), ('gR', True))": -44.0} | Regular as before: True
+       sample (mx28a is in two left groups): {'left': 'mx28h', 'right': 'mx28c'} applied
+3727b every member in two groups : 200 {'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'other_masters_unchanged': True, 'current_master_unchanged': True} | calls [('set', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0, "(('gB', True), ('gR', True))": -44.0} | Regular as before: True
+       : None no sample
+3727c a group of Regular only : 200 {'error': "'@gOnlyR' on the left side is not the name of any kerning group of the named master; nothing was set"} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3727d an OpenType class  : 200 {'error': "'@otc' on the left side is a class of the font but not a kerning group; nothing was set"} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3727e a right group on the left : 200 {'error': "the kerning group '@gR' is a right group, so it cannot stand on the left side of a pair; nothing was set"} | calls [] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0} | Regular as before: True
+3727f glyph pairs: no comparison : 200 {'set_count': 1, 'table_size_before': 2, 'table_size_after': 2} | calls [('set', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -31.0} | Regular as before: True
+3727g two groups the other way, a both group : 200 {'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'other_masters_unchanged': True, 'current_master_unchanged': True} | calls [('set', 'Bold')] | dialogs 0
+       Bold: {'gL': ('left', ['mx28a', 'mx28b', 'mx28g']), 'gR': ('right', ['mx28c', 'mx28d']), 'gB': ('left', ['mx28a', 'mx28h']), 'gBo': ('both', ['mx28c', 'mx28a', 'mx28f'])} {"(('gL', True), ('gR', True))": -80.0, "(('mx28e', False), ('mx28f', False))": -30.0, "(('gBo', True), ('gBo', True))": -5.0} | Regular as before: True
+--- another master changes, or cannot be read
+3728 members, Regular's group changes : 200 {'verified': False, 'removed': [], 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('assign gL', 'Bold')] | dialogs 0
+3728 members, Regular's table changes : 200 {'verified': False, 'removed': [], 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('assign gL', 'Bold')] | dialogs 0
+3728b members, Regular unreadable before : 200 {'error': "the kerning groups of the other master 'Regular' could not be read (the kerning groups' items() failed (RuntimeError: items boom)), so it could not be checked that they stay as they are; nothing was changed"} | calls [] | dialogs 0
+3728c members, unreadable after : 200 {'verified': False, 'removed': [], 'changed': True, 'reason': 'the re-read shows the change, but the other masters could not be read again', 'other_masters_unchanged': None, 'other_masters_changed': []} | calls [('assign gL', 'Bold')] | dialogs 0
+3728 create, Regular's group changes : 200 {'verified': False, 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('assign gN', 'Bold')] | dialogs 0
+3728 create, Regular's table changes : 200 {'verified': False, 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('assign gN', 'Bold')] | dialogs 0
+3728b create, Regular unreadable before : 200 {'error': "the kerning groups of the other master 'Regular' could not be read (the kerning groups' items() failed (RuntimeError: items boom)), so it could not be checked that they stay as they are; nothing was created"} | calls [] | dialogs 0
+3728c create, unreadable after : 200 {'verified': False, 'changed': True, 'reason': 'the re-read shows the change, but the other masters could not be read again', 'other_masters_unchanged': None, 'other_masters_changed': []} | calls [('assign gN', 'Bold')] | dialogs 0
+3728 rename, Regular's group changes : 200 {'renamed': False, 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+3728 rename, Regular's table changes : 200 {'renamed': False, 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+3728b rename, Regular unreadable before : 200 {'error': "the kerning groups of the other master 'Regular' could not be read (the kerning groups' items() failed (RuntimeError: items boom)), so it could not be checked that they stay as they are; nothing was renamed"} | calls [] | dialogs 0
+3728c rename, unreadable after : 200 {'renamed': False, 'changed': True, 'reason': 'the re-read shows the change, but the other masters could not be read again', 'other_masters_unchanged': None, 'other_masters_changed': []} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+3728 remove, Regular's group changes : 200 {'removed': False, 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('remove gL (True,)', 'Bold')] | dialogs 1
+3728 remove, Regular's table changes : 200 {'removed': False, 'changed': True, 'reason': "the re-read shows the change, but the kerning groups or the table size of ['Regular'] changed too", 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('remove gL (True,)', 'Bold')] | dialogs 1
+3728b remove, Regular unreadable before : 200 {'error': "the kerning groups of the other master 'Regular' could not be read (the kerning groups' items() failed (RuntimeError: items boom)), so it could not be checked that they stay as they are; nothing was removed"} | calls [] | dialogs 0
+3728c remove, unreadable after : 200 {'removed': False, 'changed': True, 'reason': 'the re-read shows the change, but the other masters could not be read again', 'other_masters_unchanged': None, 'other_masters_changed': []} | calls [('remove gL (True,)', 'Bold')] | dialogs 1
+3728 pairs, Regular's group changes : 200 {'removed_count': 1, 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('unset', 'Bold')] | dialogs 0
+3728 pairs, Regular's table changes : 200 {'removed_count': 1, 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('unset', 'Bold')] | dialogs 0
+3728b pairs, Regular unreadable before : 200 {'error': "the kerning groups of the other master 'Regular' could not be read (the kerning groups' items() failed (RuntimeError: items boom)), so it could not be checked that they stay as they are; nothing was removed"} | calls [] | dialogs 0
+3728c pairs, unreadable after : 200 {'removed_count': 1, 'other_masters_unchanged': None, 'other_masters_changed': []} | calls [('unset', 'Bold')] | dialogs 0
+3728 class, Regular's group changes : 200 {'set_count': 1, 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('set', 'Bold')] | dialogs 0
+3728 class, Regular's table changes : 200 {'set_count': 1, 'other_masters_unchanged': False, 'other_masters_changed': ['Regular']} | calls [('set', 'Bold')] | dialogs 0
+3728b class, Regular unreadable before : 200 {'error': "the kerning groups of the other master 'Regular' could not be read (the kerning groups' items() failed (RuntimeError: items boom)), so it could not be checked that they stay as they are; nothing was set"} | calls [] | dialogs 0
+3728c class, unreadable after : 200 {'set_count': 1, 'other_masters_unchanged': None, 'other_masters_changed': []} | calls [('set', 'Bold')] | dialogs 0
+3728d FontLab's master moves: told, not blocked : 200 {'renamed': True, 'current_master_unchanged': False, 'current_master_note': "FontLab's current master read 'Bold' after this write (it was 'Regular'). Tell the person, and ask them to click the master they were working on in FontLab's Layers & Masters panel"} | calls [('rename gL gL2', 'Bold')] | dialogs 0
+--- the current master, named or not: as before
+3729 rename, target Regular : 200 {'master': 'Regular', 'current_master': 'Regular', 'renamed': True, 'changed': True, 'group_after': {'name': 'gL2', 'side': 'left', 'fontlab_side': 'KernLeft', 'members': ['mx28a', 'mx28b'], 'member_count': 2, 'id': 902, 'confirmed': True}, 'id_before': 900, 'id_after': 902, 'fontlab_caught_up': {'checked': True, 'glyph': 'mx28a', 'side_attribute': 'kerningLeft', 'group_id_read': 999, 'expected': 902, 'caught_up': False}} | calls [('rename gL gL2', 'Regular')] | dialogs 0
+3729b class value, target Regular : 200 {'set_count': 1, 'table_size_before': 2, 'table_size_after': 2} | calls [('set', 'Regular')] | dialogs 0
+3729 rename, target None : 200 {'error': "Glyphbridge has not yet named FontLab's current master, 'Regular', for this font, so this write was refused before anything changed; nothing was changed. Tell the person that the tools now work on master 'Regular', then repeat the same call, which will go through; if the person's request named another master, ask them first", 'master': 'Regular', 'master_unconfirmed': True} | calls [] | dialogs 0
+3729b class value, target None : 200 {'error': "Glyphbridge has not yet named FontLab's current master, 'Regular', for this font, so this write was refused before anything changed; nothing was changed. Tell the person that the tools now work on master 'Regular', then repeat the same call, which will go through; if the person's request named another master, ask them first", 'master_unconfirmed': True} | calls [] | dialogs 0
+3730 nothing forbidden: [] | on trial: {} | routes that take a master: 30 | no setMaster: True
+3731 OUTPUT: ('kerning group rename gL on master Bold -> gL2: renamed (verified, id ? -> ?)', False)
+3731b      : ('kerning remove a:b on master Bold: -5 -> 0 (verified)', True) ('kerning remove 2 pairs on master Bold: 1 removed, 1 had no entry (verified)', True) ('kerning remove a:b on master Bold: no glyph : glyph entry, nothing removed', True)
+
+==== v0.293 /debug/trycompat ====
+3732 alike, not strong      : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': True, 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3732b alike, strong, the other way : 200 {'open': True, 'name': 'mx1a', 'a': 'Bold', 'b': 'Regular', 'strong': True, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': True, 'side_effect_detected': False, 'contours': {'Bold': [[True, 4]], 'Regular': [[True, 4]]}, 'elements': {'Bold': [], 'Regular': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Bold', 'Regular', True)] | counted 1
+3732c a node more            : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': False, 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 5]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3732d an empty master       : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': False, 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': []}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3732e #instance present      : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': True, 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': True, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3733a no go         : 200 {'error': 'makes ONE flLayer.isCompatible call, never made before this probe, and reads both layers before and after. Add &go=yes to run it.'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733b go must be yes : 200 {'error': 'makes ONE flLayer.isCompatible call, never made before this probe, and reads both layers before and after. Add &go=yes to run it.'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733c strong missing : 200 {'error': 'strong must be "0" or "1"'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733d strong=2      : 200 {'error': 'strong must be "0" or "1"'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733e a real glyph  : 200 {'error': 'name: a glyph named mx and a digit'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733f one master twice : 200 {'error': 'a and b: the names of two different masters'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733g b missing     : 200 {'error': 'a and b: the names of two different masters'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733h no such master : 200 {'open': True, 'error': "a and b must be masters of this font: ['Regular', 'Bold', 'Light']"} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733i no layer there : 200 {'open': True, 'error': "no readable layer of master 'Light' (None); nothing was called"} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3733j no such glyph : 200 {'open': True, 'error': "glyph 'mx9': no such glyph"} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3734a a saved font        : 200 {'open': True, 'error': 'only in a font that was never saved (no file path)'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3734b two fonts           : 200 {'open': True, 'error': '2 fonts are open; this probe runs with exactly one'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3734c no font open        : 200 {'open': False} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3734d count unreadable    : 200 {'error': 'the number of open fonts could not be read (str); nothing was called'} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3734e no current font     : 200 {'open': False} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3734f the last call       : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 80, 'max_calls': 80, 'compatible': True, 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 80
+3734g the cap             : 200 {'open': True, 'error': 'the probe already ran 80 times in this listener run; restart the listener to repeat it'} | times ['NoneType', 'NoneType'] | calls [] | counted 80
+3734h a layer unreadable   : 200 {'open': True, 'error': "the layer of master 'Bold' could not be read in full; nothing was called"} | times ['NoneType', 'NoneType'] | calls [] | counted 0
+3735a the call raises     : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'error': 'the call failed: RuntimeError: compat boom', 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3735b not a bool          : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'error': 'the call returned a int, not a bool', 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3735c None                : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'error': 'the call returned a NoneType, not a bool', 'side_effect_detected': False, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3735d the call moves nodes : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': False, 'side_effect_detected': True, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3735e the active layer moves : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': True, 'side_effect_detected': True, 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3735f unreadable afterwards : 200 {'open': True, 'name': 'mx1a', 'a': 'Regular', 'b': 'Bold', 'strong': False, 'call': 'flLayer.isCompatible(flLayer, bool)', 'calls_so_far': 1, 'max_calls': 80, 'compatible': True, 'side_effect_detected': None, 'after_error': "the layer of master 'Bold' could not be read in full", 'contours': {'Regular': [[True, 4]], 'Bold': [[True, 4]]}, 'elements': {'Regular': [], 'Bold': []}, 'active_layer': 'Regular', 'instance_layer': False, 'current_master': 'Regular'} | times ['float', 'float'] | calls [('Regular', 'Bold', False)] | counted 1
+3736 one call in the source: 1 | never: [] | counted before the call: True | documented: True | dispatched once: True | calls in the file (the probe, masters_match): 2
+
+==== v0.294 masters_match ====
+3737 alike                      : {'state': 'match'} | asked [False, True]
+3737b wider, moved               : {'state': 'match'} | asked [False, True]
+3737c a node more                : {'state': 'different', 'nodes': [[4], [5]], 'open_closed': []} | asked [False, True]
+3737d a contour more             : {'state': 'different', 'nodes': [[4], [4, 4]], 'open_closed': []} | asked [False, True]
+3737e a line against a curve     : {'state': 'line_against_curve', 'contours': [0]} | asked [False, True]
+3737f the other one empty         : {'state': 'not_drawn'} | asked []
+3737g no layer there             : {'state': 'not_drawn'} | asked []
+3737h the edited one empty        : {'state': 'not_drawn'} | asked []
+3738 reversed                    : {'state': 'match', 'direction': [0]} | asked [False, True]
+3738b reversed, its last node first : {'state': 'match', 'direction': [0], 'start': [0]} | asked [False, True]
+3738c only the second             : {'state': 'match', 'direction': [1]} | asked [False, True]
+3738d no area: not judged         : {'state': 'match'} | asked [False, True]
+3739 start 1 on                : {'state': 'match', 'start': [0]} | asked [False, True]
+3739 start 2 on                : {'state': 'match', 'start': [0]} | asked [False, True]
+3739 start 3 on                : {'state': 'match', 'start': [0]} | asked [False, True]
+3739b start moved, a curve        : {'state': 'line_against_curve', 'contours': [0], 'start': [0]} | asked [False, True]
+3739c a slanted, wider one        : {'state': 'match'} | asked [False, True]
+3739d line against curve and start : {'state': 'line_against_curve', 'contours': [0], 'start': [0]} | asked [False, True]
+3739e another shape, no start fits : {'state': 'match'} | asked [False, True]
+3740 two changed places           : {'state': 'match', 'order': [[0, 1]]} | asked [False, True]
+3740b and one of them reversed    : {'state': 'match', 'order': [[0, 1]]} | asked [False, True]
+3740c three, the outer two        : {'state': 'match', 'order': [[0, 2]]} | asked [False, True]
+3740d a shape with a transform     : {'state': 'match'} | asked [False, True]
+3740e the other one transformed    : {'state': 'match'} | asked [False, True]
+3740f node counts differ           : {'state': 'match'} | asked [False, True]
+3740g places changed, other counts  : {'state': 'match'} | asked [False, True]
+3740h a contour in one pair only    : {'state': 'match', 'order': [[0, 1]]} | asked [False, True]
+3738e two bow-ties, hardly any area : {'state': 'match'} | asked [False, True]
+3739f 40 nodes, the start 1 on: missed : {'state': 'match'} | asked [False, True]
+3739g the start 5 on                : {'state': 'match', 'start': [0]} | asked [False, True]
+3741 open, alike                 : {'state': 'match'} | asked [False, True]
+3741b open, from the other end     : {'state': 'match', 'start': [0]} | asked [False, True]
+3741c open against closed          : {'state': 'different', 'nodes': [[3], [3]], 'open_closed': [0]} | asked [False, True]
+3741d open, never a start          : {'state': 'match'} | asked [False, True]
+3742 the call raises              : {'state': 'unknown', 'reason': "FontLab's own check gave no answer"} | asked [False]
+3742b not a bool                  : {'state': 'unknown', 'reason': "FontLab's own check gave no answer"} | asked [False]
+3742c a Power Brush shape          : {'state': 'unknown', 'reason': "master 'Regular' holds a Power Brush or other composite shape, which this check was never run on"} | asked []
+3742d the other one               : {'state': 'unknown', 'reason': "master 'Bold' holds a Power Brush or other composite shape, which this check was never run on"} | asked []
+3742i a component is no brush shape : {'state': 'match'} | asked [False, True]
+3742e unreadable                  : {'state': 'unknown', 'reason': "the outline of master 'Bold' could not be read"} | asked []
+3742f a lookup raises              : {'Boom': {'state': 'unknown', 'reason': "the layer of master 'Boom' could not be looked up"}}
+3742g FontLab says no, counts alike : {'state': 'different', 'nodes': [[4], [4]], 'open_closed': []} | asked [False, True]
+3742h anything raises              : {'Bold': {'state': 'unknown', 'reason': 'ZeroDivisionError: division by zero'}}
+3743 reversed by the route         : HTTP/1.1 200 OK {'open': True, 'done': 1, 'masters_match': [{'glyph': 'mx1a', 'master': 'Regular', 'others': {'Bold': {'before': {'state': 'match'}, 'after': {'state': 'match', 'direction': [0]}}, 'Light': {'before': {'state': 'not_drawn'}, 'after': {'state': 'not_drawn'}}}}]} | left over {}
+3743b looked at twice: the first stays : HTTP/1.1 200 OK {'open': True, 'done': 1, 'masters_match': [{'glyph': 'mx1a', 'master': 'Regular', 'others': {'Bold': {'before': {'state': 'match'}, 'after': {'state': 'match', 'direction': [0]}}, 'Light': {'before': {'state': 'not_drawn'}, 'after': {'state': 'not_drawn'}}}}]} | left over {}
+3743c the route fails after the edit : HTTP/1.1 500 Internal Server Error {'error': 'route boom', 'masters_match': [{'glyph': 'mx1a', 'master': 'Regular', 'others': {'Bold': {'before': {'state': 'match'}, 'after': {'state': 'match', 'direction': [0]}}, 'Light': {'before': {'state': 'not_drawn'}, 'after': {'state': 'not_drawn'}}}}]} | left over {}
+3743d a width: not asked            : HTTP/1.1 200 OK {'open': True, 'done': 1} | left over {}
+3744 from the target, on True named None : {'mm_a': ('Bold', ['Regular', 'Bold'], {'Regular': 'unknown'})} | refused False | the context as before: []
+3744 from the target, on True named Regular : {'mm_a': ('Regular', ['Regular', 'Bold'], {'Bold': 'unknown'})} | refused False | the context as before: []
+3744 from the target, on False named Regular : {} | refused False | the context as before: []
+3745 routes: 14 | each takes a master: True | never: [] | limits 0.04 0.25 | before every write, after every check: 1
+3746 ['Regular', 'Bold', '#instance'] Bold : {'master': 'Bold', 'masters': ['Regular', 'Bold'], 'count': 2} | front 2 | several: True | headers ['X-Glyphbridge-Master: Bold', 'X-Glyphbridge-Masters: 2']
+      named #instance: {'target_master_refused': True, 'master_requested': '#instance', 'masters': ['Regular', 'Bold'], 'error': "the font in front has no master named '#instance' (its masters: 'Regular', 'Bold'); nothing was read or change"}
+3746 ['Regular', '#instance'] Regular : {'master': 'Regular', 'masters': ['Regular'], 'count': 1} | front 1 | several: False | headers ['X-Glyphbridge-Master: Regular', 'X-Glyphbridge-Masters: 1']
+      named #instance: {'target_master_refused': True, 'master_requested': '#instance', 'masters': ['Regular'], 'error': "the font in front has no master named '#instance' (its masters: 'Regular'); nothing was read or changed. Ask t"}
+3746 ['#instance', 'Regular', 'Bold'] #instance : {'error': "the font's masters could not be read (the current master is not one of the font's masters)"} | front 2 | several: False | headers ['X-Glyphbridge-Masters: unknown']
+      named #instance: {'target_master_refused': True, 'master_requested': '#instance', 'masters': ['Regular', 'Bold'], 'error': "the font in front has no master named '#instance' (its masters: 'Regular', 'Bold'); nothing was read or change"}
+3746b not a list: ('Regular', None) | raises: None
+3746c read raw only by probes and the one-master check: ['_package_layer_name', '_pkg_masters', '_trypackage_masters', 'debug_try_del_kern', 'debug_try_kern_group_edit', 'debug_try_kern_group_set', 'debug_try_kern_groups', 'debug_try_kern_refresh', 'debug_try_master', 'debug_try_pkg_kern', 'debug_try_set_kern']
+3747 refused while #instance is selected:
+     current #instance : {'/glyph/outline': True, '/glyph/path': True, '/kerning/pairs': True, '/glyph/create': True, '/glyph/delete': None, '/version': None, '/debug/mmtrial': None}
+     current Bold : {'/glyph/outline': None, '/glyph/path': None, '/kerning/pairs': None, '/glyph/create': None, '/glyph/delete': None, '/version': None, '/debug/mmtrial': None}
+     no workspace: None

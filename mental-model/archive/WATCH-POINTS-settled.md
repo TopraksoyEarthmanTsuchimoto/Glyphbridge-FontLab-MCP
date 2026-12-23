@@ -67,3 +67,4 @@ Watch points that were settled or dropped, one line each, in the order they were
 - Anchors and guides under `setSB` (2026-12-07): settled by AN2 2734–2739, the third argument moves them ([topics/geometry.md](../topics/geometry.md) §8c); fixed in listener 0.241.
 - Which way FontLab turns the handles of a corner made smooth (2026-12-23, 3181): settled by 3190, along the line through the two old handles ([topics/geometry.md](../topics/geometry.md)).
 - Group ids with the Classes panel closed (2026-12-23, 3306–3315): settled by 3327, FontLab applies the group on screen while the ids lag; the tools read the master's groups since listener 0.272 ([topics/kerning.md](../topics/kerning.md) §10).
+- An emptied shape stays on a font with several masters (2026-12-23, 3588–3590): settled by 3594–3597, `layer.removeShape` takes it away; in `remove_contours` since listener 0.300 ([topics/geometry.md](../topics/geometry.md)). Why FontLab's sync leaves it there was not established.

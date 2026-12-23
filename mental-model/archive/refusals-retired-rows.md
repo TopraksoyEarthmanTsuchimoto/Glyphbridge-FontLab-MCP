@@ -24,3 +24,17 @@ The rows as they stood, with "stub-tested only" replaced by the live run and the
 | Case | Refused by | Handled by | What would lift it | Evidence |
 |---|---|---|---|---|
 | A tool not yet run on a font with several masters (decision B, 0.224) | `add_component` beside existing content only: the build fails there (3339, refused live 3345) | every other glyph and kerning tool, on FontLab's current master: MM 2046–2062; since 0.274 `add_component` into an empty glyph, `remove_component`, `expand_transformation` (CM 3337–3348); since listener 0.270 the ten outline tools (MX 3274–3305); since 0.272 `get_kerning_groups`, `remove_kerning`, class sides, the four group tools and `mark_intended_collisions` (MK 3317–3332) | another way to build the component, then a live run on two masters | [masters.md](../topics/masters.md) §15–17 |
+
+## Moved on 2026-12-23, after KN 3497–3518 ([LIVE-TESTS.md](../LIVE-TESTS.md))
+
+Lifted by listener 0.292 / server 0.147; the row as it stood.
+
+| Case | Refused by | Handled by | What would lift it | Evidence |
+|---|---|---|---|---|
+| A class side (`@name`) with a named master that is not current (0.272) | `set_kerning` | the same call on the current master | a run: FontLab's class list, which confirms a group, follows the current master (3325) | [masters.md](../topics/masters.md) §16 |
+
+## Moved on 2026-12-23, after ES 3594–3597
+
+| Case | Refused by | Handled by | What would lift it | Evidence |
+|---|---|---|---|---|
+| A master's layer whose last contour was removed on a font with several masters: FontLab keeps an empty shape there (3588–3590, a fault, not a design) | `draw_path` (3590), `draw_polygon` (same guard, not run) | none | removing the empty shape in `remove_contours`, after a gated probe | [WATCH-POINTS.md](../WATCH-POINTS.md) |

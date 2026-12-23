@@ -18,7 +18,7 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,500 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 3,250 |
 
-Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 2,000; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 7,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 9,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 7,250, `topics/kerning.md` 8,250, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
+Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 2,000; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 7,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 9,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 7,250, `topics/kerning.md` 8,250, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000, `topics/masters-all-at-once.md` 2,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
 **Reference totals:** 34,150 words including the root README and icons/LOGO.md, and 31,900 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
@@ -46,6 +46,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [topics/fonts-and-sync.md](topics/fonts-and-sync.md) | new fonts, unsynced layers, guard, auto sync, GUI refresh; research: [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md) |
 | [topics/kerning.md](topics/kerning.md) | how kerning is read and written; the research behind it is in [archive/kerning-research.md](archive/kerning-research.md) |
 | [topics/masters.md](topics/masters.md) | fonts with several masters: which layer the tools use, what a write changes, and where replies and checks fall short (MM, live) |
+| [topics/masters-all-at-once.md](topics/masters-all-at-once.md) | `all_masters`: one edit on every master in one call, what it refuses, what it does not know |
 | [topics/spacing.md](topics/spacing.md) | `measure_pair_spacing`: how a pair is measured, the suggested kerning, the default depth and its benchmark (PS, live); research for a kerning scan, collisions and pictures (R1–R6); the built collision scan, `scan_kerning_collisions` |
 | [topics/kerning-research.md](topics/kerning-research.md) | proposing kerning: offline research on installed fonts (its rounds and predictions), live reads (3100, 3102–3106), the accent rule; design (a), the suggestion, built (server 0.126) |
 | [scripts/kerning-research/README.md](../scripts/kerning-research/README.md) | how to rerun the kerning research scripts; not part of the product |

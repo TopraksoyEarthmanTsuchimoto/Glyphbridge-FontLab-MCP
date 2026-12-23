@@ -1,0 +1,33 @@
+# One edit on every master (`all_masters`)
+
+What the seven tools with `all_masters=true` do on a font with several masters, and what is not known. Listener 0.297 / server 0.149. Why it is built so: [DECISIONS.md](../DECISIONS.md) (2026-11-27 and 2026-11-28, fonts with several masters). Tests: ALL 3556–3565 and, from Claude Code, ALL2 3566–3578, on harder glyphs ALL3 3579–3593 and ES 3594–3597 ([LIVE-TESTS.md](../LIVE-TESTS.md)). What masters are and when they match: [masters.md](masters.md) §1 and §21.
+
+## 1. The tools
+
+`insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `reverse_contours`, `set_start_point`, `remove_contours`. Each names something that every matching master has, by contour and node number. A tool that needs coordinates of its own on each master (drawing, `add_contours`, `replace_contours`, `move_nodes`, `add_component`) is called once per master.
+
+## 2. What a call does
+
+1. **One master's numbers.** The entries are those of the master named in `master`, or of FontLab's current one (`read_from` in the reply).
+2. **All masters must match,** as a plain `match`. A line against a curve is refused, since its node numbers differ; so are a likely other start point and a likely other contour order, since the numbers may name other places.
+3. **Each other master's coordinates** are found by the same contour and node numbers.
+4. **Every check of the tool runs on every master** before the first change. One refusal refuses the call, and names the master.
+5. **The edits,** one master after another in the font's order, each by master name, re-read, synced and marked as changed by the tool's own code. FontLab's current master stays (3563).
+6. **The reply:** `per_master` with the places on each master, `after` for `read_from`, and `masters_match`.
+
+- **`set_smooth`** passes over a master where the node is as asked already (`already_so`), and refuses when it is so on all (3564).
+- **`remove_contours`** asks once in FontLab, naming all masters. After the Yes everything is read again; when any master changed meanwhile, nothing is removed. Run live: a Yes (3562, 3573), a No (3576) and no answer (3575). FontLab's window took no edit while the question was open (3578, one run, Windows), so the check after the Yes is a safety net, stub-tested only.
+- **On a font with one master** the flag changes nothing.
+- The whole edit counts as one change in `finish_changes`.
+
+## 3. A failure halfway
+
+The call stops at the first master that fails and puts nothing back. `masters_changed`, `stopped_at` and `not_reached` name the masters, and `before` holds the old outlines of those changed. Seen live once (3588): `Regular` changed, the call stopped there, `Bold` and `Light` untouched.
+
+## 4. Limits
+
+- **`remove_contours` that takes a shape's last contour** needs listener 0.300; before, the call stopped at the first master (3588, 3595).
+- **Matching is partly a judgement** ([masters.md](masters.md) §21): about one swap of two contours in ten is missed, and so is a start point moved a little on a contour of many nodes. The edit would then land in another place on one master. `per_master` shows the places; the agent is told to compare them. For `reverse_contours` it was empty until server 0.150 (3570, 3574).
+- **FontLab's Edit > Undo** is not expected to take the edit back; not tried.
+- **Time:** 100–167 ms for three masters, 121 ms for a contour of 400 nodes (3565). More masters were not tried.
+- **After `set_smooth`** the outline read can be `unverified` on every master, because FontLab's ink box lags after a node edit (3564).
