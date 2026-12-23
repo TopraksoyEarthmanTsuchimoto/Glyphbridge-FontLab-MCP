@@ -4636,3 +4636,44 @@ The fonts of 3358–3368. Predictions in the middle of the turn, before the call
 | 3375 | `create_glyph` `mx3j`, everything read again | nothing else changed (90 %) | Held |
 
 Not run: guides, hints, three masters, `Bold`'s refusal beside a Power Brush shape, a failure in the tool itself (its restore is the probe's, 3359–3365), other AI apps.
+
+### NM series, the nine outline tools on a named master: 3376–3388 (2026-12-23, listener 0.278, `/debug/mmtrial`, run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+The predictions ended a turn and the person allowed the run. The disposable font of 3350–3375, two masters, `Regular` current throughout, `Bold` named by every edit. New glyphs `mx8a`–`mx8i`, all alike: on `Regular` a square 50–250 × 0–200 and a circle (450, 300) of radius 100, width 600; on `Bold` a square 40–340 × 0–240 and a circle (520, 320) of radius 120, width 740. Every one of these glyphs, and `mx3d`, was read on both masters before and after each edit.
+
+| # | Step on `Bold` | Predicted | Result |
+|---|---|---|---|
+| 3376 | controls: the switch off; then on, a name without a digit that does not exist, and `.notdef` | refused (97 %) | Held; the missing name was refused as missing, so only `.notdef` shows the test-glyph rule live |
+| 3377 | `get_glyph_sidebearings` | `Bold` 40 / 100 / 740, `Regular` 50 / 50 / 600 (93 %) | Held |
+| 3378 | `insert_nodes` with `Regular`'s coordinates | refused, nothing changed (95 %) | Held |
+| 3379 | `reverse_contours`, the circle | starts at (640, 320), then (520, 200), (400, 320), (520, 440) (90 %) | Held |
+| 3380 | `set_start_point`, the square at (340, 240) | then (40, 240), (40, 0), (340, 0) (90 %) | Held |
+| 3381 | `insert_nodes`, half way on the square's bottom edge and the circle's first curve | (190, 0), about (605, 405); 5 and 15 nodes (87 %) | Held |
+| 3382 | `remove_nodes`, the square's (340, 240) and the circle's top node | a triangle; 9 nodes, handles (640, 478), (400, 478) (87 %) | Held |
+| 3383 | `convert_segments`, the bottom edge to a curve, a circle segment to a line | handles (139, 0), (241, 0); 6 and 10 nodes; the line's ends corners (85 %) | Held |
+| 3384 | `set_smooth` false, the circle's top node | only that flag (90 %) | Held |
+| 3385 | `replace_contours`, a circle of radius 100 | x 420–620 (88 %) | Held; the reply's right margin was still 100, a read afterwards gave 120 (the known lag after an edit) |
+| 3386 | `remove_contours`, the square, Yes clicked by the person | the circle stays, margins 400 / 100 (87 %) | Held |
+| 3387 | 3381 again, the glyph selected in the font window (desktop control) | the same; FontLab stays on `Regular` (82 %) | Held; the title and the panel still on `Regular` |
+| 3388 | `insert_nodes` in `mx3d`, a contour beside a component | (100, 300), the component untouched (82 %) | Held |
+
+Every edit was `verified` on a later read, changed that glyph's `Bold` only, and left FontLab on `Regular`. Seen on the side, not tested: in LAYERS & MASTERS the edge of `Bold`'s row was green before 3387 and red after it, when `Bold` had two nodes more than `Regular`.
+
+Not run: `Regular` named with `Bold` current, a glyph open in its own window, the other eight tools beside a component or on a selected glyph, three masters, a real letter.
+
+### NM series, the finished tools: 3389–3396 (2026-12-23, listener 0.279 / server 0.141, run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+Predictions in the middle of the turn, before the calls. The font of 3376–3388; new glyphs `mx9a`–`mx9i` with the same two drawings. Every one of them read on both masters before and after each call.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3389 | `Regular` current, `Bold` named: the sidebearing read and the seven edits that ask no question | as 3377 and 3379–3385 (93 %) | Held, all `verified`; `replace_contours` gave the right margin 120 and `fontlab_sidebearings_current` false |
+| 3390 | `replace_contours` again with its own `undo_contours`, `Bold` named | the first drawing back exactly (90 %) | Held |
+| 3391 | `insert_nodes` with a master `Black` | refused, both masters listed (97 %) | Held |
+| 3392 | `remove_contours`, the square, `Bold` named; Yes by the person | the question names the master; the circle stays, 400 / 100 (90 %) | Held; the question not captured, see 3395 |
+| 3393 | `Bold` current (clicked in LAYERS & MASTERS), `Regular` named: 3389 and 3390 again | sidebearings 50 / 50; new nodes (150, 0), about (521, 371); handles at y 432; (116, 0), (184, 0); back after the undo (90 %) | Held, with (521, 371); FontLab stayed on `Bold`, whose font window showed the edits of 3376–3392 |
+| 3394 | the removal on `Regular`, meant to time out | nothing changes (90 %) | **Not as planned:** the person clicked Yes; the square went on `Regular`, `verified` |
+| 3395 | the same on `mx9i`, left alone | the question names `Regular` and says it is not the master shown now; nothing changes after 45 s (92 %) | Held; the text read in a screenshot |
+| 3396 | `mx9i` open in its window, `Bold` current, `Regular` named: `replace_contours`, then `convert_segments` | x 370–530; (116, 0), (184, 0); the window stays on `Bold` (82 %); the green edge of `Regular`'s row stays green, then turns red (75 %) | The tools held, `#instance` present; the edge stayed green, then turned **yellow**, not red |
+
+After 3396's replacement the window drew the old and the new circle of `Regular` together until the next call. Not run: three masters, a real letter, other AI apps, a restarted Claude Desktop, all nine tools beside a component.

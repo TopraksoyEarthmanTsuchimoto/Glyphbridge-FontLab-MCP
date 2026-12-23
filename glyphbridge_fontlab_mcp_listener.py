@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.277)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.279)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -66,7 +66,7 @@ v0.232: the legacy display refresh is back in create_glyph, delete_glyph, set_gl
 (_SKIP_LEGACY_REFRESH False, the user's choice of 2026-12-05: the Power Brush risk is accepted and told to the person); it is
 skipped again only while a changed glyph may be unsynced (the guard of v0.87).
 v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05"): a request may name a master in
-X-Glyphbridge-Target-Master, on the routes of ten tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
+X-Glyphbridge-Target-Master, on the routes of nineteen tools only (_TARGET_ROUTES; any other route refuses it). That master replaces
 FontLab's current master where the layer is chosen (_glyph_masters, the kerning table). The master check (v0.225) is skipped, and
 the reply names master_requested and current_master. Details at _REQUEST_TARGET. (Until 0.237 a write switched the glyph's
 active layer for the call; see v0.238.)
@@ -127,6 +127,10 @@ v0.275: research probe only: /debug/trymmcomp (why that build left nothing, and 
 v0.276: research probe only: /debug/trymmcomp stage=aside and asideplace (the shapes set aside, the build on the emptied master layer).
 v0.277: add_component beside what a glyph holds also on several masters (the shapes set aside, 3358-3367); a glyph with anchors or guides
 is refused wherever the build runs on its own layer: the build deletes the anchors, and the tool had not said so (3368).
+v0.278: research only: while /debug/mmtrial is on, the nine outline tools without a master parameter accept a named master, on a test glyph
+(_TARGET_TRIAL_ROUTES). remove_contours gives the margins of the layer it wrote, not of the glyph's active layer.
+v0.279: those nine tools take a named master for every glyph and font (proven in 3376-3388); the question of remove_contours names the
+master on a font with several masters. No tool is on trial.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -492,7 +496,8 @@ Routes (GET unless marked POST):
                           FontLab call is made
     /debug/mmtrial        [on=0|1&go=yes]: several-masters research (v0.269): without on, reads whether the trial is on; with on=1 and
                           go=yes, the tools of _MM_TRIAL_TOOLS run on a font with several masters for THIS listener run, only on a
-                          glyph named mx and a digit, in a font with no file path; no FontLab call is made
+                          glyph named mx and a digit, in a font with no file path; no FontLab call is made. v0.278: the tools of
+                          _TARGET_TRIAL_ROUTES then also accept a named master (X-Glyphbridge-Target-Master), on such a glyph only
     /debug/mmkern         go=yes[&entries=a:b,@g:@h][&glyphs=a,b]: read only (v0.271): for EVERY master ONE items() of its kerning groups,
                           the sizes, and ONE get per entry (@ = a group) with explicit keys; then ONE getAllGroups() and the glyphs'
                           kerningLeft / kerningRight; only in a font never saved whose glyphs, .notdef aside, are all named mx
@@ -552,7 +557,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.277"
+VERSION = "0.279"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -934,7 +939,7 @@ def _master_unconfirmed(master, count):
 
 
 # v0.233 (design d, second build; DECISIONS 2026-11-27 and 2026-11-28, "Refined 2026-12-05", the user's choices 2-5): the master a tool
-# call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the ten tools that take a master accept it
+# call names, in X-Glyphbridge-Target-Master (the name, quoted). Only the routes of the tools that take a master (ten; nineteen since v0.279) accept it
 # (_TARGET_ROUTES; _route refuses it on any other route, and refuses a name the font in front has no master of, before the route runs).
 # With it:
 #   * _glyph_masters hands back the named master in place of FontLab's current one (current_master keeps FontLab's), so reads find its
@@ -954,9 +959,18 @@ def _master_unconfirmed(master, count):
 #     bookkeeping of v0.225 stays as it was.
 _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), ("GET", "/kerning/pairs"), ("POST", "/kerning/pairs"),
                             ("POST", "/kerning/set"), ("POST", "/glyph/width"), ("POST", "/glyph/sidebearings"), ("POST", "/glyph/polygon"),
-                            ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add")})
+                            ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add"),
+                            # v0.279, run live 3376-3388
+                            ("GET", "/glyph/sidebearings"), ("POST", "/glyph/contours/reverse"), ("POST", "/glyph/contours/start"),
+                            ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
+                            ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth")})
+# v0.278, RESEARCH: {(method, path): tool} of tools that take no master yet. Such a route accepts one only while /debug/mmtrial is on, and
+# only for a test glyph (_mm_trial_ok, checked in _modern_edit_target before the glyph's modern side is touched). The nine outline tools
+# passed (3376-3388) and joined _TARGET_ROUTES in v0.279: no tool is on trial.
+_TARGET_TRIAL_ROUTES = {}
 _REQUEST_TARGET = {"sent": False, "master": None, "bad": None, "current": None, "wrote": [], "report": None, "refused": None,
-                   "front_count": None}       # v0.234: the number of masters _target_refusal read for the font in front
+                   "front_count": None,       # v0.234: the number of masters _target_refusal read for the font in front
+                   "trial": False}            # v0.278: True on a route of _TARGET_TRIAL_ROUTES while the trial is on
 _TARGET_WRITES_MAX = 50
 
 
@@ -981,7 +995,8 @@ def _note_request_target(raw):
 
 
 def _forget_request_target():
-    _REQUEST_TARGET.update(sent=False, master=None, bad=None, current=None, wrote=[], report=None, refused=None, front_count=None)
+    _REQUEST_TARGET.update(sent=False, master=None, bad=None, current=None, wrote=[], report=None, refused=None, front_count=None,
+                           trial=False)
 
 
 def _target_refusal(method, path):
@@ -991,7 +1006,8 @@ def _target_refusal(method, path):
     if not _REQUEST_TARGET["sent"]:
         return None
     base = {"target_master_refused": True, "master_requested": _REQUEST_TARGET["master"]}
-    if (method, path) not in _TARGET_ROUTES:
+    _REQUEST_TARGET["trial"] = _MM_TRIAL["on"] is True and (method, path) in _TARGET_TRIAL_ROUTES     # v0.278
+    if (method, path) not in _TARGET_ROUTES and not _REQUEST_TARGET["trial"]:
         return dict(base, error=(f"this tool takes no master (the request named one, on {method} {path}); nothing was read or changed. "
                                  "Only the tools that list a master parameter accept it"))
     if _REQUEST_TARGET["bad"]:
@@ -2639,7 +2655,7 @@ def _mm_test_font(target):
 
 def debug_mm_trial(on, go):
     before = _MM_TRIAL["on"]
-    info = {"tools": list(_MM_TRIAL_TOOLS), "glyphs": "names of mx and a digit, in a font never saved"}
+    info = {"tools": list(_MM_TRIAL_TOOLS), "named_master_tools": sorted(_TARGET_TRIAL_ROUTES.values()), "glyphs": "names of mx and a digit, in a font never saved"}
     if on is None or not str(on).strip():
         return dict(info, trial=before, note="read only; on=0 or on=1 with go=yes switches the trial for this listener run")
     on = str(on).strip()
@@ -2648,7 +2664,7 @@ def debug_mm_trial(on, go):
     want = on == "1"
     if go != "yes":
         return {"error": (f"this switches the several-masters trial {'ON' if want else 'OFF'} for this listener run: the tools listed "
-                          f"{'then run' if want else 'refuse again'} on a font with several masters. Add &go=yes to run it."), "trial": before, **info}
+                          f"{'then run' if want else 'refuse again'} on a font with several masters, or on a named master. Add &go=yes to run it."), "trial": before, **info}
     _MM_TRIAL["on"] = want
     if want != before:
         _say(f"[glyphbridge] the several-masters trial is now {'ON' if want else 'OFF'} (research; test glyphs mx... only) until it is "
@@ -3235,6 +3251,9 @@ def _modern_edit_target(name, create_layer=False, mm=None):
     if glyph is None:
         return None, {"open": True, "found": False, "set": False, "reason": f"no glyph named {name!r}"}
     base = {"open": True, "found": True, "name": name, "set": False, "modern_layer": False}
+    if _REQUEST_TARGET["trial"] and not _mm_trial_ok(font, name):     # v0.278
+        return None, dict(base, trial_refused=True, reason=("this tool takes a named master only as research, for a glyph named mx and a "
+                                                            "digit in a font never saved; nothing was read or changed"))
     try:
         w, _how = _modern_wrapper(glyph, font)
     except Exception as exc:
@@ -6009,9 +6028,10 @@ def add_contours(name, expected_contours, contours, rounded=None, closed_flags=N
 _REMOVE_DIALOG_LINES = 12    # contours listed one by one in the question; more are summed up
 
 
-def _contour_removal_text(name, picks, total):
+def _contour_removal_text(name, picks, total, master=None, other=False):
     """The question of the remove_contours dialog, built only from facts of this request (as _deletion_text): the client's name as it
-    sent it, the font noted by this request, and the contours as the caller described them (their node 0 is where each one starts)."""
+    sent it, the font noted by this request, and the contours as the caller described them (their node 0 is where each one starts). v0.279: `master` on a font with several masters;
+    `other`: it is not the one FontLab is on."""
     who = (f"{_request_client} (via Glyphbridge) is requesting to remove" if _request_client
            else "A request through Glyphbridge asks to remove")
     lines = [f"contour {p['index']}: {p['node_count']} node{'' if p['node_count'] == 1 else 's'}, starting at "
@@ -6019,10 +6039,13 @@ def _contour_removal_text(name, picks, total):
     shown = lines[:_REMOVE_DIALOG_LINES]
     if len(lines) > len(shown):
         shown.append(f"... and {len(lines) - len(shown)} more")
-    text = (f"{who} {len(picks)} of the {total} contour{'' if total == 1 else 's'} of the glyph '{name}' {_request_font_place('in')}:\n"
+    on = "" if master is None else f", master '{_plain_text(master)}',"
+    text = (f"{who} {len(picks)} of the {total} contour{'' if total == 1 else 's'} of the glyph '{name}'{on} {_request_font_place('in')}:\n"
             + "\n".join(shown))
+    if other:
+        text += "\n\nThis is not the master FontLab shows now."
     if len(picks) == total:
-        text += "\n\nThis removes every contour: the glyph will be empty."
+        text += "\n\nThis removes every contour: the glyph will be empty" + ("." if master is None else " on this master.")
     return text + "\n\nFontLab's Edit > Undo cannot bring them back. Allow this removal?"
 
 
@@ -6119,7 +6142,8 @@ def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFA
         if len(before["contours"]) != expected_contours:
             out["contours_found"] = len(before["contours"])
         return out
-    dialog = _ask_yes_no("Glyphbridge: Confirm Contour Removal", _contour_removal_text(name, picks, len(before["contours"])), seconds, "removed")
+    on = (ctx.get("master"), ctx.get("targeted") is True)     # v0.279
+    dialog = _ask_yes_no("Glyphbridge: Confirm Contour Removal", _contour_removal_text(name, picks, len(before["contours"]), *on), seconds, "removed")
     base["dialog"] = dialog
     if dialog.get("answer") != "yes":
         return dict(base, **_dialog_refusal(dialog, "removal"))
@@ -6200,8 +6224,8 @@ def remove_contours(name, expected_contours, picks, seconds=_DIALOG_SECONDS_DEFA
         result["expected_after"] = _edit_view(want, layout_want) if plan is not None else want
         why = result.get("error") or "the re-read outline does not match the request"
         result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
-    if keep and ctx["tr"] is not None:
-        m, _err = _modern_margins_read(w, ctx["tr"])
+    if keep:
+        m = _edit_margins(ctx)                # v0.278: of the layer written
         if m is not None:
             result["margins"] = m
             result["ink_width"] = m["advance"] - m["lsb"] - m["rsb"]

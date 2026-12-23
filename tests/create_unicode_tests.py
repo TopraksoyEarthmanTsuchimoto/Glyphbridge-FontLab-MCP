@@ -4515,11 +4515,14 @@ s63._read_change_log = lambda ids: (None, "not asked in this test part")
 s63._changes_by_font = lambda: {}
 _tools63 = ("get_glyph_outline", "get_glyph_width", "set_glyph_width", "set_glyph_sidebearings", "draw_polygon", "draw_path",
             "move_nodes", "add_contours", "get_kerning", "set_kerning")
+_nine63 = ("get_glyph_sidebearings", "reverse_contours", "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth",
+           "replace_contours", "remove_contours")          # v0.141 (listener 0.279)
+_tools63 += _nine63
 _sig63 = {n: _inspect.signature(getattr(s63, n)) for n in _tools63}
-print("63a the ten tools take master (default None):", all("master" in s.parameters and s.parameters["master"].default is None for s in _sig63.values()),
-      "| the note in all ten:", all(s63.MASTER_PARAM_NOTE in (getattr(s63, n).__doc__ or "") for n in _tools63),
-      "| placeholder left anywhere:", sum("MASTER_PARAM" in (f.__doc__ or "").replace("MASTER_PARAM_NOTE", "") for f in vars(s63).values() if callable(f)))
-_others63 = ("remove_contours", "create_glyph", "get_glyph_sidebearings", "remove_kerning", "add_component", "delete_glyph")
+print("63a the ten and the nine tools take master (default None):", all("master" in s.parameters and s.parameters["master"].default is None for s in _sig63.values()),
+      "| the note in all:", all((s63.MASTER_PARAM_SHORT if n in _nine63 else s63.MASTER_PARAM_NOTE) in (getattr(s63, n).__doc__ or "") for n in _tools63),
+      "| placeholder left anywhere:", sum("MASTER_PARAM" in (f.__doc__ or "").replace("MASTER_PARAM_NOTE", "") or "MASTER_SHORT" in (f.__doc__ or "") for f in vars(s63).values() if callable(f)))
+_others63 = ("create_glyph", "check_glyph_unicode", "remove_component", "remove_kerning", "add_component", "delete_glyph")
 print("63b tools without it:", [n for n in _others63 if "master" in _inspect.signature(getattr(s63, n)).parameters],
       "| get_kerning no longer says other masters are not covered:", "Other masters, feature-based" not in (s63.get_kerning.__doc__ or ""))
 for _tag, _v in (("none", None), ("a name", "Bold"), ("a name with a space", "Bold Italic"), ("empty", ""), ("spaces", "  "), ("a number", 5),
@@ -4584,6 +4587,23 @@ print("63l _target_fields, no replies ->", s63._target_fields([], {}),
       "| two replies, one moved master ->", s63._target_fields([{"current_master_unchanged": True},
                                                                {"current_master_unchanged": False, "current_master_note": "moved"}],
                                                               {"master_note": "N."}))
+# v0.141: the nine, each call through the real request code
+_c63, _n63 = {"index": 0, "node_count": 4, "start": {"x": 0, "y": 0}}, {"contour": 0, "node_count": 4, "node": 1, "at": {"x": 1, "y": 0}}
+_calls63 = {"get_glyph_sidebearings": ("a",), "reverse_contours": ("a", 1, [_c63]), "set_start_point": ("a", 1, [dict(_c63, node=1, at={"x": 1, "y": 0})]),
+            "insert_nodes": ("a", [_n63]), "remove_nodes": ("a", [_n63]), "convert_segments": ("a", [dict(_n63, to="line")]), "set_smooth": ("a", [dict(_n63, smooth=True)]),
+            "replace_contours": ("a", 1, [dict(_c63, points=[{"x": 0, "y": 0}, {"x": 9, "y": 0}, {"x": 9, "y": 9}])]), "remove_contours": ("a", 1, [_c63])}
+_none63 = {"open": True, "found": False, "reason": "no glyph named 'a'"}
+for _k in s63._TARGET_ROUTES: _O.replies[_k] = (_none63, h59("Bold", 2))
+for _n in _nine63:
+    _seen63 = []
+    for _v, _m in (("0.279", "Regular"), ("0.278", "Regular"), ("0.278", None)):
+        _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": _v}, {})
+        try: getattr(s63, _n)(*_calls63[_n], **({"master": _m} if _m else {})); _t = "no refusal"
+        except ToolError as e: _t = str(e)
+        _seen63.append([(q[1], q[2]) for q in _O.reqs if q[1] != "/version"] or _t[:86])
+    print("63n", _n.ljust(22), "| 0.279:", _seen63[0], "| 0.278:", _seen63[1], "| none named:", _seen63[2])
+print("63o described: only-the-current-master left:", [n for n in _nine63 if "current master only" in getattr(s63, n).__doc__], "| its own listener:", all("Needs listener 0.279" in getattr(s63, n).__doc__ for n in _nine63),
+      "| the undo hint:", "name the same master again" in s63.MASTER_PARAM_NOTE, "| every name in _TARGET_LATE is a function:", all(callable(getattr(s63, n, None)) for n in s63._TARGET_LATE))
 print("63z versions:", s63.SERVER_VERSION, s63._TARGET_MIN_LISTENER, "| routes the same as the listener's:", sorted(s63._TARGET_ROUTES) == sorted(ns["_TARGET_ROUTES"]))
 
 print()

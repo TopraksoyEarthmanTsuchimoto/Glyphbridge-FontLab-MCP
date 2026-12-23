@@ -4,6 +4,19 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.279 / server v0.141 (2026-12-23): nine more tools take a named master
+
+- **`master` parameter** on `get_glyph_sidebearings`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `replace_contours` and `remove_contours`: they work on that master's layer while FontLab stays on its own. It needs listener 0.279; without a master named an older listener still serves them.
+- **`remove_contours`' question names the master** on a font with several masters, and says when it is not the one FontLab shows.
+- The descriptions carry a shorter note on `master` (`MASTER_PARAM_SHORT`); both notes say to name the same master again to take a change back. `/debug/mmtrial` has no tool on trial.
+- Tests: listener 3691–3694, server 63a–63o; 7 of 7 mutations caught. Run live 3389–3396.
+
+## Listener v0.278 (2026-12-23): the nine outline tools on a named master (research)
+
+- **`/debug/mmtrial`** (gated, off by default) now also lets `get_glyph_sidebearings`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `replace_contours` and `remove_contours` take a named master, only on a glyph named `mx` and a digit in a font never saved. The tools' own code runs, not a copy. For users nothing changes; the server stays 0.140.
+- `remove_contours` reports the margins of the layer it wrote; on a named master it would have given those of the glyph's active layer.
+- Tests: listener 3691–3694; 6 of 6 mutations caught. Run live 3376–3388: all nine work on a master that is not current, which stays as it is in FontLab.
+
 ## Listener v0.277 / server v0.140 (2026-12-23): components beside existing content on several masters, and anchors no longer lost
 
 - **Lifted on several masters:** `add_component` beside what a glyph holds, single and list form, on FontLab's current master (3369, 3370, 3373). The glyph's shapes wait on the temporary layer while FontLab builds on the emptied layer (3358–3367); after a failure that layer is dropped only when the glyph reads as before, and the reply says when it may hold the only copy. Not beside a Power Brush or other composite shape there.

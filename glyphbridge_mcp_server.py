@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.140)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.141)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.140"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.141"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -72,9 +72,13 @@ MASTER_PARAM_NOTE = (
     "master (optional): the name of the font master to use, for a font with several masters. Leave it out unless the person names a "
     "master: then FontLab's current master is used, as always. With a master named, the call works on that master's layer; for a "
     "master that is not current, a write goes straight to that layer without making it the glyph's active one, so FontLab's current "
-    "master stays. The reply names master (the one used) and current_master (FontLab's), and after a write current_master_unchanged, "
+    "master stays. To take such a change back, name the same master again. The reply names master (the one used) and current_master (FontLab's), and after a write current_master_unchanged, "
     "read from FontLab. When the two masters differ, tell the person which master was used. A name the font has no master of is "
     "refused, with the font's masters listed. Needs listener 0.239.")
+MASTER_PARAM_SHORT = (     # v0.141, for the nine tools of _TARGET_LATE
+    "master (optional): the font master to work on, by name. Leave it out unless the person names one: then FontLab's current master is "
+    "used. A named master's layer is read or written directly, and FontLab stays on its own master. When master and current_master in "
+    "the reply differ, tell the person which one was used. To take a change back, name the same master again. Needs listener 0.279.")
 BASE_URL = f"http://{LISTENER_HOST}:{LISTENER_PORT}"
 
 logging.basicConfig(level=logging.INFO)  # default handler writes to stderr
@@ -129,7 +133,14 @@ _TARGET = {"value": None, "name": None}        # set by _with_font_master for on
 _TARGET_MIN_LISTENER = (0, 239)
 _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), ("GET", "/kerning/pairs"), ("POST", "/kerning/pairs"),
                             ("POST", "/kerning/set"), ("POST", "/glyph/width"), ("POST", "/glyph/sidebearings"), ("POST", "/glyph/polygon"),
-                            ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add")})
+                            ("POST", "/glyph/path"), ("POST", "/glyph/move"), ("POST", "/glyph/contours/add"),
+                            # v0.141 (listener 0.279): nine more tools
+                            ("GET", "/glyph/sidebearings"), ("POST", "/glyph/contours/reverse"), ("POST", "/glyph/contours/start"),
+                            ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
+                            ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth")})
+_TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener whose routes of these nine tools take a master
+_TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
+                          "write_glyph_remove_contours"})
 _TARGET_REPLY_KEYS = ("current_master_unchanged", "current_master_note")      # v0.109 (listener 0.238): no switch, so no switch-back
 _TARGET_REPLIES: list = []                     # the master read-back fields of each listener reply in the current tool call
 
@@ -171,14 +182,17 @@ def _acquire_call_lock() -> None:
 
 
 def _with_font_master(master: Any, fn: Any, *args: Any) -> Any:
-    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117). With no master named the call is exactly as before.
+    """v0.105: _with_font for the tools with a master parameter (ten; eleven since v0.114; twelve since v0.117; thirteen since v0.119; twenty-two since v0.141). With no master named the call is exactly as before.
     v0.106: the whole call, the version check and _TARGET included, holds _CALL_LOCK."""
     name = _clean_master_param(master)
     if name is None:
         return _with_font(fn, *args)
     _acquire_call_lock()
     try:
-        _require_listener(_TARGET_MIN_LISTENER, "The master parameter")
+        if getattr(fn, "__name__", "") in _TARGET_LATE:     # v0.141
+            _require_listener(_TARGET_LATE_MIN_LISTENER, "The master parameter of this tool")
+        else:
+            _require_listener(_TARGET_MIN_LISTENER, "The master parameter")
         _TARGET.update(value=quote(name, safe=""), name=name)
         try:
             return _with_font(fn, *args)
@@ -7735,6 +7749,7 @@ def _tool():
         if fn.__doc__:
             fn.__doc__ = fn.__doc__.replace("SAVE_KEYS", SAVE_SHORTCUT)
             fn.__doc__ = fn.__doc__.replace("MASTER_PARAM", MASTER_PARAM_NOTE)          # v0.105
+            fn.__doc__ = fn.__doc__.replace("MASTER_SHORT", MASTER_PARAM_SHORT)         # v0.141
             # v0.102 (Mac fork 0.100): the DIALOG_PLACE paragraph becomes the macOS note, or goes away with its blank line
             fn.__doc__ = re.sub(r"(\n\n[ \t]*)DIALOG_PLACE", lambda m: m.group(1) + DIALOG_PLACE_NOTE if DIALOG_PLACE_NOTE else "", fn.__doc__)
         return register(fn)
@@ -8087,7 +8102,7 @@ def set_glyph_width(name: str, width: float, master: str | None = None, ctx: Con
 
 
 @_tool()
-def get_glyph_sidebearings(name: str, ctx: Context | None = None) -> dict[str, Any]:
+def get_glyph_sidebearings(name: str, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Read the left and right sidebearing, the advance width and the ink width of one glyph that has an outline.
 
     Values are FontLab's exact values in font units: advance width = left + ink width + right. FontLab's editor panel and
@@ -8095,10 +8110,12 @@ def get_glyph_sidebearings(name: str, ctx: Context | None = None) -> dict[str, A
     value has a fraction, give the person the exact value and say that FontLab's panel shows it rounded down.
     The glyph needs an editable layer (the person opens it once in an editor tab in FontLab); otherwise this answers with
     an error that says so. Reading changes nothing. In a font with several masters it reads
-    FontLab's current master, which the reply names (listener 0.270).
+    FontLab's current master (listener 0.270), or the one named in master.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(read_glyph_sidebearings, name)
+    return _with_font_master(master, read_glyph_sidebearings, name)
 
 
 @_tool()
@@ -8716,7 +8733,7 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
 
 
 @_tool()
-def remove_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def remove_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove contours from the existing outline of one glyph in the font currently open in FontLab 8, after a person says Yes in FontLab.
 
     DIALOG_PLACE
@@ -8742,7 +8759,8 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     transform (position, scale, rotation set with FontLab's Element tool); a Power Brush or other composite shape. An empty glyph is
     refused too: it has nothing to remove.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8763,13 +8781,15 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
     Needs listener 0.210; a glyph of several shapes needs listener 0.215.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_remove_contours, name, expected_contours, contours)
+    return _with_font_master(master, write_glyph_remove_contours, name, expected_contours, contours)
 
 
 @_tool()
-def reverse_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def reverse_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Reverse the direction of contours of one glyph in the font currently open in FontLab 8, without redrawing them.
 
     Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
@@ -8789,7 +8809,8 @@ def reverse_contours(name: str, expected_contours: int, contours: list[dict[str,
     a shape with an element transform; a Power Brush or other
     composite shape; an empty glyph; a contour with quadratic (off-curve) points.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8797,13 +8818,15 @@ def reverse_contours(name: str, expected_contours: int, contours: list[dict[str,
     back, reverse the same contour again. Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it:
     the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task
     package is finished. Needs listener 0.253.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_reorder, "reverse_contours", name, expected_contours, contours)
+    return _with_font_master(master, write_glyph_reorder, "reverse_contours", name, expected_contours, contours)
 
 
 @_tool()
-def set_start_point(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def set_start_point(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Make another node the start point of closed contours of one glyph in the font currently open in FontLab 8, without redrawing them.
 
     Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and in `contours` one entry
@@ -8821,7 +8844,8 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
     numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8829,13 +8853,15 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     back, call again with the node given in old_start_nodes. Like every Glyphbridge tool this changes the font in FontLab's memory only
     and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE
     when the whole task package is finished. Needs listener 0.253.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_reorder, "set_start_point", name, expected_contours, contours)
+    return _with_font_master(master, write_glyph_reorder, "set_start_point", name, expected_contours, contours)
 
 
 @_tool()
-def replace_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def replace_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Redraw contours of one glyph in the font currently open in FontLab 8: each contour you name gets a new outline, in its old place.
 
     Every contour you do not name stays exactly as it is, and the contour order stays. Naming every contour redraws the whole glyph.
@@ -8864,7 +8890,8 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
     3 on-curve nodes): the reason says so, and remove_contours, which asks the person, with add_contours is the way; a glyph of
     components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty glyph.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8873,13 +8900,15 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
     puts the old outlines back; tell the person undo_note once per conversation. Like every Glyphbridge tool this changes the font in
     FontLab's memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call
     finish_changes ONCE when the whole task package is finished. Needs listener 0.262.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_replace_contours, name, expected_contours, contours)
+    return _with_font_master(master, write_glyph_replace_contours, name, expected_contours, contours)
 
 
 @_tool()
-def insert_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Insert nodes into existing segments of one glyph in the font currently open in FontLab 8, keeping the shape.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names the segment by the on-curve node it STARTS at (the segment
@@ -8904,7 +8933,8 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = N
     a shape with an element transform; a
     Power Brush or other composite shape; an empty glyph; a contour with quadratic (off-curve) points.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8913,13 +8943,15 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = N
     how to take an insert back: tell the person once per conversation. Like every Glyphbridge tool this changes the font in FontLab's
     memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call
     finish_changes ONCE when the whole task package is finished. Needs listener 0.258.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_nodes, "insert_nodes", name, nodes)
+    return _with_font_master(master, write_glyph_nodes, "insert_nodes", name, nodes)
 
 
 @_tool()
-def remove_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Remove on-curve nodes of one glyph in the font currently open in FontLab 8, as FontLab's Backspace key does: the contour stays whole.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names one ON-CURVE node:
@@ -8945,7 +8977,8 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = N
     contour fewer than 3 on-curve nodes, an open one fewer than 2 (remove_contours removes a whole contour); a glyph of components only; a component that is scaled, rotated or mirrored;
     a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a contour with quadratic (off-curve) points.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8954,13 +8987,15 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = N
     the person undo_note once per conversation: no tool puts a removed node back exactly. Like every Glyphbridge tool this changes the
     font in FontLab's memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each
     step: call finish_changes ONCE when the whole task package is finished. Needs listener 0.258.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_nodes, "remove_nodes", name, nodes)
+    return _with_font_master(master, write_glyph_nodes, "remove_nodes", name, nodes)
 
 
 @_tool()
-def convert_segments(name: str, segments: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def convert_segments(name: str, segments: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Turn straight segments of one glyph in the font currently open in FontLab 8 into curves, or curves into straight lines.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `segments` names the segment by the on-curve node it STARTS at (the segment
@@ -8985,7 +9020,8 @@ def convert_segments(name: str, segments: list[dict[str, Any]], ctx: Context | N
     a glyph of components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty
     glyph; a contour with quadratic (off-curve) points.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -8994,13 +9030,15 @@ def convert_segments(name: str, segments: list[dict[str, Any]], ctx: Context | N
     says how to take it back: tell the person once per conversation. Like every Glyphbridge tool this changes the font in FontLab's
     memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call
     finish_changes ONCE when the whole task package is finished. Needs listener 0.260.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_nodes, "convert_segments", name, segments)
+    return _with_font_master(master, write_glyph_nodes, "convert_segments", name, segments)
 
 
 @_tool()
-def set_smooth(name: str, nodes: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+def set_smooth(name: str, nodes: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Make on-curve nodes of one glyph in the font currently open in FontLab 8 smooth, or make smooth nodes corners.
 
     Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names one ON-CURVE node:
@@ -9025,7 +9063,8 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], ctx: Context | None = Non
     the node; a glyph of components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape;
     an empty glyph; a contour with quadratic (off-curve) points.
 
-    SEVERAL MASTERS (listener 0.270): the call works on FontLab's current master only, and the other masters stay as they are. When the
+    SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
+    other masters stay as they are. When the
     masters of the glyph no longer match (another number or order of nodes or contours, another start point or direction), FontLab may
     no longer interpolate between them: tell the person when their font has several masters (master_count in the reply).
 
@@ -9034,9 +9073,11 @@ def set_smooth(name: str, nodes: list[dict[str, Any]], ctx: Context | None = Non
     person_note once). undo_note says how to take it back: tell the person once per conversation. Like every Glyphbridge tool this changes
     the font in FontLab's memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each
     step: call finish_changes ONCE when the whole task package is finished. Needs listener 0.260.
+
+    MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font(write_glyph_nodes, "set_smooth", name, nodes)
+    return _with_font_master(master, write_glyph_nodes, "set_smooth", name, nodes)
 
 
 @_tool()

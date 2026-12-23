@@ -11131,6 +11131,23 @@ print("2961a  after / removed / requested :", adc_after(d), "|", adc_after(d, "r
 print("2961b  the question                :", RCD["seen"][0][0], "|", RCD["seen"][0][2], RCD["seen"][0][3], "|", RCD["seen"][0][1].replace("\n", " / "))
 print("2961c  margins, no before on success:", d.get("margins"), "|", "before" not in d, "expected_after" not in d, "| guard kind",
       ns["_guard_state"](ns["_open_font"]())["glyphs"].get("cpp1"))
+# v0.278: a write to a named master that is not current reports the margins of the layer it wrote
+_t78 = ns["_modern_edit_target"], ns["_layer_fontlab_margins"]
+def _t78_target(name, **k):
+    c, r = _t78[0](name, **k)
+    if c is not None: c.update(targeted=True, layer=c["w"].activeLayer)
+    return c, r
+ns["_modern_edit_target"], ns["_layer_fontlab_margins"] = _t78_target, lambda layer: {"lsb": 11.0, "rsb": 22.0, "advance": 533.0}
+d = rmc("3694 a named master's layer       ", R0); print("3694a margins of the layer written  :", d.get("margins"), d.get("ink_width"))
+print("3694b the question, no master known  :", "master" not in RCD["seen"][0][1])
+def _t78_named(name, **k):
+    c, r = _t78_target(name, **k)
+    if c is not None: c.update(master="Bold", targeted=_t78_on["targeted"])
+    return c, r
+ns["_modern_edit_target"] = _t78_named
+for _t78_tag, _t78_t, _t78_b in (("another master ", True, R0), ("the current one", False, R0), ("all of it      ", True, dict(R0, contours=[E(0, 4, 0, 0), E(1, 3, 50, 50)]))):
+    _t78_on = {"targeted": _t78_t}; rmc("3694c " + _t78_tag, _t78_b, keys=("removed",)); print("3694d the question:", RCD["seen"][0][1].replace("\n", " / "))
+ns["_modern_edit_target"], ns["_layer_fontlab_margins"] = _t78
 d = rmc("2962 the square (contour 0)       ", dict(R0, contours=[E(0, 4, 0, 0)]), legacy=3)
 print("2962a  after                       :", adc_after(d))
 d = rmc("2963 both, the sync drops the shape", dict(R0, contours=[E(0, 4, 0, 0), E(1, 3, 50, 50)]), mode={"sync_drops_empty": 1}, legacy_empty=True)
@@ -13572,7 +13589,7 @@ TR = ns["_target_refusal"]
 mt_setup(); print("3201 no master named, any route   :", (NT(None), TR("POST", "/glyph/create"))[1])
 mt_setup(); print("3201b named, a route of the ten     :", TR("POST", "/glyph/move"), "| GET outline:", TR("GET", "/glyph/outline"))
 mt_setup(); print("3201c named, another route          :", mt_ref(TR("POST", "/glyph/create")))
-mt_setup(); print("3201d named, GET of a POST-only route:", mt_ref(TR("GET", "/glyph/sidebearings")))
+mt_setup(); print("3201d named, GET of a POST-only route:", mt_ref(TR("GET", "/glyph/move")))
 mt_setup(target="Bo%0Ald"); print("3201e a malformed name             :", mt_ref(TR("POST", "/glyph/width")))
 mt_setup(target="Black"); print("3201f a name the font has no master of:", mt_ref(TR("POST", "/glyph/width")))
 mt_setup(masters=("Regular",), master="Regular", target="Regular"); print("3201g one master, its own name     :", TR("POST", "/glyph/width"))
@@ -13662,8 +13679,8 @@ _f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width"
 print("3210b the same without a named master: the check refuses as before:", s, mt_keys(r), "| calls", MM["calls"])
 _f = mx_setup(); s, r = mt_send("POST", "/glyph/create", {"name": "mt_a"}, "Regular")
 print("3211 create_glyph takes no master:", s, mt_keys(r), "| createGlyph called", _f.created)
-_f = mx_setup(); s, r = mt_send("GET", "/glyph/sidebearings?name=mm_a", None, "Regular")
-print("3211b get_glyph_sidebearings takes no master:", s, mt_keys(r), "| calls", MM["calls"])
+_f = mx_setup(); s, r = mt_send("GET", "/glyph/unicode?name=mm_a", None, "Regular")
+print("3211b check_glyph_unicode takes no master:", s, mt_keys(r), "| calls", MM["calls"])
 _f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "Black")
 print("3211c an unknown master through _handle:", s, mt_keys(r), "| calls", MM["calls"])
 _f = mx_setup(); s, r = mt_send("POST", "/glyph/width", {"name": "mm_b", "width": 650}, "")
@@ -16118,3 +16135,41 @@ print("3671 the other masters read:", ns["_mm_others"](_w3, {"masters": ["Regula
 _c3 = _t9_font; MMFONT = _T9Font(""); mm_setup(); mm_told(None); c, r = T("mm_a", mm="ok"); print("3673 the context names every master:", c.get("masters"), "| the others:", None if not c.get("masters") else sorted(ns["_mm_others"](c["w"], c)))
 mm_setup(masters=("Regular",), master="Regular"); c, r = T("mm_a", mm="ok"); print("3673b one master: none named:", c.get("masters")); MMFONT = _c3; ns.update(_t9_saved)
 for m, _u in _t9_upd: m.Update = _u
+
+# ================= v0.278: /debug/mmtrial also lets the nine outline tools without a master parameter take a named master (research) =================
+print("\n==== v0.278 the trial for a named master ====")
+_t78f, _t78u = MMFONT, [(m, getattr(m, "Update", None)) for m, _u in _mm_mods]
+_t78l = {k: ns[k] for k in ("_change_log_note", "_activity_note", "_modern_margins_read", "_layer_fontlab_margins")}
+ns["_change_log_note"] = ns["_activity_note"] = lambda *a, **k: None
+_TT = ns["_TARGET_TRIAL_ROUTES"]
+_NINE = [("GET", "/glyph/sidebearings")] + [("POST", "/glyph/" + x) for x in ("contours/reverse", "contours/start", "contours/remove", "contours/replace", "nodes/insert", "nodes/remove", "nodes/convert", "nodes/smooth")]
+def t78_setup(path="", target="Regular"):
+    t9_setup(path=path); NT(target); cws(MMPkg(["Regular", "Bold"], "Bold"))
+print("3691 no tool on trial:", _TT, "| the nine take a master (v0.279):", all(k in ns["_TARGET_ROUTES"] for k in _NINE), len(ns["_TARGET_ROUTES"]))
+_got78 = []
+for k in _NINE: t78_setup(); _got78.append((TR(*k), RT["trial"]))
+print("3691a the trial off, accepted:", _got78)
+t78_setup(path="C:/x.vfc"); TR("POST", "/glyph/nodes/insert"); c, r = T("mm_a", mm="ok"); print("3691b any glyph of a saved font, its layer by name:", c.get("targeted"), c["layer"].name, r, "| calls", MM["calls"], "| active", MM["G"]["mm_a"]._active)
+t78_setup(target="Black"); print("3691c an unknown master          :", mt_ref(TR("POST", "/glyph/nodes/insert")))
+# the trial itself, with a route put on it for the test
+_TT[("POST", "/glyph/create")] = "create_glyph"
+for on in (False, True):
+    ns["_MM_TRIAL"]["on"] = on; t78_setup(); print("3692 on trial, the switch", on, ":", mt_ref(TR("POST", "/glyph/create")), RT["trial"], "| a route on no list:", TR("POST", "/glyph/delete") is None)
+t78_setup(); TR("POST", "/glyph/create"); c, r = T("mx1a", mm="ok")
+print("3692 a test glyph: the named layer, nothing switched:", mm_ctx(c), c.get("targeted"), c["layer"].name, "| active", MM["G"]["mx1a"]._active, "| calls", MM["calls"])
+for tag, n, path in (("3692a another name     ", "mm_a", ""), ("3692b no digit         ", "mxa", ""), ("3692c a saved font     ", "mx1a", "C:/x.vfc"), ("3692d the path raises  ", "mx1a", "raises")):
+    t78_setup(path=path); TR("POST", "/glyph/create"); _w78 = ns["_modern_wrapper"]; ns["_modern_wrapper"] = lambda g, f: MM["calls"].append("WRAPPER") or _w78(g, f)
+    c, r = T(n, mm="ok"); print(tag, ":", c, r.get("trial_refused"), r["reason"][:60], "| calls", MM["calls"])
+t78_setup(path="C:/x.vfc"); TR("POST", "/glyph/move"); c, r = T("mm_a", mm="ok"); print("3692e a tool that takes a master is not held to test glyphs:", c.get("targeted"), r)
+NT(None); print("3692f forgotten with the request:", not RT["trial"])
+t78_setup(); TR("POST", "/glyph/create"); NT(None); print("3692g the trial mark too:", not RT["trial"])
+ns["_MM_TRIAL"]["on"] = False; _TT.clear()
+ns["_modern_margins_read"] = lambda w, tr: ({"lsb": 50.0, "rsb": 60.0, "advance": 600.0}, None)
+ns["_layer_fontlab_margins"] = lambda layer: {"lsb": 10.0, "rsb": 20.0, "advance": layer._w}
+def t78_send(name, target):
+    t78_setup(target=None); t9_tr(); s, r = mt_send("GET", "/glyph/sidebearings?name=" + name, None, target)
+    return s, {k: (r[k][:70] if isinstance(r[k], str) else r[k]) for k in ("lsb", "advance", "target_master_refused", "master_requested", "current_master", "reason", "error") if k in r}
+print("3693 through _handle, Regular named  :", *t78_send("mm_a", "Regular")); print("3693a the current master named       :", *t78_send("mm_a", "Bold"))
+print("3693b no master named                :", *t78_send("mm_a", None))
+MMFONT = _t78f; ns.update(_t9_saved); ns.update(_t78l); NT(None)
+for m, _u in _t78u: m.Update = _u
