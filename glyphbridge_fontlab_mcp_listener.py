@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.284)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.287)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -138,6 +138,11 @@ v0.282: the same probe: clean=remove|clear takes away the anchors the build brin
 v0.283: add_component keeps the glyph's own anchors and guides in every case (they wait on the temporary layer, 3398-3421) and never
 copies the source's anchors, which FontLab's build brings along unmoved (3408, 3409, 3412); such a glyph is no longer refused.
 v0.284: verified covers the glyph's own anchors and guides also beside content on one master, where the build does not touch them.
+v0.285: sidebearings of a glyph used as a component: the shift FontLab puts in the shape's transform goes into the nodes (3447-3456).
+v0.286: the outline read compares a component's nodes with its source's nodes (source_nodes): both of FontLab's boxes can be old after an
+edit on a master that is not current (3441, 3445). /debug/tryfollow (research): which one call brings such composites up to date.
+v0.287: after an edit of the outline on a master that is not current, one shape.applyTransform() per plain shape before the sync, so that
+glyphs using this one as a component follow (3459-3467); composites_refresh in the reply says whether it ran.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -519,6 +524,10 @@ Routes (GET unless marked POST):
                           (read only: every anchor and guide of every layer); &pins=anchors|guides|all&how=same|new with the two aside
                           stages: the anchors / guides kept over the build, on the temporary layer or made anew. v0.282: with
                           asideplace also &clean=remove|clear: the anchors the build brought from the source removed first
+    /debug/tryfollow      name=mx..&composite=mx..&master=M&how=H&go=yes: which ONE call makes a composite follow its source on the
+                          layer of master M (v0.286): how=read (nothing called), source_update, composite_update, source_mark,
+                          composite_mark, layer_shift0, shape_apply, relayer, shift_there_back. Glyphs named mx and a digit in a font
+                          never saved; 40 per listener run
     /debug/tryshapebox    stage=shapebox|dependencies&name=X: read only; ONE shape.inkBox() per element, or ONE
                           flGlyph.isUnbindedDependecies(); exactly one font open; 12 per stage and listener run (v0.129, P1.1 research)
     /debug/trynotify      stage=state|call|ids&name=X[&which=W][&on=class|instance][&id_from=object|fg]: S1 and KERNING panel research; the changed
@@ -567,7 +576,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.284"
+VERSION = "0.287"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1571,9 +1580,73 @@ def _refresh_kerning_panel(pkg, results):
     return refresh
 
 
+# v0.287: the outline edits after which composites keep the old outline when the master written is not FontLab's current one
+_REFRESH_KINDS = ("draw_polygon", "draw_path", "move_nodes", "add_contours", "remove_contours", "replace_contours", "reverse_contours",
+                  "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth")
+
+
+def _refresh_composites(font, name):
+    """v0.287. Glyphs that use `name` as a component keep its old outline after an edit on a master that is not current; ONE
+    shape.applyTransform() on each plain shape of the layer written, followed by the usual fontlab.Update, brings them up to date (3464,
+    3466, 3467). The call rounds nodes to whole units and expands a transform (XT), so it runs only when every plain shape has whole nodes
+    and no transform, and the outline is read again after it. None when the request names no master or the current one; otherwise
+    {"called", "master", ...}. A component beside them is left alone; a Power Brush or other composite shape: not called. Never raises."""
+    target = _REQUEST_TARGET["master"]
+    if target is None:
+        return None
+    out = {"called": False, "master": target}
+    try:
+        w, _how = _modern_wrapper(_find_glyph(font, name), font)
+        active, err = _tl_call(lambda: w.activeLayer)
+        if err is None and active is not None and _layer_name(active) == target:
+            return None
+        layer = w.findLayer(target)
+        shapes = layer.shapes
+        if type(shapes) is not list:
+            return dict(out, reason="the layer's shapes could not be read")
+        plain = []
+        for i, sh in enumerate(shapes):
+            comp, group = _call0(sh, "isComponent"), _call0(sh, "isComposite")
+            if comp is True:
+                continue
+            if comp is not False or group is not False:
+                return dict(out, reason="the glyph holds a Power Brush or other composite shape, or this could not be read")
+            plain.append(i)
+        counts, why = _remove_contour_counts(shapes)
+        before, why = _cut_contours(layer, counts) if counts is not None else (None, why)
+        if before is None:
+            return dict(out, reason=why)
+        for i in plain:
+            m, why = _trycomp_matrix(shapes[i].transform)
+            if m is None or not _expand_is_identity(m):
+                return dict(out, reason="a shape of the glyph carries a transform, or it could not be read")
+            if any(abs(n[k] - round(n[k])) > 1e-6 for c in before[i] for n in c["nodes"] for k in ("x", "y")):
+                return dict(out, reason="the glyph has nodes that are not on whole units, which this step would round")
+        if not plain:
+            return dict(out, reason="the glyph holds no plain shape")
+        for i in plain:
+            out["called"] = True
+            shapes[i].applyTransform()
+        after, why = _cut_contours(layer, counts)
+        out["shapes"] = len(plain)
+        out["outline_unchanged"] = after is not None and all(
+            _nodes_against_source(a, {"contours": b, "moved": False})["same"] is True
+            and [n["smooth"] for c in a for n in c["nodes"]] == [n["smooth"] for c in b for n in c["nodes"]] for a, b in zip(after, before))
+    except Exception as exc:
+        out["reason"] = f"{type(exc).__name__}: {exc}"
+        if out["called"]:
+            out["outline_unchanged"] = "unknown"
+    return out
+
+
 def _guard_mark(font, name, how, result, no_mark=None):
-    """Register and say so in the reply; v0.89: then ask FontLab to sync the glyph (_AUTO_SYNC); v0.132: then the changed mark. Never raises."""
+    """Register and say so in the reply; v0.89: then ask FontLab to sync the glyph (_AUTO_SYNC); v0.132: then the changed mark. Never raises.
+    v0.287: before the sync, _refresh_composites after a confirmed edit of the outline."""
     _guard_register(font, name, how)
+    if how in _REFRESH_KINDS and no_mark is None:
+        refresh = _refresh_composites(font, name)
+        if refresh is not None:
+            result["composites_refresh"] = refresh
     try:
         result["synced_with_fontlab"] = False
         result["durability_note"] = _UNSYNCED_NOTE
@@ -2783,6 +2856,141 @@ def debug_mm_kern(go, entries, glyphs):
 
 _MMCOMP = {"calls": 0}
 _MMCOMP_MAX = 30
+
+
+# --------------------------------------------------------------------------
+# /debug/tryfollow (v0.286) - RESEARCH: after a node edit on a master that is not current, composites keep the old outline of their
+# source (3441, 3445, 3446); after sidebearings written there they follow (3454, 3455). Which ONE call does it? Per request one `how`:
+#   read              nothing is called: the state only
+#   source_update     fontlab.Update(<source flGlyph>), what every write already does: the control
+#   composite_update  fontlab.Update(<composite flGlyph>)
+#   source_mark       flItems.notifyChangesApplied(title, <source>, True), the recursive mark of expand_transformation
+#   composite_mark    the same on the composite, not recursive, as after every write
+#   layer_shift0      <source layer>.applyTransform(<identity>)
+#   shape_apply       shape.applyTransform() on each plain shape of the source layer, all without a transform
+#   relayer           shapeData.componentLayer = <the name it has> on each component of the composite that names the source
+#   shift_there_back  the route of set_glyph_sidebearings twice: the layer shifted by 1 and written into the nodes, then by -1
+# Every call was proven before, on other layers or values; the identity shift and componentLayer = the same name were not run. Read before and
+# after: whether the component's nodes are the source's, the source's nodes, both layers' elements, every other master of both
+# glyphs, FontLab's current master. Glyphs named mx and a digit in a font never saved. Never called: the font-wide update,
+# save, setActive.
+# --------------------------------------------------------------------------
+
+_FOLLOW = {"calls": 0}
+_FOLLOW_MAX = 40
+_FOLLOW_HOWS = ("read", "source_update", "composite_update", "source_mark", "composite_mark", "layer_shift0", "shape_apply", "relayer",
+                "shift_there_back")
+
+
+def _follow_state(ws, wc, name, master, masters):
+    """The state before or after the one call: see the section comment. Read only. Never raises."""
+    out, layers = {}, []
+    for label, w in (("source", ws), ("composite", wc)):
+        layer, err = _tl_call(lambda g=w: g.findLayer(master))
+        if err is not None or layer is None:
+            return {"error": f"the {label} has no readable layer of master {master!r} ({err or 'None'})"}, None
+        layers.append(layer)
+        out[label + "_other_masters"] = {m: _tl_view(o, True) if o is not None else None
+                                         for m in masters if m != master for o in (_tl_call(lambda g=w, k=m: g.findLayer(k))[0],)}
+    source = _source_nodes_read(layers[0])
+    if "error" in source:
+        return {"error": f"the source: {source['error']}"}, None
+    tel = _trycomp_elements(layers[1])
+    counts, why = _remove_contour_counts(layers[1].shapes) if type(tel) is list else (None, tel["error"])
+    parts, why = _cut_contours(layers[1], counts) if counts is not None else (None, why)
+    if parts is None or len(parts) != len(tel):
+        return {"error": f"the composite: {why or 'its elements changed while they were read'}"}, None
+    mine = [i for i, e in enumerate(tel) if e.get("is_component") is True and e.get("component_glyph") == name]
+    if not mine or any(tel[i].get("component_layer") != master for i in mine):
+        return {"error": f"the composite holds no component of {name!r} on master {master!r}"}, None
+    out["follows"] = [_nodes_against_source(parts[i], source) for i in mine]
+    out["source_contours"], out["source_moved"] = source["contours"], source["moved"]
+    out["composite_elements"] = tel
+    out["current_master"], _err = _tl_call(lambda: _glyph_masters(ws).get("master"))
+    return out, (layers[0], layers[1], mine)
+
+
+def _follow_call(mod, how, ws, wc, layers, master):
+    """The one call of `how`. Returns what was called; raises what FontLab raises."""
+    source, composite, mine = layers
+    items = getattr(mod, "flItems", None)
+    if how == "source_update":
+        mod.Update(ws)
+    elif how == "composite_update":
+        mod.Update(wc)
+    elif how == "source_mark":
+        items.notifyChangesApplied("Glyphbridge follow (research)", ws, True)
+    elif how == "composite_mark":
+        items.notifyChangesApplied("Glyphbridge follow (research)", wc, False)
+    elif how == "layer_shift0":
+        t, _src = _trymetrics_transform()
+        if t is None:
+            raise RuntimeError(_src)
+        source.applyTransform(t)
+    elif how == "shape_apply":
+        for sh in source.shapes:
+            sh.applyTransform()
+    elif how == "relayer":
+        shapes = composite.shapes
+        for i in mine:
+            shapes[i].shapeData.componentLayer = master
+    elif how == "shift_there_back":
+        for dx in (1.0, -1.0):
+            t, _built, why = _trymaster_shift(dx)
+            if t is None:
+                raise RuntimeError(why)
+            source.applyTransform(t)
+            _n, why = _shift_into_nodes(source, dx)
+            if why is not None:
+                raise RuntimeError(why)
+
+
+def debug_try_follow(name, composite, master, how, go):
+    if how not in _FOLLOW_HOWS:
+        return {"error": f"how must be one of {', '.join(_FOLLOW_HOWS)}"}
+    if not _mm_test_name(name) or not _mm_test_name(composite) or name == composite:
+        return {"error": "name and composite: two different glyphs named mx and a digit"}
+    if go != "yes":
+        return {"error": f"how={how} {'reads only' if how == 'read' else 'makes ONE call (see the section comment) and reads the result'}. Add &go=yes to run it."}
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    path, err = _tl_call(lambda: font.path)
+    if err is not None or path not in (None, ""):
+        return {"open": True, "error": "only in a font that was never saved (no file path)"}
+    if _FOLLOW["calls"] >= _FOLLOW_MAX:
+        return {"open": True, "error": f"the probe already ran {_FOLLOW_MAX} times in this listener run; restart the listener to repeat it"}
+    _FOLLOW["calls"] += 1
+    base = {"open": True, "name": name, "composite": composite, "master": master, "how": how, "calls_so_far": _FOLLOW["calls"], "max_calls": _FOLLOW_MAX}
+    ws = []
+    for n in (name, composite):
+        glyph = _find_glyph(font, n)
+        pair, err = _tl_call(lambda g=glyph: _modern_wrapper(g, font)) if glyph is not None else (None, "no such glyph")
+        if err is not None:
+            return dict(base, error=f"glyph {n!r}: {err}")
+        ws.append(pair[0])
+    mi = _glyph_masters(ws[0])
+    masters = mi.get("masters") or []
+    if master not in masters:
+        return dict(base, error=f"the font has no master {master!r}: {masters}")
+    before, layers = _follow_state(ws[0], ws[1], name, master, masters)
+    if layers is None:
+        return dict(base, error=before["error"] + "; nothing was changed")
+    base.update(current_master=before["current_master"], follows_before=before["follows"])
+    if how == "read":
+        return base
+    if before["source_moved"]:
+        return dict(base, error="a shape of the source carries a transform; nothing was changed")
+    import sys as _sys
+    mod = _sys.modules.get("fontlab") or fl
+    _v, err = _tl_call(lambda: _follow_call(mod, how, ws[0], ws[1], layers, master))
+    if err is not None:
+        base["call_error"] = err
+    after, layers = _follow_state(ws[0], ws[1], name, master, masters)
+    if layers is None:
+        return dict(base, error=f"after the call: {after['error']}")
+    return dict(base, follows_after=after["follows"], **{k + "_same": before[k] == after[k] for k in (
+        "source_contours", "source_moved", "composite_elements", "source_other_masters", "composite_other_masters", "current_master")})
 _MMCOMP_STAGES = {"tempbuild": "adds a temporary layer to the target, builds the component on it, records every state and puts the glyph back",
                   "detached": "makes a shape outside every glyph and assigns shapeData.componentGlyph and shapeData.componentLayer",
                   "direct": "makes that shape and adds it to the target's working layer with one layer.addShape",
@@ -3918,11 +4126,40 @@ def set_glyph_width(name, new_width):
     return out
 
 
+def _shift_into_nodes(layer, dx):
+    """v0.285: (number of shapes expanded, None or why not). On a glyph that another glyph uses as a component, layer.applyTransform
+    leaves the nodes and puts the shift in each shape's own transform (TM 3447, 3448). ONE shape.applyTransform() (the call of
+    expand_transformation) for each plain shape that carries exactly this shift; nothing is touched when any shape carries
+    another transform. The caller re-reads every node. May raise what FontLab raises."""
+    tel = _trycomp_elements(layer)
+    if isinstance(tel, dict):
+        return 0, f"the layer's elements could not be read ({tel['error']})"
+    want = dict(_MOVE_IDENTITY, dx=dx)
+    todo = []
+    for e in tel:
+        m = e.get("matrix")
+        if _expand_is_identity(m):
+            continue
+        if (e.get("is_component") is not False or e.get("is_composite") is not False or not isinstance(m, dict) or "error" in m
+                or any(abs(m[k] - v) > 1e-9 for k, v in want.items())):
+            return 0, f"shape {e['index']} carries a transform that is not the shift by {_act_num(dx)}"
+        todo.append(e["index"])
+    if not todo:
+        return 0, None
+    shapes = layer.shapes
+    if type(shapes) is not list or len(shapes) != len(tel):
+        return 0, "layer.shapes is not a plain list matching the elements read"
+    for i in todo:
+        shapes[i].applyTransform()
+    return len(todo), None
+
+
 def _set_sidebearings_layer(ctx, name, left, right):
     """v0.238, route B: the named master that is not current; since v0.242 also the current master's layer when it holds plain
     shapes only. ONE layer.applyTransform(<a shift by dx>) when dx is not 0, then ONE
     layer.advanceWidth, both from the box of the layer's own nodes. dx and the width are whole units (rule B), so nodes stay whole;
-    only plain shapes with identity transforms. Verified by re-reading every node and the width. Never raises out of a read."""
+    only plain shapes with identity transforms. Verified by re-reading every node and the width. Never raises out of a read.
+    v0.285: a shift FontLab put in the shapes' transforms goes into the nodes (_shift_into_nodes)."""
     layer = ctx["layer"]
     base = {"open": True, "name": name, "set": False, "requested": {"left": left, "right": right}}
     if ctx["layer_nodes"] == 0:
@@ -3943,11 +4180,12 @@ def _set_sidebearings_layer(ctx, name, left, right):
         shift, _built, why = _trymaster_shift(dx)
         if shift is None:
             return dict(base, before=before, reason=why + "; nothing was changed")
-    call_error, touched = None, False
+    call_error, touched, expanded, not_expanded = None, False, 0, None
     try:
         if shift is not None:
             touched = True
             layer.applyTransform(shift)
+            expanded, not_expanded = _shift_into_nodes(layer, dx)
         if abs(width - before["advance"]) > 0.001:
             touched = True
             layer.advanceWidth = width
@@ -3957,11 +4195,13 @@ def _set_sidebearings_layer(ctx, name, left, right):
     after, why_after, got = _layer_margins(layer, name)
     result = dict(base, route="layer_transform", before=before, after=after, ink_width=ink, display_refreshed=repainted,
                   display_note=_DISPLAY_NOTE)
+    if expanded:
+        result["shapes_expanded"] = expanded
     if call_error:
         result["call_error"] = call_error
     if after is None:
         result["changed"] = "unknown" if touched else False
-        result["reason"] = f"the margins could not be re-read after the change: {why_after}"
+        result["reason"] = f"the margins could not be re-read after the change: {not_expanded or why_after}"
     else:
         want = [dict(c, nodes=[dict(n, x=n["x"] + dx) for n in c["nodes"]]) for c in contours]
         mismatches = _move_compare(got, want)
@@ -17179,7 +17419,97 @@ def _component_source_read(font, name):
     box = _modern_ink_box(layer)
     if "error" in box:
         return {"error": f"the source layer's ink box could not be read ({box['error']})"}
-    return {"layer_name": layer_name, "box": box}
+    return {"layer_name": layer_name, "box": box, "layer": layer}
+
+
+# v0.286: a component's own nodes against its source's. A box comparison cannot see an old component when FontLab's box of the source
+# is old too (3441, 3445, 3446); the nodes can. Read only, and only calls proven before: layer.shapes, contoursCount, getContours().
+
+
+def _cut_contours(layer, counts):
+    """([contours of each element], None) of one layer, or (None, reason): layer.getContours() cut by the elements' contour counts. Raw
+    nodes, without the elements' transforms. No shape is touched. Never raises."""
+    if any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in counts):
+        return None, "an element's contour count is not known"
+    contours, err = _tl_call(lambda: layer.getContours())
+    if err is not None or type(contours) not in (list, tuple):
+        return None, f"layer.getContours() gave no plain list ({err or type(contours).__name__})"
+    rows = _contour_rows(contours)
+    if isinstance(rows, dict):
+        return None, rows["error"]
+    if sum(counts) != len(rows):
+        return None, f"the shapes' contour counts add up to {sum(counts)}, layer.getContours() gives {len(rows)}"
+    out, at = [], 0
+    for n in counts:
+        out.append(rows[at:at + n])
+        at += n
+    return out, None
+
+
+def _source_nodes_read(layer):
+    """{"contours", "moved"} of a source layer of plain shapes as drawn ("moved": one carries a transform), or {"error"}. Stops at the
+    first component or composite shape, before anything else of a shape is read (F1). Never raises."""
+    shapes, err = _tl_call(lambda: layer.shapes)
+    if err is not None or type(shapes) is not list:
+        return {"error": f"the source layer's shapes are not a plain list ({err or type(shapes).__name__})"}
+    for sh in shapes:
+        for attr in ("isComponent", "isComposite"):
+            v, err = _tl_call(lambda s=sh, a=attr: _call0(s, a))
+            if err is not None or v is not False:
+                return {"error": "the source glyph holds a component or a composite shape of its own, or this could not be read"}
+    counts, why = _remove_contour_counts(shapes)
+    parts, why = _cut_contours(layer, counts) if counts is not None else (None, why)
+    if parts is None:
+        return {"error": why}
+    contours, moved = [], False
+    for sh, part in zip(shapes, parts):
+        tr, err = _tl_call(lambda s=sh: s.transform)
+        m, why = _trycomp_matrix(tr) if err is None else (None, err)
+        if m is None:
+            return {"error": f"a transform of the source glyph could not be read ({why})"}
+        if not _expand_is_identity(m):
+            moved, part = True, _tryexpand_map(part, m)
+        contours.extend(part)
+    return {"contours": contours, "moved": moved}
+
+
+def _nodes_against_source(own, source):
+    """{"same": True}, {"same": False, "first_difference"} or {"same": "unknown", "reason"}: a component's raw contours against its
+    source's as drawn. A difference counts only when no shape of the source carries a transform. Pure."""
+    if "error" in source:
+        return {"same": "unknown", "reason": source["error"]}
+    want, first = source["contours"], None
+    if len(own) != len(want):
+        first = {"contours": len(own), "source_contours": len(want)}
+    for ci, (a, b) in enumerate(zip(own, want)) if first is None else ():
+        an, bn = a["nodes"], b["nodes"]
+        if a.get("closed") != b.get("closed") or len(an) != len(bn):
+            first = {"contour": ci, "nodes": len(an), "source_nodes": len(bn)}
+            break
+        ni = next((i for i, (p, q) in enumerate(zip(an, bn))
+                   if abs(p["x"] - q["x"]) > 0.01 or abs(p["y"] - q["y"]) > 0.01 or p["kind"] != q["kind"]), None)
+        if ni is not None:
+            first = {"contour": ci, "node": ni, "at": {"x": an[ni]["x"], "y": an[ni]["y"]}, "source_at": {"x": bn[ni]["x"], "y": bn[ni]["y"]}}
+            break
+    if first is None:
+        return {"same": True}
+    if source["moved"]:
+        return {"same": "unknown", "reason": "a shape of the source glyph carries a transform, and the nodes differ"}
+    return {"same": False, "first_difference": first}
+
+
+def _component_source_nodes(entry, index, own, cache):
+    """v0.286. _nodes_against_source for one component, after _component_source_box filled `cache`. Never raises."""
+    read = cache.get(entry.get("component_glyph"))
+    if read is None or "error" in read:
+        return {"same": "unknown", "reason": read["error"] if read else "the name of the source glyph could not be read"}
+    if entry.get("component_layer") != read["layer_name"]:
+        return {"same": "unknown", "reason": "the component names another layer of its source"}
+    if own[0] is None:
+        return {"same": "unknown", "reason": own[1]}
+    if "nodes" not in read:
+        read["nodes"] = _source_nodes_read(read["layer"])
+    return _nodes_against_source(own[0][index], read["nodes"])
 
 
 def _component_source_box(font, entry, cache):
@@ -17201,18 +17531,20 @@ def _add_component_boxes(w, font, entries):
     """v0.130. For every element that is a component (live 606, 610): "ink_box", ONE shape.inkBox() with its transforms applied
     (live 644-646, 650), and "source_ink_box", the box of the source layer it names. Components only: inkBox() on a Power Brush
     shape is untested (F1). layer.shapes must be a real list that still matches the element list. A box that could not be read
-    is {"error"}, never missing or empty. Plain elements get no key. Never raises. v0.174: returns the seconds the reads took, or None."""
+    is {"error"}, never missing or empty. Plain elements get no key. Never raises. v0.174: returns the seconds the reads took, or None.
+    v0.286: also "source_nodes", whether the component's nodes are its source's."""
     wanted = [i for i, e in enumerate(entries) if e.get("is_component") is True]
     if not wanted:
         return None
     t0 = time.perf_counter()
-    shapes, err = _tl_call(lambda: _glyph_layer(w).shapes)       # v0.224: the current master's layer
+    layer, err = _tl_call(lambda: _glyph_layer(w))               # v0.224: the current master's layer
+    shapes, err = _tl_call(lambda: layer.shapes) if err is None else (None, err)
     why = None
     if err is not None:
         why = f"layer.shapes could not be read ({err})"
     elif type(shapes) is not list or len(shapes) != len(entries):
         why = "layer.shapes is not a plain list matching the element list"
-    sources = {}
+    sources, own = {}, (_cut_contours(layer, [e.get("contours") for e in entries]) if why is None else (None, why))
     for i in wanted:
         entry = entries[i]
         if why is not None:
@@ -17222,6 +17554,7 @@ def _add_component_boxes(w, font, entries):
         box, call_err = _tl_call(lambda: shape.inkBox())
         entry["ink_box"] = {"error": call_err} if call_err is not None else _rect_plain(box)
         entry["source_ink_box"] = _component_source_box(font, entry, sources)
+        entry["source_nodes"] = _component_source_nodes(entry, i, own, sources)
     return round(time.perf_counter() - t0, 3)
 
 
@@ -23734,6 +24067,12 @@ def _route(method, full_path, body=b""):
         if path == "/debug/trymmcomp":       # v0.275: several-masters research
             try:
                 return _build_response(200, debug_mm_comp(*[(query.get(k) or [""])[0] for k in ("stage", "target", "source", "go", "x", "y", "fail", "pins", "how", "clean")]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/tryfollow":        # v0.286: several-masters research
+            try:
+                return _build_response(200, debug_try_follow(*[(query.get(k) or [""])[0] for k in ("name", "composite", "master", "how", "go")]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

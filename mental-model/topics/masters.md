@@ -152,3 +152,14 @@ From NM 3376–3388 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, `/debug/m
 - **A request with the other master's coordinates is refused** (3378).
 - **The tools have it since listener 0.279 / server 0.141** (3389–3396): also with `Bold` current and `Regular` named, and in a glyph open in its window (`replace_contours`, `convert_segments`). `replace_contours` with its `undo_contours` and the same master brought the old outline back exactly.
 - **A lead for a warning when masters stop matching:** FontLab colours the edge of the other master's row in LAYERS & MASTERS. Seen: green with the same nodes, red with inserted nodes (3387), yellow with a line made a curve on one master (3396). Its rule is not known, and no reading of it by API is known.
+
+## 19. Three masters and accented letters (TM)
+
+From TM 3435–3448 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one run each, listener 0.284 / server 0.142; curved letters, marks and composites.
+- **Three masters work as two do:** new glyphs, drawings, sidebearings, components and kerning, all 36 glyph layers as computed (3435–3440, 3442).
+- **An edit on a master that is not current did not reach the composites** until listener 0.287 (3441, 3445, 3446; `move_nodes`, `insert_nodes`, `add_contours`): the source is right, the glyphs using it keep the old shape. On the current master they follow (3444, 3445). A later edit on the then current master brought two of them up to date.
+- **The read did not notice:** it said `verified` and `source_in_step` true, since it compared FontLab's box of the component with FontLab's box of the source, and both are old. Since listener 0.286 / server 0.143 the nodes are compared, and they decide (3457).
+- **Sidebearings of a glyph used in a composite failed, on one master too** (3447, 3448), until listener 0.285: [geometry.md](geometry.md) §8c. In 3437 the same letters, not yet used, worked.
+- **What brings the composites up to date:** sidebearings written on a master that is not current do reach them (3454, 3455). Of eight calls tried after a node edit, only those with `shape.applyTransform()` on the source worked, and only at the next `fontlab.Update` of any glyph (3459–3467); an `Update` alone, the change mark, an identity shift of the layer and setting `componentLayer` again did not. Built into the twelve outline edits since listener 0.287 / server 0.144 (3468–3476, five of them run); the reply says `composites_refreshed`. That call rounds nodes to whole units and expands a transform, so it runs only on whole nodes and without a transform; otherwise `composites_note` says that composites may be behind.
+- **`add_component` and the group tools take no `master`:** accents on three masters needed two clicks in LAYERS & MASTERS.
+- **Edge colours, more seen:** red while the other master is empty, green once it holds the same components (3438–3440).

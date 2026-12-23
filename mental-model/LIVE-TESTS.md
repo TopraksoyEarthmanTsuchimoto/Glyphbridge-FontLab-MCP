@@ -4742,3 +4742,89 @@ Not run: a list of components, sources with several anchors, a target anchor equ
 | 3434 | listener 0.284, one master, a second component beside the one in `mx11y`, its own `a1` and a guide | `verified`, both kept (92 %) | Held; seen on screen |
 
 Anchors and guides were read back with the gated, read-only `stage=readpins`. So the count says what the build brought, not what the sources hold; the description says so. Not run: a failure in the finished tool (its restore stub-tested, the probe's live, 3405, 3421), an anchor with an expression, hints, three masters, a real letter, other AI apps, the new description in an AI app.
+
+### TM series, a realistic font with three masters: 3435–3448 (2026-12-23, listener 0.284 / server 0.142, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+Autonomous mode, finished tools only, no probe. FontLab freshly started; the font from `create_font`, Encoding None, `Light` and `Bold` added with Add Layer (All glyphs, Add font master, Skip, not filled) by desktop control. Glyphs drawn by script, different on each master and with the same nodes: `o`, `e`, `A`, `V`, `acutecomb`, `dieresiscomb`; composites `eacute`, `edieresis`, `oacute`, `odieresis`, `Aacute`, and `oslash` (a slash beside `o`). The predictions for 3435–3443 stood in a finished reply before the run, with every width and offset. After each stage a script compared all 36 glyph layers with a computed model (nodes, components with source, layer and offset, width). Run as a script except where "Claude Code" is named.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3435 | `create_glyph`, 12 glyphs | a layer on each of three masters; Unicode for ten, the marks uncertain | Held; the marks got U+0301 and U+0308 |
+| 3436 | `draw_path` with `master`, 7 glyphs on each master | 21 `verified`, `Bold` stays current | Held |
+| 3437 | `set_glyph_sidebearings` with `master`, 6 glyphs on each | widths as computed, `Bold` stays current | Held |
+| 3438 | `Bold` current: `add_component`, `eacute` through Claude Code; widths | `verified`; "empty layer", `oslash` "temporary layer"; the other masters unchanged | Held |
+| 3439 | `Light` clicked current, the same | the same | Held |
+| 3440 | `Regular` clicked current, the same | the same | Held: all 36 layers as computed, all `verified` |
+| 3441 | `Regular` current; `move_nodes acutecomb`, `master` `Light`, one node by (30, 20), through Claude Code | `eacute`, `oacute`, `Aacute` follow on `Light` only; the acute may read `unverified` | **Missed:** the move was right and the acute `unverified`, but the three composites kept the old acute, read `verified` with `source_in_step` true; the same in three later reads |
+| 3442 | `set_kerning` with `master`, three pairs on each; `get_kerning` | own values on each, `V` `e` none | Held |
+| 3443 | `eacute` seen in FontLab on each master | the same widths; green edges on the other masters' rows | Held (556, 526, 526; offsets 157, 182, 166). While a master was still empty its row was red. On `Light` after 3441 the grid showed the old shape, of the acute too |
+
+Diagnostics after the miss, no predictions:
+
+| # | Step | Result |
+|---|---|---|
+| 3444 | new sources and composites, `Light` current, then a font with one master: `move_nodes` inside and past the box, `insert_nodes` | the composite follows each time |
+| 3445 | an apex of `A` and a node of `e` moved by 6 and back, on each master, `Light` current | `Light`: `Aacute` and `eacute` follow. `Regular` and `Bold`: both keep the old shape, `verified`, `source_in_step` true. The edits on `Light` also brought the acute of 3441 up to date in these two; `oacute` stayed behind |
+| 3446 | `insert_nodes`, `add_contours` on `A`, `master` `Regular`, `Light` current | `Aacute` keeps the old shape, `verified`, `source_in_step` true |
+| 3447 | `set_glyph_sidebearings` on `V` (in no composite), and on `e` and `o` (used by composites), on current and named masters | `V` `verified`, the nodes moved. `e` and `o`: **"may have been changed: the margins could not be re-read"**; the sidebearings and width were as asked, but the shift stood in the shape's transform (`dx` 10, 10, 5), not in the nodes |
+| 3448 | a font with one master: a rectangle, 20 / 20; placed in a composite; 50 / 50; a glyph in no composite as the control; then `move_nodes` | before: `verified`. After: the same error, `dx` 30; the control `verified`, nodes moved. The same call again: `verified`, `dx` still 30. `move_nodes` then refused the glyph for its transform |
+
+Discarded: two rows of 3444, `add_contours` (called wrongly) and sidebearings (the script repeated a failed call and hid the first error). In 3445 and 3446 a composite "following" after the source returned to its old shape shows nothing. Not run: a test font with hints or anchors, kerning groups, a glyph window (`#instance`), interpolation in FontLab, a repair by `expand_transformation`.
+
+### SU series, sidebearings of a glyph used in a composite: 3449–3456 (2026-12-23, listener 0.285 / server 0.142 run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+`set_glyph_sidebearings` after the fix. The predictions stood in a finished reply before the run. The fonts of 3448 (one master) and 3435 (three masters, `Light` current). "Follow" = the composite's nodes equal the source's plus the component's offset, `verified`.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3449 | one master: `sb2_s` (a curve and a counter), used by two composites, one at (40, 20); 50 / 60 | `verified`, width 485, no transform left, nodes +50, both follow | Held |
+| 3450 | again, 20 / 30 | `verified`, 425, nodes −30, both follow | Held |
+| 3451 | control: the same shape, used nowhere, 50 / 60 | `verified`, 485 | Held |
+| 3452 | `move_nodes sb2_s` | accepted, both follow | Held |
+| 3453 | `dieresiscomb` 10 / 12 on `Light` (current) | `verified`, 304, nodes +10; `edieresis`, `odieresis` follow | Held |
+| 3454 | the same on `Bold`, not current | `verified`, 414; the composites uncertain, 60 % for the old shape | Held; **the composites follow** |
+| 3455 | the same on `Regular`, not current | `verified`, 348; the composites as 3454 | Held; they follow |
+| 3456 | control: `V`, used nowhere, 30 / 30 on `Bold` | `verified`, 740 | Held |
+
+Both fonts were seen on screen afterwards, the second on `Light` only. Not run: a glyph with several shapes, anchors or guides on a used glyph, quadratic outlines, taking out a transform an older listener left.
+
+### FO series, composites left behind by an edit on a master that is not current: 3457–3467 (2026-12-23, listener 0.286 / server 0.143 run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+The predictions stood in a finished reply before the run; the user gave the go for the gated probe. The font of 3435. For 3459–3466 a new pair each (`mx20s` / `mx20c` … `mx27s` / `mx27c`): a rectangle on three masters, its composite on `Regular` only, made with `Regular` current. Then, `Light` current: one node of the source moved on `Regular` by (30, 40) with `move_nodes`, the composite read, ONE call of `/debug/tryfollow`, the state in the same request and in the next.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3457 | `get_glyph_outline oacute` on `Light`, old since 3441 | `unverified`, not in step, (162, 740) against (192, 760) | Held |
+| 3458 | control: `eacute` on `Light` | `verified`, in step | **Missed:** in step, but `unverified`: FontLab's ink box top still 740, the nodes 760 (the known lag after a node move). A badly chosen control; `odieresis`, read after it, `verified` and in step |
+| 3459 | `source_update` | old (95 %) | Held |
+| 3460 | `composite_update` | follows (35 %) | old |
+| 3461 | `source_mark` | follows (45 %) | old |
+| 3462 | `composite_mark` | old (90 %) | Held |
+| 3463 | `layer_shift0` | follows (40 %) | old |
+| 3464 | `shape_apply` | follows (45 %) | old in both reads, **but it followed later** (3467) |
+| 3465 | `relayer` | follows (55 %) | old |
+| 3466 | `shift_there_back` | follows (85 %) | **Missed:** old in both reads, followed later |
+| 3467 | all eight read again; what else changed | the same results; nothing | **Missed for 3464:** its composite now followed. The sources and their other masters as before; no probe reported any other change |
+
+In every one of 3459–3466 the normal read said `unverified` before the call. Diagnostics afterwards, no predictions: `Regular` clicked current: 3466 still old. A width written on `mx20s` (`Regular` current): its own composite followed, and so did that of 3466. A listener restart changed no reading, so the old outline is FontLab's, not a cached object's. FontLab's grid drew the composites of 3460–3462 new although their nodes read old.
+
+Reading: both calls that worked in the end contain `shape.applyTransform()`, and both composites followed after the next `fontlab.Update` of some other glyph (3464: the node move of 3465; 3466: the width of `mx20s`), not before. This fits 3454 and 3455, where the tool's own `Update` comes after that call. Not run: the two calls one after the other on one glyph, as a test of its own.
+
+### RF series, composites follow an edit on a master that is not current: 3468–3477 (2026-12-23, listener 0.287 / server 0.144 run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+Finished tools only. The predictions stood in a finished reply before the run. The font of 3435, `Light` current, the edits on `Regular` by name unless stated. The composites `mx21c`–`mx24c` and `mx26c` were still old from 3460–3465. "In step" = `source_in_step` true in the read right after the edit. Every edit was `verified`; those of 3468–3474 said `composites_refreshed` true.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3468 | `move_nodes mx21s` | the composite in step (85 %) | Held |
+| 3469 | `insert_nodes mx22s` | the same (85 %) | Held |
+| 3470 | `add_contours mx23s` | the same (80 %) | Held |
+| 3471 | `convert_segments mx24s`, a line to a curve | the same (80 %) | Held |
+| 3472 | `remove_nodes mx26s` | the same (85 %) | Held |
+| 3473 | `move_nodes acutecomb`, one node by (20, 10) | `eacute`, `oacute`, `Aacute` in step on `Regular` (85 %) | Held |
+| 3474 | the same on `Bold` | the same on `Bold` (85 %) | Held |
+| 3475 | control: a node of `acutecomb` on `Light`, the current master | all three in step, `oacute` too (old since 3441); no `composites_refreshed` (90 %) | Held |
+| 3476 | ten glyphs on `Light` and `Bold`, before and after | only the acute and its three letters changed; `Light` still current (90 %) | Held |
+| 3477 | `Regular` seen in FontLab's grid | the letters show the new acute; thumbnails may lag | Partly: `mx23c` shows the new counter of `mx23s`; the change of the acute is too small to tell in the grid |
+
+After a node move the composites read `unverified` though in step: FontLab's ink box lags (as 3458). Not run live: `remove_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `set_smooth` and the drawing tools with the refresh; a glyph where the step does not run (nodes off whole units, a transform); several shapes; through an AI app.

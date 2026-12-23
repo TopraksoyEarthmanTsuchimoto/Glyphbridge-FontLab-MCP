@@ -14043,6 +14043,49 @@ for _tag, _kw in (("a component", {"element": {"is_component": True}}), ("a comp
                   ("an element transform", {"element": {"matrix": dict(ns["_MOVE_IDENTITY"], dx=5.0)}}),
                   ("a quadratic outline", {"contours": [_c([_n(0, 0), _n(50, 50, "Off"), _n(100, 0)])]})):
     sb_current(**_kw); print("3223d", _tag, "-> setSB:", sb_cur("mm_a", 50, 60), "| calls", MM["calls"])
+# v0.285: on a glyph used as a component FontLab puts the shift in the shape's transform (TM 3447, 3448): it goes into the nodes
+_apply285, _el285 = MMLayer.applyTransform, ns["_trycomp_elements"]
+def _apply_matrix(self, t):
+    if self._g_used() is False: return _apply285(self, t)
+    MM["calls"].append(("applyTransform", self._name, t))
+    for e in SB["els"][self._name]:
+        if not SB.get("only_first") or e["index"] == 0: e["matrix"] = dict(e["matrix"], dx=e["matrix"]["dx"] + t, dy=SB.get("dy", 0.0))
+class SB285Shape:
+    def __init__(self, lay, i): self._lay, self._i = lay, i
+    def applyTransform(self, *a):
+        MM["calls"].append(("shape.applyTransform", self._lay._name, self._i, len(a)))
+        if SB.get("shape_raises"): raise RuntimeError("shape boom")
+        if SB.get("shape_ignored"): return
+        e = SB["els"][self._lay._name][self._i]; c = SB["contours"][self._lay._name][self._i]
+        for node in c["nodes"]: node["x"] += e["matrix"]["dx"] + SB.get("off", 0.0)
+        e["matrix"] = dict(ns["_MOVE_IDENTITY"])
+MMLayer._g_used = lambda self: SB.get("used", False)
+MMLayer.applyTransform = _apply_matrix
+_shapes285 = MMLayer.__dict__.get("shapes")
+MMLayer.shapes = property(lambda self: ([SB285Shape(self, i) for i in range(len(SB["els"][self._name]))] if not SB.get("shapes_bad") else ()))
+ns["_trycomp_elements"] = lambda layer: [dict(e) for e in SB["els"][layer._name]]
+_two285 = lambda: [_c([_n(100, 0), _n(400, 0), _n(400, 300), _n(100, 300)]), _c([_n(450, 0), _n(500, 0), _n(500, 50)])]
+def sb285(tag, contours=None, left=50, right=60, **kw):
+    sb_current(contours=contours, used=True, **kw)
+    SB["els"] = {l: [{"index": i, "is_component": False, "is_composite": False, "matrix": dict(ns["_MOVE_IDENTITY"])} for i in range(len(SB["contours"][l]))] for l in SB["contours"]}
+    r = ns["set_glyph_sidebearings"]("mm_a", left, right)
+    print(tag, sb_view(r), "| expanded", r.get("shapes_expanded"), "| calls", MM["calls"], "| dx left", [e["matrix"]["dx"] for e in SB["els"]["Bold"]],
+          "| other layer", [e["matrix"]["dx"] for e in SB["els"]["Regular"]], SB["contours"]["Regular"][0]["nodes"][0]["x"])
+sb285("3710 used as a component, 50/60: the shift goes into the nodes:")
+sb285("3710b two shapes, both expanded:", contours=_two285)
+sb285("3710c only one shape carries the shift, one expanded:", contours=_two285, only_first=True)
+sb285("3710d the shift is 0: nothing to expand:", left=100, right=60)
+sb285("3710e another transform beside the shift: nothing expanded, a failure said:", dy=3.0)
+sb285("3710f the expansion raises:", shape_raises=True)
+sb285("3710g the expansion does nothing:", shape_ignored=True)
+sb285("3710h the expanded nodes are off by 1: not verified:", off=1.0)
+sb285("3710i layer.shapes unusable: nothing expanded:", shapes_bad=True)
+sb_current(used=False); SB["els"] = {l: [{"index": 0, "is_component": False, "is_composite": False, "matrix": dict(ns["_MOVE_IDENTITY"])}] for l in SB["contours"]}
+print("3710j the control, used nowhere: no expansion:", sb_cur("mm_a", 50, 60), "| calls", MM["calls"])
+MMLayer.applyTransform, ns["_trycomp_elements"] = _apply285, _el285
+del MMLayer._g_used
+if _shapes285 is None: del MMLayer.shapes
+else: MMLayer.shapes = _shapes285
 ns["_modern_margins_read"] = _sb242_margins; del MMGlyph.setSB
 ns.update(_sb_saved); del MMLayer.applyTransform
 _sw238 = src[src.index("def set_glyph_width("):]
@@ -16362,3 +16405,152 @@ print("3693 through _handle, Regular named  :", *t78_send("mm_a", "Regular")); p
 print("3693b no master named                :", *t78_send("mm_a", None))
 MMFONT = _t78f; ns.update(_t9_saved); ns.update(_t78l); NT(None)
 for m, _u in _t78u: m.Update = _u
+
+# ================= v0.286: a component's nodes against its source's, and /debug/tryfollow (research) =================
+print("\n==== v0.286 source_nodes and /debug/tryfollow ====")
+FO = {}
+class FOTx:
+    def __init__(s, *m): s.m = [float(v) for v in (m or (1, 0, 0, 1, 0, 0))]
+    def m11(s): return s.m[0]
+    def m12(s): return s.m[1]
+    def m21(s): return s.m[2]
+    def m22(s): return s.m[3]
+    def dx(s): return s.m[4]
+    def dy(s): return s.m[5]
+class FONode:
+    isOn, isCurve, smooth = True, False, False
+    def __init__(s, p): s.x, s.y = float(p[0]), float(p[1])
+class FOContour:
+    def __init__(s, pts, closed=True): s.pts, s.closed = pts, closed
+    def nodesCount(s): return len(s.pts)
+    def getNodeAt(s, i): return FONode(s.pts[i])
+class FOData:
+    referenceCount = 1
+    def __init__(s, sh): s._sh = sh
+    @property
+    def componentGlyph(s): return s._sh.of or ""
+    @property
+    def componentLayer(s): return s._sh.lay or ""
+    @componentLayer.setter
+    def componentLayer(s, v): FO["calls"].append(("componentLayer=", v)); s._sh.lay = v; fo_fix("relayer")
+class FOShape:
+    def __init__(s, pts, of=None, lay=None, tx=(), composite=False): s.cs, s.of, s.lay, s.transform, s.composite = pts, of, lay, FOTx(*tx), composite
+    isComponent = property(lambda s: s.of is not None)
+    isComposite = property(lambda s: s.composite)
+    shapeData = property(lambda s: FOData(s))
+    contoursCount = property(lambda s: len(s.cs))
+    def inkBox(s): return None
+    def applyTransform(s):
+        FO["calls"].append(("shape.applyTransform",)); d = s.transform.dx()
+        s.cs = [[(x + d, y) for x, y in c] for c in s.cs]; s.transform = FOTx(); fo_fix("shape_apply")
+class FOLayer:
+    advanceWidth = 500.0
+    autoLayer = False
+    def __init__(s, name, shapes): s.name, s._sh = name, shapes
+    @property
+    def shapes(s): return list(s._sh) if not FO.get("shapes_bad") else ()
+    def getContours(s): return [FOContour(c) for sh in s._sh for c in sh.cs][:FO.get("cut")]
+    def applyTransform(s, t):
+        FO["calls"].append(("layer.applyTransform", t.dx()))
+        if FO.get("raises"): raise RuntimeError("follow boom")
+        if t.dx(): s._sh[0].transform = FOTx(1, 0, 0, 1, t.dx(), 0)
+        if FO.get("spoil"): FO["w"]["mx1s"].L["Regular"]._sh[0].cs = [[(9, 9), (8, 8), (7, 7)]]
+        fo_fix("layer_shift0")
+class FOW:
+    def __init__(s, name, L): s.name, s.L = name, L
+    def findLayer(s, m): return s.L.get(m)
+    activeLayer = property(lambda s: s.L["Regular"])
+def fo_fix(how):
+    """FontLab brings the composite up to date with the call FO["works"]."""
+    if FO.get("works") == how:
+        for sh in FO["w"]["mx1c"].L["Bold"]._sh:
+            if sh.of == "mx1s": sh.cs = [list(c) for c in FO["w"]["mx1s"].L["Bold"]._sh[0].cs]
+FOT = [(0, 0), (100, 0), (100, 100)]; FON = [(0, 0), (100, 0), (130, 120)]
+def fo_setup(src=None, comp=None, **kw):
+    FO.clear(); FO.update(calls=[], path="", **kw)
+    reg = lambda n: FOLayer("Regular", [FOShape([FOT])] if n == "mx1s" else [FOShape([FOT], "mx1s", "Regular")])
+    FO["w"] = {"mx1s": FOW("mx1s", {"Regular": reg("mx1s"), "Bold": FOLayer("Bold", src or [FOShape([FON])])}),
+               "mx1c": FOW("mx1c", {"Regular": reg("mx1c"), "Bold": FOLayer("Bold", comp or [FOShape([[(5, 5), (6, 5), (6, 6)]]), FOShape([FOT], "mx1s", "Bold", (1, 0, 0, 1, 50, 0))])})}
+class FOFont:
+    @property
+    def path(s): return FO["path"]
+class FOMod:
+    @staticmethod
+    def Update(w): FO["calls"].append(("Update", w.name)); fo_fix("source_update" if w.name == "mx1s" else "composite_update")
+    class flItems:
+        @staticmethod
+        def notifyChangesApplied(t, w, rec): FO["calls"].append(("mark", w.name, rec)); fo_fix("source_mark" if rec else "composite_mark")
+_fo_saved = {k: ns[k] for k in ("_open_font", "_find_glyph", "_modern_wrapper", "_glyph_masters", "_glyph_layer", "_trymetrics_transform", "_trymaster_shift", "_tl_view", "_modern_ink_box")}
+import sys as _sys286
+_fo_mod = _sys286.modules.get("fontlab"); _sys286.modules["fontlab"] = FOMod
+ns["_open_font"] = lambda: FOFont()
+ns["_find_glyph"] = lambda f, n: n if n in FO["w"] else None
+ns["_modern_wrapper"] = lambda g, f: (FO["w"][g], "built")
+ns["_glyph_masters"] = lambda w: {"master": "Regular", "masters": ["Regular", "Bold"], "count": 2}
+ns["_glyph_layer"] = lambda w: w.L["Bold"]
+ns["_trymetrics_transform"] = lambda: (FOTx(), "stub")
+ns["_trymaster_shift"] = lambda dx: (FOTx(1, 0, 0, 1, dx, 0), "stub", None)
+ns["_tl_view"] = lambda layer, brush=False: [sh.cs for sh in layer._sh]
+ns["_modern_ink_box"] = lambda layer: {"left": 0.0}
+def fo_nodes(tag, src=None, comp=None, **kw):
+    fo_setup(src, comp, **kw); shs = FO["w"]["mx1c"].L["Bold"]._sh
+    ents = [{"is_component": sh.of is not None, "component_glyph": sh.of, "component_layer": sh.lay, "contours": len(sh.cs)} for sh in shs]
+    ns["_add_component_boxes"](FO["w"]["mx1c"], FOFont(), ents); print(tag, ":", [e.get("source_nodes", "no key") for e in ents], "| calls", FO["calls"])
+_same286 = lambda *a, **k: [FOShape([FON], "mx1s", "Bold", (1, 0, 0, 1, 50, 0))]
+fo_nodes("3711 the component is old            "); fo_nodes("3711b the same nodes, at an offset     ", comp=_same286())
+fo_nodes("3711n only a height differs           ", comp=[FOShape([[(0, 0), (100, 0), (130, 110)]], "mx1s", "Bold")])
+fo_nodes("3711c a contour more in the source     ", src=[FOShape([FON, FOT])], comp=_same286())
+fo_nodes("3711d a node more in the source        ", src=[FOShape([FON + [(0, 50)]])], comp=_same286())
+fo_nodes("3711e the source has an offset, drawn alike", src=[FOShape([[(x - 10, y) for x, y in FON]], tx=(1, 0, 0, 1, 10, 0))], comp=_same286())
+fo_nodes("3711f the source has an offset, the nodes differ", src=[FOShape([FON], tx=(1, 0, 0, 1, 10, 0))], comp=_same286())
+fo_nodes("3711g the source holds a component     ", src=[FOShape([FON], "mx1z", "Bold")], comp=_same286())
+fo_nodes("3711h the source holds a composite shape", src=[FOShape([FON], composite=True)], comp=_same286())
+fo_nodes("3711i another layer named              ", comp=[FOShape([FON], "mx1s", "Regular")]); fo_nodes("3711j no such source                   ", comp=[FOShape([FON], "mx9", "Bold")])
+fo_nodes("3711k the counts do not add up         ", cut=1); fo_nodes("3711l shapes unreadable                ", shapes_bad=True)
+fo_nodes("3711m two shapes in the source         ", src=[FOShape([FON]), FOShape([FOT])], comp=[FOShape([FON, FOT], "mx1s", "Bold")])
+def fo(tag, q="name=mx1s&composite=mx1c&master=Bold&how=read&go=yes", keep=False, **kw):
+    if not keep: fo_setup(**kw); ns["_FOLLOW"]["calls"] = 0
+    c, d = call("/debug/tryfollow?" + q); print(tag, ":", c, {k: v for k, v in d.items() if k not in ("open", "name", "composite", "master", "max_calls", "calls_so_far")}, "| calls", FO["calls"])
+_FQ = "name=mx1s&composite=mx1c&master=Bold&how="
+for tag, q in (("3712a no how              ", "name=mx1s&composite=mx1c&master=Bold&go=yes"), ("3712b no go               ", _FQ + "relayer"), ("3712c go must be yes      ", _FQ + "read&go=Yes"),
+               ("3712d a real glyph        ", "name=A&composite=mx1c&master=Bold&how=read&go=yes"), ("3712e the same glyph twice", "name=mx1s&composite=mx1s&master=Bold&how=read&go=yes"),
+               ("3712f no such master      ", "name=mx1s&composite=mx1c&master=Black&how=read&go=yes"), ("3712g no such glyph       ", "name=mx1s&composite=mx9&master=Bold&how=read&go=yes")): fo(tag, q)
+fo_setup(); FO["path"] = "C:/x.vfc"; fo("3712h a saved font        ", _FQ + "read&go=yes", keep=True)
+fo_setup(); ns["_FOLLOW"]["calls"] = ns["_FOLLOW_MAX"]; fo("3712i the cap             ", _FQ + "read&go=yes", keep=True)
+fo("3713 read, nothing called ")
+for h in ns["_FOLLOW_HOWS"][1:]: fo("3713 works: " + h.ljust(16), _FQ + h + "&go=yes", works={"shift_there_back": "shape_apply"}.get(h, h))
+fo("3713b a call that does not help", _FQ + "layer_shift0&go=yes"); fo("3713c the call raises          ", _FQ + "layer_shift0&go=yes", raises=True)
+fo("3713d another master changed   ", _FQ + "layer_shift0&go=yes", spoil=True)
+fo("3713e a transform on the source: not called", _FQ + "shape_apply&go=yes", src=[FOShape([FON], tx=(1, 0, 0, 1, 10, 0))])
+fo("3713f no component of it       ", _FQ + "read&go=yes", comp=[FOShape([FON])])
+# v0.287: the refresh inside the write path: after a confirmed outline edit on a master that is not current, before the sync
+def rf(tag, how="move_nodes", target="Bold", no_mark=None, src=None, active="Regular", bad=None, **kw):
+    fo_setup(src, **kw); w = FO["w"]["mx1s"]; ns["_REQUEST_TARGET"]["master"] = target
+    keep = {k: ns[k] for k in ("_auto_sync", "_guard_register", "_record_changed_mark")}; act = FOW.activeLayer; one = FOShape.applyTransform
+    ns["_auto_sync"] = lambda f, n: FO["calls"].append(("Update", n)) or {"attempted": True, "verdict": "multi_master"}
+    ns["_guard_register"] = lambda *a: None; ns["_record_changed_mark"] = lambda *a: FO["calls"].append(("mark",))
+    FOW.activeLayer = property(lambda s: s.L[active])
+    if bad == "raises": FOShape.applyTransform = lambda s: (_ for _ in ()).throw(RuntimeError("refresh boom"))
+    if bad == "smooth": FOShape.applyTransform = lambda s: setattr(FONode, "smooth", True)
+    if bad == "moves": FOShape.applyTransform = lambda s: setattr(s, "cs", [[(x + 1, y) for x, y in c] for c in s.cs])
+    r = {}
+    try: ns["_guard_mark"](FOFont(), "mx1s", how, r, no_mark)
+    finally: ns.update(keep); FOW.activeLayer = act; FOShape.applyTransform = one; ns["_REQUEST_TARGET"]["master"] = None; FONode.smooth = False
+    print(tag, ":", r.get("composites_refresh", "no key"), "| calls", FO["calls"], "| nodes", [sh.cs for sh in w.L["Bold"]._sh])
+rf("3715 a node move on Bold, Regular active: refreshed, then the sync"); rf("3715b no master named                 ", target=None)
+rf("3715c the named master is the active one", active="Bold"); rf("3715d a width write                   ", how="width"); rf("3715e sidebearings                    ", how="sidebearings")
+rf("3715f the edit was not confirmed      ", no_mark="x"); rf("3715g a node off whole units          ", src=[FOShape([[(0, 0), (100.5, 0), (130, 120)]])])
+rf("3715h a height off whole units        ", src=[FOShape([[(0, 0), (100, 0.25), (130, 120)]])]); rf("3715i a transform                     ", src=[FOShape([FON], tx=(1, 0, 0, 1, 10, 0))])
+rf("3715j a transform on the second shape: neither is touched", src=[FOShape([FON]), FOShape([FOT], tx=(1, 0, 0, 1, 10, 0))])
+rf("3715k two plain shapes                ", src=[FOShape([FON]), FOShape([FOT])]); rf("3715l beside a component: only the plain one", src=[FOShape([FOT], "mx1c", "Bold", (1, 0, 0, 1, 5, 0)), FOShape([FON])])
+rf("3715m a composite shape               ", src=[FOShape([FON]), FOShape([FOT], composite=True)]); rf("3715n only a component                ", src=[FOShape([FOT], "mx1c", "Bold")])
+rf("3715o the call raises                 ", bad="raises"); rf("3715p the call moves a node           ", bad="moves"); rf("3715u the call changes a smooth flag  ", bad="smooth"); rf("3715q shapes unreadable               ", shapes_bad=True)
+rf("3715r the counts do not add up        ", src=[FOShape([FON]), FOShape([FOT])], cut=1); rf("3715s the layer is missing            ", target="Black")
+for h in ns["_REFRESH_KINDS"]: fo_setup(); assert h in ns["_GUARD_FULL_KINDS"], h
+print("3715t the kinds:", len(ns["_REFRESH_KINDS"]), "all full kinds; not among them:", sorted(set(ns["_GUARD_FULL_KINDS"]) - set(ns["_REFRESH_KINDS"])))
+_s286 = src[src.index("_FOLLOW = {"):src.index("_MMCOMP_STAGES = {")]
+print("3714 never called:", [x for x in ("font.update(", ".save", "setActive(", "buildAuto", "eval(") if x in _s286], "| counted before a call:", (lambda b: b.index('_FOLLOW["calls"] += 1') < b.index("_follow_call(mod, how"))(_s286[_s286.index("def debug_try_follow("):]),
+      "| documented:", "/debug/tryfollow      name=" in src, "| dispatched once:", src.count('if path == "/debug/tryfollow"') == 1)
+ns.update(_fo_saved)
+if _fo_mod is None: _sys286.modules.pop("fontlab", None)
+else: _sys286.modules["fontlab"] = _fo_mod

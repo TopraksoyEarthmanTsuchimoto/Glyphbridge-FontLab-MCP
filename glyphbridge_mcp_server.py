@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.142)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.144)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.142"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.144"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1183,6 +1183,27 @@ _GUARD_MISSING_INSTRUCTION = ("layers_missing_since_drawn lists glyphs whose dra
                               "before this call). Tell the person and check those glyphs with get_glyph_outline.")
 
 
+def _composites_refresh_fields(result: dict, data: dict) -> str | None:
+    """v0.144 (listener 0.287): after an edit on a master that is not current. Quiet when the listener's step ran and the outline read
+    the same; otherwise composites_note, returned as an instruction too."""
+    ref = data.get("composites_refresh")
+    if not isinstance(ref, dict) or not isinstance(ref.get("called"), bool):
+        return None
+    if ref["called"] and ref.get("outline_unchanged") is True:
+        result["composites_refreshed"] = True
+        return None
+    result["composites_refreshed"] = False
+    why = f" ({ref['reason']})" if isinstance(ref.get("reason"), str) and ref["reason"] else ""
+    where = f" on master {ref['master']}" if isinstance(ref.get("master"), str) and ref["master"] else ""
+    note = (f"Glyphs that use this glyph as a component may still show its old outline{where}: the step that brings them up to date "
+            + ("did not run" if not ref["called"] else "ran, but was not confirmed") + why + ". get_glyph_outline on such a glyph says source_in_step.")
+    if ref["called"]:
+        note += " That step may also have changed this glyph's own outline: read it again with get_glyph_outline before any further edit."
+    result["composites_note"] = note
+    return "Tell the person composites_note, in plain words, when other glyphs use this glyph as a component" + (
+        "; and read this glyph again first." if ref["called"] else ".")
+
+
 def _add_guard_fields(result: dict, data: dict) -> None:
     """Forward the listener's v0.87 guard fields (never anything else), type-checked; add short instructions. A listener without them adds nothing."""
     try:
@@ -1232,6 +1253,9 @@ def _add_guard_fields(result: dict, data: dict) -> None:
                 extra.append(_GUARD_SKIPPED_INSTRUCTION)
         if result.get("layers_missing_since_drawn"):
             extra.append(_GUARD_MISSING_INSTRUCTION)
+        composites = _composites_refresh_fields(result, data)
+        if composites:
+            extra.append(composites)
         if extra:
             existing = result.get("agent_instruction")
             result["agent_instruction"] = (existing + " " if existing else "") + " ".join(extra)
@@ -6137,9 +6161,31 @@ def _modern_first_read(clean: str, data: dict) -> dict:
     return result
 
 
+def _first_difference_text(d: Any) -> str:
+    """v0.143: ' (...)' for the listener's first_difference, or '' when it cannot be put in words."""
+    if not isinstance(d, dict):
+        return ""
+    at, src = d.get("at"), d.get("source_at")
+    if isinstance(at, dict) and isinstance(src, dict):
+        return (f" (contour {d.get('contour')} node {d.get('node')} at ({_tidy_number(at.get('x'))}, {_tidy_number(at.get('y'))}), in the source "
+                f"at ({_tidy_number(src.get('x'))}, {_tidy_number(src.get('y'))}), both without the component's offset)")
+    if "source_contours" in d:
+        return f" ({d.get('contours')} contour(s), {d.get('source_contours')} in the source)"
+    if "source_nodes" in d:
+        return f" (contour {d.get('contour')}: {d.get('nodes')} node(s), {d.get('source_nodes')} in the source, or open instead of closed)"
+    return ""
+
+
 def _source_step(sh: dict, m: dict):
     """v0.50 (listener 0.130): (True | False | "unknown", note). In step, a component's own box equals its source's box plus its offset
-    (live 644-646); after a tool edit its source moved without it, it does not (live 650). Pure offsets only: nothing else was tested."""
+    (live 644-646); after a tool edit its source moved without it, it does not (live 650). Pure offsets only: nothing else was tested.
+    v0.143 (listener 0.286): when the listener compared the nodes (source_nodes), that decides, whatever the boxes say: both boxes can be
+    old (TM 3441), and the source's can be old alone (1021a)."""
+    nodes = sh.get("source_nodes")
+    if isinstance(nodes, dict) and nodes.get("same") is True:
+        return True, None
+    if isinstance(nodes, dict) and nodes.get("same") is False:
+        return False, f"its nodes are not those its source glyph has now{_first_difference_text(nodes.get('first_difference'))}"
     box, source = _box_sides(sh.get("ink_box")), _box_sides(sh.get("source_ink_box"))
     if box is None:
         return "unknown", f"FontLab's box of this element could not be used: {_box_problem(sh.get('ink_box'))}"
@@ -6165,7 +6211,7 @@ def _apply_source_step(result: dict, data: dict) -> None:
         return
     behind = []
     for index, (sh, row) in enumerate(zip(shapes, rows)):
-        if sh.get("is_component") is not True or not ("ink_box" in sh or "source_ink_box" in sh):
+        if sh.get("is_component") is not True or not ("ink_box" in sh or "source_ink_box" in sh or "source_nodes" in sh):
             continue
         state, note = _source_step(sh, row["matrix"])
         row["source_in_step"] = state
@@ -6182,7 +6228,7 @@ def _apply_source_step(result: dict, data: dict) -> None:
     v["reason"] = f"out of step with its component source: {detail}" + (f". Also: {earlier}" if earlier else "")
     sources = ", ".join(dict.fromkeys(repr(name) for _index, name, _note in behind))
     result["agent_instruction"] = (f"Tell the person that glyph {result.get('name')!r} does not match the current state of {sources}: FontLab still holds "
-                                   "the older position for the component. A real edit of the source glyph in FontLab has brought such glyphs back in step; "
+                                   "an older state of the component. A real edit of the source glyph in FontLab has brought such glyphs back in step; "
                                    "a change made through a tool may not, and waiting or reopening the glyph did not.")
 
 
@@ -7839,8 +7885,8 @@ def get_glyph_outline(name: str, master: str | None = None, ctx: Context | None 
     check could not be completed and the numbers should not be relied on for
     exact work. A glyph that holds a component: on the modern route its nodes are returned where FontLab draws them, each element
     says is_component and names its source (component_glyph, component_layer), and a note says the nodes are that glyph's outline,
-    not one of this glyph's own; the source glyph is not read separately. Each component also says source_in_step (needs listener 0.130): true, false, or
-    "unknown" for anything but a plain offset. false means FontLab holds this glyph behind its source: the status is then 'unverified' and agent_instruction says what
+    not one of this glyph's own. Each component also says source_in_step (needs listener 0.130): true, false, or "unknown". Since listener 0.286
+    its nodes are compared with the source glyph's own; where that cannot be done, FontLab's boxes are compared (plain offsets only). false means FontLab holds this glyph behind its source: the status is then 'unverified' and agent_instruction says what
     to tell the person. An accent placed inside its base does not change the glyph's outer box, so it is verified element by element (element_boxes_checked). On the older legacy route a composite glyph reports a note,
     not the outlines it references.
 

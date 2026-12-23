@@ -2465,6 +2465,16 @@ _r32 = reply32(el32("acc", mx32(150, 20), ink_box=rect32(220, 480, 800, 900), so
 s32("32zpa a vertical offset, in step", _r32)
 s32("32zpb a plain element carrying boxes gets no verdict", reply32(dict(_plain32, matrix=mx32(0.0), ink_box=_SA32, source_ink_box=rect32(0, 10, 0, 10))))
 s32("32zpc a box with an error beside its numbers", reply32(el32("acc", mx32(150), ink_box=dict(_RA32, error="partial read"), source_ink_box=_SA32)))
+# v0.143 (listener 0.286): the nodes decide, whatever the boxes say (TM 3441, 1021a)
+_D143 = {"same": False, "first_difference": {"contour": 0, "node": 2, "at": {"x": 162.0, "y": 740.0}, "source_at": {"x": 192.0, "y": 760.0}}}
+s32("32zs both boxes old, the nodes differ", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes=_D143)))
+s32("32zt the source's box old alone, the nodes the same", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=rect32(0, 10, 0, 10), source_nodes={"same": True})))
+s32("32zu nodes unknown, the boxes agree", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes={"same": "unknown", "reason": "x"})))
+s32("32zv nodes unknown, the boxes differ", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=rect32(90, 350, 780, 880), source_nodes={"same": "unknown", "reason": "x"})))
+s32("32zw a contour more in the source", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes={"same": False, "first_difference": {"contours": 1, "source_contours": 2}})))
+s32("32zx a node more in the source", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes={"same": False, "first_difference": {"contour": 0, "nodes": 4, "source_nodes": 5}})))
+s32("32zy no difference named", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes={"same": False})))
+s32("32zz nodes without boxes", reply32(el32("acc", mx32(150), source_nodes=_D143)))
 _g32, _s32 = srv.get_glyph_outline.__doc__ or "", srv.set_glyph_sidebearings.__doc__ or ""
 print("32zq docs -> outline names source_in_step:", "source_in_step" in _g32, "| element_boxes_checked:", "element_boxes_checked" in _g32, "| sidebearings warns:", "may not follow" in _s32, "component_note" in _s32)
 print("32zr listener / server versions:", ns["VERSION"], srv.SERVER_VERSION, "| MIN_LISTENER_VERSION:", srv.MIN_LISTENER_VERSION)
@@ -4353,6 +4363,12 @@ w59("59j a refusal names the master on its first call", [h59("Bold", 2, font="Ot
     raise_text="Glyph 'a' was NOT changed: this tool has not yet been run on a font with several masters.")
 w59("59k a bad count is ignored", [h59("Bold", "x2")])
 w59("59l quoted names", [h59("Bold%20Italic", 2, aligned="a%2Cb:Regular", font="Q/F", key="d4d4d4d4d4d4")])
+for _tag, _ref in (("ran, unchanged", {"called": True, "master": "Light", "shapes": 1, "outline_unchanged": True}),
+                   ("not called", {"called": False, "master": "Light", "reason": "the glyph has nodes that are not on whole units, which this step would round"}),
+                   ("ran, the outline differs", {"called": True, "master": "Light", "shapes": 1, "outline_unchanged": False}),
+                   ("raised midway", {"called": True, "master": "Light", "outline_unchanged": "unknown", "reason": "RuntimeError: x"}),
+                   ("malformed", {"called": "yes"}), ("not a dict", "x")):
+    _r = {"agent_instruction": "Before."}; srv._add_guard_fields(_r, {"composites_refresh": _ref}); print("59m2 composites_refresh,", _tag, "->", _r)
 print("59m guard: sync_check forwarded ->", (lambda r: (srv._add_guard_fields(r, {"sync_check": "not_applicable", "durability_note": "x"}), r)[1])({}))
 print("59n descriptions -> create_glyph names master_layers_created:", "master_layers_created" in srv.create_glyph.__doc__,
       "| draw_polygon:", "master_layers_created" in srv.draw_polygon.__doc__, "| draw_path draws on the current master:", "it draws on FontLab's current master, or the one named" in srv.draw_path.__doc__,

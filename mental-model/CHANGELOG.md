@@ -4,6 +4,25 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.287 / server v0.144 (2026-12-23): composites follow an edit on a master that is not current
+
+- **Fixed (run live 3468–3476):** after an outline edit with `master` naming a master that is not FontLab's current one, glyphs using the edited glyph as a component kept its old outline (3441, 3445, 3446). The twelve outline edits (the two drawing tools, `move_nodes`, `add_contours`, `remove_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`) now make one `shape.applyTransform()` per plain shape before the usual `fontlab.Update` (3459–3467).
+- That call rounds nodes and expands transforms, so it runs only when every plain shape has whole nodes and no transform; the outline is read again after it. The reply says `composites_refreshed`; when the step did not run or was not confirmed, `composites_note` says that composites may still show the old outline. On the current master nothing changes.
+- FontLab's `referenceCount` is not a count of uses (1244), so the step also runs for a glyph no other glyph uses.
+- Tests: listener 3715–3715u, server 59m2; 15 of 15 mutations caught.
+
+## Listener v0.286 / server v0.143 (2026-12-23): an old component no longer reads as `verified`
+
+- **Fixed (run live 3457):** `get_glyph_outline` called a composite `verified` and in step while it still drew an old outline of its source (3441, 3445, 3446), since both of FontLab's boxes were old. The listener now compares the component's nodes with the source glyph's own (`source_nodes`), and the server lets that decide `source_in_step`; the note names the first difference. It also answers for scaled or rotated components, and no longer takes a box that lags alone for a component left behind (1021a). Where the nodes cannot decide (the source holds a component or a composite shape, another layer is named, or a source with a transform whose nodes differ), the boxes are compared as before.
+- **`/debug/tryfollow`** (gated, glyphs `mx` and a digit in a font never saved, 40 per listener run): after such an edit, ONE call per request, and whether the composite then follows: `source_update`, `composite_update`, `source_mark`, `composite_mark`, `layer_shift0`, `shape_apply`, `relayer`, `shift_there_back`; `read` calls nothing.
+- Tests: listener 3711–3714, server 32zs–32zz; 17 of 17 mutations caught, one after a test was added. The probe run live 3459–3467.
+
+## Listener v0.285 (2026-12-23): sidebearings of a glyph used in a composite
+
+- **Fixed:** on a glyph another glyph uses as a component, `layer.applyTransform` leaves the nodes and puts the shift in the shape's own transform (3447, 3448, on one master too). `set_glyph_sidebearings` then reported a failure and node edits refused the glyph. Now one `shape.applyTransform()` per plain shape that carries exactly that shift writes it into the nodes, before the width is set; the reply of the listener counts them (`shapes_expanded`). With any other transform nothing is expanded and the failure says so. The server stays 0.142.
+- Not covered: a transform already left by an older listener (`expand_transformation` takes it out), and layers that go through `setSB` (quadratic outlines, components).
+- Tests: listener 3710a–j; 9 of 9 mutations caught. Run live 3449–3456: all as asked, the composites follow on one and three masters.
+
 ## Listener v0.284 (2026-12-23): `verified` covers anchors and guides on every route
 
 - `add_component` beside content on one master also re-reads the glyph's own anchors and guides (check `anchors_guides_unchanged`); 0.283 checked them on the other routes only. Ones that cannot be read are not refused there, since the build does not touch that layer.
