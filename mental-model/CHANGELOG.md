@@ -4,6 +4,37 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.284 (2026-12-23): `verified` covers anchors and guides on every route
+
+- `add_component` beside content on one master also re-reads the glyph's own anchors and guides (check `anchors_guides_unchanged`); 0.283 checked them on the other routes only. Ones that cannot be read are not refused there, since the build does not touch that layer.
+- Tests: listener 3709; 2 of 2 mutations caught. Run live 3434.
+
+## Listener v0.283 / server v0.142 (2026-12-23): `add_component` keeps anchors and guides
+
+- **Lifted:** a glyph with anchors or guides is no longer refused, empty or on several masters. Its own wait on the temporary layer during FontLab's build and go back unchanged and in order (3423, 3424, 3427, 3429, 3430); an empty glyph that holds some takes that route too (`placement` "temporary layer").
+- **Fixed:** the anchors FontLab's build brings from the component glyph are removed and never copied (the user's choice). Until now they stayed, unmoved by the offset, in an empty glyph under `verified` (3409, 3412), and beside content on several masters the placement was reported as failed (3408).
+- The reply's `source_anchors_left_out` counts those the build brought; it can be fewer than the sources hold (3426, 3431).
+- Except beside content on one master (0.284), the checks now cover guides' positions and the other masters' anchors and guides. After a failure the temporary layer goes only when the anchors and guides read as before too. Refused: anchors or guides that cannot be read.
+- Tests: listener 3689, 3690, 3705–3708, server 44r–44s; 8 of 8 mutations caught, two after tests were added. Run live 3423–3433.
+
+## Listener v0.282 (2026-12-23): the anchors the build brings along removed (research)
+
+- **`/debug/trymmcomp&clean=remove|clear`** (gated, with `stage=asideplace`, `pins` and `how`): right after the build, before the target's own anchors go back, the anchors the target did not have are removed, by one `removeAnchor` each or one `clearAnchors()`. The target's own are never touched, since the temporary layer shares them. The source's anchors and guides are read before and after. With `clean`, an empty target without anchors is accepted.
+- Guides the build might bring along are reported, not removed. `add_component` is unchanged; the server stays 0.141.
+- Tests: listener 3702–3704; 8 of 8 mutations caught. Run live 3413–3422: all ten as predicted.
+
+## Listener v0.281 (2026-12-23): a guide without an expression (research)
+
+- The probe's reader takes `None` as "no expression"; 0.280 called such a guide unreadable (3397). Tests: the fake guide gives `None`. Run live 3397–3412: `how=same` keeps anchors and guides over the build; two defects of `add_component` found when the source has anchors (3408, 3409, 3412), not fixed yet.
+
+## Listener v0.280 (2026-12-23): anchors and guides kept over the component build (research)
+
+- **`/debug/trymmcomp`, gated:** `stage=readpins` reads every anchor and guide of every layer. `&pins=anchors|guides|all&how=same|new` with `stage=aside` or `asideplace` puts back what the build deleted: `same` keeps the layer's own ones on the temporary layer, `new` makes new ones from the values read before, after a trial outside the glyph. With `pins`, an empty glyph can be the target.
+- Only what is missing is put back; what the build added is reported and stays. No anchor or guide object of the working layer is held across the build. Anchors and guides are compared in full (guides by position too), on the other masters too, and once more after the sync.
+- After a failure the temporary layer is dropped only when the anchors and guides read as before too.
+- `add_component` is unchanged and still refuses such a layer. The server stays 0.141.
+- Tests: listener 3695–3701; 13 of 13 mutations caught. Run live: see 0.281.
+
 ## Listener v0.279 / server v0.141 (2026-12-23): nine more tools take a named master
 
 - **`master` parameter** on `get_glyph_sidebearings`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `replace_contours` and `remove_contours`: they work on that master's layer while FontLab stays on its own. It needs listener 0.279; without a master named an older listener still serves them.

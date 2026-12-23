@@ -10,7 +10,7 @@ License: [LICENSE](LICENSE). Glyphbridge is free, commercial use included, for i
 
 - **Edit > Undo does not take back a change made through Glyphbridge**, except an expanded transformation. To undo a change, ask the agent to change it back, or close the font without saving.
 - **Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
-- **Components and anchors:** a component is not added to a glyph with anchors or guides when the glyph is otherwise empty or the font has several masters, because FontLab would delete the anchors.
+- **Components and anchors:** adding a component keeps the glyph's own anchors and guides, but the component glyph's anchors are not copied; add the ones you need in FontLab.
 - **Fonts with several masters:** most tools change one master at a time (the current one, or one the agent names), and each master has its own kerning groups, so make the same change on the others if they should match.
 - **Closing without saving:** FontLab usually asks whether to save; however there may be occasions where it could skip.
 - **Components:** glyphs that use an edited glyph as a component may not follow the change until that glyph is edited in FontLab.

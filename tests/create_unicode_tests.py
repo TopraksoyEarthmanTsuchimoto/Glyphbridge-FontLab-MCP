@@ -3062,8 +3062,11 @@ ac38("44n beside, the build set the width", dict(OK44, width_set_by_build=500.0,
 r = ac38("44p several masters: the only copy kept", dict(RESTORED44, changed=True, layers_after=["Bold", "Regular", "gb_temp_component"],
          restore={"restored": False, "removed_from_working_layer": 1, "put_back": 2, "error": "RuntimeError: addShape boom", "temporary_layer_kept": True}), keys=K44)
 print("44q  the instruction guards the copy ->", "may hold the only copy" in r.get("agent_instruction", ""), "| not after a restore:", "only copy" not in srv._COMP_RESTORED_INSTRUCTION)
-ac38("44r refused for an anchor           ", {"open": True, "placement": "empty layer", "placed": False, "reason": "the glyph holds 1 anchor on this layer: nothing was changed"}, keys=K44)
-print("44s description: anchors refused:", "no ANCHORS or guides" in _d38 and "listener 0.277" in _d38, "| no old limit left:", "must be EMPTY" not in _d38 and "refused there" not in _d38)
+K44A = K44 + ("source_anchors_left_out",)
+ac38("44r beside, two anchors left out  ", dict(OK44, source_anchors_left_out=2), keys=K44A); ac38("44r2 empty, one left out          ", dict(OK38, placement="empty layer", source_anchors_left_out=1), keys=K44A)
+acl39("44r3 a list, one left out         ", dict(OK44, component_states=[{"component": "cpasrc", "x": 0, "y": 0, "state": "placed"}] * 2, source_anchors_left_out=1), keys=K44A)
+for _n in (0, True, "2", -1): ac38(f"44r4 the count {_n!r}: not shown      ", dict(OK44, source_anchors_left_out=_n), keys=("placed", "source_anchors_left_out"))
+print("44s description: own kept, source's not copied:", "the glyph's own stay as they are" in _d38 and "are NOT copied; source_anchors_left_out" in _d38 and "Listener 0.283" in _d38, "| no old limit left:", "must be EMPTY" not in _d38 and "refused there" not in _d38 and "no ANCHORS" not in _d38)
 print("44o remove_component points back:", "listener 0.186 places components also into a glyph that is not empty" in srv.remove_component.__doc__,
       "| add_component: not-empty route documented:", "A glyph that is NOT empty" in srv.add_component.__doc__, "| listener named:", "listener 0.186" in srv.add_component.__doc__)
 

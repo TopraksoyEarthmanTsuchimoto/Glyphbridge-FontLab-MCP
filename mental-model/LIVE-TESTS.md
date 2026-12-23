@@ -4677,3 +4677,68 @@ Predictions in the middle of the turn, before the calls. The font of 3376–3388
 | 3396 | `mx9i` open in its window, `Bold` current, `Regular` named: `replace_contours`, then `convert_segments` | x 370–530; (116, 0), (184, 0); the window stays on `Bold` (82 %); the green edge of `Regular`'s row stays green, then turns red (75 %) | The tools held, `#instance` present; the edge stayed green, then turned **yellow**, not red |
 
 After 3396's replacement the window drew the old and the new circle of `Regular` together until the next call. Not run: three masters, a real letter, other AI apps, a restarted Claude Desktop, all nine tools beside a component.
+
+### AG series, anchors and guides over the component build: 3397–3412 (2026-12-23, listener 0.280 for the first read, then 0.281 / server 0.141, probe `/debug/trymmcomp`, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+The predictions of 3397–3406 ended a turn and the person allowed the run; the entries of 3407–3412 were written in chat in the middle of the turn, before the calls, but the saved transcript does not hold them, so they do not count as predictions stated beforehand; the same goes for the percentages of 3401 and 3404, raised from 80 and 75 % in the saved plan. "Unnamed3" (two masters) and a new one-master font. Anchors and guides added by hand (desktop control). `mx10a`: two anchors and a slanted guide on each master, on `Bold` also a vertical guide, copied to the font as well; sources `mx10s` without an anchor, `mx10t` with `a1` (242, 616). "All" = anchors and guides. Order of the runs: 3397, 3398, 3399, 3400, 3405, 3402, 3403, 3407, 3401, 3410, 3408, 3409, 3404, 3411, 3412, 3406.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3397 | `readpins`, `mx10a` | all read, the font guide not listed (65 %) | Held for the values; a guide without an expression gave `None`, which 0.280 took for unreadable: fixed in 0.281, read again. The font guide, on screen in `mx10e`, is not listed there |
+| 3398 | `Bold`, `aside`, all, `same`, no build | both layers list them, nothing changes (75 %) | Held |
+| 3399 | `Bold`, `asideplace`, all, `new` | put back exactly (75 %) | **Missed:** refused before any change: a new `flGuideLine` outside a layer reads style `gsUndefined`, not `gsGlyphGuideline` |
+| 3400 | `Bold`, all, `same`, `mx10s` (400, 0) | put back exactly (65 %) | Held; **the build deleted the anchors and the guides**; `Regular` unchanged |
+| 3401 | `Regular`, `mx10g`, all, `same` | the same (85 %) | Held, `Bold` unchanged |
+| 3402 | `Bold`, `mx10a`, source `mx10t` | the source's anchor does not come along (60 %) | **Missed:** right after the build the layer held `a1` (242, 616), the source's, not moved by the offset (0, 400). The target's own `a1`, added back, was renamed `a1.1`, **on the temporary layer too**: the two layers share the object. The restore failed the same way, said so and kept the temporary layer |
+| 3403 | `Bold`, the empty `mx10e`, source `mx10t` | placed, all kept (75 %) | **Missed,** as 3402; run with the source with an anchor by mistake, repeated as 3410 |
+| 3404 | one master, the empty `mx11e`, `mx11s` (100, 0), all, `same` | placed, all kept (85 %) | Held |
+| 3405 | `Bold`, `mx10a`, `fail=built` | restored (80 %) | Held |
+| 3406 | another glyph created in each font, read again, seen after a tab switch | all there (80 %) | Held (`mx11e`, `mx10g`; `mx10f` read only) |
+| 3407 | `Bold`, `mx10t`, its anchor only, `new` | put back exactly (75 %) | Held |
+| 3408 | **the tool** `add_component`, `Regular`: `mx10t` (300, 0) beside the contour of `mx10h`, no anchors | component there, not confirmed (85 %) | Held, **a defect:** `placed` false, failed check `anchors_guides_hints_unchanged`, the source's anchor on the layer |
+| 3409 | the tool, `Regular`: `mx10t` (100, 0) into the empty `mx10i` | `verified`, `a1` at (242, 616), no word of it (80 %) | Held, **a defect** |
+| 3410 | `Regular`, the empty `mx10f`, `mx10s` (100, 0), all, `same` | placed, all kept (85 %) | Held |
+| 3411 | the tool, one master: `mx11t` (300, 0) beside the contour of `mx11h` | `verified`, no anchor comes along (80 %) | Held |
+| 3412 | the tool, one master: `mx11t` (100, 0) into the empty `mx11i` | as 3409 (85 %) | Held, **a defect** |
+
+Not run: removing the anchors the build adds; an anchor with an expression, a coloured or locked guide, hints; sources with guides; three masters; a list of components.
+
+### AG series, the source's anchors removed: 3413–3422 (2026-12-23, listener 0.282 / server 0.141, probe `/debug/trymmcomp&clean=`, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+The predictions ended a turn and the person allowed the run. The fonts of 3397–3412, new glyphs, anchors and guides added by hand (desktop control). Source `mx12t` with `a1` on both masters, `mx12u` with `a1` and a vertical guide; on one master `mx11t`. `pins=all&how=same` throughout. Order: 3421, 3413–3417, 3419, 3418, 3420, 3422.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3413 | `Regular`, `clean=remove`, `mx12a`: shapes, its own `a1` and a guide | the source's anchor gone, the target's `a1` with name and place, source and `Bold` unchanged (80 %) | Held |
+| 3414 | the same with `clean=clear`, `mx12b` | the same (80 %) | Held |
+| 3415 | the empty `mx12e` with its own `a1` and a guide | placed, both kept (80 %) | Held |
+| 3416 | the empty `mx12f`, nothing on it | placed, no stray anchor (85 %) | Held |
+| 3417 | `mx12g`, shapes, no anchors | placed, no stray anchor (85 %) | Held |
+| 3418 | 3413 on `Bold` | the same, `Regular` unchanged (85 %) | Held |
+| 3419 | source `mx12u`, with a guide | the guide does not come along (60 %) | Held: only `a1` did |
+| 3420 | one master, the empty `mx11z` with its own `a1` and a guide | as 3415 (85 %) | Held |
+| 3421 | `mx12b`, `fail=built` | restored (80 %) | Held; the restore removed the source's anchor first |
+| 3422 | another glyph in each font, read again, `mx11z` and `mx12a` seen on screen | all there, sources too (85 %) | Held; the sources read only, not seen |
+
+Not run: a list of components, sources with several anchors, a target anchor equal to the source's in name and place, an anchor with an expression, hints, three masters.
+
+### AG series, the finished tool: 3423–3434 (2026-12-23, listener 0.283, 3434 on 0.284 / server 0.142 run as a script, FontLab 8.9.5 in Demo mode; no File > Save stage)
+
+`add_component`, autonomous mode. The entries under "Predicted" were written in chat in the middle of the turn, before the calls, but the saved transcript does not hold them, so they do not count as predictions stated beforehand. The fonts of 3397–3422, new glyphs, anchors and guides added by hand (desktop control). Sources: `mx12t` and, on one master, `mx11t`, each with `a1`; `mx13v` with `a1` and `a2` on `Regular` only; `mx11s` without. "Left out" = `source_anchors_left_out`.
+
+| # | Step | Predicted | Result |
+|---|---|---|---|
+| 3423 | `Regular`, beside the shape of `mx13a`, its own `a1` and a guide | `verified`, both kept, 1 left out (90 %) | Held |
+| 3424 | the empty `mx13e`, its own `a1` and a guide | the same (90 %) | Held |
+| 3425 | the empty `mx13f`, nothing on it | `verified`, no stray anchor, 1 left out (92 %) | Held |
+| 3426 | two components in one call beside the shape of `mx13g` | `verified`, no stray anchor, 3 left out (80 %) | Held but for the count: 2. The build had one `a1`, though both sources hold one |
+| 3427 | two into the empty `mx13h`, whose `a1` equals the source's in name and place, then `a2` | both kept, in order (85 %) | Held |
+| 3428 | `remove_component` on `mx13e` | the component gone, anchor and guide stay (90 %) | Held |
+| 3429 | `Bold`, two components beside the shape of `mx13b`, its own `a1` and a guide | `verified`, both kept, `Regular` unchanged (90 %) | Held; seen on screen |
+| 3430 | one master, the empty `mx11y`, its own `a1` and a guide | `verified`, both kept, 1 left out (90 %) | Held; seen on screen |
+| 3431 | one master, `mx11t` and `mx11s` in one call into the empty `mx14f` | `verified`, no stray anchor, 1 left out (90 %) | Held but for the count: none; the build had brought no anchor, reason not known |
+| 3432 | one master, beside the shape of `mx14a`, its own `a1` | `verified`, kept, 1 left out (92 %) | Held |
+| 3433 | another glyph in each font, everything read again | the same (90 %) | Held |
+| 3434 | listener 0.284, one master, a second component beside the one in `mx11y`, its own `a1` and a guide | `verified`, both kept (92 %) | Held; seen on screen |
+
+Anchors and guides were read back with the gated, read-only `stage=readpins`. So the count says what the build brought, not what the sources hold; the description says so. Not run: a failure in the finished tool (its restore stub-tested, the probe's live, 3405, 3421), an anchor with an expression, hints, three masters, a real letter, other AI apps, the new description in an AI app.

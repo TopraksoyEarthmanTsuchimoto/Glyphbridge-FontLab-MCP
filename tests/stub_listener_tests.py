@@ -2,6 +2,7 @@
 It fakes the `fontlab` and `PythonQt` modules, executes the listener source with its start() call removed,
 and calls every route through the listener's own _route(). The checks are PRINT based: compare the output
 with expected_listener_output.txt (run_all.py does that). Numbered lines (1..80) are the individual cases."""
+import contextlib, io
 import sys, types, json
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -10940,13 +10941,201 @@ for tag, mode in (("3688a adding moves the shape    ", {"steals": 1}), ("3688b r
                   ("3688h removeLayer raises        ", {"removelayer_raises": 1}), ("3688i the offset is ignored     ", {"tx_ignored": 1}), ("3688j addShape fails from the 4th on", {"add_fail_from": 4}),
                   ("3688k addShape is ignored from the 4th on", {"add_lost_from": 4}), ("3688l removeShape does nothing  ", {"rm_ignored": 1}), ("3688m the drop loses the shapes ", {"drop_loses": 1}),
                   ("3688n setActive ignored         ", {"setactive_ignored": 1})): mt(tag, P7, mode=mode)
-_pin, _gui = {"no_pins": 0}, {"no_guides": 0}
-mt("3689a an anchor, beside, masters", P7, mode=_pin); mt("3689b a guide, beside, masters  ", P7, mode=_gui); mt("3689c both                      ", P7, mode=dict(_pin, **_gui)); mt("3689d anchors unreadable        ", P7, mode={"pins_raise": 1})
-mt("3689e an anchor, empty, one master", P7, lambda: [], mode=_pin, masters=False, legacy=3); mt("3689f a list, empty, one master ", L7, lambda: [], mode=_pin, masters=False, legacy=3)
-mt("3689g an anchor, empty, masters ", P7, lambda: [], mode=_pin, legacy=3); mt("3689h an anchor, beside, one master: placed", P7, lambda: [_contour()], mode=_pin, masters=False)
-print("3690 the trial has no tool:", ns["_MM_TRIAL_TOOLS"], "| the anchor check in each route, before the first write:", [src[src.index(a):src.index(b)].count("_build_loses_problem(layer)") for a, b in
+mt("3689 anchors unreadable          ", P7, mode={"pins_raise": 1})
+print("3690 the trial has no tool:", ns["_MM_TRIAL_TOOLS"], "| the anchors are read in each route, before the first write:", [src[src.index(a):src.index(b)].count("_layer_pins(layer)") for a, b in
       (("def add_component(name, component, x, y):", "def add_components(name"), ("def add_components(name", "def _comp_one_layer_problem("), ("def _add_beside(", "def _replace_points("))],
-      (lambda f: f.index("_build_loses_problem(layer)") < f.index("layer.recipe = component"))(src[src.index("def add_component(name, component, x, y):"):]))
+      (lambda f: f.index("_layer_pins(layer)") < f.index("layer.recipe = component"))(src[src.index("def add_component(name, component, x, y):"):]))
+# ---- v0.280: /debug/trymmcomp stage=readpins, pins= and how=: a layer's anchors and guides kept over the build that deletes them
+print("\n==== v0.280 /debug/trymmcomp: anchors and guides kept over the build ====")
+class PPt:
+    def __init__(s, x, y): s._x, s._y = float(x), float(y)
+    def x(s): return s._x
+    def y(s): return s._y
+class PAnchor:
+    made = 0
+    def __init__(s, pt, style="FreePosition"):
+        PAnchor.made += 1; s.name = ""; s.point = pt; s._style = "other" if TC["mode"].get("style_lost") else style; s.anchor = False; s.expressionX = s.expressionY = ""
+    def style(s): return s._style
+class PGuide:
+    def __init__(s, c, v, flags=1, style="gsPageGuideline"):
+        s.name = ""; s.centerPoint, s.vectorPoint, s.snapFlags, s.style, s.expression, s.hasColor = c, v, flags, style, None, False
+    @property
+    def angle(s): return 90.0 if s.centerPoint.x() == s.vectorPoint.x() else 45.0
+def _pa(name, x, y, **k):
+    a = PAnchor(PPt(x, y)); a.name = name; a.anchor = True; a._style = "FreePosition"; a.__dict__.update(k); return a
+def _pg(name, x, y, vx, vy): g = PGuide(PPt(x, y), PPt(vx, vy)); g.name = name; return g
+def _pl(l, k): return l.__dict__.setdefault("_" + k, [])
+def _p_read(k):
+    def read(s):
+        if TC["mode"].get(k + "_raise"): raise RuntimeError(k + " boom")
+        return tuple(_pl(s, k)) if TC["mode"].get(k + "_tuple") else list(_pl(s, k))
+    return read
+def _p_add(s, a):
+    m = TC["mode"]; TC["calls"].append("addAnchor"); TC["pin_adds"] = TC.get("pin_adds", 0) + 1
+    if m.get("pin_raises"): raise RuntimeError("addAnchor boom")
+    if m.get("pin_moves"):
+        for l in _mc_all() : _pl(l, "anchors")[:] = [x for x in _pl(l, "anchors") if x is not a]
+    if not m.get("pin_ignored"): _pl(s, "anchors").append(a)
+def _p_append(s, gs):
+    TC["calls"].append(("appendGuidelines", type(gs).__name__))
+    if TC["mode"].get("guide_raises"): raise IndexError("Unexpected SeqBase<T> length.")
+    _pl(s, "guidelines").extend(gs)
+def _p_build(s):
+    r = _mc_attrs["buildAuto"](s); m = TC["mode"]
+    if not m.get("b_keeps_anchors"): _pl(s, "anchors")[:] = []
+    if not m.get("b_keeps_guides"): _pl(s, "guidelines")[:] = []
+    if m.get("b_source"): _pl(s, "anchors").append(_pa("top", 999, 999))
+    if m.get("b_guide_moves"): _pl(s, "guidelines")[0].centerPoint = PPt(77, 0); _pl(s, "guidelines")[0].vectorPoint = PPt(77, 100)
+    if m.get("b_temp"):
+        for l in _mc_all()[1:]: _pl(l, "anchors")[:] = []
+    if m.get("b_other"): _pl(POTHER, "anchors")[:] = []
+    return r
+def _p_drop(s, layer):
+    r = _mc_removelayer(s, layer)
+    if TC["mode"].get("drop_moves_guide"): g = _pl(P72["layers"]["cpp1"], "guidelines")[0]; g.centerPoint, g.vectorPoint = PPt(150, 0), PPt(250, 100)
+    if TC["mode"].get("drop_loses_pins"): _pl(P72["layers"]["cpp1"], "anchors")[:] = []
+    return r
+POTHER = types.SimpleNamespace(); POTHER._anchors = []; POTHER._guidelines = []
+POTHER.anchors = lambda: list(POTHER._anchors); POTHER.guidelines = lambda: list(POTHER._guidelines)
+_p_find, _p_qp, _p_mark = P72Mod.__dict__["findLayer"], getattr(qc, "QPointF", None), ns["_guard_mark"]
+P72Mod.findLayer = property(lambda s: lambda name: POTHER if name == "Regular" else _p_find.fget(s)(name))
+_p_cls = [(m, k, getattr(m, k, None)) for m in _tf_mods for k in ("flPinPoint", "flGuideLine")]
+for _m in _tf_mods: _m.flPinPoint = PAnchor; _m.flGuideLine = PGuide
+qc.QPointF = PPt
+TCLayer.anchors, TCLayer.guidelines, TCLayer.addAnchor, TCLayer.appendGuidelines, TCLayer.buildAuto, P72Mod.removeLayer = _p_read("anchors"), _p_read("guidelines"), _p_add, _p_append, _p_build, _p_drop
+def _p_mark2(*a, **k):
+    r = _p_mark(*a, **k)
+    if TC["mode"].get("sync_drops"): _pl(P72["layers"]["cpp1"], "anchors")[:] = []
+    return r
+ns["_guard_mark"] = _p_mark2
+_ps = lambda rows: [(r["name"], r.get("x", r.get("center_x")), r.get("y", r.get("center_y"))) for r in rows] if isinstance(rows, list) else rows
+_pp = lambda d: None if d is None else {k: _ps(v) for k, v in d.items()}
+def pin(tag, q, shapes=_two, anchors=None, guides=None, mode=None, masters=False):
+    real = ns["_tl_view"]; seen = []
+    def fill():
+        lay = P72["layers"]["cpp1"]
+        lay._anchors = [_pa("top", 250, 700), _pa("bottom", 250, 0)] if anchors is None else anchors(); lay._guidelines = [_pg("g", 100, 0, 200, 100)] if guides is None else guides()
+        return shapes()
+    TC.update(adds=0, pin_adds=0, empty_at_build=None, dropped_when=None); POTHER._anchors[:] = [_pa("top", 260, 710)]
+    keep = ns["_mm_test_name"], TsFont.path
+    def go():
+        tls(lambda: [], mode=dict({"build_names_layer": 1, "add_activates": 1}, **(mode or {})), legacy=7)
+        qc.QPointF = PPt; P72["layers"]["cpp1"]._shapes = fill(); ns["_MMCOMP"]["calls"] = 0
+        ns["_mm_test_name"] = lambda n: isinstance(n, str) and n.startswith("cpp"); TsFont.path = ""
+        try: return call(QM + q + "&go=yes")[1]
+        finally: ns["_mm_test_name"], TsFont.path = keep
+    if masters:
+        box = {}
+        def run(): box["d"] = go(); return box["d"]
+        m273({}, run); d = box["d"]
+    else: d = go()
+    TC_FORBIDDEN.extend(TE["forbidden"]); lay = P72["layers"]["cpp1"]
+    print(tag, ":", {k: d.get(k) for k in ("error", "as_wanted", "steps_done", "new_ones_read_the_same", "restore", "temporary_layer_warning") if k in d}, "| not true:", [k for k, v in (d.get("checks") or {}).items() if v is not True],
+          "| back:", {k: (v["missing"], v["put_back"], _ps(v["not_there_before"])) for k, v in (d.get("pins_back") or {}).items()})
+    print("      now:", _ps([ns["_pin_row"]("anchors", a) for a in _pl(lay, "anchors")]), _ps([ns["_pin_row"]("guidelines", g) for g in _pl(lay, "guidelines")]), "| shapes", len(lay._shapes), "| layers left:", [l.name for l in P72.get("extra", {}).get("cpp1") or []],
+          "| calls:", [x if isinstance(x, str) else x[0] for x in TC["calls"] if x in ("addAnchor", "addShape") or (isinstance(x, tuple) and x[0] == "appendGuidelines")], "| marks", TE["marks"])
+    return d
+for tag, q in (("3695a pins without how", _AP + "&pins=all"), ("3695b how without pins", _AP + "&how=new"), ("3695c a wrong pins", _AP + "&pins=hints&how=new"), ("3695d on another stage", _DI + "&pins=all&how=new"), ("3695e readpins, a real glyph", "stage=readpins&target=A")): pin(tag, q)
+mc("3695f readpins without go", "stage=readpins&target=cpp1")
+d = pin("3696a readpins", "stage=readpins&target=cpp1"); print("      ", d.get("layers"))
+d = pin("3696b readpins, a tuple", "stage=readpins&target=cpp1", mode={"anchors_tuple": 1}); print("      ", {k: _pp({q: r for q, r in v.items() if q != "hints"}) for k, v in d["layers"].items()})
+_no = lambda: []
+for how in ("same", "new"):
+    _q = f"&pins=all&how={how}"
+    d = pin(f"3697a aside, {how}", _AS + _q); d = pin(f"3697b asideplace, {how}", _AP + _q); print("       seen:", [(x["when"], _pp(x["working"]), _pp(x.get("temporary"))) for x in d["pins_seen"]])
+    pin(f"3697c an empty glyph, {how}", _AP + _q, _no); pin(f"3697d anchors only, {how}", _AP + f"&pins=anchors&how={how}"); pin(f"3697e guides only, {how}", _AP + f"&pins=guides&how={how}")
+    pin(f"3697f two masters, {how}", _AP + _q, masters=True)
+    for tag, mode in (("3698a guides survive the build", {"b_keeps_guides": 1}), ("3698b the build adds the source's anchor", {"b_source": 1}), ("3698c a guide moves, its angle stays", {"b_keeps_guides": 1, "b_guide_moves": 1}), ("3698d the temporary layer loses its anchors", {"b_temp": 1}),
+                      ("3698e addAnchor moves the anchor", {"pin_moves": 1}), ("3698f addAnchor is ignored", {"pin_ignored": 1}), ("3698g addAnchor raises", {"pin_raises": 1}), ("3698h appendGuidelines raises", {"guide_raises": 1}),
+                      ("3698i dropping the layer loses the anchors", {"drop_loses_pins": 1}), ("3698j the sync loses the anchors", {"sync_drops": 1}), ("3698k a new one reads another style", {"style_lost": 1})): pin(tag + ", " + how, _AP + _q, mode=mode)
+    pin(f"3698l another master loses its anchor, {how}", _AP + _q, mode={"b_other": 1}, masters=True)
+    for f in ("emptied", "built", "back1"): pin(f"3699a fail={f}, {how}", _AP + _q + "&fail=" + f)
+    pin(f"3699b an empty glyph, fail=built, {how}", _AP + _q + "&fail=built", _no); pin(f"3699c fail=built, the source's anchor stays, {how}", _AP + _q + "&fail=built", mode={"b_source": 1})
+pin("3700a without pins the loss is reported", _AP); pin("3700b nothing at all on the layer", _AP + "&pins=all&how=new", _no, _no, _no); pin("3700c an expression cannot be made anew", _AP + "&pins=anchors&how=new", anchors=lambda: [_pa("top", 1, 2, expressionX="w/2")])
+pin("3700d an expression kept with same", _AP + "&pins=anchors&how=same", anchors=lambda: [_pa("top", 1, 2, expressionX="w/2")]); pin("3700e unreadable anchors", _AP + "&pins=all&how=same", mode={"anchors_raise": 1}); pin("3700f two alike", _AP + "&pins=all&how=new", anchors=lambda: [_pa("a", 5, 5), _pa("a", 5, 5)])
+# v0.282: clean=: the anchors the build brings from the source removed before the target's own go back. FontLab renames an anchor whose name
+# is taken, on every layer that shares it (3402): the fake addAnchor does so too here
+_p_add0 = TCLayer.addAnchor
+def _p_add_ren(s, a):
+    if any(x is not a and x.name == a.name for x in _pl(s, "anchors")): a.name += ".1"
+    return _p_add0(s, a)
+def _p_rm(s, a):
+    m = TC["mode"]; TC["calls"].append("removeAnchor")
+    if m.get("rma_raises"): raise RuntimeError("removeAnchor boom")
+    if m.get("rma_ignored"): return
+    _pl(s, "anchors")[:] = [] if m.get("rma_all") else [x for x in _pl(s, "anchors") if x is not a]
+    if m.get("rma_source"): _pl(TCSRC["cppsrc"], "anchors")[:] = []
+def _p_clear(s): TC["calls"].append("clearAnchors"); _pl(s, "anchors")[:] = []
+def _p_pins_glyph(name): return {"m": {"anchors": [ns["_pin_row"]("anchors", a) for a in _pl(TCSRC[name], "anchors")], "guidelines": []}} if not TC["mode"].get("src_unread") else {"error": "x"}
+_p_real_glyph = ns["_pins_glyph"]; ns["_pins_glyph"] = _p_pins_glyph
+TCLayer.addAnchor, TCLayer.removeAnchor, TCLayer.clearAnchors = _p_add_ren, _p_rm, _p_clear
+def pic(tag, q, shapes=_two, mode=None, **k):
+    f = ns["_comp_sources"]
+    def cs(names):
+        for n in names: _pl(TCSRC[n], "anchors")[:] = [_pa("top", 999, 999)]
+        return f(names)
+    ns["_comp_sources"] = cs
+    try: d = pin(tag, q, shapes, mode=dict({"b_source": 1}, **(mode or {})), **k)
+    finally: ns["_comp_sources"] = f
+    print("       cleaned:", _ps(d.get("cleaned")), "| source check:", (d.get("checks") or {}).get("source_pins"), "| removals:", [x for x in TC["calls"] if x in ("removeAnchor", "clearAnchors")])
+    return d
+_CL = _AP + "&pins=all&how=same"
+pin("3702a clean without pins", _AP + "&clean=remove"); pin("3702b a wrong clean", _CL + "&clean=yes"); pin("3702c clean with aside", _AS + "&pins=all&how=same&clean=remove")
+pic("3702d without clean the name is changed (3402)", _CL)
+for cl in ("remove", "clear"):
+    _q = _CL + "&clean=" + cl
+    pic(f"3703a {cl}", _q); pic(f"3703b {cl}, an empty glyph", _q, _no); pic(f"3703c {cl}, a target without any", _q, anchors=_no, guides=_no); pic(f"3703d {cl}, nothing at all in the target", _q, _no, anchors=_no, guides=_no)
+    pic(f"3703e {cl}, two masters", _q, masters=True); pic(f"3703f {cl}, the source has none", _q, mode={"b_source": 0}); pic(f"3703g {cl}, one alike in the target", _q, anchors=lambda: [_pa("top", 999, 999), _pa("bottom", 250, 0)])
+    pic(f"3703h {cl}, the target's anchors survive the build", _q, mode={"b_keeps_anchors": 1}, anchors=lambda: [_pa("bottom", 250, 0)])
+    for f in ("emptied", "built", "back1"): pic(f"3704a {cl}, fail={f}", _q + "&fail=" + f)
+_q = _CL + "&clean=remove"
+for tag, mode in (("3704b removeAnchor raises", {"rma_raises": 1}), ("3704c removeAnchor does nothing", {"rma_ignored": 1}), ("3704d it removes the target's too", {"rma_all": 1, "b_keeps_anchors": 1}), ("3704e the source loses its anchor", {"rma_source": 1}),
+                  ("3704f the source cannot be read", {"src_unread": 1})): pic(tag, _q, mode=mode)
+pic("3704g how=new", _AP + "&pins=all&how=new&clean=remove")
+ns["_pins_glyph"] = _p_real_glyph
+tls(_two, mode={}); P72["layers"]["cpp1"]._anchors = [_pa("top", 1, 2)]; print("3704h the real source reader:", {k: _pp(v) for k, v in ns["_pins_glyph"]("cpp1").items()}, "|", ns["_pins_glyph"]("nosuch"))
+# v0.283: the tool itself: the glyph's own anchors and guides kept in every case, the source's never copied
+print("\n==== v0.283 POST /glyph/component: anchors and guides ====")
+_own = lambda: ([_pa("top", 250, 700), _pa("bottom", 250, 0)], [_pg("g", 100, 0, 200, 100)])
+def pt(tag, payload, shapes=_no, own=_own, mode=None, masters=False, legacy=7):
+    def prep():
+        lay = P72["layers"]["cpp1"]; lay._anchors, lay._guidelines = own(); qc.QPointF = PPt
+    TC.update(adds=0, pin_adds=0, empty_at_build=None, dropped_when=None); POTHER._anchors[:] = [_pa("top", 260, 710)]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        k = dict(mode=dict({"b_source": 1}, **(mode or {})), prep=prep, legacy=legacy)
+        d = m273({}, ab, tag, payload, shapes, **k) if masters else ab(tag, payload, shapes, **k)
+    lay = P72["layers"]["cpp1"]
+    print(tag, ":", {q: d.get(q) for q in ("placed", "changed", "placement", "source_anchors_left_out", "reason", "restore", "cleanup") if q in d}, "| not true:", [q for q, v in (d.get("checks") or {}).items() if v is not True])
+    print("      now:", _ps([ns["_pin_row"]("anchors", a) for a in _pl(lay, "anchors")]), _ps([ns["_pin_row"]("guidelines", g) for g in _pl(lay, "guidelines")]), "| shapes", len(lay._shapes), "| layers left:", [l.name for l in P72.get("extra", {}).get("cpp1") or []], "| marks", len(TE["marks"]))
+    return d
+_none, _one = (lambda: ([], [])), (lambda: [_contour()])
+for tag, pl in (("one ", P7), ("list", L7)):
+    pt(f"3705a {tag}, empty, own anchors", pl, legacy=3); pt(f"3705b {tag}, empty, none", pl, own=_none, legacy=3); pt(f"3705c {tag}, beside, own anchors", pl, _one); pt(f"3705d {tag}, beside, none", pl, _one, own=_none)
+    pt(f"3706a {tag}, empty, own anchors, two masters", pl, masters=True, legacy=3); pt(f"3706b {tag}, empty, none, two masters", pl, own=_none, masters=True, legacy=3)
+    pt(f"3706c {tag}, beside, own anchors, two masters", pl, _two, masters=True); pt(f"3706d {tag}, beside, none, two masters", pl, _two, own=_none, masters=True)
+    pt(f"3707a {tag}, the source's anchor equals one of the glyph's: the order kept", pl, _two, own=lambda: ([_pa("bottom", 250, 0), _pa("top", 999, 999)], []), masters=True)
+    pt(f"3707b {tag}, removeAnchor does nothing, empty", pl, own=_none, mode={"rma_ignored": 1}, legacy=3)
+    pt(f"3707c {tag}, buildAuto returns False after bringing the anchor", pl, own=_none, mode={"build_false": 1}, legacy=3)
+pt("3707d guides only", P7, own=lambda: ([], [_pg("g", 100, 0, 200, 100)]), legacy=3); pt("3707e the source has none", P7, _two, mode={"b_source": 0}, masters=True)
+pt("3707f an expression is kept", P7, own=lambda: ([_pa("top", 1, 2, expressionX="w/2")], []), legacy=3)
+for tag, mode in (("3708a addAnchor raises", {"pin_raises": 1}), ("3708b addAnchor is ignored", {"pin_ignored": 1}), ("3708c appendGuidelines raises", {"guide_raises": 1}), ("3708d removeAnchor raises", {"rma_raises": 1}),
+                  ("3708e the build leaves nothing", {"build_empty": 1}), ("3708f buildAuto returns False", {"build_false": 1}), ("3708g the temporary layer loses its anchors", {"b_temp": 1}), ("3708h dropping the layer loses the anchors", {"drop_loses_pins": 1}),
+                  ("3708i another master loses its anchor", {"b_other": 1}), ("3708j addShape fails from the 4th on", {"add_fail_from": 4}), ("3708k the offset is ignored", {"tx_ignored": 1}), ("3708l unreadable", {"anchors_raise": 1})): pt(tag, P7, _two, mode=mode, masters=True)
+pt("3708n a guide moves when the layer is dropped, its angle stays", P7, _two, mode={"drop_moves_guide": 1}, masters=True)
+pt("3708o the restore ends in another order: not called restored", P7, _two, own=lambda: ([_pa("bottom", 250, 0), _pa("top", 999, 999)], []), mode={"build_false": 1}, masters=True)
+pt("3709a one master, beside: the drop loses the anchors", P7, _one, mode={"drop_loses_pins": 1}); pt("3709b one master, beside: a guide moves", P7, _one, mode={"drop_moves_guide": 1}); pt("3709c one master, beside: unreadable, still placed", P7, _one, mode={"anchors_tuple": 1})
+pt("3708m an empty glyph, the build leaves nothing", P7, mode={"build_empty": 1}, legacy=3)
+TCLayer.addAnchor = _p_add0; del TCLayer.removeAnchor, TCLayer.clearAnchors
+_s280 = src[src.index("_PIN_KINDS = {"):src.index("def _pins_clean(")] + src[src.index("def _pins_put_back("):src.index("def _aside_holds(view")]
+print("3701 never called:", _re83.findall(r"\.(?:clone\w*|release|remove\w*|clear\w*|createAnchor|update\w*|save\w*)\s*\(", _s280), "| dispatched:", '"fail", "pins", "how", "clean")]' in src)
+ns["_guard_mark"], P72Mod.findLayer, P72Mod.removeLayer = _p_mark, _p_find, _mc_removelayer
+del TCLayer.addAnchor, TCLayer.appendGuidelines
+for m, k, v in _p_cls:
+    if v is None: delattr(m, k)
+    else: setattr(m, k, v)
+if _p_qp is None: del qc.QPointF
+else: qc.QPointF = _p_qp
 for a, v in _mc_attrs.items():
     if v is None: delattr(TCLayer, a)
     else: setattr(TCLayer, a, v)

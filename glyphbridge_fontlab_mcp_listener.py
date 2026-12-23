@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.279)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.284)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -131,6 +131,13 @@ v0.278: research only: while /debug/mmtrial is on, the nine outline tools withou
 (_TARGET_TRIAL_ROUTES). remove_contours gives the margins of the layer it wrote, not of the glyph's active layer.
 v0.279: those nine tools take a named master for every glyph and font (proven in 3376-3388); the question of remove_contours names the
 master on a font with several masters. No tool is on trial.
+v0.280: research probe only: /debug/trymmcomp stage=readpins, and pins= / how= with stage=aside and asideplace (a layer's anchors and
+guides kept over FontLab's component build). add_component still refuses such a layer.
+v0.281: the same probe: a guide without an expression (FontLab gives None) reads as such, not as unreadable (3397).
+v0.282: the same probe: clean=remove|clear takes away the anchors the build brings from the component's source (3402, 3409).
+v0.283: add_component keeps the glyph's own anchors and guides in every case (they wait on the temporary layer, 3398-3421) and never
+copies the source's anchors, which FontLab's build brings along unmoved (3408, 3409, 3412); such a glyph is no longer refused.
+v0.284: verified covers the glyph's own anchors and guides also beside content on one master, where the build does not touch them.
 v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
 v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
 v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
@@ -508,7 +515,10 @@ Routes (GET unless marked POST):
                           addShape. Glyphs named mx and a digit in a font never saved; 30 per listener run. v0.276:
                           stage=aside&target=mx.. (the shapes set aside on a temporary layer and put back, no build),
                           stage=asideplace&target=..&source=..&x=X&y=Y (the build on the emptied layer in between), each with
-                          [&fail=emptied|built|back1], a failure on purpose to see the restore
+                          [&fail=emptied|built|back1], a failure on purpose to see the restore. v0.280: stage=readpins&target=mx..
+                          (read only: every anchor and guide of every layer); &pins=anchors|guides|all&how=same|new with the two aside
+                          stages: the anchors / guides kept over the build, on the temporary layer or made anew. v0.282: with
+                          asideplace also &clean=remove|clear: the anchors the build brought from the source removed first
     /debug/tryshapebox    stage=shapebox|dependencies&name=X: read only; ONE shape.inkBox() per element, or ONE
                           flGlyph.isUnbindedDependecies(); exactly one font open; 12 per stage and listener run (v0.129, P1.1 research)
     /debug/trynotify      stage=state|call|ids&name=X[&which=W][&on=class|instance][&id_from=object|fg]: S1 and KERNING panel research; the changed
@@ -557,7 +567,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.279"
+VERSION = "0.284"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -2758,6 +2768,16 @@ def debug_mm_kern(go, entries, glyphs):
 #              shape itself (1268). The component joins the shapes on the temporary layer last, so all go back in order
 #   fail=<point> raises there on purpose, to see the restore run. The restore (_aside_restore) keeps the temporary layer
 #   whenever the working layer does not read as before: it may hold the only copy
+#   readpins   (v0.280) read only: every anchor and guide of every layer of the target, in full
+#   pins=anchors|guides|all with aside or asideplace (v0.280): the build deletes a layer's anchors (3366, 3368). how=same puts the
+#              layer's own anchors / guides on the temporary layer too (addAnchor, appendGuidelines) and takes them back from there;
+#              how=new makes new ones from the values read before (flPinPoint(QPointF, style), flGuideLine(center, vector point,
+#              snap flags, style)), after a trial outside the glyph has shown that they read the same. Only what is missing after the
+#              build is put back, never a second copy; what the build added is reported, not removed. No anchor or guide object taken
+#              from the working layer is held across the build: the build deletes it. With pins, an empty glyph can be the target
+#   clean=remove|clear with asideplace and pins (v0.282): the build brings the source's anchors along, unmoved by the offset (3402). Right
+#              after it, before anything goes back, the anchors the target did not have are removed: one removeAnchor each, or ONE
+#              clearAnchors() (refused when an anchor of the target is among them). The source's own anchors are read before and after
 # Only glyphs named mx and a digit, in a font never saved. Never called: font.update(), save, setGlyphComponents, addComponent, killAuto.
 # --------------------------------------------------------------------------
 
@@ -2767,7 +2787,8 @@ _MMCOMP_STAGES = {"tempbuild": "adds a temporary layer to the target, builds the
                   "detached": "makes a shape outside every glyph and assigns shapeData.componentGlyph and shapeData.componentLayer",
                   "direct": "makes that shape and adds it to the target's working layer with one layer.addShape",
                   "aside": "sets the target's shapes aside on a temporary layer, empties the working layer and puts them back (no build)",
-                  "asideplace": "sets the target's shapes aside, builds the component on the emptied working layer and puts them back before it"}
+                  "asideplace": "sets the target's shapes aside, builds the component on the emptied working layer and puts them back before it",
+                  "readpins": "reads every anchor and guide on every layer of the target; nothing is changed"}
 _MMCOMP_FAILS = {"aside": ("emptied", "back1"), "asideplace": ("emptied", "built", "back1")}
 
 
@@ -2831,6 +2852,183 @@ def _layer_extras(layer):
     return out
 
 
+_PIN_KINDS = {"anchors": ("anchors",), "guides": ("guidelines",), "all": ("anchors", "guidelines")}
+_PIN_FIELDS = {"anchors": (("anchor", bool), ("expressionX", str), ("expressionY", str)),
+               "guidelines": (("expression", (str, type(None))), ("hasColor", bool))}     # None: a guide without one (3397)
+_PIN_POINTS = {"anchors": (("", "point"),), "guidelines": (("center_", "centerPoint"), ("vector_", "vectorPoint"))}
+
+
+def _pin_row(key, obj):
+    """v0.280: one anchor or guide in full, as plain values; a value that cannot be read is "<error: ...>". Read only. Never raises."""
+    def _val(fn, kinds):
+        v, err = _tl_call(fn)
+        return v if (err is None and isinstance(v, kinds)) else f"<error: {err or type(v).__name__}>"
+    row = {"name": _val(lambda: _call0(obj, "name"), str)}
+    for pre, attr in _PIN_POINTS[key]:
+        for axis in ("x", "y"):
+            row[pre + axis] = _val(lambda a=attr, ax=axis: float(getattr(_call0(obj, a), ax)()), float)
+    if key == "guidelines":
+        row["angle"] = _val(lambda: float(_call0(obj, "angle")), float)
+        row["snapFlags"] = _val(lambda: int(_call0(obj, "snapFlags")), int)
+    for attr, kind in _PIN_FIELDS[key]:
+        row[attr] = _val(lambda a=attr: _call0(obj, a), kind)
+    row["style"] = _val(lambda: str(_call0(obj, "style")), str)
+    return row
+
+
+def _pin_list(layer, key):
+    items = _call0(layer, key)
+    if type(items) is not list:
+        raise RuntimeError(f"layer.{key}() is not a plain list ({type(items).__name__})")
+    return items
+
+
+def _pins_read(layer):
+    """v0.280: {"anchors": [rows], "guidelines": [rows]} of one layer; {"error"} for a list that cannot be read. Never raises."""
+    out = {}
+    for key in ("anchors", "guidelines"):
+        rows, err = _tl_call(lambda k=key: [_pin_row(k, o) for o in _pin_list(layer, k)])
+        out[key] = rows if err is None else {"error": err}
+    return out
+
+
+def _pins_ok(pins):
+    """True when every anchor and guide could be read in full."""
+    return all(type(rows) is list and not any(str(v).startswith("<error") for row in rows for v in row.values()) for rows in pins.values())
+
+
+def _pin_same(a, b):
+    return a.keys() == b.keys() and all(abs(a[k] - b[k]) <= 0.001 if type(a[k]) is float and type(b[k]) is float else a[k] == b[k] for k in a)
+
+
+def _pin_diff(before, now):
+    """(positions of the rows of `before` that `now` lacks, rows of `now` that `before` lacks), each row matched once."""
+    left, missing = list(now), []
+    for i, row in enumerate(before):
+        j = next((j for j, other in enumerate(left) if _pin_same(row, other)), None)
+        if j is None:
+            missing.append(i)
+        else:
+            left.pop(j)
+    return missing, left
+
+
+def _pins_equal(a, b):
+    """True only when both were read in full and hold the same rows in the same order."""
+    return bool(_pins_ok(a) and _pins_ok(b) and all(len(a[k]) == len(b[k]) and all(map(_pin_same, a[k], b[k])) for k in a))
+
+
+def _pins_enums(layer):
+    """The style (and a guide's snap flags) of each anchor and guide as FontLab gives them, for the constructors: values, not objects."""
+    return {"anchors": [_call0(a, "style") for a in _pin_list(layer, "anchors")],
+            "guidelines": [(_call0(g, "snapFlags"), _call0(g, "style")) for g in _pin_list(layer, "guidelines")]}
+
+
+def _pin_new(mod, key, row, enums):
+    """A new anchor or guide with the values of `row`, outside every glyph. Raises when it does not read the same."""
+    qp = QtCore.QPointF
+    if key == "anchors":
+        obj = mod.flPinPoint(qp(row["x"], row["y"]), enums)
+        if _pin_row(key, obj)["anchor"] != row["anchor"]:
+            obj.anchor = row["anchor"]
+    else:
+        obj = mod.flGuideLine(qp(row["center_x"], row["center_y"]), qp(row["vector_x"], row["vector_y"]), enums[0], enums[1])
+    obj.name = row["name"]
+    got = _pin_row(key, obj)
+    if not _pin_same(row, got):
+        raise RuntimeError(f"a new one reads differently: {({k: [row[k], got[k]] for k in row if not _pin_same({k: row[k]}, {k: got[k]})})}")
+    return obj
+
+
+def _pins_attach(layer, key, objs):
+    if key == "anchors":
+        for obj in objs:
+            layer.addAnchor(obj)
+    elif objs:
+        layer.appendGuidelines(objs)
+
+
+def _pins_set_aside(wl, tl, keys):
+    """The layer's own anchors / guides put on the temporary layer too. The objects are let go when this returns."""
+    for key in keys:
+        _pins_attach(tl, key, _pin_list(wl, key))
+
+
+def _pins_clean(wl, before, how):
+    """v0.282: remove the anchors of `wl` that `before` does not have, which the build brought from the source. Returns their rows. The
+    anchors of `before` are never touched: the temporary layer may share them. Raises on a failure."""
+    now = _pins_read(wl)["anchors"]
+    if type(now) is not list:
+        raise RuntimeError(f"the layer's anchors could not be read ({now})")
+    added = _pin_diff(before["anchors"], now)[1]
+    if not added:
+        return added
+    if how == "clear":
+        if len(added) != len(now):
+            raise RuntimeError("an anchor of the target is among them, so clearAnchors() was not called")
+        wl.clearAnchors()
+    else:
+        objs = [o for o in _pin_list(wl, "anchors") if any(_pin_same(_pin_row("anchors", o), row) for row in added)]
+        if len(objs) != len(added):
+            raise RuntimeError(f"{len(objs)} anchors match the {len(added)} to remove: none was removed")
+        for obj in reversed(objs):
+            wl.removeAnchor(obj)
+    left = _pins_read(wl)["anchors"]
+    if type(left) is not list or _pin_diff(before["anchors"], left)[1] or len(left) != len(now) - len(added):
+        raise RuntimeError(f"the layer's anchors after the removal are not what was wanted ({left})")
+    return added
+
+
+def _pins_glyph(name):
+    """v0.282: {layer name: its anchors and guides} of a glyph, or {"error"}. Read only. Never raises."""
+    ctx, refusal = _modern_edit_target(name, mm="read")
+    if ctx is None:
+        return {"error": _public_refusal(refusal).get("reason") or "the glyph cannot be read"}
+    lays = _tl_layers(ctx["w"])
+    return {"error": str(lays)} if isinstance(lays, dict) else {e["name"]: _pins_read(e["layer"]) for e in lays}
+
+
+def _pins_put_back(mod, wl, before, enums, keys, tl=None):
+    """Put back on `wl` what it lacks of `before`: from the temporary layer `tl` when given, else as new objects. Raises on a failure."""
+    out = {}
+    for key in keys:
+        now = _pins_read(wl)[key]
+        if type(now) is not list:
+            raise RuntimeError(f"the layer's {key} could not be read ({now})")
+        missing, added = _pin_diff(before[key], now)
+        out[key] = {"missing": len(missing), "not_there_before": added}
+        if missing and tl is not None:
+            held = _pins_read(tl)[key]
+            if type(held) is not list or len(held) != len(before[key]) or not all(map(_pin_same, before[key], held)):
+                raise RuntimeError(f"the temporary layer does not hold the {key} as they were ({held})")
+            objs = _pin_list(tl, key)
+            _pins_attach(wl, key, [objs[i] for i in missing])
+        elif missing:
+            _pins_attach(wl, key, [_pin_new(mod, key, before[key][i], enums[key][i]) for i in missing])
+        still = _pin_diff(before[key], _pins_read(wl)[key])[0]
+        if still:
+            raise RuntimeError(f"{len(still)} of the {key} are still missing after they were put back")
+        out[key]["put_back"] = len(missing)
+    return out
+
+
+def _pins_others(w, base):
+    """The anchors and guides of every OTHER master of the glyph; None on a font with one master. Never raises."""
+    if not base.get("masters"):
+        return None
+    out = {}
+    for m in base["masters"]:
+        if m != base["master"]:
+            layer, err = _tl_call(lambda mm=m: w.findLayer(mm))
+            out[m] = {"anchors": {"error": err}, "guidelines": []} if err is not None else (None if layer is None else _pins_read(layer))
+    return out
+
+
+def _pins_others_same(before, after):
+    return before.keys() == after.keys() and all((a is None and after[m] is None) or (a is not None and after[m] is not None and _pins_equal(a, after[m]))
+                                                 for m, a in before.items())
+
+
 def _aside_holds(view, existing, exactly=False):
     """True when the view starts with the elements of `existing`, in order, and holds their contours; exactly: and nothing else."""
     if not _tl_ok(view):
@@ -2848,9 +3046,10 @@ def _aside_shapes(layer):
     return list(shapes)
 
 
-def _aside_restore(w, working_name, existing, width_before, layers_before, auto_before):
+def _aside_restore(w, working_name, existing, width_before, layers_before, auto_before, pins_back=None):
     """v0.276: put the working layer back after a failure while its shapes were set aside. The temporary layer is dropped ONLY when the
-    working layer reads exactly as before; otherwise it stays, because it may hold the only copy. Never raises."""
+    working layer reads exactly as before; otherwise it stays, because it may hold the only copy. pins_back (v0.280, research): called with
+    the working layer before that, puts its anchors and guides back or raises. Never raises."""
     out = {"restored": False}
     try:
         lay = _beside_layers(w, working_name)
@@ -2879,6 +3078,8 @@ def _aside_restore(w, working_name, existing, width_before, layers_before, auto_
             out["width_restored"] = True
         if not _aside_holds(_tl_view(wl, True), existing, exactly=True):
             return dict(out, error="the working layer still does not read as before", temporary_layer_kept=tl is not None)
+        if pins_back is not None:
+            out["pins"] = pins_back(wl)
         if tl is not None:
             w.removeLayer(tl)
             out["temp_layer_removed"] = True
@@ -2893,14 +3094,17 @@ def _aside_restore(w, working_name, existing, width_before, layers_before, auto_
     return out
 
 
-def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fail, existing, width_before, layers_before, others, count_before):
+def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fail, existing, width_before, layers_before, others, count_before, pins=None, how=None, clean=None):
     """The stages aside and asideplace of /debug/trymmcomp (v0.276), after the checks of _mmcomp_on_target. Never raises."""
     working_name, n0, place = base["working_layer"], len(existing["elements"]), stage == "asideplace"
     layer = _beside_layers(w, working_name)[1]
     auto_before, extras = _trycomp_auto_state(layer), _layer_extras(layer)
     base["extras_before"] = extras
+    keys, pins_before, pins_others, enums = _PIN_KINDS.get(pins, ()), _pins_read(layer), _pins_others(w, base), None
+    base["pins_before"] = pins_before
     tel, why = _trycomp_elements(layer), None
-    if n0 == 0:
+    source_pins = _pins_glyph(source) if clean else None
+    if n0 == 0 and not clean and not any(pins_before[k] for k in keys):
         why = "it is empty on this master, so there is nothing to set aside"
     elif isinstance(tel, dict) or any(e.get("is_component") is not True and e.get("is_composite") is not False for e in tel):
         why = "it holds a Power Brush or other composite shape"
@@ -2908,6 +3112,16 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
         why = f"its anchors or guides could not be read ({extras})"
     elif str(auto_before.get("recipe")).startswith("<error"):
         why = "its recipe could not be read"
+    elif keys and not _pins_ok(pins_before):
+        why = "its anchors or guides could not be read in full"
+    elif clean and ("error" in source_pins or not all(_pins_ok(v) for v in source_pins.values())):
+        why = "the source's anchors or guides could not be read in full"
+    if why is None and keys:
+        enums, err = _tl_call(lambda: _pins_enums(layer))
+        trial = err or _tl_call(lambda: [_pin_new(mod, k, row, enums[k][i]) for k in keys for i, row in enumerate(pins_before[k])] and None)[1]
+        base["new_ones_read_the_same"] = trial or True      # nothing touched yet: the restore needs this too
+        if trial and how == "new":
+            why = f"its anchors or guides cannot be made anew ({trial})"
     qt_cls = None
     if why is None and place:
         qt_cls, qt_src = _trycomp_qtransform_class(mod)
@@ -2936,6 +3150,12 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
             wl.removeShape(sh, False)
         _need(_aside_shapes(wl) == [], "the working layer still holds shapes")
 
+    def _look(when, wl, tl=None):
+        seen = {"when": when, "working": _pins_read(wl)}
+        if tl is not None and keys:
+            seen["temporary"] = _pins_read(tl)
+        result.setdefault("pins_seen", []).append(seen)
+
     try:
         w.addLayer(getattr(mod, "flLayer")(_TL_TEMP_NAME))
         done.append("temp_added")
@@ -2951,6 +3171,11 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
         _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the temporary layer does not hold the shapes as they were")
         _need(_aside_holds(_tl_view(wl, True), existing, exactly=True), "the working layer changed when its shapes were added to the temporary layer")
         done.append("set_aside")
+        if keys and how == "same":
+            step = "temporary_layer.addAnchor(<each>) / appendGuidelines(<list>)"
+            _pins_set_aside(wl, tl, keys)
+            _look("set aside", wl, tl)
+            done.append("pins_set_aside")
         step = "working_layer.removeShape(<each>, False)"
         _empty(wl)
         _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes on the temporary layer changed when the working layer was emptied")
@@ -2959,9 +3184,12 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
             step = "working layer: recipe, autoLayer = True, buildAuto(), autoLayer = False"
             wl.recipe = source
             wl.autoLayer = True
+            _look("autoLayer = True", wl)
             ret = wl.buildAuto()
+            _look("buildAuto()", wl, tl)
             wl.autoLayer = False
             wl.recipe = auto_before["recipe"]
+            _look("autoLayer = False", wl)
             result["extras_after_build"] = _layer_extras(wl)
             result["width_after_build"] = _trycomp_width(w)
             _need(ret is True, f"buildAuto() returned {ret!r}, not True")
@@ -2971,6 +3199,11 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
                   and built[0].get("component_glyph") == source, "the working layer does not hold the one component after the build")
             _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes on the temporary layer changed during the build")
             _point("built")
+            if clean:
+                step = "removing the anchors the build brought along"
+                result["cleaned"] = _pins_clean(wl, pins_before, clean)
+                _look("cleaned", wl, tl)
+                done.append("cleaned")
             step = "the component's offset and source layer"
             shapes[0].transform = qt_cls(1.0, 0.0, 0.0, 1.0, float(offset[0]), float(offset[1]))
             if built[0].get("component_layer") != sources[source]["layer"]:
@@ -2993,12 +3226,28 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
         view = _tl_view(wl, True)
         _need(_aside_holds(view, existing, exactly=not place) and len(view["elements"]) == n0 + (1 if place else 0), "the working layer does not read as wanted")
         done.append("all_back")
+        if keys:
+            step = "putting the anchors and guides back"
+            result["pins_back"] = _pins_put_back(mod, wl, pins_before, enums, keys, tl if how == "same" else None)
+            _look("put back", wl, tl)
+            done.append("pins_back")
         step = "w.removeLayer(<the temporary layer>)"
         w.removeLayer(tl)
         done.append("temp_removed")
     except Exception as exc:
         result["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
-        result["restore"] = _aside_restore(w, working_name, existing, width_before, layers_before, auto_before)
+
+        def _pins_restore(wl):
+            lay_now = _beside_layers(w, working_name)
+            held = lay_now[2] if (how == "same" and lay_now is not None) else None
+            if held is not None and not all(_pins_equal({k: pins_before[k]}, {k: _pins_read(held)[k]}) for k in keys):
+                held = None      # the temporary layer lost them too: made anew
+            if clean:
+                _pins_clean(wl, pins_before, "remove")
+            back = _pins_put_back(mod, wl, pins_before, enums, keys, held)
+            _need(all(_pins_equal({k: pins_before[k]}, {k: _pins_read(wl)[k]}) for k in keys), "the anchors or guides do not read as before")
+            return back
+        result["restore"] = _aside_restore(w, working_name, existing, width_before, layers_before, auto_before, _pins_restore if keys else None)
     lay2 = _beside_layers(w, working_name)
     wl2 = lay2[1] if lay2 is not None else None
     view = _tl_view(wl2, True) if wl2 is not None else {"elements": {"error": "no working layer"}, "contours": {"error": "no working layer"}}
@@ -3014,6 +3263,8 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
         result["restore"].update(restored=False, error="the shapes are back, but the anchors, guides or hints differ")
     if others is not None:
         checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, base))
+    if keys:
+        checks["pins"] = wl2 is not None and _pins_equal(pins_before, _pins_read(wl2))
     if place and "error" not in result:
         rows, box = view["elements"], sources[source]["box"]
         last = rows[n0] if (_tl_ok(view) and len(rows) == n0 + 1) else {}
@@ -3029,16 +3280,43 @@ def _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fa
                                              "create a glyph or restart the listener before it is looked at")
     placed = place and result["as_wanted"]
     _guard_mark(font, target, "trycomponent", result, no_mark=None if placed else "nothing new was placed")
+    lay3 = _beside_layers(w, working_name)      # v0.280: once more after the sync, the other masters too
+    result["pins_after_sync"] = _pins_read(lay3[1]) if lay3 is not None and lay3[1] is not None else None
+    late = {"pins_after_sync": result["pins_after_sync"] is not None and _pins_equal(pins_before, result["pins_after_sync"])} if keys else {}
+    if pins_others is not None:
+        late["other_masters_pins"] = _pins_others_same(pins_others, _pins_others(w, base))
+    if clean:
+        result["source_pins_before"], after = source_pins, _pins_glyph(source)
+        late["source_pins"] = bool("error" not in after and after.keys() == source_pins.keys() and all(_pins_equal(v, after[k]) for k, v in source_pins.items()))
+    checks.update(late)
+    result["as_wanted"] = bool(result["as_wanted"] and all(late.values()))
     return result
 
 
-def debug_mm_comp(stage, target, source, go, x=None, y=None, fail=None):
+def _mmcomp_readpins(base, target):
+    """v0.280, read only: the anchors and guides of every layer of the target. Never raises."""
+    ctx, refusal = _modern_edit_target(target, mm="read")
+    if ctx is None:
+        return dict(base, target=target, error=_public_refusal(refusal).get("reason") or "the target cannot be used")
+    lays = _tl_layers(ctx["w"])
+    if isinstance(lays, dict):
+        return dict(base, target=target, error=f"its layers could not be read ({lays})")
+    return dict(base, target=target, master=ctx.get("master"), layers={e["name"]: dict(_pins_read(e["layer"]), hints=_layer_extras(e["layer"])["hints"]) for e in lays})
+
+
+def debug_mm_comp(stage, target, source, go, x=None, y=None, fail=None, pins=None, how=None, clean=None):
     if stage not in _MMCOMP_STAGES:
         return {"error": f"stage must be one of {', '.join(_MMCOMP_STAGES)}"}
-    if (stage != "aside" and not _mm_test_name(source)) or (stage != "detached" and (not _mm_test_name(target) or target == source)):
-        return {"error": "source and target: two different glyphs named mx and a digit (stage=detached takes a source only, stage=aside a target only)"}
+    no_source = stage in ("aside", "readpins")
+    if (not no_source and not _mm_test_name(source)) or (stage != "detached" and (not _mm_test_name(target) or target == source)):
+        return {"error": "source and target: two different glyphs named mx and a digit (stage=detached takes a source only, stage=aside and stage=readpins a target only)"}
     if fail and fail not in _MMCOMP_FAILS.get(stage, ()):
         return {"error": f"fail: stage={stage} takes {' or '.join(_MMCOMP_FAILS.get(stage, ())) or 'none'}"}
+    if pins or how:
+        if stage not in _MMCOMP_FAILS or pins not in _PIN_KINDS or how not in ("same", "new"):
+            return {"error": f"pins ({', '.join(_PIN_KINDS)}) and how (same, new) go together, with stage=aside or stage=asideplace"}
+    if clean and (clean not in ("remove", "clear") or stage != "asideplace" or not pins):
+        return {"error": "clean (remove, clear) goes with stage=asideplace, pins and how"}
     offset = []
     for label, text in (("x", x), ("y", y)):
         if stage not in ("direct", "asideplace"):
@@ -3063,6 +3341,10 @@ def debug_mm_comp(stage, target, source, go, x=None, y=None, fail=None):
     base = {"open": True, "stage": stage, "source": source, "calls_so_far": _MMCOMP["calls"], "max_calls": _MMCOMP_MAX}
     if fail:
         base["fail"] = fail
+    if pins:
+        base.update(pins=pins, how=how, **({"clean": clean} if clean else {}))
+    if stage == "readpins":
+        return _mmcomp_readpins(base, target)
     sources, bad = _comp_sources([source] if stage != "aside" else [])
     if sources is None:
         return dict(base, error=bad[1])
@@ -3075,7 +3357,7 @@ def debug_mm_comp(stage, target, source, go, x=None, y=None, fail=None):
         shape, steps = _mmcomp_detached(mod, source, sources[source]["layer"])
         return dict(base, steps=steps, reads_as_component=shape is not None, source_unchanged=_mmcomp_source_same(source, sources),
                     glyph_count_unchanged=_tryedit_glyph_count(font) == count_before)
-    return _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, count_before, fail)
+    return _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, count_before, fail, pins, how, clean)
 
 
 def _mmcomp_source_same(source, sources):
@@ -3083,7 +3365,7 @@ def _mmcomp_source_same(source, sources):
     return bool("error" not in snap and snap["contours"] == sources[source]["snapshot"]["contours"])
 
 
-def _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, count_before, fail=None):
+def _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, count_before, fail=None, pins=None, how=None, clean=None):
     """The stages tempbuild and direct, and the checks before aside and asideplace, of /debug/trymmcomp, after the checks of debug_mm_comp."""
     ctx, refusal = _modern_edit_target(target, mm="ok")
     if ctx is None:
@@ -3107,7 +3389,7 @@ def _mmcomp_on_target(base, font, mod, stage, target, source, sources, offset, c
     layers_before, others = lay[0], _mm_others(w, ctx)
     base.update(layers_before=layers_before, elements_before=existing["elements"], width_before=width_before)
     if stage in _MMCOMP_FAILS:
-        return _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fail, existing, width_before, layers_before, others, count_before)
+        return _mmcomp_aside(base, w, font, mod, stage, target, source, sources, offset, fail, existing, width_before, layers_before, others, count_before, pins, how, clean)
 
     def _seen(tl=None):
         """The state between two calls: the temporary layer, and whether anything else moved."""
@@ -6301,9 +6583,11 @@ def add_component(name, component, x, y):
         return dict(base, reason=("the glyph reads no element, but its shape or component count is not 0, so whether it is empty cannot be "
                                   "told: nothing was changed"))
     base["placement"] = "empty layer"     # v0.186
-    why = _build_loses_problem(layer)     # v0.277
+    pins, why = _layer_pins(layer)     # v0.283
     if why is not None:
         return dict(base, reason=why)
+    if pins != _PINS_NONE:
+        return _add_beside(base, name, ctx, state, layer, tel, [{"component": component, "x": x, "y": y}])
     auto_before = _trycomp_auto_state(layer)
     base["auto_before"] = auto_before
     if auto_before.get("auto_layer") is not False or str(auto_before.get("recipe")).startswith("<error"):
@@ -6346,7 +6630,7 @@ def add_component(name, component, x, y):
         if qt_cls is None:
             return dict(base, reason=f"{qt_src}: nothing was changed")
     want_box = {"left": src_box["left"] + x, "right": src_box["right"] + x, "top": src_box["top"] + y, "bottom": src_box["bottom"] + y}
-    others = _mm_others(w, ctx)     # v0.273
+    others, others_pins = _mm_others(w, ctx), _pins_others(w, ctx)     # v0.273, v0.283
     done, step = [], "layer.recipe = component"
     try:
         layer.recipe = component
@@ -6363,6 +6647,9 @@ def add_component(name, component, x, y):
         step = "layer.autoLayer = False"
         layer.autoLayer = False
         done.append("auto_off")
+        step = "removing the anchors the build brought from the component"
+        base["source_anchors_left_out"] = len(_pins_clean(layer, _PINS_NONE, "remove"))
+        done.append("source_anchors_removed")
         if (x, y) != (0, 0):
             step = "reading the placed component"
             shapes, err = _tl_call(lambda: layer.shapes)
@@ -6392,6 +6679,10 @@ def add_component(name, component, x, y):
             cleanup["recipe_cleared"] = True
         except Exception as exc:
             cleanup["recipe_cleared"] = f"failed: {type(exc).__name__}: {exc}"
+    if "build" in done and "source_anchors_removed" not in done:     # v0.283
+        gone, err = _tl_call(lambda: len(_pins_clean(layer, _PINS_NONE, "remove")))
+        if gone or err is not None:
+            cleanup["source_anchors_removed"] = gone if err is None else f"failed: {err}"
     width_now = _trycomp_width(w)
     if "recipe" in done and width_now != width_before:
         result["width_set_by_build"] = width_now
@@ -6428,8 +6719,9 @@ def add_component(name, component, x, y):
         "width_unchanged": width_after == width_before,
         "glyph_count_unchanged": result["glyph_count_after"] == count_before,
     }
+    checks["no_anchors_or_guides_added"] = layer2 is not None and _pins_equal(_PINS_NONE, _pins_read(layer2))     # v0.283
     if others is not None:
-        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx)) and _pins_others_same(others_pins, _pins_others(w, ctx))
     result["checks"] = checks
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
     result["verified"] = result["placed"]
@@ -6519,9 +6811,11 @@ def add_components(name, entries, confirmed):
         return _done(dict(base, reason=("the glyph reads no element, but its shape or component count is not 0, so whether it is empty "
                                         "cannot be told: nothing was changed")))
     base["placement"] = "empty layer"     # v0.186
-    why = _build_loses_problem(layer)     # v0.277
+    pins, why = _layer_pins(layer)     # v0.283
     if why is not None:
         return _done(dict(base, reason=why))
+    if pins != _PINS_NONE:
+        return _done(_add_beside(base, name, ctx, state, layer, tel, entries))
     auto_before = _trycomp_auto_state(layer)
     base["auto_before"] = auto_before
     if auto_before.get("auto_layer") is not False or str(auto_before.get("recipe")).startswith("<error"):
@@ -6566,7 +6860,7 @@ def add_components(name, entries, confirmed):
     wants = [{"left": sources[e["component"]]["box"]["left"] + e["x"], "right": sources[e["component"]]["box"]["right"] + e["x"],
               "top": sources[e["component"]]["box"]["top"] + e["y"], "bottom": sources[e["component"]]["box"]["bottom"] + e["y"]}
              for e in entries]
-    others = _mm_others(w, ctx)     # v0.273
+    others, others_pins = _mm_others(w, ctx), _pins_others(w, ctx)     # v0.273, v0.283
     done, step = [], "layer.recipe = the components joined by +"
     try:
         layer.recipe = "+".join(names)
@@ -6595,6 +6889,9 @@ def add_components(name, entries, confirmed):
             raise RuntimeError(f"the built components are not the list in order (first difference at position {wrong[0]}: "
                                f"{built[wrong[0]].get('component_glyph')!r}, not {names[wrong[0]]!r})")
         done.append("order_checked")
+        step = "removing the anchors the build brought from the components"
+        base["source_anchors_left_out"] = len(_pins_clean(layer, _PINS_NONE, "remove"))
+        done.append("source_anchors_removed")
         for i, e in enumerate(entries):
             if _trycomp_offset_ok(built[i].get("matrix"), e["x"], e["y"]):
                 continue
@@ -6617,6 +6914,10 @@ def add_components(name, entries, confirmed):
             cleanup["recipe_cleared"] = True
         except Exception as exc:
             cleanup["recipe_cleared"] = f"failed: {type(exc).__name__}: {exc}"
+    if "build" in done and "source_anchors_removed" not in done:     # v0.283
+        gone, err = _tl_call(lambda: len(_pins_clean(layer, _PINS_NONE, "remove")))
+        if gone or err is not None:
+            cleanup["source_anchors_removed"] = gone if err is None else f"failed: {err}"
     width_now = _trycomp_width(w)
     if "recipe" in done and width_now != width_before:
         result["width_set_by_build"] = width_now      # v0.178: what FontLab's build left, before the write-back
@@ -6682,8 +6983,9 @@ def add_components(name, entries, confirmed):
     }
     if boxes2 is None:
         result["ink_boxes_error"] = why2
+    checks["no_anchors_or_guides_added"] = layer2 is not None and _pins_equal(_PINS_NONE, _pins_read(layer2))     # v0.283
     if others is not None:
-        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx)) and _pins_others_same(others_pins, _pins_others(w, ctx))
     result["checks"] = checks
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
     result["verified"] = result["placed"]
@@ -6901,28 +7203,42 @@ _ASIDE_BRUSH = ("on a font with several masters (this one has {n}) add_component
                 "component, and that has not been tested with a Power Brush or other composite shape, which this glyph holds: nothing was changed")
 
 
-def _build_loses_problem(layer):
-    """v0.277: None when FontLab's component build may run on this layer, else the refusal. buildAuto() deletes a layer's anchors (3366,
-    3368: the tool had said verified); with guides it was never run. Read only. Never raises."""
-    extras = _layer_extras(layer)
-    held = []
-    for key, word in (("anchors", "anchor"), ("guidelines", "guide")):
-        if isinstance(extras[key], dict):
-            return f"the glyph's {word}s could not be read ({extras[key]['error']}), and FontLab's component build deletes a layer's anchors: nothing was changed"
-        if extras[key]:
-            held.append(f"{len(extras[key])} {word}{'' if len(extras[key]) == 1 else 's'}")
-    if not held:
-        return None
-    return (f"the glyph holds {' and '.join(held)} on this layer, and FontLab's component build deletes a layer's anchors (seen live; not tested "
-            "with guides), so nothing was changed. A person can remove them first, noting where they are, and put them back after the component is placed")
+_PINS_BOTH, _PINS_NONE = ("anchors", "guidelines"), {"anchors": [], "guidelines": []}
 
 
-def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done):
+def _layer_pins(layer):
+    """v0.283: (the layer's anchors and guides, None), or (None, the refusal) when they cannot be read in full: FontLab's component build
+    deletes them (3400), so they must be known first. Read only. Never raises."""
+    pins = _pins_read(layer)
+    if _pins_ok(pins):
+        return pins, None
+    return None, "the glyph's anchors or guides could not be read in full, and FontLab's component build deletes them: nothing was changed"
+
+
+def _pins_restorer(w, working_name, mod, before, enums, done):
+    """v0.283: what _aside_restore calls to put the anchors and guides back. After the build, and until the glyph's own go back, every
+    anchor on the layer is the source's; at any other point only what `before` lacks may be removed, since the temporary layer shares the
+    rest."""
+    def _back(wl):
+        _pins_clean(wl, _PINS_NONE if "build" in done and "own_anchors_going_back" not in done else before, "remove")
+        lay = _beside_layers(w, working_name)
+        held = lay[2] if lay is not None else None
+        if held is not None and not _pins_equal(before, _pins_read(held)):
+            held = None      # not there (yet), or lost: made anew
+        back = _pins_put_back(mod, wl, before, enums, _PINS_BOTH, held)
+        if not _pins_equal(before, _pins_read(wl)):
+            raise RuntimeError("the anchors or guides do not read as before")
+        return back
+    return _back
+
+
+def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done, pins):
     """v0.277, several masters: `entries` placed after what the working layer holds, the route proven in 3358-3367. FontLab's build leaves
     nothing on a temporary layer there (3339, 3350, 3351), so it runs on the master's own layer, emptied first: the shapes are added to the
     temporary layer, checked there, and removed from the working layer (a build on a layer with shapes loses them, 1268); the components
     join them on the temporary layer; then all go back in order. The temporary layer is dropped only when the working layer reads as
-    wanted. Raises RuntimeError naming the step; the caller then runs _aside_restore."""
+    wanted. Raises RuntimeError naming the step; the caller then runs _aside_restore. v0.283: `pins`, the layer's anchors and guides, wait
+    there too, and the anchors the build brings from the sources are removed. Also the route of an empty glyph that holds some."""
     names, n0, step = [e["component"] for e in entries], len(existing["elements"]), "adding the temporary layer"
 
     def _need(ok, what):
@@ -6951,6 +7267,11 @@ def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width
             tl.addShape(sh)
         _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the temporary layer does not hold the shapes as they were")
         done.append("set_aside")
+        if pins != _PINS_NONE:
+            step = "setting the anchors and guides aside"
+            _pins_set_aside(wl, tl, _PINS_BOTH)
+            _need(_pins_equal(pins, _pins_read(tl)), "the temporary layer does not hold the anchors and guides as they were")
+            done.append("own_anchors_set_aside")
         step = "emptying the glyph's layer"
         _empty(wl)
         _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes set aside changed when the glyph's layer was emptied")
@@ -6971,6 +7292,8 @@ def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width
         _need(not wrong, f"the built components are not the list in order (first difference at position {wrong[0] if wrong else None})")
         _need(_aside_holds(_tl_view(tl, True), existing, exactly=True), "the shapes set aside changed during the build")
         done.append("build")
+        step = "removing the anchors the build brought from the components"
+        base["source_anchors_left_out"] = len(_pins_clean(wl, _PINS_NONE, "remove"))
         step = "the offsets and source layers"
         for i, e in enumerate(entries):
             if not _trycomp_offset_ok(built[i].get("matrix"), e["x"], e["y"]):
@@ -6993,6 +7316,11 @@ def _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width
             w.advanceWidth = width_before
         view = _tl_view(wl, True)
         _need(_aside_holds(view, existing) and len(view["elements"]) == n0 + len(names), "the glyph's layer does not read as wanted")
+        if pins != _PINS_NONE:
+            step = "putting the anchors and guides back"
+            done.append("own_anchors_going_back")
+            _pins_put_back(mod, wl, pins, None, _PINS_BOTH, tl)
+            _need(_pins_equal(pins, _pins_read(wl)), "the anchors or guides do not read as before")
         done.append("moved")
         step = "w.removeLayer(<the temporary layer>)"
         w.removeLayer(tl)
@@ -7007,7 +7335,7 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     w, font = ctx["w"], ctx["font"]
     names = [e["component"] for e in entries]
     base = dict(base, placement="temporary layer")
-    aside = bool(ctx.get("masters"))     # v0.277: several masters
+    aside = bool(ctx.get("masters")) or not tel     # v0.277: several masters; v0.283: an empty glyph with anchors or guides
     working_name = state.get("layer_name")
     lay = _beside_layers(w, working_name)
     if lay is None:
@@ -7030,10 +7358,10 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
     if aside:
         if any(e.get("is_component") is False and e.get("is_composite") is True for e in tel):
             return dict(base, reason=_ASIDE_BRUSH.format(n=len(ctx["masters"])))
-        why = _build_loses_problem(layer)
+        pins, why = _layer_pins(layer)
         if why is not None:
             return dict(base, reason=why)
-        base["shapes_set_aside"], extras = True, _layer_extras(layer)
+        base["shapes_set_aside"], extras, pin_enums = True, _layer_extras(layer), _tl_call(lambda: _pins_enums(layer))[0]
     existing = _tl_view(layer, True)
     base["existing_before"] = existing["elements"]
     if not _tl_ok(existing):
@@ -7058,11 +7386,12 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
               "top": sources[e["component"]]["box"]["top"] + e["y"], "bottom": sources[e["component"]]["box"]["bottom"] + e["y"]}
              for e in entries]
     others = _mm_others(w, ctx)     # v0.273
+    others_pins, own_pins = _pins_others(w, ctx), _pins_read(layer)     # v0.283, v0.284
     done, step = [], f"w.addLayer(flLayer({_TL_TEMP_NAME!r}))"
     try:
         if aside:
             step = "the shapes set aside"
-            _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done)
+            _aside_place(w, mod, working_name, entries, sources, existing, qt_cls, width_before, base, done, pins)
         else:
             w.addLayer(layer_cls(_TL_TEMP_NAME))
             done.append("temp_added")
@@ -7105,6 +7434,8 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
                 raise RuntimeError(f"the built components are not the list in order (first difference at position {wrong[0]}: "
                                    f"{built[wrong[0]].get('component_glyph')!r}, not {names[wrong[0]]!r})")
             done.append("order_checked")
+            brought = _pins_read(tl)["anchors"]      # v0.283: they go with the temporary layer (3411)
+            base["source_anchors_left_out"] = len(brought) if type(brought) is list else 0
             for i, e in enumerate(entries):
                 if not _trycomp_offset_ok(built[i].get("matrix"), e["x"], e["y"]):
                     step = f"shape.transform = QTransform(1, 0, 0, 1, x, y) on component {i}"
@@ -7133,7 +7464,8 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
         base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
     result = dict(base, steps_done=list(done))
     if "error" in result and done:
-        result["restore"] = (_aside_restore(w, working_name, existing, width_before, layers_before, auto_before) if aside
+        result["restore"] = (_aside_restore(w, working_name, existing, width_before, layers_before, auto_before,
+                                              _pins_restorer(w, working_name, mod, pins, pin_enums, done)) if aside
                              else _beside_restore(w, working_name, existing, width_before, layers_before))
     elif "error" not in result:
         width_now = _trycomp_width(w)
@@ -7180,9 +7512,11 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
         "glyph_count_unchanged": result["glyph_count_after"] == count_before,
     }
     if others is not None:
-        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx))
+        checks["other_masters_unchanged"] = _mm_others_same(others, _mm_others(w, ctx)) and _pins_others_same(others_pins, _pins_others(w, ctx))
     if aside:
-        checks["anchors_guides_hints_unchanged"] = wl2 is not None and _layer_extras(wl2) == extras
+        checks["anchors_guides_hints_unchanged"] = wl2 is not None and _layer_extras(wl2) == extras and _pins_equal(pins, _pins_read(wl2))
+    elif _pins_ok(own_pins):      # v0.284; unreadable ones are not refused here: the build runs on the temporary layer
+        checks["anchors_guides_unchanged"] = wl2 is not None and _pins_equal(own_pins, _pins_read(wl2))
     result["checks"] = checks
     result["existing_kept"] = checks["existing_kept"]
     result["placed"] = bool("error" not in result and all(v is True for v in checks.values()))
@@ -23399,7 +23733,7 @@ def _route(method, full_path, body=b""):
 
         if path == "/debug/trymmcomp":       # v0.275: several-masters research
             try:
-                return _build_response(200, debug_mm_comp(*[(query.get(k) or [""])[0] for k in ("stage", "target", "source", "go", "x", "y", "fail")]))
+                return _build_response(200, debug_mm_comp(*[(query.get(k) or [""])[0] for k in ("stage", "target", "source", "go", "x", "y", "fail", "pins", "how", "clean")]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

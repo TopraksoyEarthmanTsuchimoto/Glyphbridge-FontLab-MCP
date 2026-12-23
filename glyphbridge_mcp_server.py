@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.141)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.142)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.141"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.142"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -4197,6 +4197,7 @@ def write_glyph_component(name: str, component: str, x: Any = 0, y: Any = 0) -> 
                   "advance_width": _tidy_number(data.get("advance_width_after")) if isinstance(data.get("advance_width_after"), (int, float)) else None,
                   "note": _COMP_NOTE}
         _comp_placement(result, data)
+        _comp_anchor_field(result, data)
         _comp_width_fields(result, data, False)
         _add_guard_fields(result, data)
         _mark_modified(result, True)
@@ -4246,6 +4247,13 @@ _COMP_UNDERSCORE_NOTE = ("FontLab's recipe build of several glyphs reads a name 
                          "and b): it drops the glyph, or places the parts instead if they exist (seen live, 1234). Place such a glyph "
                          "with the single form (component, x and y); that was seen live into an empty glyph, not yet beside existing "
                          "content.")
+
+
+def _comp_anchor_field(result: dict, data: dict) -> None:
+    """v0.142: how many anchors of the component glyphs FontLab's build brought and the listener (0.283) left out; only when there were."""
+    n = data.get("source_anchors_left_out")
+    if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+        result["source_anchors_left_out"] = n
 
 
 def _comp_width_fields(result: dict, data: dict, with_cleanup: bool) -> None:
@@ -4323,6 +4331,7 @@ def _comp_beside_reply(data: dict, head: dict, n: int) -> dict:
                       note=_COMP_BESIDE_NOTE, timing=timing)
         if n > _COMP_SOFT_LIMIT:
             result["untested_size_note"] = _COMP_UNTESTED_NOTE
+        _comp_anchor_field(result, data)
         _comp_width_fields(result, data, False)
         _add_guard_fields(result, data)
         _mark_modified(result, True)
@@ -9142,8 +9151,10 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
       - every component glyph must exist and hold only plain contours (no component of its own, no Power Brush or other composite shape);
       - in a font with several masters the glyph needs one layer for each master (an empty glyph: listener 0.274; beside existing
         content: listener 0.277, and not beside a Power Brush or other composite shape);
-      - no ANCHORS or guides on the glyph's layer when the glyph is empty or the font has several masters (listener 0.277): FontLab's
-        build deletes the anchors. Tell the person which glyph was refused and why; older listeners delete them without saying so;
+      - ANCHORS and guides: the glyph's own stay as they are. The component glyph's anchors are NOT copied; source_anchors_left_out in
+        the reply counts those FontLab's build had brought, which can be fewer than the component glyphs hold (seen live with two): tell
+        the person, who can add in FontLab the ones the new glyph needs. (Listener 0.283; an older one
+        refuses a glyph with anchors or guides when it is empty or the font has several masters, or leaves the copied anchors in it;)
       - no scale, rotation, mirroring or placing by anchors; glyph names must not contain "+";
       - in the list form no component glyph name may contain an underscore ("_"): FontLab's recipe build of several glyphs reads it as
         a ligature of its parts and drops the glyph or places the parts instead (seen live). Place such a glyph with the single form.
@@ -9164,7 +9175,7 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
     the glyph count unchanged. The advance width is NOT changed: set it with set_glyph_width if the person wants one. The list form's
     reply gives timing in seconds.
 
-    A glyph that is NOT empty (placement: "temporary layer"; an empty one says "empty layer"): FontLab's build would replace what the
+    A glyph that is NOT empty (placement: "temporary layer"; an empty one says "empty layer", or "temporary layer" when it holds anchors or guides): FontLab's build would replace what the
     glyph holds (seen live), so within this one call the tool adds a temporary layer to the glyph, builds the components there, sets
     their offsets and source layers, adds them to the glyph's own layer after what it holds, and removes the temporary layer again.
     Success (placed: true, verified: true, existing_kept: true) means everything the glyph held before is unchanged and first, followed by
@@ -9175,7 +9186,7 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
     width back) and reads it again: restore.restored true means the glyph is confirmed as before and nothing was placed; otherwise the glyph may hold part of it or the temporary layer
     (see restore, layers_after, component_states, components_after).
 
-    If the re-read of an EMPTY glyph does NOT confirm it (placed: false), the glyph may hold part of it. In the list form placing stops at the first failure;
+    If the re-read of an EMPTY glyph (placement "empty layer") does NOT confirm it (placed: false), the glyph may hold part of it. In the list form placing stops at the first failure;
     then the automatic layer is switched off, the recipe cleared and the width written back (cleanup says what worked);
     component_states says for each entry: placed, at FontLab's position, left by the build, missing after the build, not reached or
     unknown, and components_after lists what the glyph holds. Nothing else is restored automatically. Tell the person which
