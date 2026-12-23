@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.128)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.133)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.128"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.133"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -3412,6 +3412,7 @@ def write_glyph_reorder(tool: str, name: str, expected_contours: Any, contours: 
                   "contour_indices": indices, "mismatches": [m for m in data.get("mismatches") or [] if isinstance(m, str)][:20],
                   "before": _move_view(data.get("before")), "after": _move_view(data.get("after")),
                   "agent_instruction": _REORDER_UNCONFIRMED_INSTRUCTION}
+        _add_several_shapes_fields(result, data)
         _add_guard_fields(result, data)
         if changed is True:
             _mark_modified(result, True)
@@ -3434,8 +3435,286 @@ def write_glyph_reorder(tool: str, name: str, expected_contours: Any, contours: 
                                "Edit > Undo was not tried.")
     else:
         result["undo_note"] = "Reversing the same contour again takes this back; Edit > Undo was not tried."
+    _add_several_shapes_fields(result, data)
     _add_guard_fields(result, data)
     _mark_modified(result, True)
+    return result
+
+
+# ---- v0.132: replace_contours (listener 0.262; the user's choices of 2026-12-23, research 3203-3210) ----
+_REPLACE_MIN_LISTENER = (0, 262)
+_REPLACE_LAG_NOTE = (
+    "FontLab's own sidebearing numbers for this glyph may still show the old values for a while; the contours are replaced, and the "
+    "values given here are computed from the glyph's nodes.")
+_REPLACE_UNDO_NOTE = ("To put the old contours back, call replace_contours again with undo_contours as contours, as long as those contours were "
+                      "not changed since. Keep this reply for that: in testing, FontLab's Edit > Undo offered nothing after other contour edits.")
+
+
+def _replace_turned(old: Any, new: Any) -> bool:
+    """True when a closed contour is now drawn the other way round (the sign of the area inside its nodes, control points included)."""
+    if not (isinstance(old, dict) and isinstance(new, dict)) or old.get("closed") is not True or new.get("closed") is not True:
+        return False
+    a, b = (_signed_area([(n["x"], n["y"]) for n in c["nodes"]]) for c in (old, new))
+    return a * b < 0
+
+
+def write_glyph_replace_contours(name: str, expected_contours: Any, contours: Any) -> dict:
+    clean = name.strip() if isinstance(name, str) else ""
+    if not clean:
+        raise ToolError("Glyph name must not be empty.")
+    if isinstance(expected_contours, bool) or not isinstance(expected_contours, int) or not (1 <= expected_contours <= _MOVE_INDEX_MAX):
+        raise ToolError(f"expected_contours must be a whole number from 1 to {_MOVE_INDEX_MAX}: the number of contours the glyph holds now, "
+                        "as get_glyph_outline reported it.")
+    keys = {"index", "node_count", "start", "points"}
+    shape = '{"index": n, "node_count": n, "start": {"x": x, "y": y}, "points": [...]} and, for an open contour, "closed": false'
+    most = min(expected_contours, _POLY_MAX_CONTOURS)
+    if not isinstance(contours, (list, tuple)) or not (1 <= len(contours) <= most):
+        raise ToolError(f"contours must be a list of 1 to {most} entries, one per contour to replace: {shape}.")
+    for i, e in enumerate(contours):
+        if not isinstance(e, dict) or not keys <= set(e) or set(e) - keys - {"closed"}:
+            raise ToolError(f"contours entry {i} must be an object with these keys: {shape}.")
+    checked = _check_removal_entries([{k: e[k] for k in ("index", "node_count", "start")} for e in contours], expected_contours)
+    for i, (entry, e) in enumerate(zip(checked, contours)):
+        try:
+            new = _check_path_contours([{"points": e["points"], "closed": e.get("closed", True)}])[0]
+        except ToolError as exc:
+            raise ToolError(f"contours entry {i}, the new outline: {str(exc).replace('contour 0: ', '', 1).replace('contour 0 point', 'point', 1).replace('contour 0', 'it', 1)}") from None
+        entry["points"] = new["points"] if isinstance(new, dict) else new
+        if isinstance(new, dict):
+            entry["closed"] = False
+    _require_listener(_REPLACE_MIN_LISTENER, "replace_contours")
+
+    data = _write_post("/glyph/contours/replace", {"name": clean, "expected_contours": expected_contours, "contours": checked})
+
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if data.get("found") is False:
+        raise ToolError(f"No glyph named '{clean}' was found.")
+    changed = data.get("changed")
+    rounded = _rounded_list(data.get("coordinates_rounded"))
+    indices = sorted(e["index"] for e in checked)
+    if not data.get("replaced"):
+        reason = data.get("reason") or "unknown reason"
+        if changed is not True and changed != "unknown":
+            raise _with_expand_offer(_refusal(clean, "nothing was replaced", reason), data)
+        result = {"name": clean, "replaced": False, "verified": False, "nodes_match": False, "changed": changed, "reason": reason,
+                  "contour_indices": indices, "coordinates_rounded": rounded,
+                  "mismatches": [m for m in data.get("mismatches") or [] if isinstance(m, str)][:20],
+                  "before": _move_view(data.get("before")), "after": _move_view(data.get("after")),
+                  "agent_instruction": _REORDER_UNCONFIRMED_INSTRUCTION}
+        _add_rounding_note(result)
+        _add_several_shapes_fields(result, data)
+        _add_guard_fields(result, data)
+        if changed is True:
+            _mark_modified(result, True)
+        else:
+            _note_change(sure=False)
+            result["font_modified"] = "unknown"
+            result["agent_instruction"] += " " + _SAVE_INSTRUCTION
+        return result
+
+    margins, after = data.get("margins"), data.get("after")
+    lsb, rsb, adv = (_margin_number(margins, k) for k in ("lsb", "rsb", "advance"))
+    box, why = _moved_extent(after)
+    olds = {o["index"]: o["contour"] for o in data.get("old_contours") or []}
+    turned = [ci for ci in indices if _replace_turned(olds.get(ci), after[ci])]
+    result = {"name": clean, "replaced": True, "verified": data.get("nodes_match") is True, "nodes_match": data.get("nodes_match") is True,
+              "contour_indices": indices, "coordinates_rounded": rounded, "undo_contours": data.get("undo_contours"),
+              "direction_changed": turned, "after": _move_view(after),
+              "left": None, "right": None, "advance_width": _tidy_number(adv), "ink_width": None,
+              "sidebearings_source": "computed from the re-read nodes (exact curve extents) and FontLab's advance width",
+              "fontlab_sidebearings": {"left": _tidy_number(lsb), "right": _tidy_number(rsb), "advance_width": _tidy_number(adv)},
+              "fontlab_sidebearings_current": "unknown",
+              "note": ("Each named contour has exactly the new outline, in its old place in the contour order; every other contour is unchanged. "
+                       "The advance width is unchanged; the left and right sidebearings follow the outline.")}
+    texts = []
+    if box is None:
+        result["sidebearings_note"] = f"The sidebearings could not be computed: {why}."
+    else:
+        result["left"], result["ink_width"] = _tidy_number(round(box[0], 4)), _tidy_number(round(box[1] - box[0], 4))
+        if adv is not None:
+            result["right"] = _tidy_number(round(adv - box[1], 4))
+        if lsb is not None and rsb is not None and adv is not None:
+            current = abs(lsb - box[0]) < _CURVE_BOX_TOLERANCE and abs((adv - rsb) - box[1]) < _CURVE_BOX_TOLERANCE
+            result["fontlab_sidebearings_current"] = current
+            if not current:
+                result["person_note"] = _REPLACE_LAG_NOTE
+                texts.append(_EDIT_NODES_LAG_INSTRUCTION)
+    if turned:
+        texts.append(f"Contour(s) {turned} now run the other way round than before (direction_changed). In a glyph with a counter that can fill the "
+                     "hole or cut one: unless it was meant, turn them with reverse_contours. When this call put old contours back "
+                     "(undo_contours), the old direction is back too: leave it.")
+    if texts:
+        result["agent_instruction"] = " ".join(texts)
+    _add_rounding_note(result)
+    _add_several_shapes_fields(result, data)
+    _add_guard_fields(result, data)
+    _mark_modified(result, True)
+    _add_undo_note(result, _REPLACE_UNDO_NOTE + (" The old outline had positions that are not whole units; they come back rounded."
+                                                 if data.get("old_rounded") is True else ""))
+    return result
+
+
+# ---- v0.129: insert_nodes and remove_nodes (listener 0.257; the user's choices of 2026-12-23, research 3127-3152) ----
+_EDIT_NODES_MIN_LISTENER = (0, 258)     # 0.257's fit could leave a handle far away
+_EDIT_NODES_MAX = 100
+_EDIT_NODES_LAG_NOTE = (
+    "FontLab's own sidebearing numbers for this glyph may still show the old values for a while; the outline itself is changed, and the "
+    "values given here are computed from its nodes.")
+_EDIT_NODES_LAG_INSTRUCTION = (
+    "FontLab's own sidebearings and ink box for this glyph have not caught up with the change yet (fontlab_sidebearings_current is false). "
+    "left, right and ink_width are computed from the re-read nodes. Tell the person person_note once, in plain words; give no steps to "
+    "refresh FontLab's display.")
+_INSERT_UNDO_NOTE = ("To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the "
+                     "first one. FontLab's Edit > Undo is not expected to offer it: it was greyed out after a removal in testing.")
+_REMOVE_UNDO_NOTE = ("No tool puts a removed node back exactly; removed_nodes lists where the removed nodes and handles were. In "
+                     "testing, FontLab's Edit > Undo was greyed out afterwards.")
+
+# v0.131: convert_segments and set_smooth (listener 0.260; the user's choice of 2026-12-23, research 3176-3184)
+_CONVERT_UNDO_NOTE = ("convert_segments takes this back: a line made a curve becomes the same line again. For a curve made a line, turn it into "
+                      "a curve again, then move its control points to handles_before with move_nodes, then make the nodes of no_longer_smooth "
+                      "smooth again with set_smooth. FontLab's Edit > Undo was greyed out after other node edits in testing.")
+_SMOOTH_UNDO_NOTE = ("To take this back, set the node to its old state with set_smooth, then move the control points listed in turned back to "
+                     "their from positions with move_nodes. FontLab's Edit > Undo was greyed out after other node edits in testing.")
+# tool: (route, the reply's success flag, the word in a refusal, the entry's own key, its form in messages, the oldest listener)
+_NODE_TOOLS = {
+    "insert_nodes": ("/glyph/nodes/insert", "inserted", "inserted", "fraction", ', "fraction": f}', _EDIT_NODES_MIN_LISTENER),
+    "remove_nodes": ("/glyph/nodes/remove", "removed", "removed", None, "}", _EDIT_NODES_MIN_LISTENER),
+    "convert_segments": ("/glyph/nodes/convert", "converted", "converted", "to", ', "to": "line" or "curve"}', (0, 260)),
+    "set_smooth": ("/glyph/nodes/smooth", "applied", "changed", "smooth", ', "smooth": true or false}', (0, 260)),
+}
+
+
+def write_glyph_nodes(tool: str, name: str, nodes: Any) -> dict:
+    """`tool`: a key of _NODE_TOOLS."""
+    route, flag, done, extra, tail, min_listener = _NODE_TOOLS[tool]
+    inserting = tool == "insert_nodes"
+    label = "segments" if tool == "convert_segments" else "nodes"
+    clean = name.strip() if isinstance(name, str) else ""
+    if not clean:
+        raise ToolError("Glyph name must not be empty.")
+    keys = {"contour", "node_count", "node", "at"} | ({extra} if extra and not inserting else set())     # fraction may be left out
+    shape = '{"contour": n, "node_count": n, "node": n, "at": {"x": x, "y": y}' + tail
+    if not isinstance(nodes, (list, tuple)) or not (1 <= len(nodes) <= _EDIT_NODES_MAX):
+        raise ToolError(f"{label} must be a list of 1 to {_EDIT_NODES_MAX} entries: {shape}.")
+    checked, seen = [], set()
+    for i, e in enumerate(nodes):
+        if not isinstance(e, dict) or not keys <= set(e) or set(e) - keys - ({"fraction"} if inserting else set()):
+            raise ToolError(f"{label} entry {i} must be an object with these keys: {shape}.")
+        for k in ("contour", "node_count", "node"):
+            if isinstance(e[k], bool) or not isinstance(e[k], int) or not (0 <= e[k] <= _MOVE_INDEX_MAX):
+                raise ToolError(f"{label} entry {i}: {k} must be a whole number from 0 to {_MOVE_INDEX_MAX}, as get_glyph_outline reported it.")
+        if e["node"] >= e["node_count"]:
+            raise ToolError(f"{label} entry {i}: node must be below node_count; it is the node's place in node_list, counted from 0.")
+        if (e["contour"], e["node"]) in seen:
+            raise ToolError(f"{label} entry {i}: contour {e['contour']} node {e['node']} is named twice"
+                            + ("; insert one node per segment in a call, then read the glyph again." if inserting else "."))
+        seen.add((e["contour"], e["node"]))
+        entry = {"contour": e["contour"], "node_count": e["node_count"], "node": e["node"], "at": _check_path_xy(e["at"], f"{label} entry {i} at")}
+        if inserting:
+            f = e.get("fraction", 0.5)
+            if isinstance(f, bool) or not isinstance(f, (int, float)) or not (0.01 <= f <= 0.99):
+                raise ToolError(f"{label} entry {i}: fraction must be a number from 0.01 to 0.99 (0.5, the middle, when left out).")
+            entry["fraction"] = f
+        elif tool == "convert_segments":
+            if e["to"] not in ("line", "curve"):
+                raise ToolError(f'{label} entry {i}: to must be "line" or "curve".')
+            entry["to"] = e["to"]
+        elif tool == "set_smooth":
+            if not isinstance(e["smooth"], bool):
+                raise ToolError(f"{label} entry {i}: smooth must be true or false.")
+            entry["smooth"] = e["smooth"]
+        checked.append(entry)
+    _require_listener(min_listener, tool)
+
+    data = _write_post(route, {"name": clean, "nodes": checked})
+
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if data.get("found") is False:
+        raise ToolError(f"No glyph named '{clean}' was found.")
+    changed = data.get("changed")
+    if not data.get(flag):
+        reason = data.get("reason") or "unknown reason"
+        if changed is not True and changed != "unknown":
+            raise _with_expand_offer(_refusal(clean, f"nothing was {done}", reason), data)
+        result = {"name": clean, flag: False, "verified": False, "nodes_match": False, "changed": changed, "reason": reason,
+                  "mismatches": [m for m in data.get("mismatches") or [] if isinstance(m, str)][:20],
+                  "before": _move_view(data.get("before")), "after": _move_view(data.get("after")),
+                  "agent_instruction": _REORDER_UNCONFIRMED_INSTRUCTION}
+        _add_several_shapes_fields(result, data)
+        _add_guard_fields(result, data)
+        if changed is True:
+            _mark_modified(result, True)
+        else:
+            _note_change(sure=False)
+            result["font_modified"] = "unknown"
+            result["agent_instruction"] += " " + _SAVE_INSTRUCTION
+        return result
+
+    margins, after = data.get("margins"), data.get("after")
+    lsb, rsb, adv = (_margin_number(margins, k) for k in ("lsb", "rsb", "advance"))
+    box, why = _moved_extent(after)
+    result = {"name": clean, flag: True, "verified": data.get("nodes_match") is True, "nodes_match": data.get("nodes_match") is True}
+    if inserting:
+        result["inserted_nodes"] = [{"contour": n.get("contour"), "node": n.get("node"), "x": _tidy_number(n.get("x")),
+                                     "y": _tidy_number(n.get("y")), "smooth": n.get("smooth")}
+                                    for n in data.get("inserted_nodes") or [] if isinstance(n, dict)]
+        result["note"] = ("Each node now sits on its old segment, and every node that was there before is unchanged. FontLab keeps whole "
+                          "units, so on a curve the new node and its handles can be up to a unit off the exact curve; after shows them as read.")
+    elif tool == "convert_segments":
+        xy = lambda p: {"x": _tidy_number(p[0]), "y": _tidy_number(p[1])}
+        result["converted_segments"] = [
+            {"contour": r.get("contour"), "node": r.get("node"), "to": r.get("to"), "start": xy(r["start"]), "end": xy(r["end"]),
+             **({"handles_before": [xy(p) for p in r.get("handles_before") or []], "largest_gap": _tidy_number(r.get("largest_gap"))}
+                if r.get("to") == "line" else {"handles": [dict(xy((h["x"], h["y"])), node=h["node"]) for h in r.get("handles") or []]})}
+            for r in data.get("converted_segments") or []]
+        result["no_longer_smooth"] = [dict(xy((r["x"], r["y"])), contour=r["contour"], node=r["node"]) for r in data.get("no_longer_smooth") or []]
+        result["note"] = ("converted_segments names each segment by its start node, numbered as before the call. A new curve still runs along "
+                          "the old line: handles are its two control points, numbered as in after, ready for move_nodes. For a new line, "
+                          "handles_before is where its control points were and largest_gap the largest distance between the old outline and "
+                          "the new one, in units. no_longer_smooth: nodes FontLab made corners, numbered as in after.")
+    elif tool == "set_smooth":
+        xy = lambda p: {"x": _tidy_number(p[0]), "y": _tidy_number(p[1])}
+        result["smooth_nodes"] = [
+            {"contour": r["contour"], "node": r["node"], "x": _tidy_number(r["x"]), "y": _tidy_number(r["y"]), "smooth": r["smooth"],
+             "turned": [{"node": t["node"], "from": xy(t["from"]), "to": xy(t["to"])} for t in r.get("turned") or []],
+             "largest_gap": _tidy_number(r.get("largest_gap"))} for r in data.get("smooth_nodes") or []]
+        result["note"] = ("turned lists the control points FontLab turned to make the node smooth; none for a node made a corner, or already in "
+                          "line. largest_gap: the largest distance in units between the curves beside that node before and after; a curve between "
+                          "two nodes of this call counts for both. Every other node is unchanged.")
+    else:
+        tidy = lambda rows: [{"node": n.get("node"), "x": _tidy_number(n.get("x")), "y": _tidy_number(n.get("y")), "kind": n.get("kind")}
+                             for n in rows or [] if isinstance(n, dict)]
+        result["removed_nodes"] = [{"contour": r.get("contour"), "node": r.get("node"), "left_in_its_place": r.get("edge"),
+                                    "largest_gap": _tidy_number(r.get("largest_gap")), "nodes": tidy(r.get("nodes")),
+                                    "handles_before": tidy(r.get("handles_before"))}
+                                   for r in data.get("removed_nodes") or [] if isinstance(r, dict)]
+        result["note"] = ("removed_nodes says what went, numbered as before the call. left_in_its_place: a line, or one curve whose two "
+                          "handles were computed to follow the old outline as closely as one curve can. largest_gap: the largest distance "
+                          "between the old outline and the new one, in units. Every other node is unchanged.")
+    result["after"] = _move_view(after)
+    result.update({"left": None, "right": None, "advance_width": _tidy_number(adv), "ink_width": None,
+                   "sidebearings_source": "computed from the re-read nodes (exact curve extents) and FontLab's advance width",
+                   "fontlab_sidebearings": {"left": _tidy_number(lsb), "right": _tidy_number(rsb), "advance_width": _tidy_number(adv)},
+                   "fontlab_sidebearings_current": "unknown"})
+    if box is None:
+        result["sidebearings_note"] = f"The sidebearings could not be computed: {why}."
+    else:
+        result["left"], result["ink_width"] = _tidy_number(round(box[0], 4)), _tidy_number(round(box[1] - box[0], 4))
+        if adv is not None:
+            result["right"] = _tidy_number(round(adv - box[1], 4))
+        if lsb is not None and rsb is not None and adv is not None:
+            current = abs(lsb - box[0]) < _CURVE_BOX_TOLERANCE and abs((adv - rsb) - box[1]) < _CURVE_BOX_TOLERANCE
+            result["fontlab_sidebearings_current"] = current
+            if not current:
+                result["person_note"] = _EDIT_NODES_LAG_NOTE
+                result["agent_instruction"] = _EDIT_NODES_LAG_INSTRUCTION
+    _add_several_shapes_fields(result, data)
+    _add_guard_fields(result, data)
+    _mark_modified(result, True)
+    _add_undo_note(result, {"insert_nodes": _INSERT_UNDO_NOTE, "remove_nodes": _REMOVE_UNDO_NOTE, "convert_segments": _CONVERT_UNDO_NOTE,
+                            "set_smooth": _SMOOTH_UNDO_NOTE}[tool])
     return result
 
 
@@ -8460,7 +8739,11 @@ def reverse_contours(name: str, expected_contours: int, contours: list[dict[str,
     with their segment. Reversing changes which areas FontLab fills when contours overlap or sit inside each other (in a cubic font an
     outer contour runs counterclockwise and a counter clockwise): reverse only what the person asked for, or ask first.
 
-    Refused, and nothing changes: a glyph of several shapes or with a component; a shape with an element transform; a Power Brush or other
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    Refused, and nothing changes: a glyph of components only; a component that is scaled, rotated or mirrored;
+    a shape with an element transform; a Power Brush or other
     composite shape; an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
 
     Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
@@ -8484,9 +8767,12 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
 
     No node moves and the direction stays; only where the contour begins changes. Refused, and nothing changes: an OPEN contour (its
-    start is one of its ends: reverse_contours swaps them); a control point as the new start; a glyph of several shapes or with a
-    component; a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with several masters; a
+    start is one of its ends: reverse_contours swaps them); a control point as the new start; a glyph of components only; a component that is scaled, rotated or mirrored;
+    a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with several masters; a
     contour with quadratic (off-curve) points.
+
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
 
     Success (reordered: true, verified: true) means every node was read back in the expected order and nothing else changed. To take it
     back, call again with the node given in old_start_nodes. Like every Glyphbridge tool this changes the font in FontLab's memory only
@@ -8495,6 +8781,193 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     """
     _note_client(ctx)
     return _with_font(write_glyph_reorder, "set_start_point", name, expected_contours, contours)
+
+
+@_tool()
+def replace_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Redraw contours of one glyph in the font currently open in FontLab 8: each contour you name gets a new outline, in its old place.
+
+    Every contour you do not name stays exactly as it is, and the contour order stays. Naming every contour redraws the whole glyph.
+    To end with more or fewer contours use add_contours or remove_contours as well.
+
+    Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and one entry per contour:
+      {"index": the contour's index, "node_count": its node_count now (control points included), "start": {"x", "y"} of its FIRST node
+       now, "points": the new outline}
+    "points" has draw_path's form: a list of points {"x", "y"} with optional "c1" / "c2" (both control points of the cubic segment that
+    ENDS at the point; on the first point they shape the closing segment) and "smooth". The first point becomes the start point.
+    Example, contour 1 of a glyph with 2 contours becomes a triangle:
+    expected_contours=2, contours=[{"index": 1, "node_count": 4, "start": {"x": 100, "y": 100},
+      "points": [{"x": 100, "y": 100}, {"x": 150, "y": 200}, {"x": 200, "y": 100}]}]
+    If anything does not match the glyph as it is now, the whole call is refused and NOTHING changes: read the glyph again.
+    Keep the contour's direction (get_glyph_outline's direction_computed): direction_changed in the reply lists contours that now run the
+    other way round; follow agent_instruction.
+
+    FontLab asks no question, so replace only what the person asked to have redrawn, or agreed to. A closed contour stays closed; for an
+    open contour add "closed": false (it stays open). RULE B (whole units): coordinates are rounded to the nearest whole unit, listed in
+    coordinates_rounded. A smooth point's two neighbours must lie on one straight line through it (within 2 degrees).
+
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    Refused, and nothing changes: a contour that could not be put back exactly (for example one with quadratic points or with fewer than
+    3 on-curve nodes): the reason says so, and remove_contours, which asks the person, with add_contours is the way; a glyph of
+    components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with
+    several masters.
+
+    Success (replaced: true, verified: true) means every node was read back as asked. left, right and ink_width are COMPUTED from the
+    re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_contours is the contours argument that
+    puts the old outlines back; tell the person undo_note once per conversation. Like every Glyphbridge tool this changes the font in
+    FontLab's memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call
+    finish_changes ONCE when the whole task package is finished. Needs listener 0.262.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_replace_contours, name, expected_contours, contours)
+
+
+@_tool()
+def insert_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Insert nodes into existing segments of one glyph in the font currently open in FontLab 8, keeping the shape.
+
+    Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names the segment by the on-curve node it STARTS at (the segment
+    runs from there to the next on-curve node; from the last on-curve node of a closed contour it runs back to the first):
+      {"contour": the contour's index, "node_count": its node_count (control points included), "node": the start node's place in
+       node_list, counted from 0 with control points counting, "at": {"x", "y"} of that node, "fraction": 0.01 to 0.99, how far along}
+    fraction is 0.5 when left out. On a line it is the share of the length (0.5 = the exact middle). On a curve it is the curve's own
+    parameter, so 0.5 is near the middle, not always exactly there. Example, a node in the middle of the first segment:
+    nodes=[{"contour": 0, "node_count": 6, "node": 0, "at": {"x": 0, "y": 0}, "fraction": 0.5}]
+    One node per segment and call: for a second one in the same segment, read the glyph again and call again.
+    If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
+
+    The shape stays, except for FontLab's rounding to whole units: on a curve the new node and its handles can be up to a unit off the
+    exact curve. inserted_nodes gives each new node as read back, with its place in node_list now and whether FontLab made it smooth
+    (on a curve it does, on a line not); after gives the whole outline. Node numbers after an inserted node have moved up: read them from after.
+
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    Refused, and nothing changes: a control point as the start; the last node of an open contour (no segment starts there); a segment so
+    short that the new node would land on its end; a glyph of components only; a component that is scaled, rotated or mirrored;
+    a shape with an element transform; a
+    Power Brush or other composite shape; an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
+
+    Success (inserted: true, verified: true) means every old node was read back unchanged and every new one where it belongs. left, right
+    and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note says
+    how to take an insert back: tell the person once per conversation. Like every Glyphbridge tool this changes the font in FontLab's
+    memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call
+    finish_changes ONCE when the whole task package is finished. Needs listener 0.258.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_nodes, "insert_nodes", name, nodes)
+
+
+@_tool()
+def remove_nodes(name: str, nodes: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Remove on-curve nodes of one glyph in the font currently open in FontLab 8, as FontLab's Backspace key does: the contour stays whole.
+
+    Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names one ON-CURVE node:
+      {"contour": the contour's index, "node_count": its node_count (control points included), "node": the node's place in node_list,
+       counted from 0 with control points counting, "at": {"x", "y"} of that node}
+    Example: nodes=[{"contour": 0, "node_count": 12, "node": 3, "at": {"x": 200, "y": 400}}]
+    If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
+
+    What is left in the node's place:
+      - between two lines: a line;
+      - beside a curve: ONE curve, its handles computed to follow the old outline as closely as one curve can (FontLab's Backspace
+        chooses slightly different handles);
+      - at a corner (not smooth) between a line and a curve: a line; the curve goes too, as with Backspace.
+    The shape CHANGES unless the node was redundant. removed_nodes gives for each node left_in_its_place and largest_gap, the largest
+    distance in units between the old outline and the new one: tell the person when it is large enough to see. FontLab asks no question,
+    so remove only nodes the person asked to remove, or agreed to.
+
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    Refused, and nothing changes: a control point; an end of an open contour; two neighbouring nodes in one call (one call each, reading
+    the glyph in between); a contour's start point with a curve beside it (set_start_point first); a removal that would leave a closed
+    contour fewer than 3 on-curve nodes, an open one fewer than 2 (remove_contours removes a whole contour); a glyph of components only; a component that is scaled, rotated or mirrored;
+    a shape with an element transform; a Power Brush or other composite shape; an empty glyph; a font with several
+    masters; a contour with quadratic (off-curve) points.
+
+    Success (removed: true, verified: true) means the outline was read back exactly as planned and every other node is unchanged. left,
+    right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). Tell
+    the person undo_note once per conversation: no tool puts a removed node back exactly. Like every Glyphbridge tool this changes the
+    font in FontLab's memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each
+    step: call finish_changes ONCE when the whole task package is finished. Needs listener 0.258.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_nodes, "remove_nodes", name, nodes)
+
+
+@_tool()
+def convert_segments(name: str, segments: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Turn straight segments of one glyph in the font currently open in FontLab 8 into curves, or curves into straight lines.
+
+    Read the glyph with get_glyph_outline FIRST. Each entry of `segments` names the segment by the on-curve node it STARTS at (the segment
+    runs from there to the next on-curve node; from the last on-curve node of a closed contour it runs back to the first):
+      {"contour": the contour's index, "node_count": its node_count (control points included), "node": the start node's place in
+       node_list, counted from 0 with control points counting, "at": {"x", "y"} of that node, "to": "curve" or "line"}
+    Example, the first segment into a curve: segments=[{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, "to": "curve"}]
+    If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
+
+    To a curve: FontLab puts two control points on the line, about a third from each end, so the shape stays the same (to whole units).
+    Bend it afterwards by moving them with move_nodes; converted_segments gives their places in node_list.
+    To a line: the two control points go and the shape CHANGES; largest_gap is the largest distance in units between the old outline and
+    the new one: tell the person when it is large enough to see. FontLab makes a smooth end of that segment a corner where the line does
+    not continue the curve beside it; no_longer_smooth lists such nodes: mention them.
+    Node numbers after a converted segment have moved: read them from after.
+
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    Refused, and nothing changes: a segment that already is what "to" asks for; a control point as the start; the last node of an open
+    contour (no segment starts there); a line too short for two control points; a closed contour of two nodes that would keep no curve;
+    a glyph of components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape; an empty
+    glyph; a font with several masters; a contour with quadratic (off-curve) points.
+
+    Success (converted: true, verified: true) means the outline was read back as planned and every other node is unchanged. left, right
+    and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note
+    says how to take it back: tell the person once per conversation. Like every Glyphbridge tool this changes the font in FontLab's
+    memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each step: call
+    finish_changes ONCE when the whole task package is finished. Needs listener 0.260.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_nodes, "convert_segments", name, segments)
+
+
+@_tool()
+def set_smooth(name: str, nodes: list[dict[str, Any]], ctx: Context | None = None) -> dict[str, Any]:
+    """Make on-curve nodes of one glyph in the font currently open in FontLab 8 smooth, or make smooth nodes corners.
+
+    Read the glyph with get_glyph_outline FIRST. Each entry of `nodes` names one ON-CURVE node:
+      {"contour": the contour's index, "node_count": its node_count (control points included), "node": the node's place in node_list,
+       counted from 0 with control points counting, "at": {"x", "y"} of that node, "smooth": true or false}
+    Example: nodes=[{"contour": 0, "node_count": 9, "node": 5, "at": {"x": 300, "y": 380}, "smooth": true}]
+    If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
+
+    Made smooth, the control points beside the node turn into one straight line through it, as FontLab does it, each keeping its distance
+    from the node:
+      - between two curves: BOTH control points turn, so both curves change a little;
+      - between a line and a curve: the curve's control point turns onto the extension of the line, and the line stays.
+    So the shape CHANGES unless they were in line already. smooth_nodes gives for each node the control points that turned and largest_gap,
+    the largest distance in units between the old outline and the new one: tell the person when it is large enough to see.
+    Made a corner, nothing moves: only the mark changes.
+
+    SEVERAL SHAPES (listener 0.264): a glyph may hold plain shapes and components moved by an offset; contours keep get_glyph_outline's
+    numbers across the whole glyph. A component's contour is refused: edit its source glyph. Every other shape is checked afterwards.
+
+    Refused, and nothing changes: a node that already is what "smooth" asks for; a node between two lines (FontLab keeps a corner there;
+    convert_segments turns a line into a curve); a control point; an end of an open contour made smooth; a neighbouring point on top of
+    the node; a glyph of components only; a component that is scaled, rotated or mirrored; a shape with an element transform; a Power Brush or other composite shape;
+    an empty glyph; a font with several masters; a contour with quadratic (off-curve) points.
+
+    Success (applied: true, verified: true) means the outline was read back with the mark set and nothing moved but the control points
+    beside these nodes. left, right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person
+    person_note once). undo_note says how to take it back: tell the person once per conversation. Like every Glyphbridge tool this changes
+    the font in FontLab's memory only and NEVER saves it: the person saves (File menu or SAVE_KEYS). Do not remind the person after each
+    step: call finish_changes ONCE when the whole task package is finished. Needs listener 0.260.
+    """
+    _note_client(ctx)
+    return _with_font(write_glyph_nodes, "set_smooth", name, nodes)
 
 
 @_tool()

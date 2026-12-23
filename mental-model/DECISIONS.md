@@ -256,8 +256,26 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **`remove_contours` may empty one plain shape among several; verified only if that shape is gone after the sync and every other shape and source is unchanged.** *Reason:* the one-shape rule (choice C, 2026-11-25) applied to several shapes; an emptied shape beside others was not seen before the build.
 - **A glyph of components only gets ONE new plain shape after them for `add_contours`** (research first: ED10 1849, 1850). *Reason:* the user's choice after the probe added such a shape without touching the components or their sources.
 - **Every edit also checks the other shapes (kind, source, offset, contour count) and every component's source glyph; a change there makes the call unverified, nothing restored.** *Reason:* the edit tools' rule of no automatic restore (2026-11-15), extended to the shapes a call must not touch.
-- *Reason for all:* the user's answers, one question at a time.
+- *Reason for all:* the user's answers, one question at a time. The same rules hold for the seven newer edit tools since 0.264 / 0.133.
 - **After MS (listener 0.216 / server 0.95): a component's contour is refused before any other check, naming the source glyph to edit instead; `add_contours` always reports in `shape` the shape that received the contours** (MS 1870, 1871). *Reason:* the stale-request advice sent the agent into a loop of reading and retrying, and the agent should never have to work out where its contours went; the user's choice A, 2026-11-26.
+
+### 2026-12-23: `replace_contours` (research 3203–3210; built listener 0.262 / server 0.132)
+
+- **The tool replaces only the contours the agent names; the others stay as they are, in their order.** *Reason:* the user's choice ("Named contours"), on the agent's recommendation: changing one contour does not mean sending the others again. Not chosen: always the whole outline.
+- **FontLab asks no question first.** *Reason:* the user's choice ("Don't ask"), on the agent's recommendation: the reply's `undo_contours` puts the old outline back.
+- **A contour that could not be put back exactly is refused, pointing to `remove_contours`, which asks; closed stays closed, open stays open; one plain shape, one master.** *Reason:* agent's choice, autonomous mode, not yet reviewed: it keeps the reason above true (0 of 71 contours of a real font refused).
+
+### 2026-12-23: `convert_segments` and `set_smooth` (research 3176–3184; built listener 0.260 / server 0.131)
+
+- **A corner between two curves made smooth turns both handles, as FontLab does.** *Reason:* the user's choice ("Turn both handles"), on the agent's recommendation: the change is shared between the two sides and matches FontLab. Not chosen: keep one handle, turn the other.
+- **Two tools; a segment named by its start node; what already is as asked is refused; the limits of `insert_nodes`; no question in FontLab.** *Reason:* agent's choice, autonomous mode, not yet reviewed: as the other node tools, and the tools themselves take each change back.
+
+### 2026-12-23: `insert_nodes` and `remove_nodes` (research 3127–3152; built listener 0.257 / server 0.129)
+
+- **A tool that removes a node keeps a curve in its place, as FontLab's Backspace does, not the straight edge that `removeNodesBetween` leaves.** *Reason:* the user's choice ("Keep a curve"), on the agent's recommendation: a designer expects Backspace's result, and a straight edge flattens a round shape (3137, 3142). Not chosen: the straight edge; refusing nodes beside curves for now.
+- **At a corner between a line and a curve it leaves a straight edge, as Backspace does (3147).** *Reason:* the user's choice ("Straight edge"), on the agent's recommendation: one curve cannot follow a sharp corner (about 24 units off on the shape computed). Not chosen: a curve in every case.
+- **No Yes/No question in FontLab before a removal; the reply lists what went.** *Reason:* the user's choice ("Don't ask"), on the agent's recommendation: a small, frequent edit, as `move_nodes`.
+- **The listener computes the handles by its own best fit, not FontLab's formula; one insert per segment and no neighbouring removals in a call; the limits of `reverse_contours`.** *Reason:* agent's choice, autonomous mode, not yet reviewed: FontLab's formula is not known and the own fit follows the old outline as closely (Round E); the rest is what the research saw.
 
 ### 2026-12-17: `reverse_contours` and `set_start_point` (research 3116–3120; built listener 0.253 / server 0.127)
 

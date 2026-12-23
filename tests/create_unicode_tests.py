@@ -4886,3 +4886,115 @@ print("69l descriptions             -> never save:", all("NEVER saves" in d for 
       "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d69), "| several masters refused:", all("several masters" in d for d in _d69))
 srv._call_listener, srv._call_listener_post = _save69
 print("69z version:", srv.SERVER_VERSION)
+
+# ================= v0.129: insert_nodes and remove_nodes =================
+print("\n==== v0.129 insert_nodes, remove_nodes ====")
+_save70 = (srv._call_listener, srv._call_listener_post)
+_N70 = {"contour": 0, "node_count": 6, "node": 1, "at": {"x": 400, "y": 0}}
+_A70 = [{"closed": True, "nodes": [{"x": float(x), "y": float(y), "kind": k, "smooth": s} for x, y, k, s in ((0, 0, "On", False), (400, 0, "On", False), (420, 40, "Curve", False),
+        (430, 100, "Curve", False), (430, 160, "On", True), (430, 220, "Curve", False), (420, 280, "Curve", False), (400, 320, "On", False), (0, 320, "On", False))]}]
+_OKI = {"open": True, "name": "a", "inserted": True, "changed": True, "nodes_match": True, "after": _A70, "inserted_nodes": [{"contour": 0, "node": 4, "x": 430.0, "y": 160.0, "smooth": True, "segment_from": 1}],
+        "margins": {"lsb": 0.0, "rsb": 70.0, "advance": 500.0}}
+_OKR = {"open": True, "name": "a", "removed": True, "changed": True, "nodes_match": True, "after": _A70, "margins": {"lsb": 0.0, "rsb": 60.0, "advance": 500.0},
+        "removed_nodes": [{"contour": 0, "node": 1, "edge": "curve", "largest_gap": 2.78, "nodes": [{"x": 400.0, "y": 0.0, "kind": "On", "smooth": False, "node": 1}], "handles_before": [{"x": 440.0, "y": 80.0, "kind": "Curve", "smooth": False, "node": 2}]}]}
+def c70(label, tool, nodes, reply=None, version="0.258", name="a", keys=("inserted", "removed", "verified", "changed", "inserted_nodes", "removed_nodes", "left", "right", "ink_width", "fontlab_sidebearings_current", "person_note", "undo_note", "font_modified")):
+    path = "/glyph/nodes/insert" if tool == "insert_nodes" else "/glyph/nodes/remove"
+    s9_reset(); S9["version"] = version; S9["post"][path] = reply; n = len(S9["posts"])
+    r = s9_try(lambda: srv.write_glyph_nodes(tool, name, nodes))
+    print(label, "->", {k: r[k] for k in keys if k in r} if isinstance(r, dict) else r, "| posts", len(S9["posts"]) - n, "|", fview(srv.finish_change_package()))
+    return r
+r = c70("70a insert                    ", "insert_nodes", [_N70], dict(_OKI)); print("70b sent, note               ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:], "|", r["note"], "| after", len(r["after"][0]["node_list"]))
+c70("70c insert, a given fraction  ", "insert_nodes", [dict(_N70, fraction=0.25)], dict(_OKI), keys=("inserted",)); print("70d sent                     ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:])
+r = c70("70e remove, FontLab lags      ", "remove_nodes", [_N70], dict(_OKR)); print("70f sent, note, instruction  ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:], "|", r["note"], "|", r["agent_instruction"][:120])
+for t in ("insert_nodes", "remove_nodes"):
+    c70(f"70g {t}, listener too old ", t, [_N70], dict(_OKI), version="0.257"); c70(f"70h {t}, no glyph name    ", t, [_N70], name=" ")
+    c70(f"70i {t}, no entries       ", t, []); c70(f"70j {t}, 101 entries      ", t, [_N70] * 101); c70(f"70k {t}, twice            ", t, [_N70, _N70])
+    c70(f"70l {t}, node = node_count", t, [dict(_N70, node=6)]); c70(f"70m {t}, a missing key    ", t, [{k: v for k, v in _N70.items() if k != "at"}])
+    c70(f"70n {t}, contour is true  ", t, [dict(_N70, contour=True)]); c70(f"70o {t}, at without y     ", t, [dict(_N70, at={"x": 1})])
+    flag = "inserted" if t == "insert_nodes" else "removed"
+    c70(f"70p {t}, refused          ", t, [_N70], {"open": True, flag: False, "changed": False, "reason": f"why: nothing was {flag}"})
+    c70(f"70q {t}, not confirmed    ", t, [_N70], {"open": True, flag: False, "changed": True, "reason": "differs", "mismatches": ["m"], "before": _A70, "after": _A70})
+    c70(f"70r {t}, unknown state    ", t, [_N70], {"open": True, flag: False, "changed": "unknown", "reason": "unreadable"})
+    c70(f"70s {t}, no font, no glyph", t, [_N70], {"open": False}); c70("                             ", t, [_N70], {"open": True, "found": False})
+c70("70t remove with a fraction    ", "remove_nodes", [dict(_N70, fraction=0.5)])
+for f in (0, 1, True, "0.5"): c70("70u insert, fraction %-9r" % (f,), "insert_nodes", [dict(_N70, fraction=f)])
+_d70 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in ("insert_nodes", "remove_nodes")]
+print("70v descriptions             -> never save:", all("NEVER saves" in d for d in _d70), "| needs 0.258:", all("Needs listener 0.258" in d for d in _d70), "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d70),
+      "| several masters refused:", all("several masters" in d for d in _d70), "| lengths", [len(getattr(srv, t).__doc__) < 4096 for t in ("insert_nodes", "remove_nodes")])
+srv._call_listener, srv._call_listener_post = _save70
+
+# ================= v0.131: convert_segments and set_smooth =================
+print("\n==== v0.131 convert_segments, set_smooth ====")
+_save71 = (srv._call_listener, srv._call_listener_post)
+_C71, _S71 = dict(_N70, to="line"), dict(_N70, smooth=True)
+_OKC = {"open": True, "name": "a", "converted": True, "changed": True, "nodes_match": True, "after": _A70, "margins": {"lsb": 0.0, "rsb": 70.0, "advance": 500.0},
+        "converted_segments": [{"contour": 0, "node": 1, "to": "line", "start": [400.0, 0.0], "end": [400.0, 320.0], "largest_gap": 30.0, "handles_before": [[440.0, 80.0], [440.0, 240.0]], "handles": []},
+                               {"contour": 0, "node": 0, "to": "curve", "start": [0.0, 0.0], "end": [400.0, 0.0], "largest_gap": 0.0, "handles_before": [], "handles": [{"node": 1, "x": 132.0, "y": 0.0}, {"node": 2, "x": 268.0, "y": 0.0}]}],
+        "no_longer_smooth": [{"contour": 0, "node": 3, "x": 400.0, "y": 0.0}]}
+_OKS = {"open": True, "name": "a", "applied": True, "changed": True, "nodes_match": True, "after": _A70, "margins": {"lsb": 0.0, "rsb": 60.0, "advance": 500.0},
+        "smooth_nodes": [{"contour": 0, "node": 1, "x": 400.0, "y": 0.0, "smooth": True, "turned": [{"node": 2, "from": [440.0, 80.0], "to": [489.0, 0.0]}], "largest_gap": 27.4}]}
+def c71(label, tool, nodes, reply=None, version="0.260", name="a", keys=("converted", "applied", "verified", "changed", "converted_segments", "no_longer_smooth", "smooth_nodes", "left", "right", "ink_width", "fontlab_sidebearings_current", "person_note", "undo_note", "font_modified")):
+    s9_reset(); S9["version"] = version; S9["post"]["/glyph/nodes/convert" if tool == "convert_segments" else "/glyph/nodes/smooth"] = reply; n = len(S9["posts"])
+    r = s9_try(lambda: srv.write_glyph_nodes(tool, name, nodes))
+    print(label, "->", {k: r[k] for k in keys if k in r} if isinstance(r, dict) else r, "| posts", len(S9["posts"]) - n, "|", fview(srv.finish_change_package()))
+    return r
+for t, e, ok, flag in (("convert_segments", _C71, _OKC, "converted"), ("set_smooth", _S71, _OKS, "applied")):
+    r = c71(f"71a {t}               ", t, [e], dict(ok)); print("71b sent, note               ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:], "|", r["note"], "| after", len(r["after"][0]["node_list"]))
+    c71(f"71c {t}, listener too old ", t, [e], dict(ok), version="0.259"); c71(f"71d {t}, no entries       ", t, []); c71(f"71e {t}, twice            ", t, [e, e])
+    c71(f"71f {t}, own key missing  ", t, [_N70]); c71(f"71g {t}, an extra key     ", t, [dict(e, fraction=0.5)]); c71(f"71h {t}, node = node_count", t, [dict(e, node=6)]); c71(f"71i {t}, at without y     ", t, [dict(e, at={"x": 1})])
+    for v in ("Line", 1, None): c71(f"71j {t}, value {v!r:6}   ", t, [dict(e, **{"to" if t == "convert_segments" else "smooth": v})])
+    c71(f"71k {t}, refused          ", t, [e], {"open": True, flag: False, "changed": False, "reason": "why"})
+    c71(f"71l {t}, not confirmed    ", t, [e], {"open": True, flag: False, "changed": True, "reason": "differs", "mismatches": ["m"], "before": _A70, "after": _A70})
+c71("71m to a curve, sent          ", "convert_segments", [dict(_C71, to="curve")], dict(_OKC), keys=("converted",)); print("71n                          ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:])
+c71("71o a corner, sent            ", "set_smooth", [dict(_S71, smooth=False)], dict(_OKS), keys=("applied",)); print("71p                          ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:])
+_d71 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in ("convert_segments", "set_smooth")]
+print("71v descriptions             -> never save:", all("NEVER saves" in d for d in _d71), "| needs 0.260:", all("Needs listener 0.260" in d for d in _d71), "| placeholder gone:", not any("SAVE_KEYS" in d for d in _d71),
+      "| several masters refused:", all("several masters" in d for d in _d71), "| lengths", [len(getattr(srv, t).__doc__) < 4096 for t in ("convert_segments", "set_smooth")])
+srv._call_listener, srv._call_listener_post = _save71
+
+# ================= v0.132: replace_contours =================
+print("\n==== v0.132 replace_contours ====")
+_save72 = (srv._call_listener, srv._call_listener_post)
+_n72 = lambda rows: [{"x": float(x), "y": float(y), "kind": k, "smooth": False} for x, y, k in rows]
+_OLD72 = {"closed": True, "nodes": _n72([(0, 0, "On"), (400, 0, "On"), (400, 320, "On"), (0, 320, "On")])}
+_NEW72 = {"closed": True, "nodes": _n72([(0, 0, "On"), (300, 0, "On"), (150, 250, "On")])}
+_CW72 = {"closed": True, "nodes": _NEW72["nodes"][::-1]}
+_E72 = {"index": 0, "node_count": 4, "start": {"x": 0, "y": 0}, "points": [{"x": 0, "y": 0}, {"x": 300, "y": 0}, {"x": 150, "y": 250}]}
+_U72 = [{"index": 0, "node_count": 3, "start": {"x": 0.0, "y": 0.0}, "points": [{"x": 0.0, "y": 0.0}, {"x": 400.0, "y": 0.0}, {"x": 400.0, "y": 320.0}, {"x": 0.0, "y": 320.0}]}]
+_OK72 = {"open": True, "name": "a", "replaced": True, "changed": True, "nodes_match": True, "after": [_NEW72], "old_contours": [{"index": 0, "contour": _OLD72}], "undo_contours": _U72, "old_rounded": False,
+         "coordinates_rounded": [], "margins": {"lsb": 0.0, "rsb": 200.0, "advance": 500.0}}
+def c72(label, contours, reply=None, version="0.262", name="a", expect=1, keys=("replaced", "verified", "changed", "contour_indices", "coordinates_rounded", "rounding_note", "undo_contours", "direction_changed", "left", "right", "ink_width", "fontlab_sidebearings_current", "person_note", "undo_note", "font_modified")):
+    s9_reset(); S9["version"] = version; S9["post"]["/glyph/contours/replace"] = reply; n = len(S9["posts"])
+    r = s9_try(lambda: srv.write_glyph_replace_contours(name, expect, contours))
+    print(label, "->", {k: r[k] for k in keys if k in r} if isinstance(r, dict) else r, "| posts", len(S9["posts"]) - n, "|", fview(srv.finish_change_package()))
+    return r
+_last72 = lambda: [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:]
+r = c72("72a replace                   ", [_E72], dict(_OK72)); print("72b sent, note               ->", _last72(), "|", r["note"], "| instruction", (r.get("agent_instruction") or "")[:60])
+r = c72("72c the other way, FontLab lags", [_E72], dict(_OK72, after=[_CW72], old_rounded=True, margins={"lsb": 0.0, "rsb": 100.0, "advance": 500.0})); print("72d instruction              ->", r["agent_instruction"])
+c72("72e an open contour, sent     ", [dict(_E72, points=_E72["points"][:2], closed=False)], dict(_OK72, after=[dict(_CW72, closed=False)], old_contours=[{"index": 0, "contour": dict(_OLD72, closed=False)}]), keys=("replaced", "direction_changed")); print("72f                          ->", _last72())
+c72("72g undo_contours is accepted ", _U72, dict(_OK72), keys=("replaced",)); print("72h                          ->", _last72()); c72("72i closed: true is accepted  ", [dict(_E72, closed=True)], dict(_OK72), keys=("replaced",))
+c72("72j listener too old          ", [_E72], dict(_OK72), version="0.261"); c72("72k no glyph name             ", [_E72], name=" "); c72("72l expected 0                ", [_E72], expect=0); c72("72m no entries                ", []); c72("72n two for one               ", [_E72, _E72])
+c72("72o twice                     ", [_E72, _E72], expect=2); c72("72p no points                 ", [{k: v for k, v in _E72.items() if k != "points"}]); c72("72q an extra key              ", [dict(_E72, shape=0)]); c72("72r index 1 of 1              ", [dict(_E72, index=1)])
+c72("72s two points                ", [dict(_E72, points=_E72["points"][:2])]); c72("72t c1 alone                  ", [dict(_E72, points=[dict(_E72["points"][0], c1={"x": 1, "y": 1})] + _E72["points"][1:])]); c72("72u points is text            ", [dict(_E72, points="abc")])
+c72("72v refused                   ", [_E72], {"open": True, "replaced": False, "changed": False, "reason": "why"}); c72("72w not confirmed             ", [_E72], {"open": True, "replaced": False, "changed": True, "reason": "differs", "mismatches": ["m"], "before": [_OLD72], "after": [_NEW72]})
+c72("72x unknown state             ", [_E72], {"open": True, "replaced": False, "changed": "unknown", "reason": "unreadable"}); c72("72y no font                   ", [_E72], {"open": False}); c72("72y no glyph                  ", [_E72], {"open": True, "found": False})
+_d72 = " ".join((srv.replace_contours.__doc__ or "").split())
+print("72z description              -> never saves:", "NEVER saves" in _d72, "| needs 0.262:", "Needs listener 0.262" in _d72, "| placeholder gone:", "SAVE_KEYS" not in _d72, "| several masters refused:", "several masters" in _d72, "| length", len(srv.replace_contours.__doc__) < 4096)
+srv._call_listener, srv._call_listener_post = _save72
+
+# ================= v0.133: several shapes in the newer edit tools =================
+print("\n==== v0.133 several shapes in the newer edit tools ====")
+_save73 = (srv._call_listener, srv._call_listener_post)
+_SV73 = {"edit_case": "several_shapes", "other_shapes_unchanged": True, "sources_unchanged": True}
+_K73 = ("verified", "edit_case", "other_shapes_unchanged", "sources_unchanged", "several_shapes_note")
+c71("73a convert_segments          ", "convert_segments", [_C71], dict(_OKC, **_SV73), keys=_K73); c71("73b set_smooth                ", "set_smooth", [_S71], dict(_OKS, **_SV73), keys=_K73)
+c70("73c insert_nodes              ", "insert_nodes", [_N70], dict(_OKI, **_SV73), keys=_K73); c72("73d replace_contours          ", [_E72], dict(_OK72, **_SV73), keys=_K73)
+c69("73e reverse_contours          ", "reverse_contours", _R69, dict(_OK69, **_SV73), keys=_K73); c71("73f one shape: no such fields ", "convert_segments", [_C71], dict(_OKC), keys=_K73)
+_BAD73 = {"open": True, "changed": True, "reason": "shape 0 changed", "mismatches": ["m"], "edit_case": "several_shapes", "other_shapes_unchanged": False, "sources_unchanged": True}
+c71("73g not confirmed, nodes      ", "set_smooth", [_S71], dict(_BAD73, applied=False), keys=_K73); c69("73h not confirmed, order      ", "reverse_contours", _R69, dict(_BAD73, reordered=False), keys=_K73); c72("73i not confirmed, replace    ", [_E72], dict(_BAD73, replaced=False), keys=_K73)
+_t73 = ("reverse_contours", "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "replace_contours")
+_d73 = [" ".join((getattr(srv, t).__doc__ or "").split()) for t in _t73]
+print("73j descriptions             -> several shapes:", all("SEVERAL SHAPES (listener 0.264)" in d for d in _d73), "| old refusal gone:", not any("several shapes or with a component" in d for d in _d73),
+      "| components only refused:", all("a glyph of components only" in d for d in _d73), "| lengths", all(len(getattr(srv, t).__doc__) < 4096 for t in _t73))
+srv._call_listener, srv._call_listener_post = _save73
+print("70z version:", srv.SERVER_VERSION)

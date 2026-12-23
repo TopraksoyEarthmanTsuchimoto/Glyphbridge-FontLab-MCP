@@ -234,3 +234,12 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* search the whole harness for the old boundary.
 - **Two sessions shared one working tree.** A second session announced the test number the first was holding, and corrected itself after reading CURRENT-STATUS; both edited the status and decision files.
   *Lesson:* reserve a test number in CURRENT-STATUS first, and re-read shared files before each edit.
+
+## Inserting and removing nodes (2026-12-23, 3127–3174)
+
+- **A fit called "best" had only been checked on easy shapes.** 0.257's fit matched every test shape, but on a real letter it had stopped early (3168); nothing said so, because the reply reported a small gap.
+  *Lesson:* test an optimiser on a case whose answer is known (an exact split must give its own handles back), and on a real outline, before calling its result the closest.
+- **A surviving mutation led to the worse fault.** Looking for a shape that needed a safety check turned up handles thousands of units away, in the released version too.
+  *Lesson:* do not wave a survivor through as harmless; search random input for a case that needs the line. A distance between two outlines is measured both ways.
+- **A rule fitted to the data afterwards failed its first prediction, three times** (the rounding chain 3140, the Schneider variant 3150, the corner explanation 3151).
+  *Lesson:* choosing among many variants finds one that fits by chance; only a prediction made before the next run counts.

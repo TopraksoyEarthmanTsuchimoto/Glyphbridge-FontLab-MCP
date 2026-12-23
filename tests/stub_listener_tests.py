@@ -10836,7 +10836,7 @@ print("2918 static scan of add_contours: forbidden call syntax:",
       "| after the addContour calls:", _srcac.index("sd.addContour(contour)") < _srcac.index("layer.addShape(new_shape)"))
 print("2918a route documented:", "POST /glyph/contours/add" in src, "| dispatched:", 'if path == "/glyph/contours/add":' in src, "| mark title:",
       ns["_MARK_TITLES"].get("add_contours"), "| guard kind full:", "add_contours" in ns["_GUARD_FULL_KINDS"], "| activity kind:", ns["_ACT_WRITES"].get("/glyph/contours/add"),
-      "| /glyph/path parses through the shared helper:", src.count("_route_path_contours(") == 3)
+      "| /glyph/path parses through the shared helper:", src.count("_route_path_contours(") == 4)     # v0.262: replace_contours calls it too
 _ok_add = {"open": True, "added": True, "nodes_match": True, "changed": True, "synced_with_fontlab": True}
 for tag, code, reply in (("2918b log, added              ", 200, _ok_add), ("2918c log, added, not synced  ", 200, dict(_ok_add, synced_with_fontlab=False)),
                          ("2918d log, refused            ", 200, {"open": True, "added": False, "reason": "the glyph holds 2 contour(s), not the expected 1"}),
@@ -10991,14 +10991,27 @@ GRID_CALLS = {"draw_polygon": ("/glyph/polygon", "drawn", lambda n, nc=1, case="
                                                                                                      "contours": [E(0, 4, 0, 0)]}),
               "set_start_point": ("/glyph/contours/start", "reordered", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
                                                                                                   "contours": [dict(E(0, 4, 0, 0), node=2, at={"x": 400, "y": 300})]}),
+              "insert_nodes": ("/glyph/nodes/insert", "inserted", lambda n, nc=1, case="": {"name": "cpp1", "nodes": [{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, "fraction": 0.5}]}),
+              "remove_nodes": ("/glyph/nodes/remove", "removed", lambda n, nc=1, case="": {"name": "cpp1", "nodes": [{"contour": 0, "node_count": 4, "node": 1, "at": {"x": 400, "y": 0}}]}),
+              "replace_contours": ("/glyph/contours/replace", "replaced", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
+                                                                                                    "contours": [dict(E(0, 4, 0, 0), points=SQ_IN)]}),
+              "convert_segments": ("/glyph/nodes/convert", "converted", lambda n, nc=1, case="": {"name": "cpp1", "nodes": [{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, "to": "curve"}]}),
+              "set_smooth": ("/glyph/nodes/smooth", "applied", lambda n, nc=1, case="": {"name": "cpp1", "nodes": [{"contour": 0, "node_count": 4, "node": 1, "at": {"x": 400, "y": 0}, "smooth": False}]}),
               "add_component": ("/glyph/component", "placed", lambda n, nc=1, case="": PB0),
               "remove_component": ("/glyph/component/remove", "removed", lambda n, nc=1, case="": {"name": "cpp1", "index": n, "component": "cppsrc", "x": 0, "y": 0})}
 print("grid tools match the table:", sorted(GRID_CALLS) == sorted(ns["_EDIT_ACCEPTS"]), "| cases match:", tuple(GRID_CASES) == ns["_EDIT_CASES"])
 grid_departures = []
+def _grid_smooth(shapes): shapes[0]._contours[0].rows[1]["smooth"] = True; return shapes     # a node that can become a corner
+# v0.257: the plain contour fake of the grid learns the calls of insert_nodes and remove_nodes, for a square only
+TEContour.getT = lambda s, node: float(next(i for i, r in enumerate(s.rows) if r is node._r)); TEContour.paramT1 = property(lambda s: float(len(s.rows)))
+TEContour.insertNodeTo = lambda s, t: s.rows.insert(int(t) + 1, P81Row(x=(s.rows[int(t)]["x"] + s.rows[int(t) + 1]["x"]) / 2, y=(s.rows[int(t)]["y"] + s.rows[int(t) + 1]["y"]) / 2, on=True, smooth=False))
+TEContour.removeAt = lambda s, i: s.rows.pop(i)
+TEContour.assign = lambda s, o: setattr(s, "rows", [P81Row(r) for r in o.rows])     # v0.262
 for tool, (route, flag, body) in GRID_CALLS.items():
     cells = []
     for case, shapes in GRID_CASES.items():
         made = (lambda s=shapes: s() + [_tc_comp("cppsrc")]) if tool == "remove_component" else shapes
+        if tool == "set_smooth" and case in ("one_plain_shape", "several_shapes", "shape_transform"): made = lambda s=shapes: _grid_smooth(s())     # v0.260
         n = len(shapes())
         nc = sum(len(sh._contours) for sh in shapes())
         tls(made, mode=dict({"build_names_layer": 1, "add_activates": 1}, **({"sync_drops_empty": 1} if tool == "remove_contours" else {}),
@@ -11015,6 +11028,7 @@ for tool, (route, flag, body) in GRID_CALLS.items():
             grid_departures.append((tool, case, cell, str(d.get("reason") or d.get("error"))[:110]))
     print(f"{tool:17s}:", " ".join(cells))
 print("departures from _EDIT_ACCEPTS:", grid_departures)
+for _a in ("getT", "paramT1", "insertNodeTo", "removeAt", "assign"): delattr(TEContour, _a)
 print("2920 spies over the grid:", TC_FORBIDDEN)
 
 # ---- v0.212: the several-shapes refusal of the three edit tools says how many of the shapes are components (RX4 1791).
@@ -14747,7 +14761,7 @@ te("3307c reverse without contour      ", QE + "stage=reverse&name=edpa&go=yes")
 te("3307d setstart node 0              ", SS + "&node=0&go=yes")
 te("3307e setstart without node        ", SS + "&go=yes")
 te("3307f refresh refused              ", RV + "&refresh=layer.update&go=yes")
-te("3307g shape refused                ", RV + "&shape=0&go=yes")
+te("3307g shape refused                ", RV + "&shape=20&go=yes")     # v0.263: shape 0 to 19 is accepted now
 te_setup(); d = te("3308 reverse                     ", RV + "&go=yes", keys=_ro_keys)
 print("3308a  after                    :", te_outline(d, "after"))
 te_setup(mode={"reverse_keeps_start": 1}); te("3309 reverse keeping the start   ", RV + "&go=yes", keys=_ro_keys)
@@ -14810,6 +14824,673 @@ if _r3_tx is None: del TEShape.transform
 else: TEShape.transform = _r3_tx
 print("3336 closed, open, start order  :", ns["_reorder_want"](list("abcd"), True), ns["_reorder_want"](list("abcd"), False), ns["_reorder_want"](list("abcd"), True, 2))
 for _m, _a, _v in _r3_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.255: /debug/tryedit stage=tmap, insertnode, removenode and removebetween =================
+print("\n==== v0.255 /debug/tryedit tmap, insertnode, removenode, removebetween ====")
+# The fakes' t (one unit per segment, 0 at the start node) and what removeNodesBetween leaves are ASSUMPTIONS of the stub, not FontLab facts.
+_nn_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+def _nn_ons(c): return [i for i, r in enumerate(c.rows) if r["on"]]
+def _nn_row(x, y, on=True, smooth=False): return P81Row(x=float(x), y=float(y), on=on, smooth=smooth)
+class NNContour(TEContour):
+    paramT0 = 0.0
+    def nodesCount(s):     # count_off: the count read just before the call disagrees with the outline read earlier
+        f, names = sys._getframe(1), set()
+        while f is not None: names.add(f.f_code.co_name); f = f.f_back
+        return len(s.rows) + (1 if TE["mode"].get("count_off") and "debug_try_edit" in names and not names & {"_tryedit_snapshot", "_tryshape_modern_state"} else 0)
+    @property
+    def paramT1(s): return "n/a" if TE["mode"].get("t1_unreadable") else float(len(_nn_ons(s)) - (0 if s._closed else 1))
+    def getT(s, node):
+        if TE["mode"].get("gett_raises"): raise RuntimeError("getT boom")
+        return float(_nn_ons(s).index(next(i for i, r in enumerate(s.rows) if r is node._r)))
+    def convertTtoEx(s, t): return t * 10.0
+    def findNearest(s, p):
+        TE["calls"].append(("findNearest", p.x(), p.y()) if callable(getattr(p, "x", None)) else ("findNearest", p.x, p.y))
+        if TE["mode"].get("near_moves"): s.rows[0]["x"] += 1.0
+        return None if TE["mode"].get("near_none") else (0.5, 0.0)
+    def insertNodeTo(s, t):
+        TE["calls"].append(("insertNodeTo", t))
+        m = TE["mode"]
+        if m.get("insert_raises"): raise RuntimeError("insertNodeTo boom")
+        if m.get("insert_noop"): return None
+        ons, k = _nn_ons(s), int(t); f = t - k + m.get("insert_shift", 0.0)
+        a, n = ons[k], len(s.rows); b = ons[(k + 1) % len(ons)]
+        idx = [(a + j) % n for j in range((b - a) % n + 1)]
+        P = [(s.rows[j]["x"], s.rows[j]["y"]) for j in idx]
+        mix = lambda u, v: (u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f)
+        if len(P) == 2: new = [(mix(P[0], P[1]), True)]
+        else:
+            q = [mix(P[j], P[j + 1]) for j in range(3)]; r = [mix(q[0], q[1]), mix(q[1], q[2])]
+            new = [(q[0], False), (r[0], False), (mix(r[0], r[1]), True), (r[1], False), (q[2], False)]
+        rnd = (lambda v: float(int(v + 0.5))) if m.get("insert_rounds") else (lambda v: v)
+        made = [_nn_row(rnd(p[0]), rnd(p[1]), on, on and len(P) == 4) for p, on in new]
+        s.rows = s.rows[:a + 1] + made + s.rows[a + 1 + len(P) - 2:]
+        if m.get("insert_unsmooths"):
+            for r in s.rows: r["smooth"] = not r["smooth"] if r not in made and r["on"] else r["smooth"]
+        return TENode(s, made[0])
+    def removeAt(s, i):
+        TE["calls"].append(("removeAt", i))
+        if TE["mode"].get("remove_raises"): raise RuntimeError("removeAt boom")
+        s.rows = s.rows[:i] + s.rows[i + (2 if TE["mode"].get("remove_two") else 1):]
+    def removeNodesBetween(s, a, b):
+        m = TE["mode"]
+        p, q = (next(i for i, r in enumerate(s.rows) if r is x._r) for x in (a, b)); n = len(s.rows)
+        TE["calls"].append(("removeNodesBetween", p, q))
+        if m.get("between_noop"): return
+        gap = [s.rows[(p + k) % n] for k in range(1, (q - p) % n)]
+        keep = {"outer": [gap[0], gap[-1]], "new": [_nn_row(1, 2, False), _nn_row(3, 4, False)], "one": [gap[0]]}.get(m.get("between"), [])
+        rest = [s.rows[(q + k) % n] for k in range((p - q) % n + 1)]
+        if m.get("ends_too"): rest = rest[1:-1]
+        s.rows = rest + keep
+        if not m.get("between_turns") and s.rows and p < q: s.rows = [r for r in s.rows[len(rest) - p - 1:] + s.rows[:len(rest) - p - 1]]
+        if m.get("break_after"): TE["broken"] = True
+def nn_contour(rows, closed=True):
+    c = NNContour([]); c.rows = [_nn_row(*r) for r in rows]; c._closed = closed; return c
+NN_D = [(0, 0), (400, 0), (440, 80, False), (440, 240, False), (400, 320), (0, 320)]     # a D: line, cubic, line, closing line
+NN_F = [(0, 0), (400, 0), (450, 100, False), (400, 250, False), (300, 300), (50, 200)]     # its split at the middle has fractions
+NN_P = [(0, 0), (400, 0), (400, 300), (200, 400), (0, 300)]
+NN_C = [(800, 300, True, True), (800, 355, False), (755, 400, False), (700, 400, True, True), (645, 400, False), (600, 355, False),
+        (600, 300, True, True), (600, 245, False), (645, 200, False), (700, 200, True, True), (755, 200, False), (800, 245, False)]     # a closing cubic
+NN_Q = [(0, 0), (100, 50, False), (200, 0), (200, 200), (0, 200)]     # one handle alone in a segment
+def nn_setup(mode=None, **kw):
+    te_setup(mode=mode, **kw); _fm.flContour = NNContour
+    for g, rows, closed in (("edpD", NN_D, True), ("edpF", NN_F, True), ("edpP", NN_P, True), ("edpC", NN_C, True), ("edpQ", NN_Q, True),
+                            ("edpO", NN_D, False), ("edpT", NN_P[:3], True)):
+        TS[g] = TsGlyph(g, [TsLayer(1, 4)]); P72["layers"][g] = TELayer("test_font", [TEShape([nn_contour(rows, closed)])])
+NK = ("edited", "changed", "outcome", "new_node", "new_node_smooth", "max_deviation", "segment_t", "between", "returned", "mismatches", "smooth_changed",
+      "side_effect_detected", "synced_before_read", "error", "calls_so_far")
+def nq(stage, name, node, more="", contour=0): return QE + f"stage={stage}&name={name}&contour={contour}&node={node}{more}&go=yes"
+def nn(tag, mode, path, keys=NK, after=True):
+    nn_setup(mode=mode); d = te(tag, path, keys=keys)
+    if after and "after" in d: print("      after:", te_outline(d, "after"))
+    return d
+for _st in ("tmap", "insertnode", "removenode", "removebetween"):
+    nn_setup(); te("3337 %-28s" % (_st + " without go"), nq(_st, "edpD", 1, "&t=1.5" if _st == "insertnode" else "").replace("&go=yes", ""))
+    nn_setup(); te("3338 %-28s" % (_st + " without node"), QE + f"stage={_st}&name=edpD&contour=0&go=yes")
+    nn_setup(); te("3339 %-28s" % (_st + " refresh, shape, kind"), nq(_st, "edpD", 1, "&refresh=layer.update")); te("", nq(_st, "edpD", 1, "&shape=20")); te("", nq(_st, "edpD", 1, "&kind=open"))
+    nn_setup(); te("3340 %-28s" % (_st + " contour 1 of 1"), nq(_st, "edpD", 1, "&t=1.5" if _st == "insertnode" else "", contour=1))
+    nn_setup(); te("3341 %-28s" % (_st + " on a handle"), nq(_st, "edpD", 2, "&t=1.5" if _st == "insertnode" else ""))
+    nn_setup(count=2); te("3342 %-28s" % (_st + " two fonts"), nq(_st, "edpD", 1, "&t=1.5" if _st == "insertnode" else ""))
+for _t in ("", "&t=", "&t=-1", "&t=1e3", "&t=nan", "&t=1.1234567"):
+    nn_setup(); te("3343 insertnode %-14s" % (_t or "no t"), nq("insertnode", "edpD", 1, _t))
+nn_setup(); te("3344 t for another stage         ", nq("removenode", "edpP", 3, "&t=1")); te("3345 mark for tmap               ", nq("tmap", "edpD", 1, "&mark=no"))
+TK = ("tmap", "changed", "side_effect_detected", "error", "synced_before_read")
+nn("3346 tmap, a line               ", None, nq("tmap", "edpD", 0), TK)
+nn("3347 tmap, the cubic            ", None, nq("tmap", "edpD", 1), TK)
+nn("3348 tmap, the closing line     ", None, nq("tmap", "edpD", 5), TK)
+nn("3349 tmap, findNearest None     ", {"near_none": 1}, nq("tmap", "edpD", 0), TK)
+nn("3350 tmap, getT raises          ", {"gett_raises": 1}, nq("tmap", "edpD", 0), TK)
+nn("3351 tmap, a read that moves    ", {"near_moves": 1}, nq("tmap", "edpD", 0), TK)
+nn("3352 insert, the bottom line    ", None, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3353 insert, the cubic          ", None, nq("insertnode", "edpD", 1, "&t=1.5"))
+nn("3354 insert, the closing line   ", None, nq("insertnode", "edpD", 5, "&t=3.5"))
+nn("3355 insert, the closing cubic  ", None, nq("insertnode", "edpC", 9, "&t=3.5"))
+nn("3356 insert, fractions kept     ", None, nq("insertnode", "edpF", 1, "&t=1.5"))
+nn("3357 insert, fractions rounded  ", {"insert_rounds": 1}, nq("insertnode", "edpF", 1, "&t=1.5"))
+nn("3358 insert, another place      ", {"insert_shift": 0.25}, nq("insertnode", "edpD", 1, "&t=1.5"))
+nn("3358a insert, whole units, far off", {"insert_shift": 0.25}, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3358b insert, 0.4 off, a fraction ", {"insert_shift": 0.001}, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3358c the node count disagrees    ", {"count_off": 1}, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3359 insert, nothing happens    ", {"insert_noop": 1}, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3360 insert raises              ", {"insert_raises": 1}, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3361 insert, old smooth changed ", {"insert_unsmooths": 1}, nq("insertnode", "edpD", 0, "&t=0.5"))
+for _t in ("1", "2", "2.5", "0.5"): nn("3362 t %-4s outside segment 1    " % _t, None, nq("insertnode", "edpD", 1, "&t=" + _t))
+nn("3363 getT unreadable            ", {"gett_raises": 1}, nq("insertnode", "edpD", 0, "&t=0.5"))
+nn("3364 paramT1 unreadable, closing", {"t1_unreadable": 1}, nq("insertnode", "edpD", 5, "&t=3.5"))
+nn("3365 a lone handle              ", None, nq("insertnode", "edpQ", 0, "&t=0.5"))
+nn("3366 open: middle segment       ", None, nq("insertnode", "edpO", 1, "&t=1.5"))
+nn("3367 open: no segment at the end", None, nq("insertnode", "edpO", 5, "&t=2.5"))
+nn("3368 remove a corner            ", None, nq("removenode", "edpP", 3))
+nn("3369 remove node 0              ", None, nq("removenode", "edpP", 0))
+nn("3370 remove, handle after       ", None, nq("removenode", "edpD", 1))
+nn("3371 remove, handle before      ", None, nq("removenode", "edpD", 4))
+nn("3372 remove takes two           ", {"remove_two": 1}, nq("removenode", "edpP", 2))
+nn("3373 remove raises              ", {"remove_raises": 1}, nq("removenode", "edpP", 3))
+for _st in ("removenode", "removebetween"):
+    nn("3374 %-14s of a triangle  " % _st, None, nq(_st, "edpT", 1)); nn("3375 %-14s an open end    " % _st, None, nq(_st, "edpO", 0))
+nn("3376 between, straight          ", None, nq("removebetween", "edpP", 3))
+nn("3377 between, around node 0     ", None, nq("removebetween", "edpP", 0))
+nn("3378 between, ends removed too  ", {"ends_too": 1}, nq("removebetween", "edpP", 3))
+nn("3379 between, nothing happens   ", {"between_noop": 1}, nq("removebetween", "edpP", 3))
+nn("3380 between, curve to straight ", None, nq("removebetween", "edpC", 3))
+nn("3381 between, outer handles kept", {"between": "outer"}, nq("removebetween", "edpC", 3))
+nn("3382 between, new handles       ", {"between": "new"}, nq("removebetween", "edpC", 3))
+nn("3383 between, one handle left   ", {"between": "one"}, nq("removebetween", "edpC", 3))
+nn("3384 between, start node moved  ", {"between": "outer", "between_turns": 1}, nq("removebetween", "edpC", 3))
+nn("3385 between, then unreadable   ", {"break_after": 1}, nq("removebetween", "edpP", 3))
+nn("3386 between, mark=no           ", None, nq("removebetween", "edpP", 3, "&mark=no"))
+nn_setup(); ns["_TRYEDIT"]["calls"] = ns["_TRYEDIT_MAX"]; te("3387 the cap covers tmap         ", nq("tmap", "edpD", 0))
+_nn_src = src[src.index("def _tryedit_t("):src.index("# /debug/tryexpand (v0.218)")]
+print("3388 calls on the contour       :", {k: _nn_src.count("target." + k + "(") for k in ("insertNodeTo", "removeAt", "removeNodesBetween")},
+      "| left out:", [k for k in ("insertSafeNodeTo(", ".simplify(", ".improve(", "target.insert(") if k in _nn_src], "| forbidden:", TE["forbidden"], sorted(set(TE_ALL_FORBIDDEN)))
+for _m, _a, _v in _nn_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.256: /debug/tryedit stage=removekeep and stage=removeraw =================
+print("\n==== v0.256 /debug/tryedit removekeep, removeraw ====")
+# What removeAt / removeOne leave beside a curve is not known: the fakes take only the node away, or do what a mode says.
+_nk_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+def _nk_remove_one(s, node):
+    TE["calls"].append("removeOne")
+    i = next(i for i, r in enumerate(s.rows) if r is node._r)
+    if TE["mode"].get("one_clean"):     # node and its handles, a straight edge
+        s.rows = [r for k, r in enumerate(s.rows) if not (r is node._r or (not r["on"] and min((k - i) % len(s.rows), (i - k) % len(s.rows)) <= 2))]
+    else: s.rows = s.rows[:i] + s.rows[i + 1:]
+NNContour.removeOne = _nk_remove_one
+NNK = NK + ("plan",)
+H = "&x1=800&y1=563&x2=600&y2=563"
+_nk_line = [(0, 0), (100, 50, False), (200, 50, False), (300, 0), (300, 200), (0, 200)]     # curve, then a line, at node 3
+def nk_setup(mode=None): nn_setup(mode=mode); P72["layers"]["edpL"] = TELayer("test_font", [TEShape([nn_contour(_nk_line)])]); TS["edpL"] = TsGlyph("edpL", [TsLayer(1, 4)])
+def nk(tag, mode, path):
+    nk_setup(mode); d = te(tag, path, keys=NNK)
+    if "after" in d: print("      after:", te_outline(d, "after"))
+nk("3389 keep without go              ", None, nq("removekeep", "edpC", 3, H).replace("&go=yes", ""))
+nk("3390 raw without go               ", None, nq("removeraw", "edpC", 3, "&how=at").replace("&go=yes", ""))
+for _h in ("&x1=1&y1=2&x2=3", "&x1=1&y1=2&x2=3&y2=1.5", "&x1=1&y1=2&x2=3&y2=20001"): nk("3391 keep, handles %-20s" % _h[-9:], None, nq("removekeep", "edpC", 3, _h))
+nk("3392 handles for another stage    ", None, nq("removenode", "edpP", 3, "&x1=1"))
+for _h in ("", "&how=both"): nk("3393 raw, how %-9s           " % (_h or "missing"), None, nq("removeraw", "edpC", 3, _h))
+nk("3394 how for another stage        ", None, nq("removenode", "edpP", 3, "&how=at"))
+nk("3395 keep, curve and curve        ", None, nq("removekeep", "edpC", 3, H))
+nk("3396 keep, around node 0          ", None, nq("removekeep", "edpC", 0, "&x1=963&y1=200&x2=963&y2=400"))
+nk("3397 keep, line then curve        ", None, nq("removekeep", "edpD", 1, "&x1=300&y1=0&x2=440&y2=240"))
+nk("3398 keep, curve then line        ", None, nq("removekeep", "edpL", 3, "&x1=100&y1=60&x2=300&y2=60"))
+for _st, _m in (("removekeep", H), ("removeraw", "&how=one")):
+    nk("3399 %-10s straight corner   " % _st, None, nq(_st, "edpP", 3, _m)); nk("3400 %-10s a lone handle     " % _st, None, nq(_st, "edpQ", 2, _m))
+    nk("3400a %-10s a lone handle after" % _st, None, nq(_st, "edpQ", 0, _m))
+    nk("3401 %-10s on a handle       " % _st, None, nq(_st, "edpC", 1, _m)); nk("3402 %-10s an open end       " % _st, None, nq(_st, "edpO", 0, _m))
+nk("3403 keep, a handle does not move ", {"move_ignored": 1}, nq("removekeep", "edpC", 3, "&x1=810&y1=563&x2=590&y2=563"))
+nk("3404 keep, setting x raises       ", {"set_raises": 1}, nq("removekeep", "edpC", 3, H))
+nk("3405 keep, nothing removed        ", {"between_noop": 1}, nq("removekeep", "edpC", 3, H))
+nk("3406 keep, the ends go too        ", {"ends_too": 1}, nq("removekeep", "edpC", 3, H))
+nk("3407 raw at, handles left         ", None, nq("removeraw", "edpC", 3, "&how=at"))
+nk("3408 raw one, handles left        ", None, nq("removeraw", "edpC", 3, "&how=one"))
+nk("3409 raw one, a straight edge     ", {"one_clean": 1}, nq("removeraw", "edpC", 3, "&how=one"))
+nk("3410 raw at raises                ", {"remove_raises": 1}, nq("removeraw", "edpC", 3, "&how=at"))
+nk("3411 raw one, one curve is left   ", None, nq("removeraw", "edpD", 1, "&how=one"))
+print("3412 forbidden:", TE["forbidden"], sorted(set(TE_ALL_FORBIDDEN)))
+for _m, _a, _v in _nk_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.257: POST /glyph/nodes/insert and /glyph/nodes/remove =================
+print("\n==== v0.257 insert_nodes, remove_nodes ====")
+_en_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+_en_tx = TEShape.__dict__.get("transform"); TEShape.transform = property(_mv_transform)
+ENI, ENR = "/glyph/nodes/insert", "/glyph/nodes/remove"
+EN_G = {"edpD": (NN_D, True), "edpF": (NN_F, True), "edpP": (NN_P, True), "edpC": (NN_C, True), "edpQ": (NN_Q, True), "edpO": (NN_D, False), "edpT": (NN_P[:3], True),
+        "edpL": (_nk_line, True),     # curve, corner, line
+        "edpS": ([(0, 0), (400, 0), (400, 200, True, True), (400, 310, False), (310, 400, False), (200, 400), (0, 400)], True),     # line, smooth, curve
+        "edpZ": ([(0, 0), (100, 0), (300, 0, True, True), (400, 0, False), (400, 200, False), (300, 300), (0, 300, True), (0, 200, False), (0, 100, False)], True),     # last on-node: line, corner, closing curve
+        "edpW": ([(0, 0), (300, 0), (300, 100, False), (300, 200, False), (200, 300), (0, 300)], True),     # last on-node between two lines, closing line
+        "edpV": ([(0, 0), (300, 0), (300, 300), (300, 400, False), (0, 400, False), (0, 300, True, True)], True),     # last on-node: curve, smooth, closing line
+        "edpU": ([(0, 0), (300, 0), (300, 300), (200, 400, False), (100, 400, False), (0, 300)], True),     # the same, a corner
+        "edpX": ([(0, 0), (0, 0, False), (0, 0, False), (0, 0), (0, 0, False), (0, 0, False), (0, 0), (5, 5)], True),     # no curve can be fitted
+        "edpY": ([(0, 0), (400, 0), (400, 400), (200, 400), (90, 400, False), (0, 310, False), (0, 200, True, True)], True),     # last on-node: curve, smooth, closing line
+        "edpK": ([(0, 0), (400, 0), (400, 200, False), (400, 300), (0, 300)], True),     # one quadratic point (the block's isCurve)
+        "edp1": ([(0, 0), (1, 0), (1, 300), (0, 300)], True)}
+_en_curve = TENode.__dict__.get("isCurve"); TENode.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+def en(tag, path, picks, name="edpD", mode=None, keys=None, after=True):
+    nn_setup(mode=mode)
+    for g, (rows, closed) in EN_G.items():
+        TS[g] = TsGlyph(g, [TsLayer(1, 4)]); P72["layers"][g] = TELayer("test_font", [TEShape([nn_contour(rows, closed)])])
+    P72["layers"]["edpK"].shapes[0]._contours[0].rows[2]["off"] = True
+    ents = []
+    for p in picks:
+        if isinstance(p, dict): ents.append(p); continue
+        node, extra = (p[0], p[1]) if isinstance(p, tuple) else (p, {})
+        rows = EN_G[name][0] if name in EN_G else NN_D
+        r = rows[node] if node < len(rows) else (0, 0)
+        ents.append(dict({"contour": 0, "node_count": len(rows), "node": node, "at": {"x": r[0], "y": r[1]}}, **dict({"fraction": 0.5} if path == ENI else {}, **extra)))
+    code, d = sbpost(path, {"name": name, "nodes": ents})
+    keys = keys or ("inserted", "removed", "changed", "nodes_match", "reason", "inserted_nodes", "removed_nodes", "error")
+    print(tag, ":", code, {k: d.get(k) for k in keys if k in d}, "| calls", TE["calls"], "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    if after and d.get("after"): print("      after:", te_outline({"after": {"contours": d["after"]}}, "after"))
+    return d
+en("3413 insert, a line                ", ENI, [0]); en("3414 insert, the curve             ", ENI, [1]); en("3415 insert, the closing line      ", ENI, [5])
+en("3416 insert, three segments at once", ENI, [0, 1, 5]); en("3417 insert, a fraction of 0.25     ", ENI, [(0, {"fraction": 0.25})])
+en("3418 insert, FontLab rounds        ", ENI, [1], name="edpF", mode={"insert_rounds": 1})
+en("3419 insert, fractions stay        ", ENI, [1], name="edpF")
+en("3420 insert, in the wrong place    ", ENI, [0], mode={"insert_shift": 0.25}); en("3420a insert, 0.4 off, a fraction ", ENI, [0], mode={"insert_shift": 0.001}); en("3421 insert, nothing happens       ", ENI, [0], mode={"insert_noop": 1})
+en("3422 insert raises                 ", ENI, [0], mode={"insert_raises": 1}); en("3423 insert, old smooth flags change", ENI, [0], mode={"insert_unsmooths": 1}, after=False)
+en("3424 insert, getT unreadable       ", ENI, [0, 1], mode={"gett_raises": 1}); en("3425 insert, paramT1 unreadable    ", ENI, [0, 5], mode={"t1_unreadable": 1})
+en("3426 insert, open contour          ", ENI, [1], name="edpO"); en("3427 insert, end of an open contour", ENI, [5], name="edpO")
+en("3428 insert, from a control point  ", ENI, [2]); en("3429 insert, a segment 1 unit long ", ENI, [0], name="edp1"); en("3430 insert, a lone handle         ", ENI, [0], name="edpQ")
+for _p, _n in ((ENI, "insert"), (ENR, "remove")):
+    en(f"3431 {_n}, a wrong position       ", _p, [(1, {"at": {"x": 401, "y": 0}})]); en(f"3432 {_n}, a wrong node count     ", _p, [(1, {"node_count": 7})])
+    en(f"3433 {_n}, contour 1 of 1         ", _p, [(1, {"contour": 1})]); en(f"3434 {_n}, node 6 of 6            ", _p, [6])
+    en(f"3435 {_n}, one good one stale     ", _p, [0, (1, {"at": {"x": 0, "y": 9}})]); en(f"3436 {_n}, the same node twice    ", _p, [1, 1])
+    en(f"3437 {_n}, an extra key           ", _p, [(1, {"why": 1})]); en(f"3438 {_n}, node is true           ", _p, [(1, {"node": True})])
+    en(f"3439 {_n}, no entries             ", _p, []); en(f"3440 {_n}, 101 entries            ", _p, [1] * 101)
+    for _g in ("edpcomp", "edpbrush", "edpnone", "nosuch"): en(f"3441 {_n}, {_g:23s}", _p, [{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, **({"fraction": 0.5} if _p == ENI else {})}], name=_g)
+for _f in (0, 1, 0.009, True, "0.5"): en("3442 insert, fraction %-14r" % (_f,), ENI, [(0, {"fraction": _f})])
+en("3443 remove a straight corner      ", ENR, [3], name="edpP"); en("3444 remove node 0, straight        ", ENR, [0], name="edpP")
+en("3445 remove two corners            ", ENR, [1, 3], name="edpP"); en("3446 remove two neighbours          ", ENR, [2, 3], name="edpP")
+en("3447 remove, two curves, smooth    ", ENR, [3], name="edpC"); en("3448 remove, start point and curve ", ENR, [0], name="edpC")
+en("3449 remove, line-curve corner     ", ENR, [1], name="edpD"); en("3450 remove, curve-line corner     ", ENR, [3], name="edpL")
+en("3451 remove, line-curve, smooth    ", ENR, [2], name="edpS"); en("3452 remove, last node, corner     ", ENR, [6], name="edpZ")
+en("3453 remove, last node, straight   ", ENR, [5], name="edpW"); en("3454 remove, last node, smooth     ", ENR, [5], name="edpV"); en("3454a remove, last, curve, smooth  ", ENR, [6], name="edpY"); en("3454b remove, quadratic points    ", ENR, [4], name="edpK"); en("3454c insert, quadratic points    ", ENI, [0], name="edpK"); en("3455 remove, last, curve-line corner", ENR, [5], name="edpU")
+en("3456 remove a corner and a smooth  ", ENR, [2, 6], name="edpS"); en("3457 remove, of a triangle         ", ENR, [1], name="edpT")
+en("3458 remove, a control point       ", ENR, [2]); en("3459 remove, end of an open contour", ENR, [0], name="edpO"); en("3460 remove, inside an open contour", ENR, [1], name="edpO")
+en("3461 remove, two of an open contour ", ENR, [1, 4], name="edpO"); en("3462 remove, a lone handle          ", ENR, [2], name="edpQ"); en("3463 remove, no curve can be fitted ", ENR, [3], name="edpX")
+en("3464 remove takes two              ", ENR, [2], name="edpP", mode={"remove_two": 1}); en("3465 remove raises                 ", ENR, [3], name="edpP", mode={"remove_raises": 1})
+en("3466 remove, nothing between goes  ", ENR, [3], name="edpC", mode={"between_noop": 1}); en("3467 remove, a handle stays put    ", ENR, [2], name="edpS", mode={"move_ignored": 1})
+en("3468 remove, then unreadable       ", ENR, [1], name="edpD", mode={"break_after": 1})
+en("3469 remove, down to two open nodes", ENR, [{"contour": 0, "node_count": 6, "node": 1, "at": {"x": 400, "y": 0}}], name="edpO")
+_en_src = src[src.index("_NODES_MAX_ENTRIES = 100"):src.index("def _reorder_want(")]; _en_code = "\n".join(l.split("#")[0] for l in _en_src.split("\n"))
+print("3470 native calls              :", sorted(set(_re83.findall(r"\bcontour\.\w+\(", _en_code.replace("label + \"contour.", "")))), "| forbidden:",
+      _re83.findall(r"\.(?:update|save\w*|removeGlyph|removeContour|addContour|replaceShape|removeShape|removeOne|simplify|improve)\s*\(|font\.update", _en_code),
+      "| titles:", ns["_MARK_TITLES"].get("insert_nodes"), "/", ns["_MARK_TITLES"].get("remove_nodes"), "| guard full:", all(k in ns["_GUARD_FULL_KINDS"] for k in ("insert_nodes", "remove_nodes")),
+      "| activity:", ns["_ACT_WRITES"].get(ENI), "/", ns["_ACT_WRITES"].get(ENR))
+for _r in ({"open": True, "removed": True}, {"open": True, "removed": False, "changed": False, "reason": "no"}, {"open": True, "removed": False, "changed": True, "reason": "no"}):
+    print("3471 log line                  :", ns["_act_describe_write"](ENR, {"name": "a", "nodes": [1, 2]}, 200, _r))
+print("3472 log line, insert          :", ns["_act_describe_write"](ENI, {"name": "a", "nodes": [1]}, 200, {"open": True, "inserted": True}))
+print("3473 forbidden over the block  :", sorted(set(TE_ALL_FORBIDDEN)))
+if _en_curve is None: del TENode.isCurve
+else: TENode.isCurve = _en_curve
+if _en_tx is None: del TEShape.transform
+else: TEShape.transform = _en_tx
+for _m, _a, _v in _en_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# v0.258: the fit itself, on outlines from live runs: (handles rounded, largest gap); an exact split must give its own handles back
+print("\n==== v0.258 the closest single curve ====")
+FIT = {"circle (3155)": ([(400, 200), (400, 310), (310, 400), (200, 400)], [(200, 400), (90, 400), (0, 310), (0, 200)]),
+       "arch (3156)": ([(450, 0), (450, 150), (290, 255), (200, 240)], [(200, 240), (80, 220), (0, 120), (0, 0)]),
+       "line and curve (3152)": ([(400, 0), (400, 200)], [(400, 200), (400, 310), (310, 400), (200, 400)]),
+       "a real a, top (3168)": ([(260, 478), (196, 478), (150, 463), (120, 441)], [(120, 441), (90, 419), (76, 389), (76, 359)]),
+       "a real a, tail and stem": ([(444, 34), (419, 34), (408, 48), (408, 102)], [(408, 102), (408, 339)]),
+       "handles on their ends": ([(0, 0), (0, 0), (100, 100), (100, 100)], [(100, 100), (100, 100), (200, 0), (200, 0)]),
+       "wild, starts disagree (1)": ([(150, 0), (240, 270), (240, 80), (340, 100)], [(340, 100), (390, 110), (140, 370), (190, 240)]),
+       "wild, starts disagree (2)": ([(70, 180), (340, 80), (210, 190), (290, 250)], [(290, 250), (370, 310), (380, 0), (110, 290)]),
+       "wild, starts disagree (3)": ([(160, 80), (20, 10), (390, 190), (390, 200)], [(390, 200), (390, 210), (350, 110), (110, 140)]),
+       "wild, a step goes wrong": ([(110, 80), (230, 290), (260, 160), (180, 220)], [(180, 220), (20, 340), (350, 150), (80, 190)]),
+       "all points the same": ([(0, 0)] * 4, [(0, 0)] * 4), "no curve ahead of both ends": ([(300, 300), (300, 400), (0, 400), (0, 300)], [(0, 300), (0, 0)])}
+for _n, (_l, _r) in FIT.items():
+    _f = ns["_nodes_fit"](_l, _r); _w = None if _f is None else [tuple(ns["_nodes_whole"](v) for v in p) for p in _f]
+    print("3474 %-28s:" % _n, _w, "| gap", None if _w is None else ns["_nodes_gap"]([_l, _r], [_l[0], *_w, _r[-1]]))
+for _P, _q in (([(260, 478), (133, 478), (76, 418), (76, 359)], 0.5), ([(260, 478), (133, 478), (76, 418), (76, 359)], 0.2), ([(0, 0), (10, 300), (400, 320), (420, 20)], 0.8)):
+    _pts, _on = ns["_tryedit_split"]([tuple(map(float, p)) for p in _P], _q); _f = ns["_nodes_fit"]([_P[0], *_pts[:3]], [*_pts[2:], _P[3]])
+    print("3475 an exact split at", _q, "gives back:", [tuple(round(v) for v in p) for p in _f], "| was", _P[1:3])
+print("3476 the gap counts a stray loop  :", ns["_nodes_gap"]([[(0, 0), (100, 0)], [(100, 0), (200, 0)]], [(0, 0), (900, 900), (-700, 900), (200, 0)]))
+
+# ================= v0.259: /debug/tryedit stage=tocurve, toline and setsmooth =================
+print("\n==== v0.259 /debug/tryedit tocurve, toline, setsmooth ====")
+# Where FontLab puts handles inside a glyph, what convertToLine does and what a smooth flag moves there are not known: the fakes follow
+# the detached contour of v0.80, convertToLine drops the two handles, and modes do something else.
+_cv_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+def _cv_line(s):
+    TE["calls"].append("convertToLine"); m = TE["mode"]
+    if m.get("line_raises"): raise RuntimeError("convertToLine boom")
+    if m.get("line_noop"): return False
+    rows = s._c.rows; i = next(k for k, r in enumerate(rows) if r is s._r); at = i if i else len(rows)
+    del rows[at - (1 if m.get("line_one") else 2):at]
+    if m.get("line_moves"): s._r["x"] += 3.0
+    return True
+_cv_curve = P81Node.convertToCurve
+def _cv_logged(s, *a): TE["calls"].append(("convertToCurve",) + a); return _cv_curve(s, *a)
+TENode.convertToCurve = _cv_logged
+TENode.convertToLine = _cv_line; TENode.canBeSmooth = lambda s: not TE["mode"].get("cannot_smooth")
+CVK = ("edited", "changed", "outcome", "new_handles", "moved", "can_be_smooth", "segment_from", "returned", "mismatches", "smooth_changed", "side_effect_detected", "synced_before_read", "error")
+def cv(tag, stage, name, node, more="", mode=None, p72=None):
+    nn_setup(mode=mode); P72["mode"].update(p72 or {}); P72["calls"].clear()
+    d = te(tag, nq(stage, name, node, more), keys=CVK)
+    if "after" in d: print("      after:", te_outline(d, "after"), "| convert calls", P72["calls"].count("convertToCurve"))
+for _st, _m in (("tocurve", ""), ("toline", ""), ("setsmooth", "&value=yes")):
+    nn_setup(); te("3477 %-9s without go        " % _st, nq(_st, "edpD", 1, _m).replace("&go=yes", ""))
+    cv("3478 %-9s on a handle       " % _st, _st, "edpD", 2, _m); nn_setup(); te("3479 %-9s contour 1 of 1     " % _st, nq(_st, "edpD", 1, _m, contour=1))
+    cv("3480 %-9s node 6 of 6       " % _st, _st, "edpD", 6, _m); nn_setup(); te("3481 %-9s with refresh       " % _st, nq(_st, "edpD", 1, _m + "&refresh=layer.update"))
+for _m in ("", "&value=maybe"): cv("3482 setsmooth, value %-8s   " % (_m[7:] or "missing"), "setsmooth", "edpD", 1, _m)
+cv("3483 value for another stage    ", "toline", "edpD", 4, "&value=yes")
+cv("3484 tocurve, a line            ", "tocurve", "edpD", 1); cv("3485 tocurve, the closing line   ", "tocurve", "edpD", 0); cv("3486 tocurve on a curve         ", "tocurve", "edpD", 4)
+cv("3487 tocurve does nothing       ", "tocurve", "edpD", 1, p72={"conv_false": 1}); cv("3488 tocurve raises             ", "tocurve", "edpD", 1, p72={"conv_raises": 1})
+cv("3489 toline, the curve          ", "toline", "edpD", 4); cv("3490 toline, a closing curve     ", "toline", "edpC", 0); cv("3491 toline on a line           ", "toline", "edpD", 1)
+cv("3492 toline does nothing        ", "toline", "edpD", 4, mode={"line_noop": 1}); cv("3493 toline drops one handle    ", "toline", "edpD", 4, mode={"line_one": 1})
+cv("3494 toline moves the node too  ", "toline", "edpD", 4, mode={"line_moves": 1}); cv("3495 toline raises              ", "toline", "edpD", 4, mode={"line_raises": 1})
+for _st in ("tocurve", "toline"): cv("3496 %-9s open contour, node 0 " % _st, _st, "edpO", 0)
+cv("3497 tocurve, open contour      ", "tocurve", "edpO", 1); cv("3498 tocurve, a lone handle      ", "tocurve", "edpQ", 2)
+cv("3499 setsmooth yes, a corner    ", "setsmooth", "edpD", 1, "&value=yes"); cv("3500 setsmooth yes, two handles ", "setsmooth", "edpF", 4, "&value=yes")
+NN_B = [(0, 0), (500, 0), (500, 100), (500, 260, False), (380, 300, False), (300, 380), (200, 420, False), (20, 300, False), (0, 150)]     # a corner between two curves
+_cv_old = nn_setup
+def nn_setup(mode=None, **kw):
+    _cv_old(mode=mode, **kw); TS["edpB"] = TsGlyph("edpB", [TsLayer(1, 4)]); P72["layers"]["edpB"] = TELayer("test_font", [TEShape([nn_contour(NN_B)])])
+cv("3500a setsmooth yes, a handle moves", "setsmooth", "edpB", 5, "&value=yes")
+cv("3501 setsmooth no               ", "setsmooth", "edpC", 3, "&value=no"); cv("3502 setsmooth, already smooth  ", "setsmooth", "edpC", 3, "&value=yes")
+cv("3503 setsmooth is ignored       ", "setsmooth", "edpD", 1, "&value=yes", p72={"smooth_ignored": 1})
+cv("3504 setsmooth, cannot be smooth", "setsmooth", "edpD", 1, "&value=yes", mode={"cannot_smooth": 1})
+_so = ns["_tryedit_segment_outcome"]; _r = [{"x": float(x), "y": 0.0, "kind": "On", "smooth": False} for x in (0, 10, 20, 30, 40)]
+_g = [dict(r) for r in _r]; _g[1]["smooth"] = True; _g[2]["x"] = 21.0; _g[4]["x"] = 41.0; _d = _so("setsmooth", _r, _g, 1, True)
+print("3505 a far node that moved      :", _d["outcome"], _d["moved"], "| compared:", ns["_tryedit_compare"]([{"closed": True, "nodes": _g}], [{"closed": True, "nodes": _d["want"]}]))
+_g = [dict(r) for r in _r]; _g[2:2] = [dict(_r[0], x=13.0), dict(_r[0], x=17.0)]
+print("3505a two on-curve nodes, no curve :", _so("tocurve", _r, _g, 2, False)["outcome"])
+print("3506 forbidden                  :", TE["forbidden"], sorted(set(TE_ALL_FORBIDDEN)))
+
+# ================= v0.260: POST /glyph/nodes/convert and /glyph/nodes/smooth =================
+print("\n==== v0.260 convert_segments, set_smooth ====")
+# The fakes do what FontLab did in 3177-3184: convertToLine makes smooth ends corners, unless the line runs on straight (not seen live);
+# smooth = True turns the handles beside the node onto the line through both (3181) or onto the straight side (3182), lengths kept,
+# rounded, and is ignored between two lines (3184). Modes do something else.
+import math as _cs_math
+def _cs_line(s):
+    TE["calls"].append("convertToLine"); m = TE["mode"]; rows = s._c.rows
+    if m.get("line_raises"): raise RuntimeError("convertToLine boom")
+    if m.get("line_noop"): return False
+    i = next(k for k, r in enumerate(rows) if r is s._r); at = i if i else len(rows); a = rows[at - 3]
+    del rows[at - 2:at]
+    for e, o in ((a, s._r), (s._r, a)):
+        k = next(k for k, r in enumerate(rows) if r is e); far = [r for r in (rows[k - 1], rows[(k + 1) % len(rows)]) if r is not o]
+        straight = len(far) == 1 and abs((far[0]["x"] - e["x"]) * (o["y"] - e["y"]) - (far[0]["y"] - e["y"]) * (o["x"] - e["x"])) < 1e-6
+        if not straight and not m.get("line_keeps_smooth"): e["smooth"] = False
+    if m.get("line_smooths"): s._r["smooth"] = True
+    if m.get("line_far"): rows[3]["smooth"] = False
+    if m.get("line_moves"): s._r["x"] += 3.0
+    return True
+def _cs_smooth(s, v):
+    TE["calls"].append(("smooth", v)); m = TE["mode"]; rows = s._c.rows; c = s._r
+    if m.get("smooth_raises"): raise RuntimeError("smooth boom")
+    i = next(k for k, r in enumerate(rows) if r is c); a, b = rows[i - 1], rows[(i + 1) % len(rows)]
+    if v and a["on"] and b["on"]: return
+    c["smooth"] = bool(v)
+    if not v: return
+    p, q = [(r["x"] - c["x"], r["y"] - c["y"]) for r in (a, b)]
+    d = (p[0] - q[0], p[1] - q[1]) if not a["on"] and not b["on"] else (p if a["on"] else (-q[0], -q[1])); size = _cs_math.hypot(*d)
+    for r, o, sign in ((a, p, 1), (b, q, -1)):
+        if r["on"] or m.get("smooth_stays"): continue
+        L = _cs_math.hypot(*o) * m.get("smooth_scale", 1) * sign * m.get("smooth_flip", 1) / size
+        r["x"], r["y"] = c["x"] + float(round(d[0] * L)), c["y"] + float(round(d[1] * L))
+    if m.get("smooth_far"): rows[i - 3]["x"] += 2.0
+_cs_old = (TENode.convertToLine, TEShape.__dict__.get("transform"), TENode.__dict__.get("isCurve"))
+TENode.convertToLine = _cs_line; TENode.smooth = property(lambda s: s._r["smooth"], _cs_smooth); TEShape.transform = property(_mv_transform)
+TENode.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+CSC, CSS = "/glyph/nodes/convert", "/glyph/nodes/smooth"
+CS_G = dict(EN_G, edpB=(NN_B, True),
+            edpE=([(0, 0), (300, 400), (310, 480, False), (150, 520, False), (0, 400)], True),     # a slanted line, then a curve
+            edpH=([(0, 0), (100, 200, False), (300, 200, False), (400, 0), (300, -200, False), (100, -200, False)], True),     # two nodes, two curves
+            edpI=([(0, 0), (400, 0), (400, 100, True, True), (400, 200, False), (400, 300, False), (400, 400), (0, 400)], True),     # a curve that is straight
+            edpJ=([(0, 0), (400, 0), (400, 0, False), (440, 240, False), (400, 320), (0, 320)], True),     # a handle on its node
+            edpM=([(0, 0), (300, 0), (300, 200, False), (100, 300, False), (100, 100), (100, 300, False), (0, 300, False), (0, 200)], True),     # both handles on one spot
+            edpN=([(400, 320), (440, 240, False), (440, 80, False), (400, 0), (0, 0), (0, 320)], True),     # the D the other way round
+            edpG=([(0, 0, True, True)] + NN_D[1:], False),     # open, its first node marked smooth
+            edpR=([(0, 0), (1, 0), (1, 300), (0, 300)], True))
+def cs(tag, path, picks, name="edpD", mode=None, after=True, keys=None):
+    nn_setup(mode=mode)
+    for g, (rows, closed) in CS_G.items():
+        TS[g] = TsGlyph(g, [TsLayer(1, 4)]); P72["layers"][g] = TELayer("test_font", [TEShape([nn_contour(rows, closed)])])
+    P72["layers"]["edpK"].shapes[0]._contours[0].rows[2]["off"] = True
+    if name == "edp2c": P72["layers"][name] = TELayer("test_font", [TEShape([nn_contour(NN_D), nn_contour(NN_C)])]); TS[name] = TsGlyph(name, [TsLayer(2, 4)])
+    ents = []
+    for p in picks:
+        node, extra = p[0], p[1]; ci = extra.get("contour", 0) if isinstance(extra, dict) else 0
+        rows = (NN_D, NN_C)[ci] if name == "edp2c" else CS_G.get(name, (NN_D,))[0]
+        r = rows[node] if node < len(rows) else (0, 0)
+        e = {"contour": 0, "node_count": len(rows), "node": node, "at": {"x": r[0], "y": r[1]}}
+        e.update(extra if isinstance(extra, dict) else {"to" if path == CSC else "smooth": extra}); ents.append(e)
+    code, d = sbpost(path, {"name": name, "nodes": ents})
+    keys = keys or ("converted", "applied", "changed", "nodes_match", "reason", "converted_segments", "no_longer_smooth", "smooth_nodes", "error")
+    print(tag, ":", code, {k: d.get(k) for k in keys if k in d}, "| calls", TE["calls"], "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    if after and d.get("after"): print("      after:", te_outline({"after": {"contours": d["after"]}}, "after"))
+    return d
+cs("3507 to a curve, a line           ", CSC, [(0, "curve")]); cs("3508 to a curve, the closing line ", CSC, [(5, "curve")]); cs("3509 to a curve, a slanted line   ", CSC, [(0, "curve")], name="edpE")
+cs("3510 to a line, the curve         ", CSC, [(1, "line")]); cs("3511 to a line, a closing curve   ", CSC, [(9, "line")], name="edpC")
+cs("3512 all of the D at once         ", CSC, [(0, "curve"), (1, "line"), (4, "curve"), (5, "curve")])
+cs("3513 to a line, a straight curve  ", CSC, [(2, "line")], name="edpI"); cs("3514 two contours                 ", CSC, [(0, {"to": "curve"}), (3, {"to": "line", "contour": 1})], name="edp2c")
+cs("3515 to what it already is        ", CSC, [(1, "curve")]); cs("3516 the same, a line             ", CSC, [(0, "line")]); cs("3517 one good, one already so      ", CSC, [(0, "curve"), (4, "line")])
+cs("3518 from a control point         ", CSC, [(2, "line")]); cs("3519 a line of 1 unit             ", CSC, [(0, "curve")], name="edpR"); cs("3520 a lone handle                ", CSC, [(0, "line")], name="edpQ")
+cs("3521 open contour, a line         ", CSC, [(0, "curve")], name="edpO"); cs("3522 open contour, its last node  ", CSC, [(5, "curve")], name="edpO"); cs("3523 quadratic points             ", CSC, [(0, "curve")], name="edpK")
+cs("3524 two nodes, one curve stays   ", CSC, [(0, "line")], name="edpH"); cs("3525 two nodes, no curve stays    ", CSC, [(0, "line"), (3, "line")], name="edpH")
+cs("3526 toline does nothing          ", CSC, [(1, "line")], mode={"line_noop": 1}); cs("3527 toline raises                ", CSC, [(0, "curve"), (1, "line")], mode={"line_raises": 1})
+cs("3528 toline moves the node        ", CSC, [(1, "line")], mode={"line_moves": 1}); cs("3529 toline makes a corner smooth ", CSC, [(1, "line")], mode={"line_smooths": 1}); cs("3530 toline leaves the ends smooth", CSC, [(9, "line")], name="edpC", mode={"line_keeps_smooth": 1})
+cs("3531 smooth between two curves    ", CSS, [(5, True)], name="edpB"); cs("3532 smooth, line then curve      ", CSS, [(1, True)]); cs("3533 smooth, curve then line      ", CSS, [(4, True)])
+cs("3534 smooth, node 0               ", CSS, [(0, True)], name="edpN"); cs("3535 both ends of one curve       ", CSS, [(1, True), (4, True)])
+cs("3536 a corner, nothing moves      ", CSS, [(3, False)], name="edpC"); cs("3537 one smooth, one a corner      ", CSS, [(5, {"smooth": True}), (2, {"smooth": True})], name="edpB")
+cs("3538 smooth between two lines     ", CSS, [(5, True)]); cs("3539 already smooth               ", CSS, [(3, True)], name="edpC"); cs("3540 already a corner             ", CSS, [(1, False)])
+cs("3541 a control point              ", CSS, [(2, True)]); cs("3542 end of an open contour       ", CSS, [(0, True)], name="edpO"); cs("3543 inside an open contour       ", CSS, [(1, True)], name="edpO")
+cs("3544 a handle on the node         ", CSS, [(1, True)], name="edpJ"); cs("3545 both handles on one spot     ", CSS, [(4, True)], name="edpM"); cs("3546 quadratic points             ", CSS, [(1, True)], name="edpK")
+cs("3547 the handle does not turn     ", CSS, [(1, True)], mode={"smooth_stays": 1}); cs("3548 the handle gets longer       ", CSS, [(1, True)], mode={"smooth_scale": 1.1}); cs("3549 the handle turns back        ", CSS, [(1, True)], mode={"smooth_flip": -1})
+cs("3550 another node moves too       ", CSS, [(5, True)], name="edpB", mode={"smooth_far": 1}); cs("3551 smooth raises                ", CSS, [(1, True)], mode={"smooth_raises": 1})
+cs("3551a the ends of a new line in line", CSC, [(2, "line")], name="edpI", mode={"line_keeps_smooth": 1})
+cs("3551b a curve on, one line, smooth", CSC, [(0, "curve"), (1, "line")], mode={"line_smooths": 1}, after=False)
+cs("3551c a far node loses its mark   ", CSC, [(9, "line")], name="edpC", mode={"line_far": 1}, after=False)
+cs("3551d a smooth open end, a corner ", CSS, [(0, False)], name="edpG")
+cs("3552 already in line, a corner    ", CSS, [(2, False)], name="edpI")
+for _p, _v in ((CSC, "curve"), (CSS, True)):
+    _n = _p.rsplit("/", 1)[1]; _k = "to" if _p == CSC else "smooth"
+    cs(f"3553 {_n}, a wrong position     ", _p, [(1, {_k: _v, "at": {"x": 401, "y": 0}})]); cs(f"3554 {_n}, a wrong node count   ", _p, [(1, {_k: _v, "node_count": 7})])
+    cs(f"3555 {_n}, twice the same       ", _p, [(1, _v), (1, _v)]); cs(f"3556 {_n}, an extra key         ", _p, [(1, {_k: _v, "fraction": 0.5})]); cs(f"3557 {_n}, the key missing      ", _p, [(1, {})])
+    cs(f"3558 {_n}, no entries           ", _p, [])
+    for _b in ("CURVE", 1, None, "true"): cs(f"3559 {_n}, value {_b!r:7}       ", _p, [(1, _b)])
+    for _g in ("edpcomp", "edpbrush", "edpnone", "nosuch"): cs(f"3560 {_n}, {_g:9s}            ", _p, [(0, {_k: _v, "node_count": 4, "at": {"x": 0, "y": 0}})], name=_g)
+for _r in ({"open": True, "converted": True}, {"open": True, "converted": False, "changed": False, "reason": "no"}, {"open": True, "converted": False, "changed": True, "reason": "no"}):
+    print("3561 log line                   :", ns["_act_describe_write"](CSC, {"name": "a", "nodes": [1, 2]}, 200, _r))
+print("3562 log line, smooth           :", ns["_act_describe_write"](CSS, {"name": "a", "nodes": [1]}, 200, {"open": True, "applied": True}),
+      "| titles:", ns["_MARK_TITLES"].get("convert_segments"), "/", ns["_MARK_TITLES"].get("set_smooth"), "| guard full:", all(k in ns["_GUARD_FULL_KINDS"] for k in ("convert_segments", "set_smooth")))
+print("3563 forbidden over the block   :", sorted(set(TE_ALL_FORBIDDEN)))
+del TENode.smooth; TENode.convertToLine = _cs_old[0]
+for _c, _a, _v in ((TEShape, "transform", _cs_old[1]), (TENode, "isCurve", _cs_old[2])):
+    if _v is None: delattr(_c, _a)
+    else: setattr(_c, _a, _v)
+nn_setup = _cv_old
+del TENode.convertToCurve, TENode.convertToLine, TENode.canBeSmooth
+for _m, _a, _v in _cv_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.261: /debug/tryedit stage=assign and stage=swap =================
+print("\n==== v0.261 /debug/tryedit assign, swap ====")
+# What contour.assign does in FontLab is not known: the fake copies the rows and the closed flag; modes do something else.
+_as_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+def _as_assign(s, o):
+    TE["calls"].append("assign"); m = TE["mode"]
+    if m.get("assign_raises"): raise RuntimeError("assign boom")
+    if m.get("assign_noop"): return None
+    s.rows = ([] if not m.get("assign_appends") else s.rows) + [P81Row(r) for r in o.rows]
+    if not m.get("assign_keeps_closed"): s._closed = o._closed
+    if m.get("assign_unsmooths"):
+        for r in s.rows: r["smooth"] = False
+NNContour.assign = _as_assign
+ASK = ("edited", "changed", "returned", "mismatches", "smooth_changed", "side_effect_detected", "glyph_count_after", "error")
+def az(tag, stage, name, contour, more="", mode=None):
+    nn_setup(mode=mode); P72["layers"]["edp2"] = TELayer("test_font", [TEShape([nn_contour(NN_D), nn_contour(NN_C)])]); TS["edp2"] = TsGlyph("edp2", [TsLayer(2, 4)])
+    d = te(tag, QE + f"stage={stage}&name={name}&contour={contour}{more}&go=yes", keys=ASK)
+    if "after" in d: print("      after:", te_outline(d, "after"))
+for _st in ("assign", "swap"):
+    nn_setup(); te("3564 %-6s without go          " % _st, QE + f"stage={_st}&name=edpD&contour=0&kind=cubic")
+    for _k in ("", "&kind=cubic", "&kind=open"): az("3565 %-6s contour 0 of 2 %-11s" % (_st, _k), _st, "edp2", 0, _k)
+    az("3566 %-6s the only contour     " % _st, _st, "edpD", 0); az("3567 %-6s the last of 2        " % _st, _st, "edp2", 1); az("3568 %-6s contour 2 of 2        " % _st, _st, "edp2", 2)
+    az("3569 %-6s kind=round           " % _st, _st, "edpD", 0, "&kind=round"); az("3570 %-6s with refresh         " % _st, _st, "edpD", 0, "&refresh=layer.update"); az("3571 %-6s with shape           " % _st, _st, "edpD", 0, "&shape=20")
+az("3572 assign raises               ", "assign", "edp2", 0, mode={"assign_raises": 1}); az("3573 assign does nothing         ", "assign", "edp2", 0, mode={"assign_noop": 1}); az("3574 assign appends              ", "assign", "edp2", 0, mode={"assign_appends": 1})
+az("3575 assign leaves it closed      ", "assign", "edp2", 0, "&kind=open", mode={"assign_keeps_closed": 1}); az("3576 assign loses smooth          ", "assign", "edp2", 0, "&kind=cubic", mode={"assign_unsmooths": 1})
+az("3577 swap, the add raises         ", "swap", "edp2", 0, mode={"add_raises": 1}); az("3578 swap, nothing removed        ", "swap", "edp2", 0, mode={"remove_noop": 1}); az("3579 swap, the new one comes first", "swap", "edp2", 0, mode={"add_first": 1})
+az("3580 kind for another stage      ", "reverse", "edpD", 0, "&kind=cubic")
+print("3581 forbidden                  :", TE["forbidden"], sorted(set(TE_ALL_FORBIDDEN)))
+del NNContour.assign
+for _m, _a, _v in _as_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.262: POST /glyph/contours/replace =================
+print("\n==== v0.262 replace_contours ====")
+_rp_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+_rp_old = (TEShape.__dict__.get("transform"), TENode.__dict__.get("isCurve"))
+TEShape.transform = property(_mv_transform); TENode.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+def _rp_assign(s, o):
+    if TE["mode"].get("assign_second_raises") and "assign" in TE["calls"]: TE["calls"].append("assign"); raise RuntimeError("assign boom")
+    if TE["mode"].get("assign_far"): next(iter(P72["layers"]["edp2"].shapes[0]._contours[1:])).rows[0]["x"] += 1.0
+    if TE["mode"].get("assign_breaks"): TE["broken"] = True
+    return _as_assign(s, o)
+NNContour.assign = _rp_assign
+RP = "/glyph/contours/replace"
+RP_CW = [(100, 100), (100, 200), (250, 150)]
+RP_G = {"edpD": [(NN_D, True)], "edpC": [(NN_C, True)], "edp2": [(NN_D, True), (NN_C, True)], "edpO": [(NN_D, False)], "edpQ": [(NN_Q, True)], "edpK": [(EN_G["edpK"][0], True)], "edpH": [(CS_G["edpH"][0], True)],
+        "edpf": [([(0.4, 0), (400, 0), (400, 300.5)], True)], "edpb": [([(0, 0), (200, 0, True, True), (300, 50, False), (300, 200, False), (200, 300), (0, 300)], True)],
+        "edph": [([(100, 50, False), (200, 50, False), (300, 0), (300, 200), (0, 200), (0, 0)], True)], "edpe": [(NN_D + [(50, 200, False), (50, 100, False)], False)]}
+def rp_setup(mode=None):
+    nn_setup(mode=mode)
+    for g, cs_ in RP_G.items():
+        TS[g] = TsGlyph(g, [TsLayer(len(cs_), 4)]); P72["layers"][g] = TELayer("test_font", [TEShape([nn_contour(r, c) for r, c in cs_])])
+    P72["layers"]["edpK"].shapes[0]._contours[0].rows[2]["off"] = True
+def rpe(name, ci, points, **k):
+    rows = RP_G[name][ci][0] if name in RP_G and ci < len(RP_G[name]) else NN_D
+    return dict({"index": ci, "node_count": len(rows), "start": {"x": rows[0][0], "y": rows[0][1]}, "points": points}, **k)
+RP_TRI = [{"x": 0, "y": 0}, {"x": 300, "y": 0}, {"x": 150, "y": 250}]
+RP_CIR = [{"x": 800, "y": 300, "c1": {"x": 755, "y": 200}, "c2": {"x": 800, "y": 245}, "smooth": True}, {"x": 700, "y": 400, "c1": {"x": 800, "y": 355}, "c2": {"x": 755, "y": 400}, "smooth": True},
+          {"x": 600, "y": 300, "c1": {"x": 645, "y": 400}, "c2": {"x": 600, "y": 355}, "smooth": True}, {"x": 700, "y": 200, "c1": {"x": 600, "y": 245}, "c2": {"x": 645, "y": 200}, "smooth": True}]
+RPK = ("replaced", "changed", "nodes_match", "reason", "coordinates_rounded", "undo_contours", "old_rounded", "error")
+def rp(tag, name, ents, mode=None, expect=None, fresh=True, body=None, after=True):
+    if fresh: rp_setup(mode)
+    code, d = sbpost(RP, body if body is not None else {"name": name, "expected_contours": expect or len(RP_G.get(name, [0])), "contours": ents})
+    print(tag, ":", code, {k: d.get(k) for k in RPK if k in d}, "| calls", [c for c in TE["calls"] if c == "assign"], "| Update", len(TE["updates"]), "| forbidden", TE["forbidden"])
+    if after and d.get("after"): print("      after:", te_outline({"after": {"contours": d["after"]}}, "after"))
+    return d
+def rp_state(name): return json.dumps(ns["_move_snapshot"](name)["contours"])
+rp("3582 the only contour            ", "edpD", [rpe("edpD", 0, RP_TRI)]); rp("3583 the first of two, a circle  ", "edp2", [rpe("edp2", 0, RP_CIR)]); rp("3584 the second of two           ", "edp2", [rpe("edp2", 1, RP_TRI)])
+rp("3585 both, named backwards       ", "edp2", [rpe("edp2", 1, RP_TRI), rpe("edp2", 0, RP_CIR)]); rp("3586 an open contour             ", "edpO", [rpe("edpO", 0, RP_TRI[:2], closed=False)])
+rp("3587 rounded                     ", "edpD", [rpe("edpD", 0, [{"x": 0.5, "y": 0}, {"x": 300, "y": 0}, {"x": 150, "y": 250.4}])]); rp("3587a rounded, contour 1          ", "edp2", [rpe("edp2", 1, [{"x": 0.5, "y": 0}] + RP_TRI[1:])], after=False); rp("3588 the old one had fractions   ", "edpf", [rpe("edpf", 0, RP_TRI)])
+for _g in ("edpD", "edp2", "edpO", "edpC"):
+    rp_setup(); _was = rp_state(_g); _n = len(RP_G[_g]); _cl = RP_G[_g][0][1]
+    _d = rp("3589 there, %-20s" % _g, _g, [rpe(_g, i, RP_TRI, **({} if _cl else {"closed": False})) for i in range(_n)], fresh=False, after=False); _mid = rp_state(_g)
+    _d = rp("3590 and back                   ", _g, _d["undo_contours"], fresh=False, after=False, expect=_n); print("      as before:", rp_state(_g) == _was, "| changed between:", _mid != _was)
+rp("3591 open into closed            ", "edpD", [rpe("edpD", 0, RP_TRI, closed=False)]); rp("3592 closed into open            ", "edpO", [rpe("edpO", 0, RP_TRI)])
+for _g, _w in (("edpK", "quadratic points"), ("edpH", "two nodes"), ("edpQ", "a lone handle"), ("edpb", "smooth, out of line"), ("edph", "starts with a handle"), ("edpe", "open, handles last")):
+    rp("3593 old: %-22s " % _w, _g, [rpe(_g, 0, RP_TRI, **({} if RP_G[_g][0][1] else {"closed": False}))])
+rp("3594 one good, one refused       ", "edp2", [rpe("edp2", 0, RP_TRI), rpe("edp2", 1, RP_TRI, closed=False)]); rp("3595 the same outline            ", "edpC", [rpe("edpC", 0, RP_CIR)])
+rp("3596 new: smooth, out of line    ", "edpD", [rpe("edpD", 0, [dict(RP_TRI[0], smooth=True)] + RP_TRI[1:])]); rp("3597 new: two positions          ", "edpD", [rpe("edpD", 0, RP_TRI[:2] + [{"x": 300, "y": 0.2}])])
+rp("3598 a wrong start               ", "edpD", [dict(rpe("edpD", 0, RP_TRI), start={"x": 1, "y": 0})]); rp("3599 a wrong node count          ", "edpD", [dict(rpe("edpD", 0, RP_TRI), node_count=5)])
+rp("3600 a wrong number of contours  ", "edp2", [rpe("edp2", 0, RP_TRI)], expect=3); rp("3601 contour 1 of 1              ", "edpD", [rpe("edpD", 1, RP_TRI)], expect=1)
+rp("3602 assign raises at the second ", "edp2", [rpe("edp2", 0, RP_TRI), rpe("edp2", 1, RP_TRI)], mode={"assign_second_raises": 1}); rp("3603 assign does nothing         ", "edpD", [rpe("edpD", 0, RP_TRI)], mode={"assign_noop": 1})
+rp("3604 assign appends              ", "edpD", [rpe("edpD", 0, RP_TRI)], mode={"assign_appends": 1}); rp("3605 assign loses smooth         ", "edpD", [rpe("edpD", 0, RP_CIR)], mode={"assign_unsmooths": 1})
+rp("3606 another contour moves       ", "edp2", [rpe("edp2", 0, RP_TRI)], mode={"assign_far": 1}); rp("3607 then unreadable             ", "edpD", [rpe("edpD", 0, RP_TRI)], mode={"assign_breaks": 1})
+_b = {"name": "edpD", "expected_contours": 1, "contours": [rpe("edpD", 0, RP_TRI)]}; _e = _b["contours"][0]
+for _t, _x in (("no name", dict(_b, name=" ")), ("an extra key", dict(_b, shape=0)), ("expected 0", dict(_b, expected_contours=0)), ("no entries", dict(_b, contours=[])), ("two for one", dict(_b, contours=[_e, _e])),
+               ("twice the same", dict(_b, expected_contours=2, contours=[_e, _e])), ("no points", dict(_b, contours=[{k: v for k, v in _e.items() if k != "points"}])), ("index true", dict(_b, contours=[dict(_e, index=True)])),
+               ("node_count 0", dict(_b, contours=[dict(_e, node_count=0)])), ("start text", dict(_b, contours=[dict(_e, start={"x": "0", "y": 0})])), ("two points", dict(_b, contours=[dict(_e, points=RP_TRI[:2])])),
+               ("closed text", dict(_b, contours=[dict(_e, closed="no")])), ("c1 alone", dict(_b, contours=[dict(_e, points=[dict(RP_TRI[0], c1={"x": 1, "y": 1})] + RP_TRI[1:])])), ("21 of 30", dict(_b, expected_contours=30, contours=[dict(_e, index=i) for i in range(21)]))):
+    rp("3608 %-28s" % _t, "edpD", None, body=_x)
+for _g in ("edpcomp", "edpbrush", "edpnone", "nosuch"): rp("3609 %-28s" % _g, _g, [rpe(_g, 0, RP_TRI)], expect=1)
+_big = [{"x": i, "y": (i * i) % 997} for i in range(500)]; RP_G["edpm"] = [([(p["x"], p["y"]) for p in _big], True)] * 4
+rp("3610 2,000 nodes would become 2,0xx", "edpm", [rpe("edpm", 0, [dict(p, c1={"x": 1, "y": 1}, c2={"x": 2, "y": 2}) for p in _big])]); del RP_G["edpm"]
+for _r in ({"open": True, "replaced": True}, {"open": True, "replaced": False, "changed": True, "reason": "no"}): print("3611 log line                    :", ns["_act_describe_write"](RP, {"name": "a", "contours": [1]}, 200, _r))
+print("3612 title, guard, forbidden     :", ns["_MARK_TITLES"].get("replace_contours"), "|", "replace_contours" in ns["_GUARD_FULL_KINDS"], "|", sorted(set(TE_ALL_FORBIDDEN)))
+for _c, _a, _v in ((TEShape, "transform", _rp_old[0]), (TENode, "isCurve", _rp_old[1])):
+    if _v is None: delattr(_c, _a)
+    else: setattr(_c, _a, _v)
+for _m, _a, _v in _rp_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+del NNContour.assign
+
+# ================= v0.263: /debug/tryedit shape=I for the stages of the newer edit tools =================
+print("\n==== v0.263 /debug/tryedit shape=, the newer stages ====")
+_zs_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+_zs_had = {a: TENode.__dict__.get(a) for a in ("convertToCurve", "convertToLine", "canBeSmooth", "smooth", "isCurve")}
+TENode.convertToCurve = _cv_logged; TENode.convertToLine = _cs_line; TENode.canBeSmooth = lambda s: True
+TENode.smooth = property(lambda s: s._r["smooth"], _cs_smooth); TENode.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+def _zs_assign(s, o):
+    if TE["mode"].get("zs_source"): SH["src"]._contours[0].rows[0]["x"] += 1.0
+    if TE["mode"].get("zs_offset"): SH["comp2"]._tx = SHQT((1, 0, 0, 1, 201, 0))
+    return _as_assign(s, o)
+NNContour.assign = _zs_assign
+EKZ = ("edited", "changed", "outcome", "order", "mismatches", "smooth_changed", "side_effect_detected", "other_shapes_unchanged", "sources_unchanged", "contour_counts_after", "contour_counts_expected", "error")
+def zs(tag, q, mode=None, name="edpsn"):
+    sh_setup(mode=mode); _fm.flContour = NNContour
+    SH["comp2"] = SHShape(component="edpssrc", shared=SH["src"]._contours, m=(1, 0, 0, 1, 200, 0))
+    TS["edpsn"] = TsGlyph("edpsn", [TsLayer(4, 4)]); P72["layers"]["edpsn"] = TELayer("test_font", [SH["comp2"], SHShape([nn_contour(NN_P), nn_contour(NN_D), nn_contour(NN_C)])])
+    d = te(tag, QE + "stage=" + q.replace("&", f"&name={name}&", 1) + "&go=yes", keys=EKZ)
+    if "after" in d: print("      after:", [[(n["x"], n["y"]) + (("s",) if n["smooth"] else ()) for n in c["nodes"]] for c in d["after"]["contours"]][:3])
+for _t, _q in (("reverse", "reverse&shape=1&contour=1"), ("setstart", "setstart&shape=1&contour=1&node=1"), ("insertnode", "insertnode&shape=1&contour=1&node=1&t=1.5"),
+               ("removekeep", "removekeep&shape=1&contour=2&node=3&x1=800&y1=463&x2=600&y2=463"), ("removebetween", "removebetween&shape=1&contour=0&node=3"),
+               ("tocurve", "tocurve&shape=1&contour=1&node=1"), ("toline", "toline&shape=1&contour=1&node=4"), ("setsmooth", "setsmooth&shape=1&contour=1&node=1&value=yes"),
+               ("assign", "assign&shape=1&contour=1&kind=cubic")):
+    zs("3613 %-13s beside a component" % _t, _q); zs("3614 %-13s on the component  " % _t, _q.replace("shape=1", "shape=0").replace("contour=1", "contour=0").replace("contour=2", "contour=0")); zs("3615 %-13s contour 3 of 3     " % _t, _re83.sub(r"contour=\d", "contour=3", _q))
+    zs("3616 %-13s without shape      " % _t, _q.replace("&shape=1", ""))
+for _t in ("removenode&shape=1&contour=0&node=3", "swap&shape=1&contour=0", "tmap&shape=1&contour=0&node=0", "removeraw&shape=1&contour=1&node=1&how=at"): zs("3617 no shape for %-14s" % _t.split("&")[0], _t)
+zs("3618 the source changes too       ", "assign&shape=1&contour=1", mode={"zs_source": 1}); zs("3619 the component moves too       ", "assign&shape=1&contour=1", mode={"zs_offset": 1})
+print("3620 forbidden                   :", TE["forbidden"], sorted(set(TE_ALL_FORBIDDEN)))
+del NNContour.assign
+for _a, _v in _zs_had.items():
+    if _v is None: delattr(TENode, _a)
+    else: setattr(TENode, _a, _v)
+for _g in ("edpssrc", "edpsa", "edpsb", "edpsbrush", "edpstx", "edpstwo", "edpsn"): TS.pop(_g, None); P72["layers"].pop(_g, None)
+for _m, _a, _v in _zs_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.264: the seven newer edit tools on a glyph of several shapes =================
+print("\n==== v0.264 several shapes in the newer edit tools ====")
+_sv_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems")]
+_sv_had = {a: TENode.__dict__.get(a) for a in ("convertToCurve", "convertToLine", "smooth", "isCurve")}
+TENode.convertToCurve = _cv_logged; TENode.convertToLine = _cs_line; TENode.smooth = property(lambda s: s._r["smooth"], _cs_smooth); TENode.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+NNContour.assign = _as_assign; _sv_repaint = ns["_repaint_viewport"]
+SV = {}
+def _sv_side():     # runs after the native calls and before the re-read: something else in the glyph changes
+    m = SV.get("side")
+    if m == "source": SH["src"]._contours[0].rows[0]["x"] += 1.0
+    if m == "offset": SV["comp"]._tx = SHQT((1, 0, 0, 1, 201, 0))
+    if m == "shape gone": P72["layers"][SV["name"]]._shapes.pop(0)
+    if m == "other plain": P72["layers"][SV["name"]].shapes[-1]._contours[-1].rows[0]["y"] += 1.0
+    if m == "shape added": P72["layers"][SV["name"]]._shapes.append(SHShape([]))
+    return _sv_repaint()
+ns["_repaint_viewport"] = _sv_side
+class SVLayer(TELayer):     # layer.getContours() gives copies, so only an edit through the shape's OWN contour is seen (one-shape glyphs keep the real ones)
+    def getContours(s):
+        got = TELayer.getContours(s)
+        if len(s._shapes) == 1 or SV["name"] == "edpv0": return got
+        return [nn_copy(c) for c in got]
+def nn_copy(c):
+    k = NNContour([]) if isinstance(c, NNContour) else te_contour([(0, 0)] * 3)
+    k.rows = [P81Row(r) for r in c.rows]; k._closed = c._closed; return k
+def sv_setup(name, side=None, mode=None):
+    sh_setup(mode=mode); _fm.flContour = NNContour; SV.update(side=side, name=name)
+    SV["comp"] = SHShape(component="edpssrc", shared=SH["src"]._contours, m=(1, 0, 0, 1, 200, 0))
+    for g, shapes in (("edpv0", [SHShape([nn_contour(NN_P), nn_contour(NN_D), nn_contour(NN_C), nn_contour(NN_P)])]), ("edpv1", [SV["comp"], SHShape([nn_contour(NN_P), nn_contour(NN_D), nn_contour(NN_C)])]), ("edpv2", [SHShape([nn_contour(NN_P), nn_contour(NN_D), nn_contour(NN_C)]), SV["comp"]]),
+                      ("edpv3", [SHShape([nn_contour(NN_D)]), SHShape([nn_contour(NN_P), nn_contour(NN_D), nn_contour(NN_C)])]),
+                      ("edpv4", [SHShape(component="edpssrc", shared=SH["src"]._contours, m=(2, 0, 0, 1, 200, 0)), SHShape([nn_contour(NN_P), nn_contour(NN_D), nn_contour(NN_C)])])):
+        TS[g] = TsGlyph(g, [TsLayer(4, 4)]); P72["layers"][g] = SVLayer("test_font", shapes)
+_svk = {"reverse_contours": ("/glyph/contours/reverse", lambda c, p, d: [dict(d)]), "set_start_point": ("/glyph/contours/start", lambda c, p, d: [dict(d, node=1, at={"x": 400, "y": 0})]),
+        "replace_contours": ("/glyph/contours/replace", lambda c, p, d: [dict(d, points=RP_TRI)]),
+        "insert_nodes": ("/glyph/nodes/insert", lambda c, p, d: [dict(p, node=1, at={"x": 400, "y": 0}, fraction=0.5), dict(p, node=5, at={"x": 0, "y": 320}, fraction=0.5)]),
+        "remove_nodes": ("/glyph/nodes/remove", lambda c, p, d: [dict(p, node=1, at={"x": 400, "y": 0})]),
+        "convert_segments": ("/glyph/nodes/convert", lambda c, p, d: [dict(p, node=1, at={"x": 400, "y": 0}, to="line"), dict(p, node=0, at={"x": 0, "y": 0}, to="curve")]),
+        "set_smooth": ("/glyph/nodes/smooth", lambda c, p, d: [dict(p, node=1, at={"x": 400, "y": 0}, smooth=True)])}
+_svflag = {"reverse_contours": "reordered", "set_start_point": "reordered", "replace_contours": "replaced", "insert_nodes": "inserted", "remove_nodes": "removed", "convert_segments": "converted", "set_smooth": "applied"}
+def sv(tag, tool, name, ci, side=None, extra=(), show=True, mode=None):     # FontLab keeps the start of a reversed contour (3116)
+    sv_setup(name, side, dict(mode or {}, **({"reverse_keeps_start": 1} if tool == "reverse_contours" else {}))); path, make = _svk[tool]; total = 4
+    pos = {"contour": ci, "node_count": 6}; con = {"index": ci, "node_count": 6, "start": {"x": 0, "y": 0}}
+    ents = make(ci, pos, con) + list(extra)
+    body = {"name": name, "nodes": ents} if "/nodes/" in path else {"name": name, "expected_contours": total, "contours": ents}
+    code, d = sbpost(path, body)
+    print(tag, "%-17s" % tool, ":", code, {k: d.get(k) for k in (_svflag[tool], "changed", "edit_case", "other_shapes_unchanged", "sources_unchanged", "contour_counts_after", "reason", "error") if k in d},
+          "| Update", len(TE["updates"]), "| forbidden", TE["forbidden"])
+    if show and d.get("after"): print("      after:", [[(n["x"], n["y"]) + (("s",) if n["smooth"] else ()) for n in c["nodes"]] for c in d["after"]])
+    return d
+for _t in _svk:
+    sv("3621 the component first,", _t, "edpv1", 2); sv("3622 the component last, ", _t, "edpv2", 1, show=False); sv("3623 two plain, second,  ", _t, "edpv3", 2, show=False); sv("3624 two plain, first,   ", _t, "edpv3", 0, show=False)
+    sv("3625 on the component,   ", _t, "edpv1", 0); sv("3626 beside a scaled one,", _t, "edpv4", 2)
+    for _sd in ("source", "offset", "shape gone", "other plain"): sv("3627 %-11s changes, " % _sd, _t, "edpv1", 2, side=_sd, show=False)
+_d = sv("3628 before is shown as drawn,", "replace_contours", "edpv1", 2, side="offset", show=False)
+print("      before, expected, after, contour 0:", [[(n["x"], n["y"]) for n in _d[k][0]["nodes"]][:2] for k in ("before", "expected_after", "after")])
+_d = sv("3628a the same, a node tool,  ", "convert_segments", "edpv1", 2, side="offset", show=False)
+print("      before, expected, after, contour 0:", [[(n["x"], n["y"]) for n in _d[k][0]["nodes"]][:2] for k in ("before", "expected_after", "after")])
+for _t in ("reverse_contours", "replace_contours", "set_smooth"): sv("3628b one shape, then a second,", _t, "edpv0", 1, side="shape added", show=False); sv("3628c one shape,              ", _t, "edpv0", 1, show=False)
+sv("3629 one plain, one component,", "convert_segments", "edpv1", 2, extra=[{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, "to": "curve"}])
+sv("3630 the shape's contours unreadable,", "set_smooth", "edpv1", 2, mode={"sh_gc_raises": 1}); sv("3631 the counts disagree,", "reverse_contours", "edpv1", 2, mode={"sh_count_wrong": 1})
+print("3632 forbidden                   :", sorted(set(TE_ALL_FORBIDDEN)))
+ns["_repaint_viewport"] = _sv_repaint; del NNContour.assign
+for _a, _v in _sv_had.items():
+    if _v is None: delattr(TENode, _a)
+    else: setattr(TENode, _a, _v)
+for _g in ("edpssrc", "edpsa", "edpsb", "edpsbrush", "edpstx", "edpstwo", "edpv0", "edpv1", "edpv2", "edpv3", "edpv4"): TS.pop(_g, None); P72["layers"].pop(_g, None)
+for _m, _a, _v in _sv_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)
     else: setattr(_m, _a, _v)

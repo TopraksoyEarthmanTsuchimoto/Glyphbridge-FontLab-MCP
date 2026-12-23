@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.254)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.264)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -100,6 +100,20 @@ with the legacy len(font.glyphs) as cross-check and fallback.
 v0.252: research probe only: /debug/tryedit stage=reverse (contour.reverse()) and stage=setstart (contour.setStartPoint(N)).
 v0.253: reverse_contours and set_start_point: POST /glyph/contours/reverse and /glyph/contours/start (one plain shape, one master).
 v0.254: the refusals of those two routes end with "nothing was reversed / changed", so the server says it once (3123, 3124).
+v0.255: research probe only: /debug/tryedit stage=tmap (reads a contour's t), insertnode (contour.insertNodeTo(t)),
+removenode (contour.removeAt(i)) and removebetween (contour.removeNodesBetween(prev, next)).
+v0.256: research probe only: /debug/tryedit stage=removekeep (two handles moved, then what lies between them removed) and
+stage=removeraw (contour.removeAt(i) or contour.removeOne(node)), both on a node with a curve beside it.
+v0.257: insert_nodes and remove_nodes: POST /glyph/nodes/insert and /glyph/nodes/remove (one plain shape, one master).
+v0.258: remove_nodes finds the closest curve also where 0.257's fit stopped early (live 3168).
+v0.259: research probe only: /debug/tryedit stage=tocurve (node.convertToCurve(False)), toline (node.convertToLine()) and
+setsmooth (node.smooth = True or False), on a node of a drawn glyph.
+v0.260: convert_segments and set_smooth: POST /glyph/nodes/convert and /glyph/nodes/smooth (one plain shape, one master).
+v0.261: research probe only: /debug/tryedit stage=assign (contour.assign(new contour)) and stage=swap (addContour, then removeContour).
+v0.262: replace_contours: POST /glyph/contours/replace (contour.assign; one plain shape, one master).
+v0.263: research probe only: /debug/tryedit takes shape=I also for the stages of the newer edit tools (reverse, setstart, insertnode, ...).
+v0.264: reverse_contours, set_start_point, insert_nodes, remove_nodes, convert_segments, set_smooth and replace_contours accept a glyph
+of several shapes (plain shapes, components moved by an offset), as move_nodes does since 0.215.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -209,8 +223,23 @@ Routes (GET unless marked POST):
                                 contour.reverse() on each named contour; a closed contour keeps its start node, an open one swaps its ends
     POST /glyph/contours/start  the same, each entry also "node" (its place in the contour, above 0, an on-curve node) and "at" {x, y}
                                 (v0.253): contour.setStartPoint(node), closed contours only
-                                Both: one plain shape, no component, no Power Brush, no element transform, one master, no quadratic
+                                Both: plain shapes, beside components moved by an offset or not (v0.264; was: one plain shape), no
+                                Power Brush, no element transform, one master, no quadratic
                                 points; every entry checked before the first call; verified node by node against the predicted order
+    POST /glyph/contours/replace {"name", "expected_contours", "contours": [{"index", "node_count", "start": {x, y}, "points", "closed"}]}
+                                (v0.262): each named contour gets the outline "points" (as /glyph/path; "closed" true when left out) in its
+                                place: contour.assign. The limits of /glyph/contours/reverse; closed stays closed, open stays open; a contour
+                                a request could not put back exactly is refused; undo_contours in the reply puts the old outlines back
+    POST /glyph/nodes/insert    {"name", "nodes": [{"contour", "node_count", "node", "at": {x, y}, "fraction"}]} (v0.257): one node into
+                                each segment that starts at on-curve node "node" (now at "at"), "fraction" (0.01 to 0.99) of the way along
+                                it in the curve's own parameter: contour.insertNodeTo(t); one per segment and call
+    POST /glyph/nodes/remove    {"name", "nodes": [{"contour", "node_count", "node", "at": {x, y}}]} (v0.257): these on-curve nodes go;
+                                beside a curve one best-fit curve stays, at a corner between a line and a curve a straight edge
+    POST /glyph/nodes/convert   {"name", "nodes": [{"contour", "node_count", "node", "at": {x, y}, "to": "line"|"curve"}]} (v0.260): the
+                                segment that starts at on-curve node "node": convertToLine() or convertToCurve(False) on its end node
+    POST /glyph/nodes/smooth    {"name", "nodes": [{"contour", "node_count", "node", "at": {x, y}, "smooth": true|false}]} (v0.260):
+                                node.smooth; made smooth, the control points beside it turn into line as FontLab turns them
+                                All four: the limits of /glyph/contours/reverse; every entry checked before the first call; read back node by node
     POST /glyph/component       {"name", "component", "x", "y"} (v0.169): ONE component of the glyph "component" into the
                                 EMPTY glyph "name" at a whole-unit offset, through FontLab's recipe build; verified by re-reading;
                                 {"name", "components": [{"component", "x", "y"}, ...], "confirmed_untested_size"} (v0.174): several,
@@ -367,6 +396,20 @@ Routes (GET unless marked POST):
                           listener run (v0.151, P2.2 research)
                           v0.252: stage=reverse&contour=C (contour.reverse()) and stage=setstart&contour=C&node=N
                           (contour.setStartPoint(N), N an on-curve node of a closed contour); the reply's order names the new node order
+                          v0.255: stage=tmap&contour=C&node=N changes nothing: paramT0 / paramT1, getT of every on-curve node, and
+                          findNearest at the middle of the segment starting at N; stage=insertnode&contour=C&node=N&t=T
+                          (contour.insertNodeTo(T), T inside that segment); stage=removenode&contour=C&node=N (contour.removeAt(N), a
+                          corner between two straight segments); stage=removebetween&contour=C&node=N
+                          (contour.removeNodesBetween(prev, next), the on-curve nodes before and after N); outcome says what came of it
+                          v0.256: stage=removekeep&contour=C&node=N&x1=&y1=&x2=&y2= (on-curve node N with a curve beside it goes, one
+                          curve with those two handles stays) and stage=removeraw&contour=C&node=N&how=at|one (contour.removeAt(N) or
+                          contour.removeOne(node), the same kind of node)
+                          v0.263: &shape=I also for reverse, setstart, insertnode, removebetween, removekeep, tocurve, toline, setsmooth and
+                          assign; contour=C then counts within shape I
+                          v0.261: stage=assign&contour=C[&kind=K] (contour.assign(a new contour)) and stage=swap&contour=C[&kind=K]
+                          (shapeData.addContour, then removeContour in one request), K as for addcontour
+                          v0.259: stage=tocurve|toline&contour=C&node=N, the segment that ENDS at on-curve node N; stage=setsmooth
+                          &contour=C&node=N&value=yes|no; the reply lists the handles made, or every node that moved
     /debug/tryexpand      name=xt...&shape=I&how=noarg|own: ONE shape.applyTransform() or shape.applyTransform(<its own transform>)
                           on plain shape I that carries a transform (no Power Brush anywhere, autoLayer off); raw nodes, matrix, ink
                           boxes and sidebearings before, after and after the sync, the outcome classified; exactly one font open,
@@ -472,7 +515,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.254"
+VERSION = "0.264"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1138,6 +1181,8 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
                 "remove_component": "Glyphbridge remove component", "kerning_group": "Glyphbridge kerning group",
                 "remove_contours": "Glyphbridge remove contours", "tryexpand": "Glyphbridge expand",
                 "reverse_contours": "Glyphbridge reverse contours", "set_start_point": "Glyphbridge set start point",
+                "insert_nodes": "Glyphbridge insert nodes", "remove_nodes": "Glyphbridge remove nodes",
+                "replace_contours": "Glyphbridge replace contours", "convert_segments": "Glyphbridge convert segments", "set_smooth": "Glyphbridge set smooth",
                 "expand": "Glyphbridge expand transformation", "intended": "Glyphbridge intended collisions"}
 # v0.221: kinds whose mark is recursive, notifyChangesApplied(title, <glyph>, True): FontLab then records a history state on the glyph,
 # its layer and its shapes, so Edit > Undo can reverse the API change (an expansion: 1972-1974). Every other kind keeps the standard
@@ -1394,7 +1439,8 @@ def _guard_mark(font, name, how, result, no_mark=None):
 
 
 _GUARD_FULL_KINDS =("draw_polygon", "draw_path", "layer_created", "move_nodes", "add_component", "remove_component", "add_contours",
-                    "remove_contours", "expand", "reverse_contours", "set_start_point")   # v0.153: move_nodes keeps the node count, so the full check cannot see a lost move; v0.207: add_contours; v0.210: remove_contours
+                    "remove_contours", "expand", "reverse_contours", "set_start_point", "insert_nodes", "remove_nodes",
+                    "convert_segments", "set_smooth", "replace_contours")   # v0.153: move_nodes keeps the node count, so the full check cannot see a lost move; v0.207: add_contours; v0.210: remove_contours
 _GUARD_LIGHT_KINDS = ("width", "sidebearings", "trycomponent_light")   # v0.185: the templayer probe with sync=light (Power Brush research, F1)
 
 
@@ -3712,10 +3758,20 @@ _EDIT_ACCEPTS = {
     "remove_contours": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False, "shape_transform": False,
                         "component_transform": False},
     # Its own checks (empty route, temporary-layer route of v0.186): the glyph it places a component into.
-    "reverse_contours": {"empty": False, "one_plain_shape": True, "several_shapes": False, "component": False, "composite": False,
+    "reverse_contours": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
                          "shape_transform": False, "component_transform": False},
-    "set_start_point": {"empty": False, "one_plain_shape": True, "several_shapes": False, "component": False, "composite": False,
+    "set_start_point": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
                         "shape_transform": False, "component_transform": False},
+    "insert_nodes": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
+                     "shape_transform": False, "component_transform": False},
+    "remove_nodes": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
+                     "shape_transform": False, "component_transform": False},
+    "replace_contours": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
+                         "shape_transform": False, "component_transform": False},
+    "convert_segments": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
+                         "shape_transform": False, "component_transform": False},
+    "set_smooth": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
+                   "shape_transform": False, "component_transform": False},
     "add_component": {"empty": True, "one_plain_shape": True, "several_shapes": True, "component": True, "composite": True, "shape_transform": True,
                       "component_transform": True},
     # Its own checks (v0.179): a glyph that holds the case's shapes PLUS the component to be removed.
@@ -3723,7 +3779,8 @@ _EDIT_ACCEPTS = {
                          "component_transform": True},
 }
 _EDIT_DONE = {"move_nodes": "moved", "add_contours": "added", "remove_contours": "removed", "reverse_contours": "reversed",
-              "set_start_point": "changed"}
+              "set_start_point": "changed", "insert_nodes": "inserted", "remove_nodes": "removed",
+              "convert_segments": "converted", "set_smooth": "changed", "replace_contours": "replaced"}
 
 
 def _edit_case_refusal(tool, case, detail):
@@ -3861,11 +3918,638 @@ def _edit_case_check(tool, layer, state):
 
 
 # --------------------------------------------------------------------------
+# v0.257: insert_nodes and remove_nodes (P2.2; the user's choices of 2026-12-23). Research: /debug/tryedit, 3127-3152.
+#   insert  contour.insertNodeTo(t): t counts one per segment (3128); FontLab rounds to whole units, a handle up to a unit away from the
+#           exact split by no known rule (3132, 3136, 3140), so the new nodes are checked within a tolerance and reported as read.
+#   remove  what FontLab's Backspace does (3142, 3146, 3147, 3150-3152): a node between two lines leaves a line; at a corner (not smooth)
+#           between a line and a curve a line stays; anywhere else beside a curve ONE curve stays. No call does that: the two handles
+#           that stay are set, then removeNodesBetween takes what lies between them (3143-3145). The handles are this file's own
+#           least-squares fit to the old outline with the end directions kept, not FontLab's (its formula is not known).
+# Entries are applied from the highest node of a contour down, so the numbers of the entries still to come stay right. No dialog (the
+# user's choice). The same limits as reorder_contours. Never saves. v0.264: several shapes, for all seven newer edit tools: Round H
+# 3222-3229 ran each call on a contour beside a component; the checks are those of v0.215 (_edit_plan, _edit_after_check).
+# v0.260: convert_segments and set_smooth, through the same function. Research: 3176-3184.
+#   convert  convertToCurve(False) and convertToLine() act on the segment that ENDS at their node; an entry names its START, as for
+#            insert_nodes. New control points come at 33 % and 67 % (3177, 3178). convertToLine made both smooth ends corners (3180).
+#   smooth   node.smooth = True turns the control points beside the node into line, lengths kept: both between two curves (3181, the
+#            user's choice of 2026-12-23), the one beside a line onto that line (3182). Between two lines FontLab ignores it (3184).
+# --------------------------------------------------------------------------
+
+_NODES_MAX_ENTRIES = 100
+_NODES_ROUTES = {"/glyph/nodes/insert": "insert_nodes", "/glyph/nodes/remove": "remove_nodes",
+                 "/glyph/nodes/convert": "convert_segments", "/glyph/nodes/smooth": "set_smooth"}
+_INSERT_ON_TOLERANCE = 0.501       # the new on-curve node against the exact split
+_INSERT_HANDLE_TOLERANCE = 1.01    # its handles (0.7 seen, 3136)
+_CONVERT_HANDLES = (0.33, 0.67)    # where convertToCurve(False) puts the two control points along a line (3177, 3178)
+_SMOOTH_TOLERANCE = 1.01           # units off the straight line, and off its old length, for a control point FontLab turned
+_NODES_FLAG = {"set_smooth": "applied"}     # the reply's success flag where it is not the word of _EDIT_DONE ("changed" is taken)
+_NODES_EXTRA = {"insert_nodes": "fraction", "convert_segments": "to", "set_smooth": "smooth"}     # the entry key a tool adds
+_REMOVE_KEEP_ON = {True: 3, False: 2}     # on-curve nodes a closed / an open contour must keep
+
+
+def _nodes_path(segments, steps):
+    """Points along connected segments (2 points a line, 4 a cubic), `steps` per segment."""
+    out = []
+    for seg in segments:
+        for k in range(0 if not out else 1, steps + 1):
+            t = k / steps
+            if len(seg) == 2:
+                out.append((seg[0][0] + (seg[1][0] - seg[0][0]) * t, seg[0][1] + (seg[1][1] - seg[0][1]) * t))
+            else:
+                out.append(_nodes_bezier(seg, t))
+    return out
+
+
+def _nodes_bezier(p, t):
+    u = 1.0 - t
+    a, b, c, d = u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t
+    return (a * p[0][0] + b * p[1][0] + c * p[2][0] + d * p[3][0], a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1])
+
+
+def _nodes_even(path, count):
+    """(points, parameters): count + 1 points spaced evenly along `path`, the parameters 0 to 1."""
+    import math as _math
+    run = [0.0]
+    for a, b in zip(path, path[1:]):
+        run.append(run[-1] + _math.hypot(b[0] - a[0], b[1] - a[1]))
+    pts, j = [], 0
+    for k in range(count + 1):
+        want = run[-1] * k / count
+        while j < len(run) - 2 and run[j + 1] < want:
+            j += 1
+        span = run[j + 1] - run[j]
+        f = (want - run[j]) / span if span else 0.0
+        pts.append((path[j][0] + (path[j + 1][0] - path[j][0]) * f, path[j][1] + (path[j + 1][1] - path[j][1]) * f))
+    return pts, [k / count for k in range(count + 1)]
+
+
+def _nodes_direction(a, *others):
+    """The unit vector from a to the first point that is not on top of it, or None."""
+    import math as _math
+    for b in others:
+        d = _math.hypot(b[0] - a[0], b[1] - a[1])
+        if d > 0.001:
+            return ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
+    return None
+
+
+def _nodes_fit(left, right):
+    """The two handles (floats) of the ONE cubic closest to the segments `left` and `right`, its ends and end directions kept, or None
+    when there is no such curve with both handles ahead of their ends. Least squares over the distances from points spaced evenly along
+    the old outline to the curve, measured across it; Gauss-Newton steps on the two handle lengths, a step taken only when it helps. No
+    handle gets longer than the old outline: a curve can pass near every point and still loop far away. (v0.258: the alternating method of 0.257 crept and stopped early, live 3168)."""
+    import math as _math
+    start, end = left[0], right[-1]
+    d0, d1 = _nodes_direction(start, *left[1:]), _nodes_direction(end, *right[-2::-1])
+    if d0 is None or d1 is None:
+        return None
+    old = _nodes_path([left, right], 100)
+    limit = sum(_math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(old, old[1:]))
+    pts, first = _nodes_even(old, 40)
+    size = _math.hypot(end[0] - start[0], end[1] - start[1])
+
+    def curve(a, b):
+        return (start, (start[0] + d0[0] * a, start[1] + d0[1] * a), (end[0] + d1[0] * b, end[1] + d1[1] * b), end)
+
+    def measure(a, b, ts):
+        """(sum of squares, parameters, rows): each point's nearest parameter, its distance across the curve and how that moves with a, b."""
+        c = curve(a, b)
+        e = [(3 * (c[i + 1][0] - c[i][0]), 3 * (c[i + 1][1] - c[i][1])) for i in range(3)]
+        total, found, rows = 0.0, [], []
+        for p, t in zip(pts, ts):
+            for _step in range(8):
+                u = 1.0 - t
+                q = _nodes_bezier(c, t)
+                g = [u * u * e[0][k] + 2 * u * t * e[1][k] + t * t * e[2][k] for k in (0, 1)]
+                h = [2 * u * (e[1][k] - e[0][k]) + 2 * t * (e[2][k] - e[1][k]) for k in (0, 1)]
+                low = sum(g[k] * g[k] + (q[k] - p[k]) * h[k] for k in (0, 1))
+                if low <= 0:
+                    low = g[0] * g[0] + g[1] * g[1]
+                if not low:
+                    break
+                new = min(1.0, max(0.0, t - sum((q[k] - p[k]) * g[k] for k in (0, 1)) / low))
+                done = abs(new - t) < 1e-9
+                t = new
+                if done:
+                    break
+            u = 1.0 - t
+            q = _nodes_bezier(c, t)
+            dx, dy = q[0] - p[0], q[1] - p[1]
+            total += dx * dx + dy * dy
+            found.append(t)
+            g = [u * u * e[0][k] + 2 * u * t * e[1][k] + t * t * e[2][k] for k in (0, 1)]
+            span = _math.hypot(g[0], g[1])
+            if span:
+                nx, ny = -g[1] / span, g[0] / span
+                rows.append((dx * nx + dy * ny, 3 * u * u * t * (d0[0] * nx + d0[1] * ny), 3 * u * t * t * (d1[0] * nx + d1[1] * ny)))
+        return total, found, rows
+
+    ends = []     # where each start arrives
+    for a, b in ((size / 3, size / 3), (size * 0.65, size * 0.65), (size, size / 4), (size / 4, size)):     # a valley can hold a start back
+        total, ts, rows = measure(a, b, first)
+        damp = 1e-3
+        for _round in range(60):
+            c00 = sum(r[1] * r[1] for r in rows)
+            c01 = sum(r[1] * r[2] for r in rows)
+            c11 = sum(r[2] * r[2] for r in rows)
+            x0, x1 = -sum(r[0] * r[1] for r in rows), -sum(r[0] * r[2] for r in rows)
+            k00, k11 = c00 * (1 + damp) + 1e-12, c11 * (1 + damp) + 1e-12
+            det = k00 * k11 - c01 * c01
+            if det <= 0:
+                break
+            na, nb = a + (x0 * k11 - x1 * c01) / det, b + (k00 * x1 - c01 * x0) / det
+            trial = measure(na, nb, ts) if 0 < na <= limit and 0 < nb <= limit else None
+            if trial is None or trial[0] > total:
+                damp *= 10
+                if damp > 1e8:
+                    break
+                continue
+            step = max(abs(na - a), abs(nb - b))
+            a, b, (total, ts, rows), damp = na, nb, trial, max(damp / 10, 1e-9)
+            if step < 0.001:
+                break
+        if a > 0.5 and b > 0.5 and not any(abs(a - x) < 0.5 and abs(b - y) < 0.5 for x, y in ends):
+            ends.append((a, b))
+    if not ends:
+        return None
+    if len(ends) > 1:     # judged from both sides: a loop passes near every old point too
+        ends.sort(key=lambda e: _nodes_gap([left, right], curve(*e)))
+    return curve(*ends[0])[1:3]
+
+
+def _nodes_gap(old_segments, new_segment):
+    """The largest distance between the old outline and the new segment, in units, measured from each to the other (v0.258; 0.257 only
+    from the old one)."""
+    import math as _math
+
+    def far(points, line):
+        worst = 0.0
+        for p in points:
+            best = None
+            for a, b in zip(line, line[1:]):
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                sq = dx * dx + dy * dy
+                t = min(1.0, max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / sq)) if sq else 0.0
+                d = _math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1])
+                best = d if best is None or d < best else best
+            worst = max(worst, best)
+        return worst
+    old, new = _nodes_path(old_segments, 100), _nodes_path([new_segment], 100)
+    return round(max(far(_nodes_even(old, 80)[0], new), far(_nodes_even(new, 80)[0], old)), 2)
+
+
+def _nodes_whole(v):
+    import math as _math
+    return float(_math.floor(v + 0.5))
+
+
+def _insert_plan(rows, closed, entry):
+    """({"segment", "point"}, None) or (None, sentence): one insert_nodes entry on the contour's node rows."""
+    seg, why = _tryedit_segment(rows, closed, entry["node"])
+    if seg is None:
+        return None, why
+    pts, on = _tryedit_split(seg["points"], entry["fraction"])
+    new = (_nodes_whole(pts[on][0]), _nodes_whole(pts[on][1]))
+    if new in (tuple(seg["points"][0]), tuple(seg["points"][-1])):
+        return None, "the new node would land on an end of its segment once rounded to whole units"
+    return {"segment": seg}, None
+
+
+def _remove_plan(rows, closed, i, others):
+    """(plan, None) or (None, sentence): one remove_nodes entry. plan: "edge" ("line" or "curve"), "drop" (indexes that go), "handles"
+    ({index: (x, y)}), "call" (("at", i) or ("between", from, to)), "largest_gap"."""
+    p, q = _tryedit_on_neighbours(rows, closed, i)
+    if p is None or q is None:
+        return None, "it is an end of an open contour"
+    if p in others or q in others:
+        return None, "its neighbour is named in the same call; remove neighbouring nodes one call at a time"
+    n = len(rows)
+    left = [(p + k) % n for k in range(1, (i - p) % n)]
+    right = [(i + k) % n for k in range(1, (q - i) % n)]
+    if len(left) not in (0, 2) or len(right) not in (0, 2):
+        return None, "the segments beside it are neither lines nor cubic curves"
+    xy = lambda k: (float(rows[k]["x"]), float(rows[k]["y"]))
+    before, after = [xy(k) for k in [p] + left + [i]], [xy(k) for k in [i] + right + [q]]
+    if not left and not right:
+        return {"edge": "line", "drop": [i], "handles": {}, "call": ("at", i), "largest_gap": _nodes_gap([before, after], [xy(p), xy(q)])}, None
+    if i == 0:
+        return None, "it is the contour's start point and has a curve beside it; give the contour another start with set_start_point first"
+    if not (left and right) and not rows[i].get("smooth"):
+        return {"edge": "line", "drop": left + [i] + right, "handles": {}, "call": ("between", p, q),
+                "largest_gap": _nodes_gap([before, after], [xy(p), xy(q)])}, None
+    fit = _nodes_fit(before, after)
+    if fit is None:
+        return None, "no single curve could be fitted in its place"
+    fit = [(_nodes_whole(x), _nodes_whole(y)) for x, y in fit]
+    if left and right:
+        stay, call, drop = (left[0], right[1]), ("between", left[0], right[1]), [left[1], i, right[0]]
+    elif right:
+        stay, call, drop = (right[0], right[1]), ("between", p, right[0]), [i]
+    else:
+        stay, call, drop = (left[0], left[1]), ("between", left[1], q), [i]
+    return {"edge": "curve", "drop": drop, "handles": dict(zip(stay, fit)), "call": call,
+            "largest_gap": _nodes_gap([before, after], [xy(p), fit[0], fit[1], xy(q)])}, None
+
+
+def _convert_plan(rows, closed, entry):
+    """v0.260: (plan, None) or (None, sentence): one convert_segments entry; its node is where the segment STARTS. plan: "to", "end" (the
+    node FontLab's call goes to), "segment", "drop" (the handles that go), "handles" (where FontLab is expected to put new ones)."""
+    seg, why = _tryedit_segment(rows, closed, entry["node"])
+    if seg is None:
+        return None, why
+    pts, to = seg["points"], entry["to"]
+    if (len(pts) == 2) is (to == "line"):
+        return None, f"the segment that starts there is already a {to}"
+    plan = {"to": to, "end": seg["end"], "segment": seg, "drop": [], "handles": []}
+    if to == "line":
+        plan["drop"] = [(entry["node"] + k) % len(rows) for k in (1, 2)]
+        return plan, None
+    (ax, ay), (bx, by) = pts
+    plan["handles"] = [(ax + f * (bx - ax), ay + f * (by - ay)) for f in _CONVERT_HANDLES]
+    if any((_nodes_whole(x), _nodes_whole(y)) in ((ax, ay), (bx, by)) for x, y in plan["handles"]):
+        return None, "the line is too short for two control points"
+    return plan, None
+
+
+def _smooth_plan(rows, closed, i, value):
+    """v0.260: (plan, None) or (None, sentence): one set_smooth entry. plan: "handles", the indexes of the control points beside it."""
+    if bool(rows[i].get("smooth")) is value:
+        return None, "it is already " + ("smooth" if value else "a corner")
+    if not value:
+        return {"value": False, "handles": []}, None
+    p, q = _tryedit_on_neighbours(rows, closed, i)
+    if p is None or q is None:
+        return None, "it is an end of an open contour, which cannot be smooth"
+    n = len(rows)
+    a, b = (i - 1) % n, (i + 1) % n
+    handles = [k for k in (a, b) if rows[k].get("kind") == "Curve"]
+    if not handles:
+        return None, "it lies between two straight lines, where FontLab keeps a corner; turn a line beside it into a curve first (convert_segments)"
+    spots = [(rows[k]["x"], rows[k]["y"]) for k in (a, i, b)]
+    if spots[1] in (spots[0], spots[2]):
+        return None, "the point beside it lies on top of it, so it has no direction there; move that point first (move_nodes)"
+    if spots[0] == spots[2]:
+        return None, "the points on its two sides lie on one spot, so there is no direction for a smooth node; move one first (move_nodes)"
+    return {"value": True, "handles": handles}, None
+
+
+def _smooth_in_line(nodes, i):
+    """v0.260: whether node i lies between its two neighbours in the node list, on one straight line within _SMOOTH_TOLERANCE units."""
+    import math as _math
+    a, c, b = nodes[(i - 1) % len(nodes)], nodes[i], nodes[(i + 1) % len(nodes)]
+    ax, ay, bx, by = a["x"] - c["x"], a["y"] - c["y"], b["x"] - c["x"], b["y"] - c["y"]
+    span = _math.hypot(bx - ax, by - ay)
+    return ax * bx + ay * by < 0 and abs(ax * by - ay * bx) / span <= _SMOOTH_TOLERANCE
+
+
+def _smooth_accept(got, want, plans):
+    """v0.260: (rows, problems) of set_smooth. rows: the nodes as read, [{contour, node, x, y, smooth, turned}], turned the control points
+    FontLab turned. `want` takes the positions read when the node is then in line and each control point kept its distance from it
+    within _SMOOTH_TOLERANCE (FontLab rounds to whole units). problems: a sentence for each node marked smooth but not in line."""
+    import math as _math
+    out, problems = [], []
+    for plan in reversed(plans):
+        ci, i = plan["contour"], plan["node"]
+        g, e = got[ci]["nodes"] if ci < len(got) else [], want[ci]["nodes"]
+        if len(g) != len(e):
+            continue
+        c, turned = g[i], []
+        for k in plan["handles"]:
+            if abs(g[k]["x"] - e[k]["x"]) > 0.001 or abs(g[k]["y"] - e[k]["y"]) > 0.001:
+                turned.append({"node": k, "from": [e[k]["x"], e[k]["y"]], "to": [g[k]["x"], g[k]["y"]]})
+        in_line = not plan["handles"] or _smooth_in_line(g, i)
+        if c.get("smooth") and not in_line:
+            problems.append(f"contour {ci} node {i}: it reads smooth, but the points beside it are not in line with it")
+        kept = all(abs(_math.hypot(g[k]["x"] - c["x"], g[k]["y"] - c["y"]) - _math.hypot(e[k]["x"] - e[i]["x"], e[k]["y"] - e[i]["y"]))
+                   <= _SMOOTH_TOLERANCE for k in plan["handles"])
+        if in_line and kept:
+            for k in plan["handles"]:
+                e[k]["x"], e[k]["y"] = g[k]["x"], g[k]["y"]
+        out.append({"contour": ci, "node": i, "x": c["x"], "y": c["y"], "smooth": bool(c.get("smooth")), "turned": turned})
+    return out, problems
+
+
+def _smooth_gap(before, after, plan):
+    """v0.260: the largest distance between the old and the new curves beside one node, in units."""
+    if not plan["handles"]:
+        return 0.0
+    rows, new, closed = before["nodes"], after["nodes"], before["closed"]
+    worst = 0.0
+    for start in (_tryedit_on_neighbours(rows, closed, plan["node"])[0], plan["node"]):
+        old_seg, _w = _tryedit_segment(rows, closed, start)
+        new_seg, _w = _tryedit_segment(new, closed, start)
+        if old_seg is not None and new_seg is not None and old_seg["points"] != new_seg["points"]:
+            worst = max(worst, _nodes_gap([old_seg["points"]], new_seg["points"]))
+    return worst
+
+
+def _convert_accept(got, want):
+    """v0.260: (corners, problems) of convert_segments. corners: the ends of converted segments that FontLab made corners (3180),
+    [{contour, node, x, y}]; `want` takes that flag. A corner that became smooth is not accepted. problems: a sentence for each end of a
+    new line that still reads smooth without being in line."""
+    out, problems = [], []
+    for ci, (g, e) in enumerate(zip(got, want)):
+        if len(g["nodes"]) != len(e["nodes"]):
+            continue
+        for k, (a, b) in enumerate(zip(g["nodes"], e["nodes"])):
+            if b.get("segment_end") and b.get("smooth") and not a.get("smooth"):
+                b["smooth"] = False
+                out.append({"contour": ci, "node": k, "x": a["x"], "y": a["y"]})
+            elif b.get("segment_end") == "line" and a.get("smooth") and not _smooth_in_line(g["nodes"], k):
+                problems.append(f"contour {ci} node {k}: it still reads smooth, but the points beside it are not in line with it")
+    return out, problems
+
+
+def edit_nodes(tool, name, entries):
+    """`tool` "insert_nodes", "remove_nodes", "convert_segments" or "set_smooth". `entries`: dicts {contour, node_count, node, at: (x, y)}
+    and the tool's own key (_NODES_EXTRA); no node twice (the route checked the form). Every check runs before the first call."""
+    done = _EDIT_DONE[tool]
+    flag = _NODES_FLAG.get(tool, done)
+    base = {"open": True, "name": name, flag: False, "changed": False, "route": "modern"}
+    ctx, refusal = _modern_edit_target(name)
+    if ctx is None:
+        out = _public_refusal(refusal)
+        out.pop("set", None)
+        out[flag] = False
+        return out
+    w, font = ctx["w"], ctx["font"]
+    state, layer = _tryshape_modern_state(w)
+    base["state_before"] = state
+    if layer is None:
+        return dict(base, reason=f"the glyph has no modern active layer: nothing was {done}")
+    info, refusal = _edit_case_check(tool, layer, state)
+    if info is None:
+        return dict(base, **refusal)
+    before = _move_snapshot(name)
+    if "error" in before:
+        return dict(base, reason=f"the outline could not be read ({before['error']}): nothing was {done}")
+    existing, err = _tl_call(lambda: layer.getContours())
+    if err is not None or type(existing) not in (list, tuple) or len(existing) != len(before["contours"]):
+        return dict(base, reason=f"layer.getContours() disagrees with the outline just read: nothing was {done}")
+    plan_shapes, why = _edit_named_plan(info, layer, before, [e["contour"] for e in entries], done)     # v0.264: several shapes
+    if why is not None:
+        return dict(base, **why)
+    if plan_shapes is not None:
+        base["edit_case"] = info["case"]
+    stale, problems, plans = [], [], []
+    for i, e in enumerate(entries):
+        ci, ni = e["contour"], e["node"]
+        if ci >= len(before["contours"]):
+            stale.append(f"entry {i}: contour {ci} does not exist (the glyph has {len(before['contours'])})")
+            continue
+        rows, closed = before["contours"][ci]["nodes"], before["contours"][ci]["closed"]
+        if len(rows) != e["node_count"]:
+            stale.append(f"entry {i}: contour {ci} has {len(rows)} nodes, not {e['node_count']}")
+            continue
+        if ni >= len(rows):
+            stale.append(f"entry {i}: node {ni} does not exist (contour {ci} has {len(rows)})")
+            continue
+        ax, ay = e["at"]
+        if abs(rows[ni]["x"] - ax) > _MOVE_FROM_TOLERANCE or abs(rows[ni]["y"] - ay) > _MOVE_FROM_TOLERANCE:
+            stale.append(f"entry {i}: contour {ci} node {ni} is at ({_mv_text(rows[ni]['x'])}, {_mv_text(rows[ni]['y'])}), not at the "
+                         f"given at ({_mv_text(ax)}, {_mv_text(ay)})")
+            continue
+        where = f"entry {i}: contour {ci} node {ni}: "
+        if closed not in (True, False):
+            problems.append(where + "whether the contour is closed could not be read")
+        elif any(r.get("kind") not in ("On", "Curve") for r in rows):
+            problems.append(where + f"the contour holds quadratic (off-curve) points, which {tool} does not support yet")
+        elif rows[ni].get("kind") != "On":
+            problems.append(where + "it is a control point, not an on-curve node")
+        else:
+            if tool == "insert_nodes":
+                plan, why = _insert_plan(rows, closed, e)
+            elif tool == "convert_segments":
+                plan, why = _convert_plan(rows, closed, e)
+            elif tool == "set_smooth":
+                plan, why = _smooth_plan(rows, closed, ni, e["smooth"])
+            else:
+                plan, why = _remove_plan(rows, closed, ni, {o["node"] for o in entries if o["contour"] == ci and o["node"] != ni})
+            if plan is None:
+                problems.append(where + why)
+            else:
+                plans.append(dict(plan, contour=ci, node=ni, entry=e))
+    if stale:
+        return dict(base, problems=stale[:20], reason=(f"the request does not match the glyph as it is now, nothing was {done}: "
+                                                       + " | ".join(stale[:6]) + _READ_AGAIN_HINT))
+    if tool == "remove_nodes":
+        for ci in sorted({e["contour"] for e in entries}):
+            c = before["contours"][ci]
+            left_on = sum(1 for r in c["nodes"] if r.get("kind") == "On") - sum(1 for e in entries if e["contour"] == ci)
+            if left_on < _REMOVE_KEEP_ON[c["closed"] is not False]:
+                problems.append(f"contour {ci} would keep only {left_on} on-curve node(s); at least {_REMOVE_KEEP_ON[c['closed'] is not False]} "
+                                "must stay (remove_contours removes a whole contour)")
+    if tool == "convert_segments":
+        for ci in sorted({p["contour"] for p in plans}):
+            c, mine = before["contours"][ci], [p for p in plans if p["contour"] == ci]
+            curves = sum(1 for r in c["nodes"] if r.get("kind") == "Curve") // 2 + sum(1 if p["to"] == "curve" else -1 for p in mine)
+            if c["closed"] is True and curves == 0 and sum(1 for r in c["nodes"] if r.get("kind") == "On") < _REMOVE_KEEP_ON[True]:
+                problems.append(f"contour {ci} would be left with only straight lines between two nodes, without any area")
+    if not problems and tool == "insert_nodes":     # t is read from FontLab, for every entry, before the first call
+        for plan in plans:
+            contour, end = _edit_native(plan_shapes, existing, plan["contour"]), plan["segment"]["end"]
+            t0, why = _tryedit_contour_t(contour, plan["node"])
+            t1 = None
+            if t0 is not None and end > plan["node"]:
+                t1, why = _tryedit_contour_t(contour, end)
+            elif t0 is not None:     # the closing segment ends at the start node, whose own t is the contour's first
+                t1, why = _tl_call(lambda c=contour: _call0(c, "paramT1"))
+                if why is None and (isinstance(t1, bool) or not isinstance(t1, (int, float))):
+                    t1, why = None, "paramT1 is not a number"
+            if t1 is None or not t0 < t1:
+                problems.append(f"contour {plan['contour']} node {plan['node']}: FontLab gave no usable position for its segment ({why or [t0, t1]})")
+            else:
+                plan["t"] = t0 + plan["entry"]["fraction"] * (t1 - t0)
+    if problems:
+        return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + f": nothing was {done}")
+    plans.sort(key=lambda p: (p["contour"], -p["node"]))     # the highest node of a contour first
+    want = [dict(c, nodes=[dict(n, old=i) for i, n in enumerate(c["nodes"])]) for c in before["contours"]]
+    for plan in plans:
+        nodes, ni = want[plan["contour"]]["nodes"], plan["node"]
+        if tool == "insert_nodes":
+            made, new, _on = _tryedit_insert_want(nodes, ni, plan["segment"]["points"], plan["entry"]["fraction"])
+            for k in new:
+                made[k]["made_by"] = ni
+            want[plan["contour"]]["nodes"] = made
+        elif tool == "convert_segments":
+            for r in nodes:
+                if r.get("old") in (ni, plan["end"]):
+                    r["segment_end"] = "line" if "line" in (plan["to"], r.get("segment_end")) else "curve"
+            made = [{"x": x, "y": y, "kind": "Curve", "smooth": False, "made_by": ni} for x, y in plan["handles"]]
+            nodes = [r for r in nodes if r.get("old") not in plan["drop"]]
+            want[plan["contour"]]["nodes"] = nodes[:ni + 1] + made + nodes[ni + 1:]
+        elif tool == "set_smooth":
+            nodes[ni]["smooth"] = plan["value"]
+        else:
+            for k, (x, y) in plan["handles"].items():
+                nodes[k]["x"], nodes[k]["y"] = x, y
+            gone = set(plan["drop"])
+            want[plan["contour"]]["nodes"] = [r for r in nodes if r["old"] not in gone]
+    touched, step = False, "the first call"
+    try:
+        for plan in plans:
+            contour, ni = _edit_native(plan_shapes, existing, plan["contour"]), plan["node"]
+            label = f"contour {plan['contour']} node {ni}: "
+            if tool == "insert_nodes":
+                step, touched = label + "contour.insertNodeTo(t)", True
+                contour.insertNodeTo(plan["t"])
+                continue
+            if tool in ("convert_segments", "set_smooth"):
+                node = contour.getNodeAt(plan["end"] if tool == "convert_segments" else ni)
+                if tool == "set_smooth":
+                    step, touched = label + "node.smooth", True
+                    node.smooth = plan["value"]
+                elif plan["to"] == "curve":
+                    step, touched = label + "node.convertToCurve(False)", True
+                    node.convertToCurve(False)
+                else:
+                    step, touched = label + "node.convertToLine()", True
+                    node.convertToLine()
+                node = None
+                continue
+            for k, (x, y) in plan["handles"].items():
+                handle = contour.getNodeAt(k)
+                step, touched = label + "handle.x / handle.y", True
+                handle.x = x
+                handle.y = y
+            handle = None
+            if plan["call"][0] == "at":
+                step, touched = label + "contour.removeAt(node)", True
+                contour.removeAt(plan["call"][1])
+            else:
+                first, last = contour.getNodeAt(plan["call"][1]), contour.getNodeAt(plan["call"][2])
+                step, touched = label + "contour.removeNodesBetween(from, to)", True
+                contour.removeNodesBetween(first, last)
+                first = last = None
+    except Exception as exc:
+        base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+    result = dict(base)
+    if touched:
+        result["display_refreshed"] = _repaint_viewport()
+    after_state, _l = _tryshape_modern_state(w)
+    result["state_after"] = after_state
+    after = _move_snapshot(name)
+    if "error" in after:
+        result["changed"] = "unknown" if touched else False
+        result["mismatches"] = [f"the outline could not be read afterwards ({after['error']})"]
+    else:
+        result["after"] = after["contours"]
+        result["changed"] = after["contours"] != before["contours"]
+        wrong = []
+        if tool == "insert_nodes":
+            result["inserted_nodes"] = _insert_accept(after["contours"], want)
+        elif tool == "convert_segments":
+            _insert_accept(after["contours"], want)
+            result["no_longer_smooth"], wrong = _convert_accept(after["contours"], want)
+        elif tool == "set_smooth":
+            result["smooth_nodes"], wrong = _smooth_accept(after["contours"], want, plans)
+        result["mismatches"] = _move_compare(after["contours"], want) + wrong
+    layout = _edit_check_shapes(result, layer, plan_shapes, after_state)     # v0.264
+    result["nodes_match"] = not result["mismatches"] and "error" not in result
+    result[flag] = bool(result["nodes_match"])
+    if tool == "remove_nodes":
+        result["removed_nodes"] = [{"contour": p["contour"], "node": p["node"], "edge": p["edge"], "largest_gap": p["largest_gap"],
+                                    "nodes": [dict(before["contours"][p["contour"]]["nodes"][k], node=k) for k in p["drop"]],
+                                    "handles_before": [dict(before["contours"][p["contour"]]["nodes"][k], node=k) for k in p["handles"]]}
+                                   for p in reversed(plans)]
+    if tool == "convert_segments":
+        result["converted_segments"] = [
+            {"contour": p["contour"], "node": p["node"], "to": p["to"], "start": list(p["segment"]["points"][0]), "end": list(p["segment"]["points"][-1]),
+             "largest_gap": _nodes_gap([p["segment"]["points"]], [p["segment"]["points"][0], p["segment"]["points"][-1]]) if p["to"] == "line" else 0.0,
+             "handles_before": [list(q) for q in p["segment"]["points"][1:-1]],
+             "handles": [{"node": k, "x": r["x"], "y": r["y"]} for k, r in enumerate(want[p["contour"]]["nodes"]) if r.get("made_by") == p["node"]]}
+            for p in reversed(plans)]
+    if tool == "set_smooth" and result[flag]:
+        for p, row in zip(reversed(plans), result["smooth_nodes"]):
+            row["largest_gap"] = _smooth_gap(before["contours"][p["contour"]], after["contours"][p["contour"]], p)
+    if not result[flag]:
+        result["before"] = _edit_view(before["contours"], layout)
+        result["expected_after"] = _edit_view([dict(c, nodes=[{k: n[k] for k in ("x", "y", "kind", "smooth")} for n in c["nodes"]]) for c in want], layout)
+        why = result.get("error") or "the re-read outline does not match the request"
+        result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
+    if result["changed"] is not False:
+        _guard_mark(font, name, tool, result, no_mark=None)
+    m = _edit_margins(ctx)
+    if m is not None:
+        result["margins"] = m
+    return result
+
+
+def _insert_accept(got, want):
+    """The inserted on-curve nodes as read, [{contour, node, x, y, smooth}]. In `want` every inserted node that reads back as a whole
+    unit within its tolerance of the exact split takes the value read, so the comparison that follows accepts FontLab's rounding."""
+    out = []
+    for ci, (g, e) in enumerate(zip(got, want)):
+        if len(g["nodes"]) != len(e["nodes"]):
+            continue
+        for k, (a, b) in enumerate(zip(g["nodes"], e["nodes"])):
+            if "made_by" not in b or a.get("kind") != b["kind"]:
+                continue
+            limit = _INSERT_ON_TOLERANCE if b["kind"] == "On" else _INSERT_HANDLE_TOLERANCE
+            if all(abs(a[c] - b[c]) <= limit and abs(a[c] - _nodes_whole(a[c])) <= 0.001 for c in ("x", "y")):
+                b["x"], b["y"] = a["x"], a["y"]
+            if b["kind"] == "On":
+                b["smooth"] = a.get("smooth")     # smooth on a curve, not on a line (3129-3132); reported, not required
+                out.append({"contour": ci, "node": k, "x": a["x"], "y": a["y"], "smooth": bool(a.get("smooth")), "segment_from": b["made_by"]})
+    return out
+
+
+def _edit_nodes_route(tool, body):
+    """(status, reply) of POST /glyph/nodes/insert, /remove, /convert and /smooth."""
+    keys = {"contour", "node_count", "node", "at"} | ({_NODES_EXTRA[tool]} if tool in _NODES_EXTRA else set())
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, {"error": "request body was not valid JSON"}
+    if not isinstance(payload, dict) or set(payload) != {"name", "nodes"}:
+        return 400, {"error": 'the body must be an object with exactly "name" and "nodes"'}
+    name, entries = payload["name"], payload["nodes"]
+    if not isinstance(name, str) or not name.strip():
+        return 400, {"error": '"name" must be a non-empty string'}
+    if not isinstance(entries, list) or not (1 <= len(entries) <= _NODES_MAX_ENTRIES):
+        return 400, {"error": f'"nodes" must be a list of 1 to {_NODES_MAX_ENTRIES} entries'}
+
+    def _number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) <= 20000
+
+    clean, seen = [], set()
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or set(e) != keys:
+            return 400, {"error": f"nodes entry {i}: an object with exactly " + ", ".join(f'"{k}"' for k in sorted(keys))}
+        if any(isinstance(e[k], bool) or not isinstance(e[k], int) or not 0 <= e[k] <= _MOVE_INDEX_MAX for k in ("contour", "node_count", "node")):
+            return 400, {"error": f'nodes entry {i}: "contour", "node_count" and "node" must be whole numbers from 0 to {_MOVE_INDEX_MAX}'}
+        at = e["at"]
+        if not isinstance(at, dict) or set(at) != {"x", "y"} or not _number(at["x"]) or not _number(at["y"]):
+            return 400, {"error": f'nodes entry {i}: "at" must be an object {{"x", "y"}} of numbers'}
+        if (e["contour"], e["node"]) in seen:
+            return 400, {"error": f"nodes entry {i}: contour {e['contour']} node {e['node']} is named twice"}
+        seen.add((e["contour"], e["node"]))
+        entry = {"contour": e["contour"], "node_count": e["node_count"], "node": e["node"], "at": (float(at["x"]), float(at["y"]))}
+        if tool == "insert_nodes":
+            if not _number(e["fraction"]) or not 0.01 <= e["fraction"] <= 0.99:
+                return 400, {"error": f'nodes entry {i}: "fraction" must be a number from 0.01 to 0.99'}
+            entry["fraction"] = float(e["fraction"])
+        elif tool == "convert_segments":
+            if e["to"] not in ("line", "curve"):
+                return 400, {"error": f'nodes entry {i}: "to" must be "line" or "curve"'}
+            entry["to"] = e["to"]
+        elif tool == "set_smooth":
+            if not isinstance(e["smooth"], bool):
+                return 400, {"error": f'nodes entry {i}: "smooth" must be true or false'}
+            entry["smooth"] = e["smooth"]
+        clean.append(entry)
+    try:
+        return 200, edit_nodes(tool, name.strip(), clean)
+    except Exception as exc:
+        return 500, {"error": str(exc)}
+
+
+# --------------------------------------------------------------------------
 # v0.253: reverse_contours and set_start_point (P2.2; the user's choice of 2026-12-17: two tools). Research: /debug/tryedit
 # stage=reverse and stage=setstart, 3116-3120: reverse() keeps a closed contour's start node and swaps an open contour's ends,
 # curve handles staying with their segment; setStartPoint(i) makes node i (counted in the contour's node list, handles included) the
 # first. So the order after the call is known, and success is that exact order. No dialog: each is taken back by the same tools.
-# Only one plain shape, one master, no quadratic points, and a new start point on closed contours only. Never saves.
+# Plain shapes only (several since v0.264), one master, no quadratic points, and a new start point on closed contours only. Never saves.
 # --------------------------------------------------------------------------
 
 def _reorder_want(nodes, closed, start_node=None):
@@ -3903,6 +4587,11 @@ def reorder_contours(tool, name, expected_contours, picks):
     existing, err = _tl_call(lambda: layer.getContours())
     if err is not None or type(existing) not in (list, tuple) or len(existing) != len(before["contours"]):
         return dict(base, reason=f"layer.getContours() disagrees with the outline just read: nothing was {done}")
+    plan_shapes, why = _edit_named_plan(info, layer, before, [p["index"] for p in picks], done)     # v0.264: several shapes
+    if why is not None:
+        return dict(base, **why)
+    if plan_shapes is not None:
+        base["edit_case"] = info["case"]
     problems = _remove_contours_problems(before, expected_contours, picks)
     if problems:
         return dict(base, problems=problems[:20], reason=(f"the request does not match the glyph as it is now, nothing was {done}: "
@@ -3939,7 +4628,7 @@ def reorder_contours(tool, name, expected_contours, picks):
     touched, step = False, "the first call"
     try:
         for p in picks:
-            contour = existing[p["index"]]
+            contour = _edit_native(plan_shapes, existing, p["index"])
             if tool == "reverse_contours":
                 step, touched = f"contour {p['index']}: contour.reverse()", True
                 contour.reverse()
@@ -3961,15 +4650,14 @@ def reorder_contours(tool, name, expected_contours, picks):
         result["after"] = after["contours"]
         result["changed"] = after["contours"] != before["contours"]
         result["mismatches"] = _move_compare(after["contours"], want)
-        if after_state.get("shapes") != 1:
-            result["mismatches"].append(f"the layer reads {after_state.get('shapes')!r} shapes afterwards, 1 expected")
+    layout = _edit_check_shapes(result, layer, plan_shapes, after_state)     # v0.264
     result["nodes_match"] = not result["mismatches"] and "error" not in result
     result["reordered"] = bool(result["nodes_match"])
     if tool == "set_start_point":     # where each old start node sits now: the "node" that takes the call back
         result["old_start_nodes"] = [{"index": p["index"], "node": len(before["contours"][p["index"]]["nodes"]) - p["node"]} for p in picks]
     if not result["reordered"]:
-        result["before"] = before["contours"]
-        result["expected_after"] = want
+        result["before"] = _edit_view(before["contours"], layout)
+        result["expected_after"] = _edit_view(want, layout)
         why = result.get("error") or "the re-read outline does not match the request"
         result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
     if result["changed"] is not False:
@@ -4197,6 +4885,41 @@ def _edit_apply_check(result, layer, plan, expect, layout_want):
         result["after"] = _edit_view(result["after"], layout_after or layout_want)
     for k, v in fields.items():
         result[k] = v
+
+
+def _edit_named_plan(info, layer, before, named, done):
+    """v0.264: (plan, None) for an edit of the contours `named` (glyph-wide indexes, one per entry of the request, in its order), or
+    (None, refusal fields). plan is None on a glyph with one plain shape. A component's contour is refused here, before any stale check."""
+    if info["case"] == "one_plain_shape":
+        return None, None
+    plan, why = _edit_plan(layer, before)
+    if plan is None:
+        return None, {"reason": f"{why}: nothing was {done}", "edit_case": info["case"]}
+    bad = [f"entry {i}: {comp}" for i, ci in enumerate(named) for comp in [_edit_component_contour(plan, ci)] if comp is not None]
+    if bad:
+        return None, {"edit_case": info["case"], "problems": bad[:20],
+                      "reason": f"the request names a contour of a component, nothing was {done}: " + " | ".join(bad[:6])}
+    return plan, None
+
+
+def _edit_native(plan, existing, ci):
+    """v0.264: the contour object to edit: on a glyph of several shapes the plain shape's OWN one (checked in _edit_plan)."""
+    if plan is None:
+        return existing[ci]
+    owner = plan["owner"][ci]
+    return plan["own"][owner][ci - plan["offsets"][owner]]
+
+
+def _edit_check_shapes(result, layer, plan, after_state):
+    """v0.264: the shape checks after an edit that keeps every contour count, into result["mismatches"]. Returns the _edit_view layout, or
+    None on a glyph with one plain shape."""
+    if plan is None:
+        if "after" in result and after_state.get("shapes") != 1:
+            result["mismatches"].append(f"the layer reads {after_state.get('shapes')!r} shapes afterwards, 1 expected")
+        return None
+    expect, layout = _edit_expect(plan)
+    _edit_apply_check(result, layer, plan, expect, layout)
+    return layout
 
 
 def _several_shapes_text(n, comps):
@@ -5549,6 +6272,212 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
 
 
 # --------------------------------------------------------------------------
+# v0.262: replace_contours (P2.2; the user's choices of 2026-12-23: only the contours the agent names; no question in FontLab, because the
+# old outline can be put back with the same tool). Research: /debug/tryedit stage=assign, 3204-3210: contour.assign(<a contour built
+# detached>) gives a contour the new nodes, kinds and smooth flags and keeps its place. An open outline assigned to a closed contour kept
+# the old closing edge and an extra node (3206), so a contour stays closed or open as it is.
+# "The old outline can be put back" is checked, not assumed: _replace_points turns the old contour into the points of a request, and a
+# contour that a request cannot describe exactly is refused; remove_contours, which asks the person, and add_contours remain for it.
+# Old coordinates that are not whole units come back rounded (rule B); the reply says so (old_rounded). The same limits as
+# reorder_contours. Every check, and the build of every new contour, runs before the first call. Never saves.
+# --------------------------------------------------------------------------
+
+def _replace_points(rows, closed):
+    """(points, None) or (None, sentence): the contour's node rows as the point dicts of a draw_path request {x, y, c1, c2, smooth}."""
+    if not rows or rows[0].get("kind") != "On":
+        return None, "it does not start with an on-curve node"
+    if any(r.get("kind") not in ("On", "Curve") for r in rows):
+        return None, "it holds quadratic (off-curve) points"
+    points, held = [], []
+    for r in rows:
+        xy = (float(r["x"]), float(r["y"]))
+        if r["kind"] == "Curve":
+            held.append(xy)
+            continue
+        if len(held) not in (0, 2):
+            return None, "it holds a segment that is neither a line nor a cubic curve"
+        c1, c2 = held or (None, None)
+        points.append({"x": xy[0], "y": xy[1], "c1": c1, "c2": c2, "smooth": bool(r.get("smooth"))})
+        held = []
+    if len(held) not in (0, 2) or (held and not closed):
+        return None, "it holds a segment that is neither a line nor a cubic curve"
+    if held:
+        points[0]["c1"], points[0]["c2"] = held
+    if len(points) > _POLY_MAX_POINTS:
+        return None, f"it has more than {_POLY_MAX_POINTS} on-curve nodes"
+    if len(points) < (_POLY_MIN_POINTS if closed else _PATH_OPEN_MIN_POINTS):
+        return None, f"it has only {len(points)} on-curve node(s)"
+    problems = _path_check_request(_path_apply_rule_b([points])[0], [closed])
+    if problems:
+        return None, problems[0].split(": ", 1)[-1]
+    return points, None
+
+
+def _replace_request_points(points):
+    """Point dicts in the JSON form of a request."""
+    return [dict({"x": p["x"], "y": p["y"]}, **({"c1": {"x": p["c1"][0], "y": p["c1"][1]}, "c2": {"x": p["c2"][0], "y": p["c2"][1]}} if p["c1"] else {}),
+                 **({"smooth": True} if p["smooth"] else {})) for p in points]
+
+
+def replace_contours(name, expected_contours, picks, rounded=None):
+    """Give the contours named in `picks` a new outline, each in its place. `picks`: dicts {index, node_count, start: (x, y), points,
+    closed}, points as draw_path takes them (rounded by the route); no index twice (the route checked the form)."""
+    base = {"open": True, "name": name, "replaced": False, "changed": False, "route": "modern", "expected_contours": expected_contours,
+            "contours_requested": sorted(p["index"] for p in picks), "coordinates_rounded": list(rounded) if rounded else []}
+    ctx, refusal = _modern_edit_target(name)
+    if ctx is None:
+        res = _public_refusal(refusal)
+        res.pop("set", None)
+        res["replaced"] = False
+        return res
+    w, font = ctx["w"], ctx["font"]
+    state, layer = _tryshape_modern_state(w)
+    base["state_before"] = state
+    if layer is None:
+        return dict(base, reason="the glyph has no modern active layer: nothing was replaced")
+    info, refusal = _edit_case_check("replace_contours", layer, state)
+    if info is None:
+        return dict(base, **refusal)
+    before = _move_snapshot(name)
+    if "error" in before:
+        return dict(base, reason=f"the outline could not be read ({before['error']}): nothing was replaced")
+    existing, err = _tl_call(lambda: layer.getContours())
+    if err is not None or type(existing) not in (list, tuple) or len(existing) != len(before["contours"]):
+        return dict(base, reason="layer.getContours() disagrees with the outline just read: nothing was replaced")
+    plan_shapes, why = _edit_named_plan(info, layer, before, [p["index"] for p in picks], "replaced")     # v0.264: several shapes
+    if why is not None:
+        return dict(base, **why)
+    if plan_shapes is not None:
+        base["edit_case"] = info["case"]
+    problems = _remove_contours_problems(before, expected_contours, picks)
+    if problems:
+        return dict(base, problems=problems[:20], reason=("the request does not match the glyph as it is now, nothing was replaced: "
+                                                          + " | ".join(problems[:6]) + _READ_AGAIN_HINT))
+    want = [dict(c, nodes=[dict(n) for n in c["nodes"]]) for c in before["contours"]]
+    olds = {}
+    for i, p in enumerate(picks):
+        ci, where = p["index"], f"entry {i}: contour {p['index']}"
+        cur = before["contours"][ci]
+        if cur["closed"] not in (True, False):
+            problems.append(f"{where}: whether it is closed could not be read")
+            continue
+        bad = _path_check_request([p["points"]], [p["closed"]])
+        if bad:
+            problems.append(f"entry {i}: the new outline: " + bad[0].split(": ", 1)[-1])
+            continue
+        if cur["closed"] is not p["closed"]:
+            problems.append(f"{where} is {'closed' if cur['closed'] else 'open'} and the new outline is {'closed' if p['closed'] else 'open'}; a "
+                            "replaced contour stays as it is in that (to change it, use remove_contours and add_contours)")
+            continue
+        old, why = _replace_points(cur["nodes"], cur["closed"])
+        if old is None:
+            problems.append(f"{where} could not be put back exactly afterwards ({why}), so it is not replaced without asking the person; use "
+                            "remove_contours, which asks them, and add_contours")
+            continue
+        olds[ci] = old
+        want[ci] = _tryedit_new_contour(p["points"], closed=p["closed"])
+        if want[ci]["nodes"] == cur["nodes"]:
+            problems.append(f"{where} already has exactly this outline, so there is nothing to do")
+    total = sum(len(c["nodes"]) for c in want)
+    if not problems and total > _POLY_MAX_TOTAL:
+        problems.append(f"the glyph would hold {total} nodes; at most {_POLY_MAX_TOTAL} are supported")
+    if problems:
+        return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + ": nothing was replaced")
+    import sys as _sys
+    mod, qp = _sys.modules.get("fontlab") or fl, getattr(QtCore, "QPointF", None)
+    if qp is None or getattr(mod, "flContour", None) is None:
+        return dict(base, reason="QtCore.QPointF or fontlab.flContour is missing: nothing was replaced")
+    built = []
+    for p in picks:
+        contour, why = _tryedit_build(mod, qp, p["points"], f"new outline of contour {p['index']}", closed=p["closed"])
+        if contour is None:
+            return dict(base, reason=why + ": nothing was replaced")
+        built.append(contour)
+    touched, step = False, "the first call"
+    try:
+        for p, contour in zip(picks, built):
+            step, touched = f"contour {p['index']}: contour.assign(new outline)", True
+            _edit_native(plan_shapes, existing, p["index"]).assign(contour)
+    except Exception as exc:
+        base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+    result = dict(base)
+    if touched:
+        result["display_refreshed"] = _repaint_viewport()
+    after_state, _l = _tryshape_modern_state(w)
+    result["state_after"] = after_state
+    after = _move_snapshot(name)
+    if "error" in after:
+        result["changed"] = "unknown" if touched else False
+        result["mismatches"] = [f"the outline could not be read afterwards ({after['error']})"]
+    else:
+        result["after"] = after["contours"]
+        result["changed"] = after["contours"] != before["contours"]
+        result["mismatches"] = _move_compare(after["contours"], want)
+    layout = _edit_check_shapes(result, layer, plan_shapes, after_state)     # v0.264
+    result["nodes_match"] = not result["mismatches"] and "error" not in result
+    result["replaced"] = bool(result["nodes_match"])
+    result["old_contours"] = [{"index": ci, "contour": before["contours"][ci]} for ci in sorted(olds)]
+    if result["replaced"]:     # the "contours" of the call that puts the old outlines back
+        result["undo_contours"] = [dict({"index": ci, "node_count": len(want[ci]["nodes"]),
+                                         "start": {"x": want[ci]["nodes"][0]["x"], "y": want[ci]["nodes"][0]["y"]},
+                                         "points": _replace_request_points(olds[ci])}, **({} if want[ci]["closed"] else {"closed": False}))
+                                   for ci in sorted(olds)]
+        result["old_rounded"] = bool(_path_apply_rule_b([olds[ci] for ci in sorted(olds)])[1])
+    else:
+        result["before"] = _edit_view(before["contours"], layout)
+        result["expected_after"] = _edit_view(want, layout)
+        why = result.get("error") or "the re-read outline does not match the request"
+        result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
+    if result["changed"] is not False:
+        _guard_mark(font, name, "replace_contours", result, no_mark=None)
+    m = _edit_margins(ctx)
+    if m is not None:
+        result["margins"] = m
+    return result
+
+
+def _replace_route(body):
+    """(status, reply) of POST /glyph/contours/replace."""
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, {"error": "request body was not valid JSON"}
+    if not isinstance(payload, dict) or set(payload) != {"name", "expected_contours", "contours"}:
+        return 400, {"error": 'the body must be an object with exactly "name", "expected_contours" and "contours"'}
+    name, expect, entries = payload["name"], payload["expected_contours"], payload["contours"]
+    if not isinstance(name, str) or not name.strip():
+        return 400, {"error": '"name" must be a non-empty string'}
+    if isinstance(expect, bool) or not isinstance(expect, int) or not (1 <= expect <= _MOVE_INDEX_MAX):
+        return 400, {"error": f'"expected_contours" must be a whole number from 1 to {_MOVE_INDEX_MAX}'}
+    if not isinstance(entries, list) or not (1 <= len(entries) <= min(expect, _POLY_MAX_CONTOURS)):
+        return 400, {"error": f'"contours" must be a list of 1 to expected_contours entries, one per contour, {_POLY_MAX_CONTOURS} at most'}
+    picks, seen, report = [], set(), []
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or not {"index", "node_count", "start", "points"} <= set(e) or set(e) - {"index", "node_count", "start", "points", "closed"}:
+            return 400, {"error": f'contours entry {i}: an object with "index", "node_count", "start", "points" and, optionally, "closed"'}
+        if any(isinstance(e[k], bool) or not isinstance(e[k], int) or not lo <= e[k] <= _MOVE_INDEX_MAX + 1 for k, lo in (("index", 0), ("node_count", 1))):
+            return 400, {"error": f'contours entry {i}: "index" and "node_count" must be whole numbers'}
+        start = e["start"]
+        if not isinstance(start, dict) or set(start) != {"x", "y"} or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > 20000
+                                                                          for v in start.values()):
+            return 400, {"error": f'contours entry {i}: "start" must be an object {{"x", "y"}} of numbers'}
+        if e["index"] in seen:
+            return 400, {"error": f"contours entry {i}: contour {e['index']} is named twice"}
+        seen.add(e["index"])
+        parsed, flags, why = _route_path_contours([{"points": e["points"], "closed": e.get("closed", True)}])
+        if why is not None:
+            return 400, {"error": f"contours entry {i}: the new outline: " + why.replace("contour 0: ", "", 1).replace("contour 0 point", "point", 1).replace("contour 0", "it", 1)}
+        points, changes = _path_apply_rule_b(parsed)
+        report.extend(dict(c, contour=e["index"]) for c in changes)
+        picks.append({"index": e["index"], "node_count": e["node_count"], "start": (float(start["x"]), float(start["y"])), "points": points[0],
+                      "closed": flags[0]})
+    try:
+        return 200, replace_contours(name.strip(), expect, picks, report)
+    except Exception as exc:
+        return 500, {"error": str(exc)}
+
+
+# --------------------------------------------------------------------------
 # /debug/tryedit (v0.151) - RESEARCH for P2.2 (editing an existing outline, required by the user on 2026-11-14): ONE edit of a drawn
 # glyph per call, read back from the modern layer before and after. Every stage needs go=yes and the one-font gate of /debug/trysync;
 # glyph names starting with "edp" only; at most _TRYEDIT_MAX calls per listener run, counted BEFORE anything is read or touched. The
@@ -5576,6 +6505,34 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
 #   stage=setstart&contour=C&node=N  v0.252: contour.setStartPoint(N), N > 0, an on-curve node of a closed contour. Neither stage takes
 #                                shape= or refresh=. What order FontLab gives is not known, so the reply reports it (order: direction
 #                                "same" or "reversed", and the old index of the new first node); any other change is a mismatch
+#   v0.255 (P2.2, inserting and removing nodes; names only, 2026-12-23: "flNode insertNodeTo(float t)", "removeAt(int index)",
+#   "removeNodesBetween(flNode prev, flNode next)", "float getT(flNode)", "(float out_nearest_t, float dist)/Nothing
+#   findNearest(QPointF shape_p[, int orientation=0])"). What t counts is not known, so tmap reads it before anything is inserted:
+#   stage=tmap&contour=C&node=N     changes nothing (no sync, no mark): paramT0, paramT1, getT and convertTtoEx(getT) of every on-curve
+#                                node, findNearest at the computed middle of the segment that starts at on-curve node N
+#   stage=insertnode&contour=C&node=N&t=T   contour.insertNodeTo(T); refused unless getT(N) < T < getT(next on-curve node), with paramT1
+#                                as the end of the closing segment. outcome compares the read-back with the exact split of the segment
+#                                (de Casteljau for a cubic one) at (T - t0) / (t1 - t0): "exact", "rounded to whole units" or "other"
+#   stage=removenode&contour=C&node=N   contour.removeAt(N): an on-curve node whose neighbours are both on-curve (no handle beside it)
+#   stage=removebetween&contour=C&node=N   contour.removeNodesBetween(prev, next), the on-curve nodes before and after on-curve node N;
+#                                outcome says what the gap became. Both removals leave at least 3 on-curve nodes. None of the four
+#                                takes shape=, kind= or refresh=.
+#   v0.256 (removing a node beside a curve; the user's choice of 2026-12-23: a curve stays, as after FontLab's own Backspace, 3142):
+#   stage=removekeep&contour=C&node=N&x1=X1&y1=Y1&x2=X2&y2=Y2   the two handles that stay (the first and the last of the gap, or the
+#                                curve's own two when the other side is a line) get node.x / node.y, whole numbers, then ONE
+#                                removeNodesBetween takes what lies between them, or N alone. Edited only when the gap reads back as
+#                                exactly these two handles
+#   stage=removeraw&contour=C&node=N&how=at|one   ONE contour.removeAt(N) or contour.removeOne(<node N>); what is left is not known
+#                                ("handles left in a row" is a malformed contour)
+#   v0.259 (line and curve, smooth; the user's go-ahead of 2026-12-23): node N is the END of the segment, as FontLab's calls take it:
+#   stage=tocurve&contour=C&node=N  ONE node.convertToCurve(False) on the end of a straight segment (3177, 3178)
+#   stage=toline&contour=C&node=N   ONE node.convertToLine() on the end of a cubic segment (3179, 3180)
+#   stage=setsmooth&contour=C&node=N&value=yes|no   ONE node.smooth = True or False; refused when it reads so already. Only the two nodes
+#                                beside N may move (moved lists them); can_be_smooth is node.canBeSmooth(), read before
+#   v0.261 (replacing an outline; names only 3203): the new contour is one of the fixed kinds of stage=addcontour, built and checked DETACHED
+#   stage=assign&contour=C&kind=K   ONE contour.assign(new contour) on contour C (never run); expected: C holds the new outline, in its place
+#   stage=swap&contour=C&kind=K     ONE shapeData.addContour(new contour), then ONE shapeData.removeContour(contour C), each proven alone
+#                                (973, 976), never together before a sync; expected: C gone, the new contour last
 # The reply has the outline before and after, the expected outline, mismatches, the glyph count before and after, and
 # side_effect_detected. A change goes through _guard_mark (Update(<flGlyph>), the sync check, the changed mark), as every write does.
 # v0.152 (step B2, live 968-983: the modern sidebearings lagged after an edit until a GUI event): &refresh=R, one name of
@@ -5596,7 +6553,8 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
 # layer.getContours() may be its source glyph's own contour objects (live 606), so they are never taken. Expected after: only shape
 # I's contours changed (an added contour last within shape I); every element's kind, source, source layer and matrix, the other
 # shapes' contour counts, every component's source outline, the shape count and the glyph count unchanged; any other change is
-# side_effect_detected. refresh= is refused with shape=. Without shape= the probe is exactly as before.
+# side_effect_detected. refresh= is refused with shape=. v0.263: also for stage=reverse, setstart, insertnode, removebetween, removekeep,
+# tocurve, toline, setsmooth and assign, whose calls had only been seen on a glyph's one shape. Without shape= the probe is exactly as before.
 # v0.214 (P2.2, design question 5, the user's choice "research first" of 2026-11-25: add_contours on a glyph that holds only
 # components): stage=addshape builds the fixed square (600, 600) (650, 650) DETACHED in a new flShape (flShape(), then
 # shapeData.addContour, as stage=replace builds), then ONE layer.addShape(new_shape) on a glyph that already holds shapes, every one
@@ -5613,13 +6571,27 @@ def _add_beside(base, name, ctx, state, layer, tel, entries):
 
 _TRYEDIT_MAX = 8
 _TRYEDIT = {"calls": 0}
-_TRYEDIT_STAGES = ("movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse", "setstart")
+_TRYEDIT_STAGES = ("movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse", "setstart",
+                   "tmap", "insertnode", "removenode", "removebetween", "removekeep", "removeraw",
+                   "tocurve", "toline", "setsmooth", "assign", "swap")
+_TRYEDIT_KIND_STAGES = ("addcontour", "assign", "swap")     # v0.261: the stages that build one of _TRYEDIT_KINDS
+_TRYEDIT_NODE_STAGES = ("tmap", "insertnode", "removenode", "removebetween", "removekeep", "removeraw",
+                        "tocurve", "toline", "setsmooth")     # v0.255, v0.256, v0.259
+_TRYEDIT_SEGMENT_STAGES = ("tocurve", "toline", "setsmooth")
+_TRYEDIT_MIN_ON = 3     # v0.255: on-curve nodes a removal must leave
 _TRYEDIT_DELTA_MAX = 200
 _TRYEDIT_INDEX_MAX = 5000
 _TRYEDIT_CALLS = {"movenode": "node.x = x + dx, then node.y = y + dy", "addcontour": "shape.shapeData.addContour(contour)",
                   "removecontour": "shape.shapeData.removeContour(contour)", "removeshape": "layer.removeShape(shape, False)",
                   "replace": "layer.replaceShape(old_shape, new_shape)", "addshape": "layer.addShape(new_shape)",
-                  "reverse": "contour.reverse()", "setstart": "contour.setStartPoint(node)"}
+                  "reverse": "contour.reverse()", "setstart": "contour.setStartPoint(node)",
+                  "tmap": "contour.getT(node), contour.findNearest(point) (read only)", "insertnode": "contour.insertNodeTo(t)",
+                  "removenode": "contour.removeAt(node)", "removebetween": "contour.removeNodesBetween(prev, next)",
+                  "removekeep": "handle.x / handle.y of two handles, then contour.removeNodesBetween(from, to)",
+                  "removeraw": "contour.removeAt(node) or contour.removeOne(node)", "tocurve": "node.convertToCurve(False)",
+                  "toline": "node.convertToLine()", "setsmooth": "node.smooth = value",
+                  "assign": "contour.assign(new_contour)",
+                  "swap": "shape.shapeData.addContour(new_contour), then shape.shapeData.removeContour(contour)"}
 _TRYEDIT_NOTE = ("RESEARCH: compare with get_glyph_outline and with FontLab's own view of the glyph; nothing is saved by Glyphbridge; "
                  "quit FontLab WITHOUT saving afterwards, or delete the edp glyphs")
 _TRYEDIT_REFRESH = {"contour.update": ("contour", "update"), "shape.update": ("shape", "update"), "shapedata.update": ("shapedata", "update"),
@@ -5627,7 +6599,8 @@ _TRYEDIT_REFRESH = {"contour.update": ("contour", "update"), "shape.update": ("s
                     "shape.changed": ("shape", "changed"), "layer.resetinkbox": ("layer", "resetInkBox")}
 _TRYEDIT_MARGIN_TOLERANCE = 0.05
 _TRYEDIT_SHAPE_MAX = 19     # v0.213: shape=I, 0 to 19
-_TRYEDIT_SHAPE_STAGES = ("movenode", "addcontour", "removecontour")
+_TRYEDIT_SHAPE_STAGES = ("movenode", "addcontour", "removecontour",
+                         "reverse", "setstart", "insertnode", "removebetween", "removekeep", "tocurve", "toline", "setsmooth", "assign")     # v0.263
 _TRYEDIT_SHAPE_DELTA = {"movenode": 0, "addcontour": 1, "removecontour": -1}
 
 
@@ -5867,7 +6840,7 @@ def _tryedit_shape_after(layer, tgt, stage):
         counts, why = _remove_contour_counts(shapes) if (err is None and type(shapes) is list) else (None, err or "layer.shapes is not a plain list")
         out["contour_counts_after"] = counts if counts is not None else {"error": why}
         want = list(tgt["counts"])
-        want[tgt["idx"]] += _TRYEDIT_SHAPE_DELTA[stage]
+        want[tgt["idx"]] += _TRYEDIT_SHAPE_DELTA.get(stage, 0)     # v0.263: the newer stages keep the count
         out["contour_counts_expected"] = want
         # shape I's own count is checked by the outline comparison (mismatches); here only the OTHER shapes' counts
         others = counts is not None and len(counts) == len(want) and all(counts[i] == want[i] for i in range(len(want)) if i != tgt["idx"])
@@ -6031,10 +7004,210 @@ def _tryedit_order(before, after):
     return None
 
 
-def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, refresh=None, kind=None, mark=None, shape=None):
+def _tryedit_t(raw):
+    """v0.255: (float, None) or (None, sentence) for the t of stage=insertnode."""
+    import re as _re
+    txt = str(raw).strip() if raw is not None else ""
+    if not txt:
+        return None, "t is required for this stage"
+    if not _re.fullmatch(r"[0-9]{1,6}([.][0-9]{1,6})?", txt):
+        return None, "t must be a plain decimal number, 0 or more"
+    return float(txt), None
+
+
+def _tryedit_on_neighbours(rows, closed, i):
+    """v0.255: (prev, next), the indexes of the on-curve nodes before and after on-curve node i in contour order; None where an open
+    contour ends."""
+    n, out = len(rows), []
+    for step in (-1, 1):
+        found = None
+        for k in range(1, n):
+            j = i + step * k
+            if not closed and not 0 <= j < n:
+                break
+            if rows[j % n].get("kind") == "On":
+                found = j % n
+                break
+        out.append(found)
+    return out[0], out[1]
+
+
+def _tryedit_segment(rows, closed, i):
+    """v0.255: ({"end", "points"}, None) for the segment that starts at on-curve node i: 2 points (a line) or 4 (a cubic), or (None,
+    sentence)."""
+    if i >= len(rows) or rows[i].get("kind") != "On":
+        return None, f"node {i} is not an on-curve node of the contour ({len(rows)} nodes)"
+    end = _tryedit_on_neighbours(rows, closed, i)[1]
+    if end is None:
+        return None, f"no segment starts at node {i}"
+    idx = [(i + k) % len(rows) for k in range((end - i) % len(rows) + 1)]
+    if len(idx) not in (2, 4) or any(rows[k].get("kind") != "Curve" for k in idx[1:-1]):
+        return None, f"the segment from node {i} to node {end} is neither a line nor a cubic curve"
+    return {"end": end, "points": [(float(rows[k]["x"]), float(rows[k]["y"])) for k in idx]}, None
+
+
+def _tryedit_split(points, f):
+    """v0.255: (new nodes, index of the on-curve one) of a line or cubic split at f: 1 node, or 5 (handle, handle, node, handle, handle)."""
+    def mix(a, b):
+        return (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+    if len(points) == 2:
+        return [mix(points[0], points[1])], 0
+    q = [mix(points[k], points[k + 1]) for k in range(3)]
+    r = [mix(q[0], q[1]), mix(q[1], q[2])]
+    return [q[0], r[0], mix(r[0], r[1]), r[1], q[2]], 2
+
+
+def _tryedit_insert_want(rows, i, points, f):
+    """v0.255: (nodes, new, on): the contour after an exact split of the segment starting at node i, the indexes of the nodes the split
+    makes, and the index of its on-curve node."""
+    pts, mid = _tryedit_split(points, f)
+    made = [{"x": p[0], "y": p[1], "kind": "On" if k == mid else "Curve", "smooth": False} for k, p in enumerate(pts)]
+    kept = [dict(n) for n in rows]
+    return kept[:i + 1] + made + kept[i + 1 + len(points) - 2:], list(range(i + 1, i + 1 + len(made))), i + 1 + mid
+
+
+def _tryedit_insert_outcome(got, want, new, on):
+    """v0.255: what insertNodeTo made of the segment, against the exact split. "want" in the result is the outline to compare with: the
+    old nodes as they were, the new ones as read when they are the exact split or its rounding to whole units."""
+    res = {"outcome": "other", "new_node": on, "want": want}
+    if len(got) != len(want) or any(a.get("kind") != b.get("kind") for a, b in zip(got, want)):
+        return res
+    dev = [abs(got[k][ax] - want[k][ax]) for k in new for ax in ("x", "y")]
+    res["max_deviation"] = round(max(dev), 6)
+    res["new_node_smooth"] = got[on].get("smooth")
+    if max(dev) <= 0.001:
+        res["outcome"] = "exact"
+    elif max(dev) <= 0.501 and all(abs(got[k][ax] - round(got[k][ax])) <= 0.001 for k in new for ax in ("x", "y")):
+        res["outcome"] = "rounded to whole units"
+    else:
+        return res
+    res["want"] = [dict(got[k]) if k in new else want[k] for k in range(len(want))]
+    return res
+
+
+def _tryedit_gap_outcome(rows, got, p, q):
+    """v0.255: what lies between on-curve nodes p and q of `rows` after removeNodesBetween(p, q), with every other node in place (the
+    start node may differ): "straight segment", "curve, outer handles kept", "curve, new handles", "unchanged" or "other"."""
+    n, m = len(rows), len(got)
+    rest = [rows[(q + k) % n] for k in range((p - q) % n + 1)]
+    gap = [rows[(p + k) % n] for k in range(1, (q - p) % n)]
+
+    def same(a, b):
+        return a.get("kind") == b.get("kind") and abs(a["x"] - b["x"]) <= 0.001 and abs(a["y"] - b["y"]) <= 0.001
+    straight = rows[:p + 1] + rows[q:] if p < q else rows[q:p + 1]
+    res = {"outcome": "other", "want": [dict(r) for r in straight]}
+    if m == n and all(same(a, b) for a, b in zip(got, rows)):
+        return dict(res, outcome="unchanged")
+    for k in range(m):
+        turned = got[k:] + got[:k]
+        extra = turned[len(rest):]
+        if m < len(rest) or not all(same(a, b) for a, b in zip(turned, rest)):
+            continue
+        if not extra:
+            res["outcome"] = "straight segment"
+        elif len(extra) == 2 and all(e.get("kind") == "Curve" for e in extra):
+            kept = len(gap) > 1 and gap[0].get("kind") == "Curve" and gap[-1].get("kind") == "Curve" and same(extra[0], gap[0]) and same(extra[1], gap[-1])
+            res["outcome"] = "curve, outer handles kept" if kept else "curve, new handles"
+        elif len(extra) > 2 and all(e.get("kind") == "Curve" for e in extra):     # v0.256: a malformed contour, never a match
+            return dict(res, outcome="handles left in a row")
+        else:
+            continue
+        built = rest + extra
+        res["want"] = [dict(built[(j - k) % m]) for j in range(m)]
+        return res
+    return res
+
+
+def _tryedit_keep_plan(rows, p, i, q):
+    """v0.256: ({"handles", "from", "to"}, None) for stage=removekeep on on-curve node i between on-curve nodes p and q: the indexes of
+    the two handles that stay, and of the two nodes removeNodesBetween gets; or (None, sentence)."""
+    n = len(rows)
+    left = [(p + k) % n for k in range(1, (i - p) % n)]
+    right = [(i + k) % n for k in range(1, (q - i) % n)]
+    if any(rows[k].get("kind") != "Curve" for k in left + right) or len(left) not in (0, 2) or len(right) not in (0, 2):
+        return None, f"the segments beside node {i} are not lines or cubic curves"
+    if left and right:
+        return {"handles": [left[0], right[1]], "from": left[0], "to": right[1]}, None
+    if right:
+        return {"handles": right, "from": p, "to": right[0]}, None
+    if left:
+        return {"handles": left, "from": left[1], "to": q}, None
+    return None, f"node {i} has no curve beside it (stage=removenode takes a straight corner)"
+
+
+def _tryedit_segment_outcome(stage, rows, got, i, value):
+    """v0.259: what tocurve, toline or setsmooth made of the contour. "want" is the outline to compare with: every node as before, but
+    the handles FontLab made (tocurve), the two handles gone (toline), or the flag set and the two nodes beside node i where they read
+    now (setsmooth); anything else then shows as a mismatch."""
+    n = len(rows)
+    at = i if i > 0 else n     # the handles of the segment ending at node i sit right before it, those of the closing one at the end
+    want = [dict(r) for r in rows]
+    if stage == "tocurve":
+        res = {"outcome": "other", "want": want[:at] + [{"x": 0.0, "y": 0.0, "kind": "Curve", "smooth": False}] * 2 + want[at:]}
+        if len(got) == n + 2 and all(got[at + k].get("kind") == "Curve" for k in (0, 1)):
+            res["want"][at:at + 2] = [dict(got[at]), dict(got[at + 1])]
+            a, b = rows[at - 1], rows[i]
+            dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+            size = dx * dx + dy * dy
+            res["outcome"] = "curve"
+            res["new_handles"] = [{"x": h["x"], "y": h["y"], "along": round(((h["x"] - a["x"]) * dx + (h["y"] - a["y"]) * dy) / size, 4) if size else None}
+                                  for h in got[at:at + 2]]
+        return res
+    if stage == "toline":
+        want = want[:at - 2] + want[at:]
+        return {"outcome": "line" if len(got) == n - 2 else "unchanged" if got == rows else "other", "want": want}
+    want[i]["smooth"] = value
+    if len(got) != n:
+        return {"outcome": "other", "want": want}
+    moved = [{"node": k, "from": [r["x"], r["y"]], "to": [g["x"], g["y"]]} for k, (r, g) in enumerate(zip(rows, got))
+             if abs(r["x"] - g["x"]) > 0.001 or abs(r["y"] - g["y"]) > 0.001]
+    for k in {(i - 1) % n, (i + 1) % n}:
+        want[k]["x"], want[k]["y"] = got[k]["x"], got[k]["y"]
+    return {"outcome": "flag set" if bool(got[i].get("smooth")) is value else "flag not set", "moved": moved, "want": want}
+
+
+def _tryedit_contour_t(contour, i):
+    """v0.255: contour.getT(<node i>) as (number, None) or (None, sentence)."""
+    v, err = _tl_call(lambda: contour.getT(contour.getNodeAt(i)))
+    if err is not None or isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None, f"getT of node {i} is not readable ({err or repr(_rm_plain(v))})"
+    return float(v), None
+
+
+def _tryedit_plain_result(value):
+    return [_rm_plain(v) for v in value] if type(value) in (list, tuple) else _rm_plain(value)
+
+
+def _tryedit_tmap(contour, rows, seg, qp):
+    """v0.255: the readings of stage=tmap. Read only."""
+    out = {}
+    for label in ("paramT0", "paramT1"):
+        v, err = _tl_call(lambda a=label: _call0(contour, a))
+        out[label] = f"<error: {err}>" if err is not None else _rm_plain(v)
+    out["nodes"] = []
+    for i, r in enumerate(rows):
+        if r.get("kind") != "On":
+            continue
+        t, err = _tryedit_contour_t(contour, i)
+        rec = {"node": i, "x": r["x"], "y": r["y"], "t": t if err is None else f"<error: {err}>"}
+        if err is None:
+            ex, err = _tl_call(lambda v=t: contour.convertTtoEx(v))
+            rec["ex_t"] = f"<error: {err}>" if err is not None else _rm_plain(ex)
+        out["nodes"].append(rec)
+    pts, mid = _tryedit_split(seg["points"], 0.5)
+    near, err = _tl_call(lambda: contour.findNearest(qp(pts[mid][0], pts[mid][1])))
+    out["segment_middle"] = {"x": pts[mid][0], "y": pts[mid][1], "end_node": seg["end"],
+                             "find_nearest": f"<error: {err}>" if err is not None else _tryedit_plain_result(near)}
+    return out
+
+
+def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, refresh=None, kind=None, mark=None, shape=None, t=None,
+                   how=None, handles=None, value=None):
     import sys as _sys
     if stage not in _TRYEDIT_STAGES:
-        return {"error": 'stage must be "movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse" or "setstart"'}
+        return {"error": 'stage must be "movenode", "addcontour", "removecontour", "removeshape", "replace", "addshape", "reverse", "setstart", "tmap", '
+                         '"insertnode", "removenode", "removebetween", "removekeep", "removeraw", '
+                         '"tocurve", "toline", "setsmooth", "assign" or "swap"'}
     if (not isinstance(name, str) or not (4 <= len(name) <= 40) or not name.startswith("edp")
             or any(ch not in _TRYCREATE_NAME_CHARS for ch in name)):
         return {"error": 'name must start with "edp" and be 4 to 40 characters from A-Z a-z 0-9 . _ -'}
@@ -6042,7 +7215,7 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
     shape_idx = None
     if shape is not None and str(shape).strip():     # v0.213
         if stage not in _TRYEDIT_SHAPE_STAGES:
-            return {"error": "shape is only for stage=movenode, addcontour or removecontour"}
+            return {"error": "shape is only for stage=" + ", ".join(_TRYEDIT_SHAPE_STAGES)}
         shape_idx, err = _tryedit_int(shape, "shape", 0, _TRYEDIT_SHAPE_MAX)
         if err is not None:
             return {"error": err}
@@ -6050,9 +7223,9 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
             return {"error": "refresh is not for shape="}
         args["shape"] = shape_idx
     kind = str(kind).strip() if kind is not None and str(kind).strip() else None     # v0.206
-    if kind is not None and stage != "addcontour":
-        return {"error": "kind is only for stage=addcontour"}
-    if stage == "addcontour":
+    if kind is not None and stage not in _TRYEDIT_KIND_STAGES:
+        return {"error": "kind is only for stage=addcontour, assign or swap"}
+    if stage in _TRYEDIT_KIND_STAGES:
         if kind is None:
             kind = "square"
         if kind not in _TRYEDIT_KINDS:
@@ -6069,15 +7242,52 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
         for label, raw in (("contour", contour), ("refresh", refresh)):
             if raw is not None and str(raw).strip():
                 return {"error": f"{label} is not for stage=addshape: it adds one new shape holding a fixed square"}
-    if stage in ("reverse", "setstart"):     # v0.252
+    if stage in ("reverse", "setstart", "assign", "swap") + _TRYEDIT_NODE_STAGES:     # v0.252, v0.255, v0.261
         if refresh is not None and str(refresh).strip():
             return {"error": f"refresh is not for stage={stage}"}
+    if t is not None and str(t).strip() and stage != "insertnode":     # v0.255
+        return {"error": "t is only for stage=insertnode"}
+    if stage == "tmap" and mark is not None:
+        return {"error": "mark is not for stage=tmap: it changes nothing"}
+    if stage in _TRYEDIT_NODE_STAGES:
+        v, err = _tryedit_int(node, "node", 0, _TRYEDIT_INDEX_MAX)
+        if err is not None:
+            return {"error": err}
+        args["node"] = v
+    how = str(how).strip() if how is not None and str(how).strip() else None     # v0.256
+    if stage == "removeraw":
+        if how not in ("at", "one"):
+            return {"error": 'how must be "at" (removeAt) or "one" (removeOne)'}
+        args["how"] = how
+    elif how is not None:
+        return {"error": "how is only for stage=removeraw"}
+    value = str(value).strip() if value is not None and str(value).strip() else None     # v0.259
+    if stage == "setsmooth":
+        if value not in ("yes", "no"):
+            return {"error": 'value must be "yes" or "no"'}
+        args["value"] = value
+    elif value is not None:
+        return {"error": "value is only for stage=setsmooth"}
+    handles = handles or {}
+    if stage == "removekeep":
+        for label in ("x1", "y1", "x2", "y2"):
+            v, err = _tryedit_int(handles.get(label), label, -20000, 20000)
+            if err is not None:
+                return {"error": err}
+            args[label] = v
+    elif any(v is not None and str(v).strip() for v in handles.values()):
+        return {"error": "x1, y1, x2 and y2 are only for stage=removekeep"}
+    if stage == "insertnode":
+        v, err = _tryedit_t(t)
+        if err is not None:
+            return {"error": err}
+        args["t"] = v
     if stage == "setstart":
         v, err = _tryedit_int(node, "node", 1, _TRYEDIT_INDEX_MAX)
         if err is not None:
             return {"error": err}
         args["node"] = v
-    if stage in ("movenode", "removecontour", "reverse", "setstart"):
+    if stage in ("movenode", "removecontour", "reverse", "setstart", "assign", "swap") + _TRYEDIT_NODE_STAGES:
         v, err = _tryedit_int(contour, "contour", 0, _TRYEDIT_INDEX_MAX)
         if err is not None:
             return {"error": err}
@@ -6108,7 +7318,18 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
                 "replace": "replaces the glyph's shape with a fixed triangle",
                 "addshape": "adds a new plain shape holding a fixed square after the glyph's shapes",
                 "reverse": "reverses the direction of one contour of the glyph",
-                "setstart": "makes one node the start point of a closed contour of the glyph"}[stage]
+                "setstart": "makes one node the start point of a closed contour of the glyph",
+                "tmap": "changes nothing, but calls getT, convertTtoEx and findNearest on one contour of the glyph",
+                "insertnode": "inserts one node into a segment of the glyph",
+                "removenode": "removes one corner of the glyph",
+                "removebetween": "removes what lies between the on-curve nodes before and after one node of the glyph",
+                "removekeep": "moves two handles, then removes one node beside a curve, so that one curve stays",
+                "removeraw": "removes one node beside a curve with a call never seen there",
+                "tocurve": "turns one straight segment of the glyph into a curve",
+                "toline": "turns one curved segment of the glyph into a line",
+                "setsmooth": "sets the smooth flag of one node of the glyph",
+                "assign": f"gives one contour of the glyph the outline of a fixed {_TRYEDIT_KINDS[kind][2] if kind else 'square'}, with a call never run",
+                "swap": f"adds a fixed {_TRYEDIT_KINDS[kind][2] if kind else 'square'} contour, then removes one contour of the glyph"}[stage]
         if shape_idx is not None:     # v0.213
             what = (what.replace("node of the glyph", f"node of shape {shape_idx} of the glyph") if stage == "movenode"
                     else what.replace("the glyph's shape", f"shape {shape_idx} of the glyph"))
@@ -6121,7 +7342,9 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
         return {"stage": stage, "error": f"the probe already ran {_TRYEDIT_MAX} times in this listener run; restart the listener to repeat it",
                 "calls_so_far": _TRYEDIT["calls"], "max_calls": _TRYEDIT_MAX}
     qp = getattr(QtCore, "QPointF", None)
-    if stage in ("addcontour", "replace", "addshape") and (qp is None or getattr(mod, "flContour", None) is None or getattr(mod, "flShape", None) is None):
+    if stage == "tmap" and qp is None:     # v0.255
+        return {"stage": stage, "error": "QtCore.QPointF is missing: nothing was touched", "calls_so_far": _TRYEDIT["calls"], "max_calls": _TRYEDIT_MAX}
+    if stage in ("addcontour", "replace", "addshape", "assign", "swap") and (qp is None or getattr(mod, "flContour", None) is None or getattr(mod, "flShape", None) is None):
         return {"stage": stage, "error": "QtCore.QPointF, fontlab.flContour or fontlab.flShape is missing: nothing was touched",
                 "calls_so_far": _TRYEDIT["calls"], "max_calls": _TRYEDIT_MAX}
     _TRYEDIT["calls"] += 1     # counted BEFORE the glyph is read or touched: whatever happens, it is on record
@@ -6208,6 +7431,27 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
             sd = shape.shapeData
             step, touched = "shape.shapeData.removeContour(contour)", True
             sd.removeContour(contours[ci])
+        elif stage in ("assign", "swap"):     # v0.261
+            ci = args["contour"]
+            if ci >= len(contours):
+                return dict(base, error=f"contour {ci} does not exist ({where} has {len(contours)}): nothing was touched")
+            pts, closed, label = _TRYEDIT_KINDS[kind]
+            built, why = _tryedit_build(mod, qp, pts, label, closed=closed)
+            if built is None:
+                return dict(base, error=why + ": nothing was touched")
+            if stage == "assign":
+                want[off + ci] = _tryedit_new_contour(pts, closed=closed)
+                step, touched = "contour.assign(new_contour)", True
+                base["returned"] = _rm_plain(contours[ci].assign(built))
+            else:
+                want.append(_tryedit_new_contour(pts, closed=closed))
+                want.pop(ci)
+                step = "shape.shapeData"
+                sd = shape.shapeData
+                step, touched = "shape.shapeData.addContour(new_contour)", True
+                sd.addContour(built)
+                step = "shape.shapeData.removeContour(contour)"
+                sd.removeContour(contours[ci])
         elif stage in ("reverse", "setstart"):     # v0.252
             ci = args["contour"]
             if ci >= len(contours):
@@ -6219,13 +7463,145 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
                 target.reverse()
             else:
                 ni = args["node"]
-                if before["contours"][ci].get("closed") is not True:
+                if before["contours"][off + ci].get("closed") is not True:
                     return dict(base, error=f"contour {ci} is not closed: nothing was touched")
-                rows = before["contours"][ci]["nodes"]
+                rows = before["contours"][off + ci]["nodes"]
                 if ni >= len(rows) or rows[ni].get("kind") != "On":
                     return dict(base, error=f"node {ni} is not an on-curve node of contour {ci} ({len(rows)} nodes): nothing was touched")
                 step, touched = "contour.setStartPoint(node)", True
                 base["returned"] = _rm_plain(target.setStartPoint(ni))
+        elif stage in _TRYEDIT_SEGMENT_STAGES:     # v0.259
+            ci, ni = args["contour"], args["node"]
+            if ci >= len(contours):
+                return dict(base, error=f"contour {ci} does not exist ({where} has {len(contours)}): nothing was touched")
+            target = contours[ci]
+            rows, closed = before["contours"][off + ci]["nodes"], before["contours"][off + ci].get("closed") is True
+            if ni >= len(rows) or rows[ni].get("kind") != "On":
+                return dict(base, error=f"node {ni} is not an on-curve node of contour {ci} ({len(rows)} nodes): nothing was touched")
+            if stage == "setsmooth":
+                if bool(rows[ni].get("smooth")) is (value == "yes"):
+                    return dict(base, error=f"node {ni} already reads smooth {rows[ni].get('smooth')!r}: nothing was touched")
+            else:
+                start = _tryedit_on_neighbours(rows, closed, ni)[0]
+                if start is None:
+                    return dict(base, error=f"no segment ends at node {ni}, the start of an open contour: nothing was touched")
+                seg, why = _tryedit_segment(rows, closed, start)
+                if seg is None:
+                    return dict(base, error=why + ": nothing was touched")
+                if len(seg["points"]) != (2 if stage == "tocurve" else 4):
+                    return dict(base, error=f"the segment that ends at node {ni} is already a {'curve' if stage == 'tocurve' else 'line'}: nothing was touched")
+                base["segment_from"] = start
+            nd = target.getNodeAt(ni)
+            if nd is None:
+                return dict(base, error="getNodeAt returned None: nothing was touched")
+            if stage == "tocurve":
+                step, touched = "node.convertToCurve(False)", True
+                base["returned"] = _rm_plain(nd.convertToCurve(False))
+            elif stage == "toline":
+                step, touched = "node.convertToLine()", True
+                base["returned"] = _rm_plain(nd.convertToLine())
+            else:
+                can, why = _tl_call(lambda: nd.canBeSmooth())
+                base["can_be_smooth"] = f"<error: {why}>" if why is not None else _rm_plain(can)
+                step, touched = "node.smooth = value", True
+                nd.smooth = value == "yes"
+            nd = None
+        elif stage in _TRYEDIT_NODE_STAGES:     # v0.255
+            ci, ni = args["contour"], args["node"]
+            if ci >= len(contours):
+                return dict(base, error=f"contour {ci} does not exist ({where} has {len(contours)}): nothing was touched")
+            target = contours[ci]
+            rows, closed = before["contours"][off + ci]["nodes"], before["contours"][off + ci].get("closed") is True
+            count, err = _tl_call(lambda: _call0(target, "nodesCount"))
+            if err is not None or isinstance(count, bool) or count != len(rows):
+                return dict(base, error=f"nodesCount of contour {ci} reads {err or repr(count)}, the outline {len(rows)}: nothing was touched")
+            if stage in ("tmap", "insertnode"):
+                seg, why = _tryedit_segment(rows, closed, ni)
+                if seg is None:
+                    return dict(base, error=why + ": nothing was touched")
+            else:
+                if ni >= len(rows) or rows[ni].get("kind") != "On":
+                    return dict(base, error=f"node {ni} is not an on-curve node of contour {ci} ({len(rows)} nodes): nothing was touched")
+                if sum(1 for r in rows if r.get("kind") == "On") - 1 < _TRYEDIT_MIN_ON:
+                    return dict(base, error=f"the contour would keep fewer than {_TRYEDIT_MIN_ON} on-curve nodes: nothing was touched")
+                p, q = _tryedit_on_neighbours(rows, closed, ni)
+                if p is None or q is None:
+                    return dict(base, error=f"node {ni} is an end of an open contour: nothing was touched")
+            if stage == "tmap":
+                base["tmap"] = _tryedit_tmap(target, rows, seg, qp)
+                after = _tryedit_snapshot(name)
+                base["changed"] = "unknown" if "error" in after else after["contours"] != before["contours"]
+                base["glyph_count_after"] = _tryedit_glyph_count(font)
+                base["side_effect_detected"] = base["changed"] is not False or base["glyph_count_after"] != base["glyph_count_before"]
+                return base
+            if stage == "insertnode":
+                t0, why = _tryedit_contour_t(target, ni)
+                if t0 is None:
+                    return dict(base, error=why + ": nothing was touched")
+                if seg["end"] > ni:
+                    t1, why = _tryedit_contour_t(target, seg["end"])
+                else:     # the closing segment ends at the start node, whose own t is the contour's first
+                    t1, why = _tl_call(lambda: _call0(target, "paramT1"))
+                    if why is not None or isinstance(t1, bool) or not isinstance(t1, (int, float)):
+                        t1, why = None, f"paramT1 is not readable ({why or repr(_rm_plain(t1))})"
+                if t1 is None:
+                    return dict(base, error=why + ": nothing was touched")
+                base["segment_t"] = [t0, t1]
+                if not t0 < args["t"] < t1:
+                    return dict(base, error=f"t {args['t']} is not inside the segment from node {ni} ({t0} to {t1}): nothing was touched")
+                want[off + ci]["nodes"], new_nodes, new_on = _tryedit_insert_want(rows, ni, seg["points"], (args["t"] - t0) / (t1 - t0))
+                step, touched = "contour.insertNodeTo(t)", True
+                base["returned"] = _rm_plain(target.insertNodeTo(args["t"]))
+            elif stage == "removenode":
+                if any(rows[(ni + k) % len(rows)].get("kind") != "On" for k in (-1, 1)):
+                    return dict(base, error=f"node {ni} has a handle beside it; this stage removes only a corner between two straight segments: nothing was touched")
+                want[off + ci]["nodes"].pop(ni)
+                step, touched = "contour.removeAt(node)", True
+                base["returned"] = _rm_plain(target.removeAt(ni))
+            elif stage == "removekeep":     # v0.256
+                plan, why = _tryedit_keep_plan(rows, p, ni, q)
+                if plan is None:
+                    return dict(base, error=why + ": nothing was touched")
+                base["between"] = [p, q]
+                base["plan"] = plan
+                rest = [rows[(q + k) % len(rows)] for k in range((p - q) % len(rows) + 1)]
+                kept = [{"x": float(args["x" + k]), "y": float(args["y" + k]), "kind": "Curve", "smooth": False} for k in ("1", "2")]
+                want[off + ci]["nodes"] = [dict(r) for r in rest] + kept
+                nds = [target.getNodeAt(k) for k in plan["handles"] + [plan["from"], plan["to"]]]
+                if any(nd is None for nd in nds):
+                    return dict(base, error="getNodeAt returned None: nothing was touched")
+                step, touched = "handle.x / handle.y", True
+                for nd, k in zip(nds, ("1", "2")):
+                    nd.x = float(args["x" + k])
+                    nd.y = float(args["y" + k])
+                step = "contour.removeNodesBetween(from, to)"
+                base["returned"] = _rm_plain(target.removeNodesBetween(nds[2], nds[3]))
+                nds = nd = None
+            elif stage == "removeraw":
+                plan, why = _tryedit_keep_plan(rows, p, ni, q)
+                if plan is None:
+                    return dict(base, error=why + ": nothing was touched")
+                base["between"] = [p, q]
+                want[off + ci]["nodes"] = _tryedit_gap_outcome(rows, rows, p, q)["want"]
+                if how == "at":
+                    step, touched = "contour.removeAt(node)", True
+                    base["returned"] = _rm_plain(target.removeAt(ni))
+                else:
+                    nd = target.getNodeAt(ni)
+                    if nd is None:
+                        return dict(base, error="getNodeAt returned None: nothing was touched")
+                    step, touched = "contour.removeOne(node)", True
+                    base["returned"] = _rm_plain(target.removeOne(nd))
+                    nd = None
+            else:
+                base["between"] = [p, q]
+                want[off + ci]["nodes"] = _tryedit_gap_outcome(rows, rows, p, q)["want"]
+                first, last = target.getNodeAt(p), target.getNodeAt(q)
+                if first is None or last is None:
+                    return dict(base, error="getNodeAt returned None: nothing was touched")
+                step, touched = "contour.removeNodesBetween(prev, next)", True
+                base["returned"] = _rm_plain(target.removeNodesBetween(first, last))
+                first = last = None
         elif stage == "removeshape":     # v0.208: only an EMPTY shape (ED5 1699, gone after the sync: ED7), so no drawn contour can be lost
             if len(contours) != 0 or state.get("nodes") != 0:
                 return dict(base, error=(f"the shape is not empty (layer.getContours() gives {len(contours)} contour(s), the layer reads "
@@ -6278,12 +7654,31 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
     else:
         result["changed"] = after["contours"] != before["contours"]
         if stage in ("reverse", "setstart"):     # v0.252: a reordering of the contour's own nodes is reported, not predicted
-            ci = args["contour"]
+            ci = off + args["contour"]     # v0.263: off, shape I's first contour
             order = _tryedit_order(before["contours"][ci], after["contours"][ci]) if ci < len(after["contours"]) else None
             result["order"] = order if order is not None else "not a reordering of the contour's nodes"
             if order is not None:
                 want[ci] = after["contours"][ci]
+        if stage in ("insertnode", "removebetween", "removekeep", "removeraw") and "error" not in result and len(after["contours"]) == len(want):     # v0.255
+            ci = off + args["contour"]     # v0.263: off, shape I's first contour
+            got = after["contours"][ci]["nodes"]
+            found = (_tryedit_insert_outcome(got, want[ci]["nodes"], new_nodes, new_on) if stage == "insertnode"
+                     else _tryedit_gap_outcome(before["contours"][ci]["nodes"], got, p, q) if stage != "removekeep"
+                     # v0.256: the gap as asked for, with node N between the two handles, so "outer handles kept" means as asked
+                     else _tryedit_gap_outcome(want[ci]["nodes"][:-1] + [before["contours"][ci]["nodes"][ni]] + want[ci]["nodes"][-1:],
+                                               got, len(want[ci]["nodes"]) - 3, 0))
+            want[ci]["nodes"] = found.pop("want")
+            for k, v in found.items():
+                result[k] = v
+        if stage in _TRYEDIT_SEGMENT_STAGES and "error" not in result and len(after["contours"]) == len(want):     # v0.259
+            ci = off + args["contour"]     # v0.263: off, shape I's first contour
+            found = _tryedit_segment_outcome(stage, before["contours"][ci]["nodes"], after["contours"][ci]["nodes"], args["node"], value == "yes")
+            want[ci]["nodes"] = found.pop("want")
+            for k, v in found.items():
+                result[k] = v
         result["mismatches"], result["smooth_changed"] = _tryedit_compare(after["contours"], want)
+        if stage == "removekeep" and result.get("outcome") != "curve, outer handles kept":     # v0.256
+            result["mismatches"] = list(result["mismatches"]) + ["the gap does not read back as the two handles asked for"]
     if refresh_info is not None:
         mid = refresh_info.pop("_mid")
         for k, v in refresh_info.items():
@@ -20828,7 +22223,10 @@ def _route(method, full_path, body=b""):
                                                            (query.get("contour") or [None])[0], (query.get("node") or [None])[0],
                                                            (query.get("dx") or [None])[0], (query.get("dy") or [None])[0],
                                                            (query.get("refresh") or [None])[0], (query.get("kind") or [None])[0],
-                                                           (query.get("mark") or [None])[0], (query.get("shape") or [None])[0]))
+                                                           (query.get("mark") or [None])[0], (query.get("shape") or [None])[0],
+                                                           (query.get("t") or [None])[0], (query.get("how") or [None])[0],
+                                                           {k: (query.get(k) or [None])[0] for k in ("x1", "y1", "x2", "y2")},
+                                                           (query.get("value") or [None])[0]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -21379,6 +22777,12 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": str(exc)})
 
+        if path == "/glyph/contours/replace":     # v0.262
+            return _build_response(*_replace_route(body))
+
+        if path in _NODES_ROUTES:     # v0.257, v0.260
+            return _build_response(*_edit_nodes_route(_NODES_ROUTES[path], body))
+
         if path in ("/glyph/contours/reverse", "/glyph/contours/start"):     # v0.253
             return _build_response(*_reorder_route("reverse_contours" if path.endswith("reverse") else "set_start_point", body))
 
@@ -21681,7 +23085,9 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/kerning/group/create": "kerning group create", "/kerning/group/members": "kerning group members",
                "/glyph/move": "move", "/glyph/component": "component", "/glyph/component/remove": "remove component",
                "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand",
-               "/glyph/contours/reverse": "reverse contours", "/glyph/contours/start": "set start",
+               "/glyph/contours/reverse": "reverse contours", "/glyph/contours/start": "set start", "/glyph/contours/replace": "replace contours",
+               "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
+               "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
 _ACT_READS = {"/glyph/outline": "outline", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
@@ -21874,11 +23280,19 @@ def _act_describe_write(path, payload, code, reply):
             return f"{head}: {size} (verified, nodes match{sync})", not unsynced
         changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
         return f"NOT DONE {head} ({size}): {why}{changed}", False
-    if kind in ("reverse contours", "set start"):     # v0.253
+    if kind in ("reverse contours", "set start", "replace contours"):     # v0.253, v0.262
         many = payload.get("contours") if isinstance(payload, dict) else None
         size = f"{len(many)} contour{'' if len(many) == 1 else 's'}" if isinstance(many, list) else "size unreadable"
-        if reply.get("reordered") is True:
-            return f"{head}: {size} (verified, node order{sync})", not unsynced
+        if reply.get("replaced" if kind == "replace contours" else "reordered") is True:
+            return f"{head}: {size} (verified, node{'s match' if kind == 'replace contours' else ' order'}{sync})", not unsynced
+        changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
+        return f"NOT DONE {head} ({size}): {why}{changed}", False
+    if kind in ("insert nodes", "remove nodes", "convert segments", "set smooth"):     # v0.257, v0.260
+        many = payload.get("nodes") if isinstance(payload, dict) else None
+        noun = "segment" if kind == "convert segments" else "node"
+        size = f"{len(many)} {noun}{'' if len(many) == 1 else 's'}" if isinstance(many, list) else "size unreadable"
+        if reply.get({"insert nodes": "inserted", "remove nodes": "removed", "convert segments": "converted"}.get(kind, "applied")) is True:
+            return f"{head}: {size} (verified, nodes match{sync})", not unsynced
         changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
         return f"NOT DONE {head} ({size}): {why}{changed}", False
     if kind == "remove contours":  # v0.210: the count from the request, success and the dialog from the reply

@@ -4,6 +4,94 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.264 / server v0.133 (2026-12-23): the seven newer edit tools accept several shapes and components
+
+`reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth` and `replace_contours`, as `move_nodes` does since 0.215. Built in autonomous mode.
+
+- Contours are found through their own plain shape (`_edit_plan`); afterwards every other shape, every component's offset and every source glyph is compared (`_edit_after_check`). One call may edit contours of several plain shapes. A component's contour is refused, naming its source glyph.
+- Still refused: a glyph of components only, a component scaled, rotated or mirrored, a shape with an element transform, Power Brush, several masters, quadratic points.
+- `replace_contours`' direction warning says to leave the direction when old contours were put back (3221).
+- Tests: listener 3621–3632, server 73; 10 of 10 mutations caught, three after a test was added for each; `edptwo` left the refusal lists of 3441, 3560 and 3609. Run live as a script 3230–3238, and from Claude Code 3239–3241 (`replace_contours`, `set_smooth`; [LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.263 (2026-12-23): `/debug/tryedit` reaches one shape of several with the newer calls (research)
+
+For lifting "several shapes and components" in the newer edit tools; started on the user's "Start on it". Built in autonomous mode. The server stays 0.132.
+
+- `&shape=I` (as for `movenode`, `addcontour` and `removecontour` since 0.213) also for the stages `reverse`, `setstart`, `insertnode`, `removebetween`, `removekeep`, `tocurve`, `toline`, `setsmooth` and `assign`; `contour=C` then counts within shape I. The other shapes, the components' offsets and their source glyphs are compared as before.
+- Tests: listener 3613–3620; three older refusal tests now use `shape=20`; 6 of 6 mutations caught. Run live 3222–3229.
+
+## Listener v0.262 / server v0.132 (2026-12-23): `replace_contours`
+
+A new tool (43); design: [DECISIONS.md](DECISIONS.md), 2026-12-23. Built in autonomous mode.
+
+- POST `/glyph/contours/replace`: each named contour (`index`, `node_count`, `start`, as for `remove_contours`) gets the outline `points` (as for `draw_path`) in its place, through `contour.assign`. Up to 20 a call; every new contour is built and checked before the first call.
+- `undo_contours` in the reply is the `contours` argument that puts the old outlines back; `direction_changed` names contours that now run the other way round.
+- Refused: a contour a request could not put back exactly (quadratic points, fewer than 3 on-curve nodes, a smooth mark more than 2 degrees out of line); the reason points to `remove_contours`, which asks the person. Also open for closed and closed for open (3206).
+- Tests: listener 3582–3612, server 72; 18 of 18 mutations caught, two after a test was added for each. Run live as a script 3211–3219, a real letter included, and from Claude Code 3220–3221 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.261 (2026-12-23): `/debug/tryedit` replaces a contour (research)
+
+P2.2, replacing an outline; started on the user's "start the research". Built in autonomous mode. Names only: 3203. The server stays 0.131.
+
+- `stage=assign&contour=C&kind=square|cubic|open`: ONE `contour.assign(<a new contour, built detached>)`, never run before; expected to keep the contour's place in the order.
+- `stage=swap&contour=C&kind=…`: ONE `shapeData.addContour`, then ONE `removeContour`, each proven alone (973, 976), in one request; the new contour comes last.
+- Tests: listener 3564–3581; 6 of 6 mutations caught. Run live 3204–3209 ([LIVE-TESTS.md](LIVE-TESTS.md)): both work; an open outline assigned to a closed contour keeps an extra node.
+
+## Listener v0.260 / server v0.131 (2026-12-23): `convert_segments` and `set_smooth`
+
+Two new tools (42); design: [DECISIONS.md](DECISIONS.md), 2026-12-23. Built in autonomous mode.
+
+- POST `/glyph/nodes/convert` and `/glyph/nodes/smooth`, through the function of `insert_nodes` and `remove_nodes`: the same entries, limits and checks, up to 100 a call.
+- `convert_segments` names a segment by its start node. To a curve: FontLab's two handles on the line, the shape kept. To a line: `largest_gap`, `handles_before`, and in `no_longer_smooth` the ends FontLab made corners.
+- `set_smooth` leaves the turning to FontLab and lists each handle that turned. A node that reads smooth without being in line with its neighbours is reported as not confirmed. A corner between two lines is refused, because FontLab ignores it (3184).
+- Each `undo_note` gives the way back with the tools; both ways run live (3187, 3194).
+- Tests: listener 3507–3563, server 71; 28 of 28 mutations caught, two after a test was added for each. Run live as a script 3185–3195, and from Claude Code on a real letter 3196–3202 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.259 (2026-12-23): `/debug/tryedit` turns lines into curves and back, and sets the smooth flag (research)
+
+P2.2; started on the user's "Start the research". Built in autonomous mode. Names only: 3176. The server stays 0.130.
+
+- Node N is the end of the segment. `stage=tocurve&contour=C&node=N`: ONE `node.convertToCurve(False)` on a line (so far run on detached contours only). `stage=toline&contour=C&node=N`: ONE `node.convertToLine()` on a cubic segment (never run). `stage=setsmooth&contour=C&node=N&value=yes|no`: ONE `node.smooth = value`.
+- The reply names the handles made, or every node that moved; only the two nodes beside a smoothed node may move. The same gates, cap, sync and mark as the other stages.
+- Tests: listener 3477–3506; 12 of 12 mutations caught. Run live 3177–3184 ([LIVE-TESTS.md](LIVE-TESTS.md)): all three calls work inside a glyph.
+
+## Listener v0.258 / server v0.130 (2026-12-23): `remove_nodes` finds the closest curve, and no stray loops
+
+Found on a real letter (3168) and by random shapes. Built in autonomous mode.
+
+- The fit is replaced: Gauss-Newton steps on the two handle lengths from four starts, a step taken only when it helps. 0.257's method crept and stopped early where the curve was uneven (handles up to 42 units from the best, the outline within 0.65).
+- A handle never gets longer than the old outline, and `largest_gap` is measured both ways. 0.257 could, on awkward shapes, leave a loop thousands of units away with a small gap reported; seen on random shapes only, never live.
+- Server: both tools need listener 0.258; the undo notes say that Edit > Undo was greyed out (3174).
+- Tests: listener 3474–3476, on live outlines and wild shapes; 11 of 11 mutations of the fit caught. Compared with 0.257 on about 500 letter-like shapes: the same quality. Run live 3169–3174 ([LIVE-TESTS.md](LIVE-TESTS.md)); server 0.130 not yet from an AI app.
+
+## Listener v0.257 / server v0.129 (2026-12-23): `insert_nodes` and `remove_nodes`
+
+Two new tools (40); design: [DECISIONS.md](DECISIONS.md), 2026-12-23. Built in autonomous mode.
+
+- POST `/glyph/nodes/insert` and `/glyph/nodes/remove`: every entry checked, and every position read from FontLab, before the first call; read back node by node. Up to 100 nodes a call, applied from the highest node down.
+- `insert_nodes`: one node per segment and call, at `fraction` of the way (0.5 when left out). The new handles are accepted up to 1.01 units from the exact split (0.7 seen) and reported as read.
+- `remove_nodes`: a line between two lines and at a corner between a line and a curve, one best-fit curve elsewhere (the listener's own least-squares fit); `largest_gap` in the reply. No question in FontLab.
+- Refused: what `reverse_contours` refuses; also neighbouring nodes in one call, a start point beside a curve, too few nodes left, and a place where no single curve with both handles forward fits.
+- Tests: listener 3413–3473 and two grid rows, server 70a–70z; 25 of 25 mutations caught. Run live as a script, 3153–3162, and from Claude Code, 3163–3166 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.256 (2026-12-23): `/debug/tryedit` removes a node beside a curve (research)
+
+For the user's choice that a curve stays ([DECISIONS.md](DECISIONS.md), 2026-12-23). Built in autonomous mode. The server stays 0.128.
+
+- `stage=removekeep&contour=C&node=N&x1=&y1=&x2=&y2=`: the two handles that stay are moved (`node.x`, `node.y`), then ONE `removeNodesBetween` takes what lies between them, or N alone when one side is a line. Edited only when the gap reads back as those two handles.
+- `stage=removeraw&contour=C&node=N&how=at|one`: ONE `contour.removeAt(N)` or `contour.removeOne(node)` on such a node, to see whether either acts like FontLab's Backspace.
+- Tests: listener 3389–3412; 16 of 16 new mutations caught, and the 22 of 0.255 again. Run live 3143–3145 and 3148–3149 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.255 (2026-12-23): `/debug/tryedit` inserts and removes a node (research)
+
+P2.2; the user chose the operation and asked for the probe's design. Built in autonomous mode. Names only: 3127. The server stays 0.128.
+
+- `stage=tmap&contour=C&node=N` changes nothing: `paramT0`, `paramT1`, `getT` and `convertTtoEx` of every on-curve node, `findNearest` at the middle of the segment starting at N.
+- `stage=insertnode&contour=C&node=N&t=T`: ONE `contour.insertNodeTo(T)`, T strictly inside that segment by `getT`; `outcome` compares the result with the exact split (`exact`, `rounded to whole units`, `other`).
+- `stage=removenode&contour=C&node=N`: ONE `contour.removeAt(N)`, a corner between two straight segments. `stage=removebetween&contour=C&node=N`: ONE `contour.removeNodesBetween(prev, next)`; `outcome` says what the gap became. Both leave at least 3 on-curve nodes.
+- The same gates, cap (8, `tmap` included), sync and mark as the other stages.
+- Tests: listener 3337–3388; 22 of 22 mutations caught. What `t` counts and what a removal leaves are assumptions of the stub. Run live 3128–3140 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Listener v0.254 / server v0.128 (2026-12-17): the two refusals say "nothing was …" once
 
 Found live (3123, 3124). Run again as a script.
