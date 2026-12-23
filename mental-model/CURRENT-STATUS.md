@@ -52,6 +52,13 @@ Proven live. The evidence and the limits of each are in [WHAT-WORKS.md](WHAT-WOR
 - **Add Component crash on a glyph with no layer (612–619):** fixed for one master in 0.127 / 0.48 (620, one run). On several masters `create_glyph` gives a layer per master since 0.224 (2161–2163), but Add Component was never tried on such a glyph. Not fixed for a `create_glyph` reply with `layer_note`: avoid Add Component on such a glyph in a font with unsaved work ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §9).
 - **No save question (S1, 460–472):** FontLab closes a font changed only through the tools without asking about saving (it asks after a change made in its GUI), so closing loses that work silently; the chat reminder is the only warning ([topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2). Since 0.132 / 0.51 glyph writes, and since 0.133 / 0.53 deletes, bring the question back, and since 0.134 / 0.54 kerning writes that changed an entry. Still unmarked, with `save_question_note`: a delete that leaves only `.notdef`, `create_glyph` with no layer, the legacy width route, an unconfirmed sync ([WHAT-WORKS.md](WHAT-WORKS.md)).
 
+## Where Glyphbridge is announced
+
+As reported by the user on 2026-12-23:
+- Listed on [mcpservers.org](https://mcpservers.org).
+- Listed in [best-of-mcp-servers](https://github.com/tolkonepiu/best-of-mcp-servers/) on GitHub.
+- Announced in a post on the [FontLab forum](https://forum.fontlab.com/fontlab-8/glyphbridge-connect-fontlab-8-to-claude-chatgpt-and-other-ai-apps-mcp/).
+
 ## Resume here
 
 These items name the founding developer's fonts and programs. In a fork, ask the user what to do next.
