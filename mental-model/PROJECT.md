@@ -26,7 +26,7 @@ As of October 2026 there was only one MCP project for FontLab on GitHub which at
 
 ## Scope
 
-- FontLab 8 on Windows. On macOS, setup, the connection and the tests ran live on 2026-11-30 (MC); all 29 tools have run there at least once, most on simple cases with one master; the code is kept macOS-compatible ([DECISIONS.md](DECISIONS.md)). Linux would need Wine and is not supported.
+- FontLab 8 on Windows. On macOS, setup, the connection and the tests ran live on 2026-11-30 (MC); the 29 tools of that time have run there at least once, most on simple cases with one master; the code is kept macOS-compatible ([DECISIONS.md](DECISIONS.md)). Linux would need Wine and is not supported.
 - FontLab 8 only: Glyphbridge has not been run with FontLab 9. FontLab 9's own AI layer and other FontLab MCP servers: [ROADMAP.md](ROADMAP.md) §11.
 - Claude Desktop, Claude Code, ChatGPT Desktop, Antigravity and Grok Build's desktop app (one status call) as MCP clients. Any stdio MCP client should work.
 - The current font: the one whose window is in front. Which tools are proven with two and three fonts: [topics/fonts-and-sync.md](topics/fonts-and-sync.md) (goal 5).

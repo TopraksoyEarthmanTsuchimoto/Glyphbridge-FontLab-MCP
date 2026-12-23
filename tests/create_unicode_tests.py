@@ -1664,6 +1664,12 @@ _src24 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 print("24h no fixed placeholder test left:", 'startswith("Unnamed")' not in _src24, "| the description warns against 'unset':", "do not call a name 'unset'" in (srv.get_current_font.__doc__ or ""))
 
 print("\n==== 25. server 0.42: listener 0.120 reads a glyph with modern nodes from the modern layer only (F1); element transforms applied, horizontal check ====")
+def box_sides(r):
+    """Server 0.153 reads the ink box's left and right too: ink()'s placeholders 0 and 1 become those of the reply's own margins."""
+    ib, m = r.get("fontlab_ink_box"), (r.get("modern_outline") or {}).get("margins")
+    if isinstance(ib, dict) and ib.get("left") == 0.0 and ib.get("right") == 1.0 and isinstance(m, dict):
+        r["fontlab_ink_box"] = dict(ib, left=m["lsb"], right=m["advance"] - m["rsb"])
+    return r
 def mf_reply(pts=((192.466, 0), (464.534, 0), (328.5, 700)), dx=0.0, margins="auto", elements="auto", **kw):
     nodes = [{"index": i, "x": float(x), "y": float(y), "isOn": True, "isOff": False, "isCurve": False, "smooth": False} for i, (x, y) in enumerate(pts)]
     xs = [x + dx for x, _y in pts]
@@ -1674,7 +1680,7 @@ def mf_reply(pts=((192.466, 0), (464.534, 0), (328.5, 700)), dx=0.0, margins="au
            "matrix": {"m11": 1.0, "m12": 0.0, "m21": 0.0, "m22": 1.0, "dx": dx, "dy": 0.0}}]} if elements == "auto" else elements)
     r = {"open": True, "found": True, "name": "A", "source": "modern", "layer_route": "body", "layer_name": "test_font", "node_count": len(nodes),
          "contour_count": 1, "modern_outline": mo, "elements": el, "component_count": 0, "shape_count": 1}
-    r.update(kw); return r
+    r.update(kw); return box_sides(r)
 def mf(tag, reply, extra_keys=()):
     s10_reset(); S9["get"]["/glyph/outline"] = reply
     r = s9_try(lambda: srv.read_glyph_outline("A"))
@@ -1734,7 +1740,8 @@ def g26(contours, margins, matrix=None, **kw):
     el = {"available": True, "wrapper": "cached", "shapes": [{"shape_type": "contours", "contours": len(contours), "is_component": False, "is_composite": False, "matrix": m}]}
     r = {"open": True, "found": True, "name": "A", "source": "modern", "layer_route": "body", "layer_name": "test_font", "node_count": nn,
          "contour_count": len(contours), "modern_outline": mo, "elements": el, "component_count": 0, "shape_count": 1}
-    r.update(kw); return r
+    r.update(kw)
+    return box_sides(r)
 def m26(tag, reply):
     s10_reset(); S9["get"]["/glyph/outline"] = reply
     r = s9_try(lambda: srv.read_glyph_outline("A"))
@@ -2475,8 +2482,48 @@ s32("32zw a contour more in the source", reply32(el32("acc", mx32(150), ink_box=
 s32("32zx a node more in the source", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes={"same": False, "first_difference": {"contour": 0, "nodes": 4, "source_nodes": 5}})))
 s32("32zy no difference named", reply32(el32("acc", mx32(150), ink_box=_RA32, source_ink_box=_SA32, source_nodes={"same": False})))
 s32("32zz nodes without boxes", reply32(el32("acc", mx32(150), source_nodes=_D143)))
+# v0.153: FontLab leaves an accent out of its sidebearings; its ink box and its box of each component hold it (3615-3621, numbers of Arial)
+def ov32(tag, base, accent, dx, dy, margins, whole, **kw):
+    """One base and one accent, (left, right, bottom, top) each, the accent as its source draws it."""
+    ab = (accent[0] + dx, accent[1] + dx, accent[2] + dy, accent[3] + dy)
+    r = g26([sq32(*base), sq32(*accent)], margins, fontlab_ink_box=rect32(*whole))
+    r["elements"]["shapes"] = [el32("base", mx32(), ink_box=rect32(*base), source_ink_box=rect32(*base)),
+                               el32("acc", mx32(dx, dy), ink_box=rect32(*kw.get("abox", ab)), source_ink_box=rect32(*accent))]
+    r["elements"]["shapes"][1].update(kw.get("shape", {})); r["elements"]["shapes"][0].update(kw.get("base_shape", {}))
+    r["shape_count"] = 2
+    if "drop" in kw: del r[kw["drop"]]
+    out = s32(tag, r)
+    print("     leaves out", out.get("sidebearings_leave_out"), "| note", "sidebearings_note" in out, "| lag note", "outline_lag_note" in out, "| L/R/ink", out["left"], out["right"], out["ink_width"],
+          "| box", out["ink_bbox"], "| accent x", [n["x"] for n in out["contours"][1]["node_list"]][:2], "| checked", out["verification"].get("checked_against", "")[:60])
+    return r, out
+_I32, _MI32 = (191, 385, 0, 1466), {"lsb": 191.0, "rsb": 184.0, "advance": 569.0}
+_IA32 = (_I32, (222, 591, 1194, 1474), -81, 362, _MI32, (141, 510, 0, 1836))
+_AO32 = ((74, 1052, -24, 1086), (75, 414, -430, 0), 670, 0, {"lsb": 74.0, "rsb": 87.0, "advance": 1139.0}, (74, 1084, -430, 1086))
+_ria, _oia = ov32("32aa Iacute", *_IA32)
+_rao, _oao = ov32("32ab aogonek: the offset is applied, though the sidebearings fit without it", *_AO32)
+ov32("32ac the accent's box elsewhere", *_IA32, abox=(142, 511, 1556, 1836))
+ov32("32ad the accent's box unread", *_IA32, shape={"ink_box": {"error": "boom"}})
+ov32("32ae a plain element sticks out", *_IA32, shape={"is_component": False})
+ov32("32af sidebearings that no element explains", _I32, (222, 591, 1194, 1474), -81, 362, dict(_MI32, lsb=200.0), (141, 510, 0, 1836))
+ov32("32ag right sidebearing unexplained", _I32, (222, 591, 1194, 1474), -81, 362, dict(_MI32, rsb=100.0), (141, 510, 0, 1836))
+ov32("32ah FontLab's ink box differs sideways", _I32, (222, 591, 1194, 1474), -81, 362, _MI32, (141, 520, 0, 1836))
+ov32("32ai FontLab's ink box differs vertically", _I32, (222, 591, 1194, 1474), -81, 362, _MI32, (141, 510, 0, 1850))
+ov32("32aj no ink box: the unmoved reading is not trusted", *_AO32, drop="fontlab_ink_box")
+ov32("32ak a scaled accent", *_IA32, shape={"matrix": mx32(-81, 362, m11=1.0, m12=0.1)})
+ov32("32ak2 a scaled accent whose boxes all agree", _I32, (222, 591, 1194, 1474), 30, 362, _MI32, (141, 385, 0, 1836), abox=(141, 325.5, 1556, 1836), shape={"matrix": mx32(30, 362, m11=0.5)})
+ov32("32ak3 left sidebearing smaller than any element gives", _I32, (222, 591, 1194, 1474), -31, 362, dict(_MI32, lsb=180.0), (191, 560, 0, 1836))
+ov32("32al behind its source", *_IA32, shape={"source_nodes": {"same": False}})
+ov32("32am sticks out to the left only", (83, 1038, 162, 1483), (86, 366, 1501, 1802), -47, 0, {"lsb": 83.0, "rsb": 76.0, "advance": 1114.0}, (39, 1038, 162, 1802))
+ov32("32an an accent without an offset", _I32, (141, 510, 1556, 1836), 0, 0, _MI32, (141, 510, 0, 1836))
+ov32("32ao the base is not a component", *_IA32, base_shape={"is_component": False})
+ov32("32ap counted in the sidebearings (IJ)", (191, 385, 0, 1466), (100, 800, -25, 1466), 600, 0, {"lsb": 191.0, "rsb": 105.0, "advance": 1505.0}, (191, 1400, -25, 1466))
+for _t, _r, _o in (("Iacute", _ria, _oia), ("aogonek", _rao, _oao)):
+    _g = srv._mp_build_glyph(_t, _r, _o)
+    print("32aq spacing profile", _t, "->", _g["verified"], _g["reasons"], _g["check"], "| ink", _g["left"], _g["right"])
+_g = srv._mp_build_glyph("Iacute", _ria, dict(_oia, ink_bbox=_oia["ink_bbox"], contours=_oia["contours"][:1]))
+print("32ar a profile short of the ink box ->", _g["verified"], _g["reasons"])
 _g32, _s32 = srv.get_glyph_outline.__doc__ or "", srv.set_glyph_sidebearings.__doc__ or ""
-print("32zq docs -> outline names source_in_step:", "source_in_step" in _g32, "| element_boxes_checked:", "element_boxes_checked" in _g32, "| sidebearings warns:", "may not follow" in _s32, "component_note" in _s32)
+print("32zq docs -> outline names source_in_step:", "source_in_step" in _g32, "| element_boxes_checked:", "element_boxes_checked" in _g32, "| sidebearings warns:", "may not follow" in _s32, "component_note" in _s32, "| names sidebearings_leave_out:", "sidebearings_leave_out" in _g32)
 print("32zr listener / server versions:", ns["VERSION"], srv.SERVER_VERSION, "| MIN_LISTENER_VERSION:", srv.MIN_LISTENER_VERSION)
 srv._call_listener, srv._call_listener_post = wire_get, wire_post
 srv._reset_change_tracking()

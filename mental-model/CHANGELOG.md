@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.153 (2026-12-23; listener unchanged at v0.302): accents that FontLab leaves out of the sidebearings
+
+- **A wrong outline could read `verified`.** FontLab's sidebearings leave out a component it takes for an accent, so they also fitted such a glyph with the accent's offset not applied: Arial's `aogonek`, `Aogonek`, `uni0163`, `uniFE84`, `uniFEF7` and `uniFEF8` were returned with the accent in the wrong place (found by 3621). The reading without the transforms must now fit FontLab's ink box sideways too, and is not trusted on a glyph with components when that box is missing.
+- **Right outlines read `unverified`** where an accent sticks out past its base (Arial's `Iacute`, 3615). They are `verified` now when FontLab's ink box fits on all four sides, its box of each component fits, and the other elements give both sidebearings exactly. New reply fields: `sidebearings_leave_out` and `sidebearings_note`; `left`, `right` and `ink_width` stay FontLab's values, `ink_bbox` holds the whole glyph.
+- `measure_pair_spacing` and `scan_kerning_collisions` check such a glyph's profile against FontLab's ink box, so its pairs are `verified` and get a suggestion.
+- No new FontLab call. Tests: create_unicode 32aa–32ar; the stubs' ink box now has the sides of their own margins; 18 mutations, all caught (two only after 32ak2 and 32ak3 were added). Run live as a script, 3622–3626.
+
 ## Listener v0.302 / server v0.152 (2026-12-23): three faults found by review of 0.301
 
 - **A kerning group write that could not be read back was reported as "Nothing was changed"** on every master (0.301 / 0.151). It is now "unknown", with a save reminder, and the reply names the masters whose change is not known. Stub-tested only (3807).

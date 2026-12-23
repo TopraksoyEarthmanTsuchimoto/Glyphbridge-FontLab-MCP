@@ -22,6 +22,7 @@ coordinates; FontLab's bbox, margins and drawing include the transform. The true
 **Verification statuses** (`get_glyph_outline` tries the direct route first):
 - **`verified`** (`transform_source` "FontLab's own element transform, read directly"): real matrices applied; the result reproduces
   FontLab's control-point bounding box and left/right margins (tolerance 0.05 each).
+  Since server 0.153 FontLab's ink box must fit too where a component is placed ("Components: accents", below).
 - **`calibrated`** (fallback): matrices unavailable; transform estimated per axis from FontLab's bbox (scale + shift), confirmed by
   the horizontal margin. Assumes one element, no rotation/slant.
 - **`unverified`**: something could not be confirmed; `x`/`y` are then RAW element-local values, the failed attempt is stored as
@@ -123,6 +124,13 @@ every use builds a wrapper (run live on macOS, 3017–3022). `release()` was del
 - **Seeing the miss:** in step, a component's box equals its source's box plus its offset (644–646: 260–520 plus 150 is 410–670); after a miss it does not (650: 280–540 plus 150 is 430–690, while the element still reads 410–670). Offsets only; scale and rotation are untested. `flGlyph.isUnbindedDependecies()` read `false` in step and out of step (647, 649), so it does not show this. Since listener 0.130 / server 0.50 each component says `source_in_step`, and false makes the read `unverified` with both boxes and an instruction to tell the person (651, 653). A scaled, slanted or mirrored component says `"unknown"` (656); a scaled source is fine, since only the component's own transform counts (655).
 
 *Moved to [archive/reading-research.md](../archive/reading-research.md) (2026-11-26):* what an agent could not do on 2026-11-09 (both gaps closed since).
+
+## Components: accents left out of the sidebearings (2026-12-23, OV 3614–3626, [LIVE-TESTS.md](../LIVE-TESTS.md); FontLab 8.9.5, one master, Arial and Gabriola)
+
+- **FontLab leaves a component it takes for an accent out of a glyph's sidebearings,** while its ink box holds it: `Iacute` has the 191 / 184 of `I`, its ink runs from 141 to 510. Seen for Latin, Greek, Hebrew and Arabic marks. A second letter (`IJ`), `periodcentered` in `ldot` and accents under names such as `_1157` count. It is not the TrueType flag "use my metrics" (3619, 3621); how FontLab decides was not established, the names suggest that it knows the glyph as a mark.
+- **Two faults followed until server 0.152:** an accent that sticks out made a right read `unverified` (8 of Arial's 114 Latin-1 letters, 72 of 382 of Gabriola's); and an accent beside its base could be returned without its offset and `verified`, since the sidebearings fit both readings (`aogonek`, 3621).
+- **Since 0.153** the ink box decides between the two readings sideways too, and `sidebearings_leave_out` names the accent (the conditions: [CHANGELOG.md](../CHANGELOG.md)). `left`, `right` and `ink_width` stay FontLab's.
+- **Not the same on every route:** on a layer that is not the active one the left and right values come from its ink box, so they hold the accent ([masters.md](masters.md) §8; from the code, not run); `get_glyph_sidebearings` gives FontLab's values without a word about the accent.
 
 ## Components: rotation (2026-11-10, tests 765–771, [LIVE-TESTS.md](../LIVE-TESTS.md); FontLab 8.9.5, one master, listener 0.136 / server 0.57)
 

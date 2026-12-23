@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.152)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.153)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.152"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.153"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -6515,6 +6515,14 @@ def _y_extent_ok(res: dict, lo, hi):
     return abs(b["bottom"] - lo) < _CURVE_BOX_TOLERANCE and abs(b["top"] - hi) < _CURVE_BOX_TOLERANCE
 
 
+def _x_extent_ok(res: dict, sides):
+    """v0.153: as _y_extent_ok, for the left and right sides of FontLab's own ink box (sides from _box_sides), or None."""
+    b = res.get("ink_bbox")
+    if sides is None or res.get("ink_bbox_exact") is not True or not isinstance(b, dict):
+        return None
+    return abs(b["left"] - sides[0]) < _CURVE_BOX_TOLERANCE and abs(b["right"] - sides[1]) < _CURVE_BOX_TOLERANCE
+
+
 _COMPONENTS_UNKNOWN = " Whether this glyph contains components is therefore unknown."
 
 
@@ -6619,6 +6627,43 @@ def _elements_settle(clean: str, mo: dict, moved: list, shapes: list, found: lis
     return True, None
 
 
+def _marks_left_out(clean: str, mo: dict, contours: list, shapes: list, found: list, counts: list) -> list:
+    """v0.153 (3615-3621): FontLab's sidebearings leave out a component it takes for an accent (Arial's Iacute has those of I), while its
+    ink box holds it. The indexes of the components left out, or [] when that does not explain the sidebearings exactly: every component's
+    computed box must be FontLab's own box of it, only components may stick out, and the other elements must give both sidebearings."""
+    margins = mo.get("margins")
+    if not isinstance(margins, dict):
+        return []
+    left, right = margins["lsb"], margins["advance"] - margins["rsb"]
+    out, counted, start = [], [], 0
+    for i, (sh, m, count) in enumerate(zip(shapes, found, counts)):
+        box = _contours_box(clean, mo, contours[start:start + count])
+        start += count
+        if box is None:
+            return []
+        component = sh.get("is_component") is True
+        if component:
+            fontlab = _box_sides(sh.get("ink_box"))
+            if fontlab is None or not _is_identity((m[0], m[1], m[2], m[3], 0.0, 0.0)) or not _same_box(box, fontlab):
+                return []
+        if box[0] < left - _CURVE_BOX_TOLERANCE or box[1] > right + _CURVE_BOX_TOLERANCE:
+            if not component:
+                return []
+            out.append(i)
+        else:
+            counted.append(box)
+    if not (out and counted and abs(min(b[0] for b in counted) - left) < _CURVE_BOX_TOLERANCE
+            and abs(max(b[1] for b in counted) - right) < _CURVE_BOX_TOLERANCE):
+        return []
+    return out
+
+
+_MARKS_LEFT_OUT_NOTE = (
+    "left, right and ink_width are FontLab's own values. FontLab leaves the component(s) in sidebearings_leave_out, which it takes for "
+    "accents, out of them, although they reach past the rest of the glyph; ink_bbox holds the whole glyph and agrees with FontLab's own "
+    "ink box. This is how FontLab works, not a fault in the glyph.")
+
+
 def _modern_first_read(clean: str, data: dict) -> dict:
     """v0.42 (F1, listener 0.120): the listener read a glyph that has modern nodes from the modern layer only. The element
     transforms are applied by contour counts, as on the legacy route, and the result is checked against FontLab's modern
@@ -6627,7 +6672,9 @@ def _modern_first_read(clean: str, data: dict) -> dict:
     v0.43 (listener 0.121): the vertical extent is checked too, against FontLab's own ink box (layer.inkBox()): verified needs
     both, a vertical mismatch makes the result unverified, and the vertical check also decides between the two readings.
     Without that box (an older listener, a failed call, a box that is not the exact curve extents) the check stays
-    horizontal, y_extent_checked is false and y_extent_note says why."""
+    horizontal, y_extent_checked is false and y_extent_note says why.
+    v0.153: the reading without the transforms must fit that box sideways too. FontLab's sidebearings leave accents out, so they also
+    fitted an accent put in the wrong place (Arial's aogonek read 'verified' without its ogonek's offset)."""
     mo = data.get("modern_outline")
     if not (isinstance(mo, dict) and mo.get("available") and isinstance(mo.get("contours"), list)):
         raise ToolError("The listener's outline reply was malformed, so it was not trusted.")
@@ -6652,6 +6699,8 @@ def _modern_first_read(clean: str, data: dict) -> dict:
     raw = _modern_outline_result(clean, mo, None, data, modern_first=True)
     result = raw
     lo, hi, y_why = _fontlab_ink_y(data)
+    sides = _box_sides(data.get("fontlab_ink_box"))
+    placed = mo["contours"]                            # the contours of the reading chosen below
     if mats is not None and not all(_is_identity(m) for m in mats):
         moved = []
         for ci, c in enumerate(mo["contours"]):
@@ -6666,12 +6715,14 @@ def _modern_first_read(clean: str, data: dict) -> dict:
                 n_out["raw_x"], n_out["raw_y"] = _tidy_number(n_in["x"]), _tidy_number(n_in["y"])
         y_applied, y_raw = _y_extent_ok(applied, lo, hi), _y_extent_ok(raw, lo, hi)
         ok_applied = applied["verification"]["status"] == "verified" and y_applied is not False
-        ok_raw = raw["verification"]["status"] == "verified" and y_raw is not False
+        x_raw = _x_extent_ok(raw, sides)
+        ok_raw = (raw["verification"]["status"] == "verified" and y_raw is not False and x_raw is not False
+                  and not (x_raw is None and any(sh.get("is_component") is True for sh in shapes)))
         if ok_raw and not ok_applied:
             result["coordinate_space"] = ("FontLab view (the modern layer's coordinates already include the element transform: they match "
                                           "FontLab's margins as read, and not with the transform applied again)")
         else:
-            result = applied
+            result, placed = applied, moved
             result["coordinate_space"] = ("FontLab view (FontLab's element transform, read directly, has been applied; raw_x / raw_y are the "
                                           "element's own values)")
             if ok_applied and ok_raw:
@@ -6696,6 +6747,18 @@ def _modern_first_read(clean: str, data: dict) -> dict:
         result["notes"].append(mapping_note)
     v = result["verification"]
     y_ok = _y_extent_ok(result, lo, hi)
+    margins_check = v.get("bounding_box_vs_margins")
+    left_out = []
+    if (mats is not None and v["status"] == "unverified" and isinstance(margins_check, dict)
+            and not (margins_check["left_ok"] and margins_check["width_ok"]) and y_ok is True and _x_extent_ok(result, sides) is True):
+        left_out = _marks_left_out(clean, mo, placed, shapes, found, counts)
+    if left_out:
+        v["status"] = "verified"
+        v.pop("reason", None)
+        v["element_boxes_checked"] = True
+        result["sidebearings_leave_out"] = [{"element": i, **({"component_glyph": elements[i]["component_glyph"]}
+                                                                if elements[i].get("component_glyph") else {})} for i in left_out]
+        result["sidebearings_note"] = _MARKS_LEFT_OUT_NOTE
     if y_ok is None:
         v["y_extent_checked"] = False
         v["y_extent_note"] = y_why or "the computed box is not the exact curve extents, so it was not compared with FontLab's ink box"
@@ -6708,6 +6771,9 @@ def _modern_first_read(clean: str, data: dict) -> dict:
     v["ink_box_vs_fontlab"] = {"box_bottom": b["bottom"], "box_top": b["top"], "fontlab_bottom": fl_lo, "fontlab_top": fl_hi, "y_ok": y_ok}
     v["checked_against"] = ("FontLab's modern left sidebearing and ink width, and FontLab's own ink box (layer.inkBox()) for the "
                             "vertical extent")
+    if left_out:
+        v["checked_against"] = ("FontLab's own ink box on all four sides and its box of each component; its left and right sidebearings are "
+                                "exactly those of the glyph without the component(s) in sidebearings_leave_out")
     if not y_ok and v["status"] == "verified":
         v["status"] = "unverified"
         v["reason"] = (f"the computed box matches FontLab's horizontal margins but not FontLab's own ink box vertically: computed y "
@@ -7258,6 +7324,9 @@ def _mp_build_glyph(name: str, data: dict, result: dict) -> dict:
     sliced = [s for s in list(g["rows"].values()) + [_mp_slice(g, y) for y in g["special"]] if s is not None]
     prof_left, prof_right = min(s[0] for s in sliced), max(s[1] for s in sliced)
     fl_left, fl_right = _mp_fontlab_margins(result)
+    whole = result.get("sidebearings_leave_out") and _box_sides(data.get("fontlab_ink_box"))
+    if whole:                                                  # v0.153: accents FontLab leaves out of its sidebearings
+        fl_left, fl_right = whole[0], float(adv) - whole[1]
     reasons = []
     v = result.get("verification") if isinstance(result.get("verification"), dict) else {}
     status = v.get("status")
@@ -7272,6 +7341,8 @@ def _mp_build_glyph(name: str, data: dict, result: dict) -> dict:
         check["agrees"] = None
         reasons.append(f"{name}: FontLab's sidebearings could not be read, so its profile could not be checked against them")
     else:
+        if whole:
+            check["compared_with"] = "FontLab's ink box: its sidebearings leave out an accent of this glyph"
         check["agrees"] = (abs(prof_left - fl_left) <= _MEASURE_CHECK_TOLERANCE
                            and abs((g["advance"] - prof_right) - fl_right) <= _MEASURE_CHECK_TOLERANCE)
         if not check["agrees"]:
@@ -8444,7 +8515,8 @@ def get_glyph_outline(name: str, master: str | None = None, ctx: Context | None 
     check could not be completed and the numbers should not be relied on for
     exact work. A glyph that holds a component: on the modern route its nodes are returned where FontLab draws them, each element
     says is_component and names its source (component_glyph, component_layer), and a note says the nodes are that glyph's outline,
-    not one of this glyph's own. Each component also says source_in_step (needs listener 0.130): true, false, or "unknown". Since listener 0.286
+    not one of this glyph's own. FontLab leaves a component it takes for an accent out of its sidebearings: when it sticks out (Iacute),
+    sidebearings_leave_out names it, left, right and ink_width are FontLab's values without it, and ink_bbox holds everything. Each component also says source_in_step (needs listener 0.130): true, false, or "unknown". Since listener 0.286
     its nodes are compared with the source glyph's own; where that cannot be done, FontLab's boxes are compared (plain offsets only). false means FontLab holds this glyph behind its source: the status is then 'unverified' and agent_instruction says what
     to tell the person. An accent placed inside its base does not change the glyph's outer box, so it is verified element by element (element_boxes_checked). On the older legacy route a composite glyph reports a note,
     not the outlines it references.

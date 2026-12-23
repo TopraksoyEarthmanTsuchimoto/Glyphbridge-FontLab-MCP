@@ -130,6 +130,7 @@ The areas follow the summary table in [CURRENT-STATUS.md](CURRENT-STATUS.md).
 | a warning when an edit leaves the masters unlike each other (`masters_match`) | 0.296 (live, MA 3532–3547; in Claude Code, 3548–3555) | 0.148 |
 | one edit on every master (`all_masters`) | 0.297 (live, 3556–3593) | 0.149 |
 | `all_masters` for `remove_component`, `expand_transformation` and the kerning group writes | 0.301 (live, ALL4 3598–3612, as a script) | 0.151 |
+| accents that stick out read `verified`, `sidebearings_leave_out`; no accent `verified` in a wrong place | — | 0.153 (live, OV 3622–3626, as a script) |
 | `add_contours` | 0.207 (live, AD 1665–1680) | 0.89 |
 | one "nothing was …" per refusal; `new_contour_sizes`; `computed_from_nodes` in `get_glyph_outline` | 0.207 | 0.90 (live, WX 1686–1693; the component tools' refusals stub-tested only) |
 | `remove_contours` (a Yes/No in FontLab) | 0.210 | 0.91 (live, RX 1728–1752: a middle contour and every contour, straight only; RX4 1773–1795: a cubic and an open contour, no answer, a component beside the shape refused as two shapes; RX5 1796–1806 (0.212 / 0.93): the refusal names the component, in all three edit tools) |

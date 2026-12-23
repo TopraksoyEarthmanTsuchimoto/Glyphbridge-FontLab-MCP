@@ -212,6 +212,10 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-23: a glyph whose accent sticks out can be `verified` (server 0.153; OV 3614–3626)
+
+- **FontLab's ink box confirms the outline and the sidebearings must be explained exactly by the other elements; `left`, `right` and `ink_width` stay FontLab's values, and `sidebearings_leave_out` names the accent.** *Reason:* agent's choice, autonomous mode, not yet reviewed: every number of FontLab's is still reproduced, as [PROJECT.md](PROJECT.md) asks of `verified`, and the person sees the values FontLab shows. Not chosen: sidebearings computed from the whole ink.
+
 ### 2026-12-07: sidebearings from the nodes on plain shapes (listener 0.242 / server 0.111)
 
 - **On a layer of plain shapes `set_glyph_sidebearings` works from the nodes, in whole units, on the current master too; every other layer keeps `setSB`, whose error now names the known cause and that a repeat set it.** *Reason:* the user's choice after MM4 found `setSB` writing a wrong width right after a node move. Not chosen: a second write in the same call (the glyph briefly wrong), compensating the values (rests on a model), a clearer error alone. Known leftover, all still on `setSB`: a glyph with a component beside its outline, Power Brush and transformed shapes, and quadratic (TrueType) outlines. Agent's choices, autonomous mode, confirmed by the user on 2026-12-07: an outline the nodes cannot decide goes to `setSB` instead of being refused; on plain shapes a negative total width is refused; the new error sentence, reworded for clarity at the user's request (listener 0.243).
