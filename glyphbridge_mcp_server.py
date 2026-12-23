@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.133)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.136)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.133"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.136"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -480,8 +480,10 @@ _EXPECT_SEEN: dict = {}
 _EXPECT = {"value": None}                      # the header value for the tool call in progress; None outside a tool call: no header
 _EXPECT_MAX = 20
 _EXPECT_PART_RE = re.compile(r"^[A-Za-z0-9_.~%/-]{1,400}$")
-_FONT_SEEN = {"name": None, "key": None, "seen": False}   # the font of the previous tool call in this server process
-_FONT_KEY_RE = re.compile(r"^[0-9a-f]{12}$")
+_FONT_SEEN = {"name": None, "key": None, "seen": False, "family": None}   # the font of the previous tool call in this server process
+_FONT_KEY_RE = re.compile(r"^(?:id-)?[0-9a-f]{12}$")        # v0.134 (listener 0.267): "id-..." names a font never saved, by its id
+_FONT_TAB = {"value": None, "family": None}                    # v0.134: what FontLab's tab shows for the font of the last reply, when its label would not be recognized
+_FONT_TAB_TOLD: set = set()                    # (name, key, tab) already explained in this server process
 FONT_NAME_MAX = 100
 
 
@@ -503,6 +505,9 @@ def _note_font_headers(headers: Any) -> None:
         count = headers.get("X-Glyphbridge-Fonts-Open")
         count = int(count) if isinstance(count, str) and count.isdigit() and len(count) <= 4 else None
         _FONT_CALLS.append((name, key, count))
+        _FONT_TAB["family"] = _clean_font_text(unquote(family))
+        tab = headers.get("X-Glyphbridge-Font-Tab")
+        _FONT_TAB["value"] = (_clean_font_text(unquote(tab)) or None) if isinstance(tab, str) else None
         _note_master_headers(headers)
         _note_expect(raw, headers.get("X-Glyphbridge-Font-Key"), headers.get("X-Glyphbridge-Master"), headers.get("X-Glyphbridge-Masters"))
     except Exception:
@@ -646,8 +651,9 @@ def _target_fields(replies: list, mfields: dict) -> dict:
 
 
 def _same_font(a: tuple, b: tuple) -> bool:
-    """Two (name, key) identities: the path hashes decide when both exist, otherwise the names."""
-    if a[1] is not None and b[1] is not None:
+    """Two (name, key) identities: the keys decide when both exist, otherwise the names. v0.134: a font's key changes from its id to
+    its path when it is first saved, so two keys of different kinds do not decide either."""
+    if a[1] is not None and b[1] is not None and a[1].startswith("id-") == b[1].startswith("id-"):
         return a[1] == b[1]
     return a[0] == b[0]
 
@@ -664,6 +670,13 @@ def _font_fields(calls: list, result: Any) -> dict:
         notes.append(f"{count} fonts are open in FontLab; this call used {shown}, the font whose window is in front. Name it when you report.")
         if key is None:
             notes.append("This font has no file path (a new, unsaved font), so a switch to another unsaved font of the same name cannot be noticed.")
+    tab = _FONT_TAB["value"]
+    if tab:                                    # v0.134
+        fields["font_tab"] = tab
+        if (count is not None and count > 1) or (name, key, tab) not in _FONT_TAB_TOLD:
+            notes.append(f"FontLab's tab for this font shows its Full name, {tab}, which does not match its family and style name in "
+                         f"Font Info, {shown}: use both when you tell the person which font this is.")
+        _FONT_TAB_TOLD.add((name, key, tab))
     if any(not _same_font((n, k), (name, key)) for n, k, _ in calls[:-1]):
         fields["font_changed_during_call"] = True
         notes.append("The font in front changed during this call, so its parts may have used different fonts.")
@@ -672,10 +685,17 @@ def _font_fields(calls: list, result: Any) -> dict:
             notes.append("Check in FontLab which font received this change before doing anything else.")
     if _FONT_SEEN["seen"] and not _same_font((_FONT_SEEN["name"], _FONT_SEEN["key"]), (name, key)):
         fields["font_changed"] = {"from": _FONT_SEEN["name"], "to": name}
-        now = shown if _FONT_SEEN["name"] != name else f"another font with the same name, {shown}, from a different file"
+        now = shown if _FONT_SEEN["name"] != name else (
+            f"another font with the same name, {shown}, " + ("not saved to a file yet" if (key or "").startswith("id-") else "from a different file"))
         notes.append(f"The font in front changed since the previous Glyphbridge call (was {_FONT_SEEN['name'] or 'a font without a name'}, now {now}): "
                      "make sure this is the font the person means before any further change.")
-    _FONT_SEEN.update(name=name, key=key, seen=True)
+    elif _FONT_SEEN["seen"] and _FONT_SEEN["name"] != name:      # v0.134: the same key under another name
+        if _FONT_SEEN["family"] != _FONT_TAB["family"]:
+            fields["font_renamed"] = {"from": _FONT_SEEN["name"], "to": name}
+        notes.append(f"This is the same font as in the previous Glyphbridge call; its name in Font Info changed from "
+                     f"{_FONT_SEEN['name'] or 'no name'} to {shown}"
+                     + ("." if "font_renamed" in fields else " (in a font with several masters the style name follows FontLab's current master)."))
+    _FONT_SEEN.update(name=name, key=key, seen=True, family=_FONT_TAB["family"])
     if notes:
         fields["font_note"] = " ".join(notes)
     return fields
@@ -695,6 +715,7 @@ def _with_font(fn: Any, *args: Any) -> Any:
 def _with_font_locked(fn: Any, *args: Any) -> Any:
     """The body of _with_font, run while _CALL_LOCK is held."""
     _FONT_CALLS.clear()
+    _FONT_TAB.update(value=None, family=None)
     _MASTER_CALLS.clear()
     _TARGET_REPLIES.clear()                        # v0.105
     _EXPECT["value"] = _expect_header_value()      # v0.101: as the call begins, so a read inside the call cannot confirm its own write
@@ -755,6 +776,7 @@ def _tidy_number(value: Any) -> Any:
 # No name is reported as "not set" any more: whether FontLab derived a name or a person typed it cannot be read.
 _PACKAGE_FIELDS = ("package_names", "package_matched_by", "package_names_unavailable", "package_name_errors")
 _PS_FROM_PACKAGE = (("postscript_font_name", "psn"), ("postscript_full_name", "ffn"))
+_NAMES_FROM_PACKAGE = (("family_name", "tfn"), ("style_name", "tsn"))      # v0.134 (goal 6): the family and style name as well
 
 
 def _clean_font(data: dict) -> dict:
@@ -765,8 +787,10 @@ def _clean_font(data: dict) -> dict:
     package = data.get("package_names")
     if isinstance(package, dict):
         font["postscript_names_source"] = "font package (as FontLab's Font Info shows them)"
-        for key, attr in _PS_FROM_PACKAGE:
+        for key, attr in _NAMES_FROM_PACKAGE + _PS_FROM_PACKAGE:
             value, legacy = package.get(attr), font.get(key)
+            if attr == "tfn" and value == "":
+                continue                       # as the reply's font label: an empty family name says nothing
             if not isinstance(value, str):
                 notes.append(f"{key} could not be read from the font package, so it comes from FontLab's older font-info view, "
                              "which can lag behind what Font Info shows.")
@@ -781,7 +805,7 @@ def _clean_font(data: dict) -> dict:
     else:
         reason = data.get("package_names_unavailable")
         font["postscript_names_source"] = "older font-info view"
-        notes.append("postscript_font_name and postscript_full_name come from FontLab's older font-info view, which can lag behind what "
+        notes.append("The font's names come from FontLab's older font-info view, which can lag behind what "
                      "Font Info shows" + (f" (the font package could not be used: {reason})." if isinstance(reason, str) and reason
                                           else " (this listener does not read the font package; listener 0.118 does)."))
 
@@ -822,8 +846,9 @@ def check_status() -> dict:
             f"glyphs created under another name); the running listener is v{result['listener_version']}. Copy the current "
             "listener file into FontLab's Scripts folder and restart it.")
     if is_open:
-        result["family_name"] = font.get("family_name")
-        result["style_name"] = font.get("style_name")
+        names = _clean_font(font)              # v0.134: as get_current_font gives them
+        result["family_name"] = names.get("family_name")
+        result["style_name"] = names.get("style_name")
         result["path"] = font.get("path")
     if _CHANGES["session"] or _CHANGES["session_unsure"]:
         result["glyphbridge_changes_this_session"] = _CHANGES["session"]
@@ -1739,7 +1764,7 @@ def read_kerning(pairs: Any = None, text: Any = None, confirmed_large_read: Any 
     family = data.get("family_name")
     reply = {"mode": "pairs" if pairs is not None else "text",
              "fonts_open": fonts_open if isinstance(fonts_open, int) and not isinstance(fonts_open, bool) and fonts_open >= 1 else None,
-             "matched_by": matched_by if matched_by in ("only font", "path") else None,
+             "matched_by": matched_by if matched_by in ("only font", "font id", "path") else None,
              "family_name": family if isinstance(family, str) and 1 <= len(family) <= 63 and family.isprintable() else None,
              "master": master if isinstance(master, str) and 1 <= len(master) <= 63 and master.isprintable() else None,
              "master_count": master_count if isinstance(master_count, int) and not isinstance(master_count, bool) and master_count >= 1 else None,
@@ -1754,7 +1779,7 @@ def read_kerning(pairs: Any = None, text: Any = None, confirmed_large_read: Any 
     if reply["fonts_open"] is not None and reply["fonts_open"] > 1:
         which = f" ({reply['family_name']})" if reply["family_name"] else ""
         instruction += (f" {reply['fonts_open']} fonts are open in FontLab; this was read from the current one, the font whose window is in front{which}, "
-                        "matched to its kerning table by its file path. Say which font when you report the values.")
+                        "matched to its own kerning table. Say which font when you report the values.")
     if reply["master_count"] is not None and reply["master_count"] > 1:
         instruction += f" This font has {reply['master_count']} masters; only the current one was read. Say so when you report the values."
     if data.get("side_effect_detected") is True:
@@ -1910,7 +1935,7 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
     cross = data.get("cross_check")
     reply = {"mode": "all" if all_groups is True else "named",
              "fonts_open": fonts_open if isinstance(fonts_open, int) and not isinstance(fonts_open, bool) and fonts_open >= 1 else None,
-             "matched_by": matched_by if matched_by in ("only font", "path") else None,
+             "matched_by": matched_by if matched_by in ("only font", "font id", "path") else None,
              "family_name": family if isinstance(family, str) and 1 <= len(family) <= 63 and family.isprintable() else None,
              "master": master if isinstance(master, str) and 1 <= len(master) <= 63 and master.isprintable() else None,
              "master_count": master_count if isinstance(master_count, int) and not isinstance(master_count, bool) and master_count >= 1 else None,
@@ -1935,7 +1960,7 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
     if reply["fonts_open"] is not None and reply["fonts_open"] > 1:
         which = f" ({reply['family_name']})" if reply["family_name"] else ""
         instruction += (f" {reply['fonts_open']} fonts are open in FontLab; this was read from the current one, the font whose window is in front{which}, "
-                        "matched to its kerning table by its file path. Say which font when you report the groups.")
+                        "matched to its own kerning table. Say which font when you report the groups.")
     if reply["master_count"] is not None and reply["master_count"] > 1:
         instruction += f" This font has {reply['master_count']} masters; only the current one was read. Say so when you report the groups."
     if data.get("side_effect_detected") is True:
@@ -2156,7 +2181,7 @@ def write_kerning(pairs: Any, confirmed_large_write: Any = None) -> dict:
     fonts_open, family, matched_by = data.get("fonts_open"), data.get("family_name"), data.get("matched_by")
     size_before, size_after = data.get("table_size_before"), data.get("table_size_after")
     reply = {"fonts_open": fonts_open if isinstance(fonts_open, int) and not isinstance(fonts_open, bool) and fonts_open >= 1 else None,
-             "matched_by": matched_by if matched_by in ("only font", "path") else None,
+             "matched_by": matched_by if matched_by in ("only font", "font id", "path") else None,
              "family_name": family if isinstance(family, str) and 1 <= len(family) <= 63 and family.isprintable() else None,
              "master": master if isinstance(master, str) and 1 <= len(master) <= 63 and master.isprintable() else None,
              "master_count": master_count if isinstance(master_count, int) and not isinstance(master_count, bool) and master_count >= 1 else None,
@@ -2210,7 +2235,7 @@ def write_kerning(pairs: Any, confirmed_large_write: Any = None) -> dict:
     if reply["fonts_open"] is not None and reply["fonts_open"] > 1:
         which = f" ({reply['family_name']})" if reply["family_name"] else ""
         instruction += (f" {reply['fonts_open']} fonts are open in FontLab; this changed the current one, the font whose window is in front{which}, "
-                        "matched to its kerning table by its file path. Say which font when you report it.")
+                        "matched to its own kerning table. Say which font when you report it.")
     if reply["master_count"] is not None and reply["master_count"] > 1:
         instruction += f" This font has {reply['master_count']} masters; only the current one was changed. Say so."
     if data.get("table_size_as_expected") is False:
@@ -2378,7 +2403,7 @@ def remove_kerning_write(pairs: Any, confirmed_large_write: Any = None) -> dict:
     fonts_open, family, matched_by = data.get("fonts_open"), data.get("family_name"), data.get("matched_by")
     size_before, size_after = data.get("table_size_before"), data.get("table_size_after")
     reply = {"fonts_open": fonts_open if isinstance(fonts_open, int) and not isinstance(fonts_open, bool) and fonts_open >= 1 else None,
-             "matched_by": matched_by if matched_by in ("only font", "path") else None,
+             "matched_by": matched_by if matched_by in ("only font", "font id", "path") else None,
              "family_name": family if isinstance(family, str) and 1 <= len(family) <= 63 and family.isprintable() else None,
              "master": master if isinstance(master, str) and 1 <= len(master) <= 63 and master.isprintable() else None,
              "master_count": master_count if isinstance(master_count, int) and not isinstance(master_count, bool) and master_count >= 1 else None,
@@ -2431,7 +2456,7 @@ def remove_kerning_write(pairs: Any, confirmed_large_write: Any = None) -> dict:
     if reply["fonts_open"] is not None and reply["fonts_open"] > 1:
         which = f" ({reply['family_name']})" if reply["family_name"] else ""
         instruction += (f" {reply['fonts_open']} fonts are open in FontLab; this changed the current one, the font whose window is in front{which}, "
-                        "matched to its kerning table by its file path. Say which font when you report it.")
+                        "matched to its own kerning table. Say which font when you report it.")
     if reply["master_count"] is not None and reply["master_count"] > 1:
         instruction += f" This font has {reply['master_count']} masters; only the current one was changed. Say so."
     if data.get("table_size_as_expected") is False:
@@ -2528,7 +2553,7 @@ def _kge_common(data: dict) -> dict:
     master, master_count = data.get("master"), data.get("master_count")
     fonts_open, family, matched_by = data.get("fonts_open"), data.get("family_name"), data.get("matched_by")
     reply = {"fonts_open": fonts_open if isinstance(fonts_open, int) and not isinstance(fonts_open, bool) and fonts_open >= 1 else None,
-             "matched_by": matched_by if matched_by in ("only font", "path") else None,
+             "matched_by": matched_by if matched_by in ("only font", "font id", "path") else None,
              "family_name": family if isinstance(family, str) and 1 <= len(family) <= 63 and family.isprintable() else None,
              "master": master if isinstance(master, str) and 1 <= len(master) <= 63 and master.isprintable() else None,
              "master_count": master_count if isinstance(master_count, int) and not isinstance(master_count, bool) and master_count >= 1 else None}
@@ -2565,7 +2590,7 @@ def _kge_instruction_tail(reply: dict) -> str:
     if reply["fonts_open"] is not None and reply["fonts_open"] > 1:
         which = f" ({reply['family_name']})" if reply["family_name"] else ""
         tail += (f" {reply['fonts_open']} fonts are open in FontLab; this changed the current one, the font whose window is in front{which}, "
-                 "matched to its kerning table by its file path. Say which font when you report it.")
+                 "matched to its own kerning table. Say which font when you report it.")
     if reply["master_count"] is not None and reply["master_count"] > 1:
         tail += f" This font has {reply['master_count']} masters; only the current one was changed. Say so."
     return tail
@@ -4711,8 +4736,8 @@ def _read_change_log(ask_ids: list) -> tuple:
 
 
 def _fonts_changed_rows(groups: list, shared: set, current) -> list[dict]:
-    """v0.97: one entry per changed font in this package, grouped by (usable font_key, font name). Groups without a usable
-    font_key fall back to merging by font name."""
+    """v0.97: one entry per changed font in this package, grouped by usable font_key (v0.134; before, by key and name). Groups without a
+    usable font_key fall back to merging by font name."""
     num = lambda g, k: g.get(k) if type(g.get(k)) is int and g.get(k) >= 0 else 0
     by_font: dict = {}
     for g in groups:
@@ -4720,9 +4745,12 @@ def _fonts_changed_rows(groups: list, shared: set, current) -> list[dict]:
             continue
         name = str(g.get("font") or "a font without a name")
         key = _font_key_text(g.get("font_key"))
-        entry = by_font.get((key, name))
+        slot = (key, None) if key else (None, name)      # v0.134: a font renamed in Font Info is one row, under its latest name
+        entry = by_font.get(slot)
         if entry is None:
-            entry = by_font[(key, name)] = {"font": name, "font_key": key}
+            entry = by_font[slot] = {"font": name, "font_key": key}
+        elif isinstance(g.get("last"), str) and g["last"] >= str(entry.get("last") or ""):
+            entry["font"] = name
         first, last = g.get("first"), g.get("last")
         if isinstance(first, str) and (not isinstance(entry.get("first"), str) or first < entry["first"]):
             entry["first"] = first
@@ -7740,8 +7768,8 @@ def get_current_font(ctx: Context | None = None) -> dict[str, Any]:
     Returns family and style name, file path, glyph count, and vertical
     metrics (units per em, ascender, descender, cap height, x-height).
     Fields that could not be read are returned as null and explained in 'notes'.
-    The PostScript names are the ones FontLab's Font Info shows, read from the font package when it can be matched to this font
-    (postscript_names_source says where they came from; legacy_* fields appear when FontLab's older view differs). Whether a
+    The family, style and PostScript names are the ones FontLab's Font Info shows, read from the font package when it can be matched to
+    this font (postscript_names_source says where they all came from; legacy_* fields appear when FontLab's older view differs). Whether a
     name was typed by a person or filled in by FontLab is not known: do not call a name 'unset' or 'a placeholder'.
 
     Also checks the font's .notdef glyph (see check_notdef): the result has a 'notdef' entry with an 'agent_instruction' on
@@ -8082,7 +8110,7 @@ def get_kerning(pairs: list[list[str]] | None = None, text: str | None = None, c
     included; negative = closer. Each result says its source: 'glyph : glyph', 'glyph : class', 'class : glyph' (with the class named),
     'class : class', or 'none' (no entry: value 0, kerned false). Report the source; never guess whether a value comes from a class.
     A pair that could not be read has an 'error' and is never a zero. It reads the current font, the one whose window is in front in
-    FontLab; with several fonts open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font).
+    FontLab; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     Feature-based and contextual kerning are not covered. Needs listener v0.104 (several open fonts: v0.112).
 
     MASTER_PARAM
@@ -8135,8 +8163,7 @@ def measure_pair_spacing(pairs: list[list[Any]] | None = None, text: str | None 
     reproduce FontLab's own left and right sidebearings; otherwise the numbers are shown as unverified, unverified_reasons says why, and
     no suggestion is given. A pair FontLab's read cannot support is not measured and says why, never a gap of 0: a composite glyph on
     FontLab's older read route (it returns no component ink), an empty glyph, two glyphs that share no height. Every read of one call
-    must come from the same font and master, otherwise the call is refused. With several fonts open, an unsaved font in front is refused
-    as in get_kerning. Horizontal slices do not follow a slanted sidebearing, so on an italic font the check can fail for that reason.
+    must come from the same font and master, otherwise the call is refused. With several fonts open, an unsaved font in front needs listener 0.267. Horizontal slices do not follow a slanted sidebearing, so on an italic font the check can fail for that reason.
     On a font with two masters it has run live, on the current master and on a named one.
 
     MASTER_PARAM
@@ -8162,8 +8189,7 @@ def render_glyph_line(text: str | None = None, glyphs: list[str] | None = None, 
     The reply is the picture and a text part: each pair's kerning_used and its source, each glyph's read status, not_drawn (glyphs
     left as an empty gap of their advance width, with the reason: a composite on FontLab's older read route, which returns no component
     ink; a character or name with no glyph), and drawn_from_unverified_reads. Open contours have no ink and are not drawn. Every read
-    of one call must come from the same font and master, otherwise the call is refused. With several fonts open, an unsaved font in
-    front is refused as in get_kerning.
+    of one call must come from the same font and master, otherwise the call is refused. With several fonts open, an unsaved font in front needs listener 0.267.
 
     MASTER_PARAM
     """
@@ -8202,7 +8228,7 @@ def scan_kerning_collisions(glyphs: list[str] | None = None, text: str | None = 
     which returns no component ink; an empty glyph; a glyph that could not be read), with the reason: their pairs were not checked,
     which is not the same as no collision. A collision may be the designer's intent (a swash, a joining script): pairs the person
     marked as intended (mark_intended_collisions, listener 0.246) are left out and counted in intended. Every read of one call must come from the same font and master, otherwise the
-    call is refused. With several fonts open, an unsaved font in front is refused as in get_kerning.
+    call is refused. With several fonts open, an unsaved font in front needs listener 0.267.
 
     MASTER_PARAM
     """
@@ -8243,8 +8269,7 @@ def get_kerning_groups(groups: list[str] | None = None, glyphs: list[str] | None
     read, or more than 250 names in one call, is refused until the PERSON has approved it: say how many and why, ask, and only after a
     yes repeat the call with confirmed_large_read=true. Never set confirmed_large_read=true on your own.
     Kerning groups only: OpenType classes and Glyph tags are not read by this tool. It reads the current master of the current font,
-    the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (for
-    example a new, unsaved font). Other masters are not covered. Needs listener v0.190.
+    the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). Other masters are not covered. Needs listener v0.190.
     """
     _note_client(ctx)
     return _with_font(read_kerning_groups, groups, glyphs, all_groups, confirmed_large_read)
@@ -8280,7 +8305,7 @@ def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = Non
     value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph entry and restore the prior state.
     To revert a class pair: entry_before a number, set it again; entry_before null, remove_kerning for the same '@' pair.
     Setting a pair to 0 leaves an explicit zero entry. It changes the current font, the one whose window is in front; with several fonts
-    open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font). Other masters, the
+    open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). Other masters, the
     entries not named and feature-based kerning are not changed. Needs listener v0.124; a class side needs listener v0.194.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
@@ -8315,7 +8340,7 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
     After a removal FontLab is told that the font changed (fontlab_changed_mark) and asked to refresh its KERNING panel
     (fontlab_panel_refresh). Edit > Undo is not known to bring a removed pair back: to restore a glyph pair, call set_kerning with its
     'before' value; a class pair, with the same '@' pair and its entry_before. It changes the current font, the one whose window is in
-    front; with several fonts open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font).
+    front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     Other masters and feature-based kerning are not changed. Needs listener v0.192; a class side needs listener v0.194.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
@@ -8341,7 +8366,7 @@ def rename_kerning_group(group: str, new_name: str, ctx: Context | None = None) 
     panels (fontlab_panel_refresh); fontlab_caught_up says whether one member glyph already carries the new id - if not, FontLab's panels
     and get_kerning for the members may show the old state until the person switches to another font and back. Edit > Undo is not known to
     take it back. It changes the current font, the one whose window is in front; with several fonts open it refuses when that font cannot
-    be matched to its kerning table (for example a new, unsaved font). Other masters are not changed. Needs listener v0.200.
+    be matched to its kerning table (an unsaved font needs listener 0.267). Other masters are not changed. Needs listener v0.200.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8371,7 +8396,7 @@ def remove_kerning_group(group: str, pairs: str, ctx: Context | None = None) -> 
     that the font changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); fontlab_caught_up says whether
     one member glyph already left the group - if not, FontLab's panels and get_kerning for the members may show the old state until the
     person switches to another font and back. Edit > Undo is not known to take it back. It changes the current font, the one whose window
-    is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font).
+    is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     Other masters are not changed. Needs listener v0.203.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
@@ -8402,7 +8427,7 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     already carries the group. More than 250 glyphs in one call is refused until the PERSON has approved it; only after a yes repeat the
     call with confirmed_large_write=true. Edit > Undo was not tested; to undo, remove the group with remove_kerning_group. It changes the
     current font, the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning
-    table (for example a new, unsaved font). A font with several masters is refused. Needs listener v0.248.
+    table (an unsaved font needs listener 0.267). A font with several masters is refused. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -8433,7 +8458,7 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
     seen giving the members' old values; fontlab_caught_up says whether a member glyph already carries the group. More than 250 glyphs in
     one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. Edit > Undo was
     not tested; to undo, call this tool with the opposite lists. It changes the current font, the one whose window is in front; with
-    several fonts open it refuses when that font cannot be matched to its kerning table (for example a new, unsaved font). A font with
+    several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). A font with
     several masters is refused. Needs listener v0.248.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves

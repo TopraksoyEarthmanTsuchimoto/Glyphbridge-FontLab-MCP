@@ -90,7 +90,6 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 ### 2026-11-03: names read at the moment, not fixed strings
 
 - **Text shown to the person or the agent names things from facts read at that moment** (the client's own name, the font's name and file, the system's save shortcut), never from fixed strings. A name the sender gives is shown as given, ambiguous ones such as `local-agent-mode` included; a missing one stays missing. *Reason:* the user's rule after test 290, where the delete dialog said "Claude" whoever sent the request. Built in listener 0.114 / server 0.40.
-- **PostScript names come from the font package** (design C, listener 0.118 / server 0.41): the values FontLab's Font Info shows; no name is reported as "not set", since whether FontLab derived it or a person typed it cannot be read. *Reason:* tests 291–300 found no such marker, and showed the legacy `font.info` disagreeing with Font Info (298).
 
 ### 2026-11-03: several open fonts
 
@@ -163,9 +162,10 @@ Condensed on 2026-12-14; the merged text in full: [archive/DECISIONS-ARCHIVE.md]
 
 ## Fonts
 
-### 2026-12-17: `get_current_font` counts glyphs from the font package with one font open (listener 0.251)
+### 2026-12-23: a font's names are the ones Font Info shows, everywhere (goal 6; listener 0.267–0.268 / server 0.134–0.135)
 
-- **`glyph_count` is `flPackage.glyphsCount` when exactly one font is open, otherwise the legacy count, and the reply names which.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the live runs cover only one font open (3107–3115).
+- **Family, style, Full and PostScript names, and the glyph count, come from the font package matched by `fgFont.id`; the older view is the fallback, named as such.** No name is called "not set". *Reason:* the user's choice over the two font tools alone: the old family stayed after a rename (3260).
+- **Unsaved fonts are told apart by their id; a rename is not a switch; the Full name on the tab is given when the label does not match it.** *Reason:* the user's request to handle both side effects; the form is the agent's, not yet reviewed.
 
 ### 2026-11-27 and 2026-11-28: fonts with several masters (research MM 2046–2062, MR–MR9 2070–2148; first build listener 0.224 / server 0.100, run live MM2 2149–2184)
 

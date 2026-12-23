@@ -3202,7 +3202,7 @@ class KPFont:
     def glyphs(self):
         if KP["glyph_boom"]: raise RuntimeError("glyph list boom")
         return list(_KP_GLYPHS)
-_KP_PKG_OK = ("isNull", "masters", "master", "kerning", "getAllGroups", "path", "upm")
+_KP_PKG_OK = ("isNull", "masters", "master", "kerning", "getAllGroups", "path", "upm", "fgId", "tfn", "tsn", "ffn")   # v0.267: the last four, the font's names
 class KPPackage:
     def __getattribute__(self, n):
         if not n.startswith("_"):
@@ -4080,10 +4080,10 @@ def kg_build():
     pkg_attrs = {"isNull": lambda: False, "masters": c.get("masters", ["Regular"]), "master": c.get("master", "Regular"),
                  "kerning": c.get("kerning_attr", _kg_track("kerning", c.get("kerning_call", kerning))),
                  "getAllGroups": c.get("getall_attr", _kg_track("getAllGroups", c.get("getall", _KG_ALL_DEFAULT)))}
-    pkg = KGSpy("package", ("isNull", "masters", "master", "kerning", "getAllGroups"), pkg_attrs)
+    pkg = KGSpy("package", ("isNull", "masters", "master", "kerning", "getAllGroups", "tfn", "tsn", "ffn"), dict(pkg_attrs, tfn="Unnamed", tsn="Regular", ffn="Unnamed Regular"))
     glyphs = [KGSpy("glyph", ("name", "kerningLeft", "kerningRight"),
                     dict({"name": n, "kerningLeft": 1, "kerningRight": 0}, **(c.get("glyph_attrs", {}) if n == "kc1A" else {}))) for n in ("kc1A", "kc1B", "kc1C", "kc1D")]
-    font = KGSpy("font", ("glyphs",), {"glyphs": glyphs})
+    font = KGSpy("font", ("glyphs", "id"), {"id": 0, "glyphs": glyphs})
     return pkg, font
 class KGWorkspace:
     @staticmethod
@@ -4292,13 +4292,13 @@ def kr_build():
     if c.get("kerning_len_after") is not None: klen = _kg_len_seq(klen, c["kerning_len_after"])
     container = c.get("groups", KGSpy("groups", ("items",), {"items": c.get("items_attr", _kg_track("items", c.get("items", lambda: list(_KR_ITEMS))))}, glen))
     kerning = KGSpy("kerning", ("groups", "get"), {"groups": container, "get": lambda *a: None}, klen)
-    pkg = KGSpy("package", ("isNull", "masters", "master", "kerning", "getAllGroups", "path"),
-                {"isNull": lambda: False, "masters": c.get("masters", ["Regular"]), "master": "Regular", "path": c.get("pkg_path", "C:/x/kg.vfc"),
+    pkg = KGSpy("package", ("isNull", "masters", "master", "kerning", "getAllGroups", "path", "tfn", "tsn", "ffn"),
+                {"tfn": "Unnamed", "tsn": "Regular", "ffn": "Unnamed Regular", "isNull": lambda: False, "masters": c.get("masters", ["Regular"]), "master": "Regular", "path": c.get("pkg_path", "C:/x/kg.vfc"),
                  "kerning": _kg_track("kerning", kerning), "getAllGroups": c.get("getall_attr", _kg_track("getAllGroups", c.get("getall", list(_KR_ALL))))})
     names = c.get("glyph_names", ["kgt%d" % i for i in range(1, 9)])
     glyphs = [KGSpy("glyph", ("name",), {"name": n}) for n in names]
     info = KGSpy("info", ("familyName", "styleName"), {"familyName": "Unnamed", "styleName": "Regular"})
-    font = KGSpy("font", ("glyphs", "info", "path"), {"glyphs": glyphs, "info": info, "path": c.get("font_path", "C:/x/kg.vfc")})
+    font = KGSpy("font", ("glyphs", "info", "path", "id"), {"id": 0, "glyphs": glyphs, "info": info, "path": c.get("font_path", "C:/x/kg.vfc")})
     return pkg, font
 def kr_setup(**cfg):
     KR["cfg"] = dict(cfg); KG["cfg"] = dict(cfg); KG["calls"].clear()       # KG["cfg"]: KGWorkspace.packages() reads "packages" there
@@ -7845,7 +7845,8 @@ print("\n==== v0.148 /debug/trypackage ====")
 TP = {"calls": [], "forbidden": [], "mode": {}, "count": 1, "npk": 1, "cur": None, "wrap": None, "font": None}
 class TPSpy:
     def __getattr__(s, a):
-        TP["forbidden"].append(a); raise AttributeError(a)
+        if a not in ("id", "tfn", "tsn", "ffn"): TP["forbidden"].append(a)      # v0.267: these four are read for the font's names
+        raise AttributeError(a)
 class TPPkg(TPSpy):
     def __init__(s, **kw):
         s.__dict__.update(isNull=False, fgId=1, path="", mastersCount=1, defaultMaster="Regular", master="Regular", masters=["Regular"],
@@ -14685,6 +14686,211 @@ print("3297 static scan                   : pkg members:", _re83.findall(r"\bpkg
       "| findName calls:", _fn_code.count(".findName("), "| scanned chars > 3000:", len(_fn_src) > 3000)
 print("3298 routes and docs               : dispatched once:", src.count('if path == "/debug/tryfindname":') == 1,
       "| documented:", "/debug/tryfindname" in src[:src.index('"""', 3)], "| version", ns["VERSION"])
+# --- v0.265: reads=outline, control=no, fonts=several (FN2) ---
+print("--- v0.265 findName probe: outline, control, several fonts")
+F2 = {"front": 0, "events": [], "ref": 13, "bad": None}
+_F2X = [(410.0, 300.5), (620.0, 500)]          # advance width and right edge: the same glyph name and id in both fonts
+class _F2Node:
+    def __init__(self, x, y): self.x, self.y = x, y
+    isOn = True; isOff = False; isCurve = False; smooth = False
+class _F2Contour:
+    closed = True; clockwise = True; nodesCount = 3
+    def __init__(self, right): self._p = [(10, 0), (right, 0), (10, 400)]
+    def getNodeAt(self, i): return _F2Node(*self._p[i])
+class _F2Layer:
+    name = "Regular"; shapesCount = 1; componentsCount = 0
+    def __init__(self, k): self._k = k; self.nodesCount = 4 if F2["bad"] == "count" else 3
+    @property
+    def shapes(self): return [types.SimpleNamespace(isComponent=False)]
+    def getContours(self): return [_F2Contour(_F2X[self._k][1] + (1 if F2["bad"] == "shape" and self._by == "findName" else 0))]
+class _F2Glyph:
+    fgGlyphId = 7; isValid = True; name = "fn6a"
+    def __init__(self, *a):
+        self._by = "bridge" if a else "findName"; self._k = F2["front"]
+        if a: F2["events"].append("bridge built")
+    def __getattribute__(self, a):
+        if a in ("refCnt", "isNull", "name", "advanceWidth", "fgGlyphId", "package", "activeLayer") and object.__getattribute__(self, "_by") == "findName":
+            F2["events"].append(a)
+        return object.__getattribute__(self, a)
+    isNull = lambda self: F2["bad"] == "null"
+    @property
+    def refCnt(self): F2["ref"] += 1; return F2["ref"]
+    @property
+    def advanceWidth(self): return _F2X[self._k][0]
+    @property
+    def package(self): return _F2PKG[self._k]
+    @property
+    def activeLayer(self):
+        l = _F2Layer(self._k); l._by = self._by; return l
+_F2Glyph.__name__ = "flGlyph"
+class _F2Pkg:
+    glyphsCount = 2; isChanged = False; hasChanges = False; masters = ["Regular"]; master = "Regular"
+    def __init__(self, i): self.fgId = i
+    isNull = lambda self: F2["bad"] == "pkgnull"
+    def findName(self, n): F2["events"].append("findName"); return _F2Glyph() if n == "fn6a" else None
+_F2PKG = [_F2Pkg(101), _F2Pkg(202)]
+class _F2Legacy:
+    name = "fn6a"; id = 7
+    @property
+    def width(self): F2["events"].append("scan"); return _F2X[F2["front"]][0]
+class _F2WS:
+    @property
+    def currentPackage(self): return None if F2["bad"] == "nopkg" else _F2PKG[F2["front"]]
+    def packages(self): return _F2PKG[:F2["packages"]]
+class _F2Font:
+    path = ""
+    @property
+    def glyphs(self): return [_F2Legacy()]
+_fn_mod.CountFonts = lambda: F2["fonts"]
+_fn_mod.CurrentFont = lambda: _F2Font()
+_fn_mod.flWorkspace = types.SimpleNamespace(instance=lambda: _F2WS())
+_fn_mod.flGlyph = _F2Glyph
+def f2(tag, extra="", name="fn6a", front=0, fonts=1, packages=None, bad=None, clear=True, keys=("error", "matches", "calls_so_far")):
+    if clear: ns["_MODERN_CACHE"].clear()
+    ns["_TRYFINDNAME"]["calls"] = 0
+    F2.update(front=front, fonts=fonts, packages=fonts if packages is None else packages, bad=bad, events=[])
+    st, d = call(f"/debug/tryfindname?name={name}&go=yes{extra}")
+    print(tag, st, {k: d[k] for k in keys if k in d})
+    return d
+d = f2("3633 reads=outline, one font       ", "&reads=outline")
+print("3633a found                        :", d["found"])
+print("3633b control                      :", d["legacy"], "| package:", d["current_package_fgId"])
+_ev = F2["events"]
+print("3633c order                        : refCnt right after findName:", _ev[:2] == ["findName", "refCnt"], "| the scan after the last found read:",
+      _ev.index("scan") > max(i for i, e in enumerate(_ev) if e in ("activeLayer", "package", "fgGlyphId")))
+d = f2("3634 control=no: no scan, no bridge", "&reads=outline&control=no", keys=("legacy", "matches"))
+print("3634a events                       :", sorted(set(F2["events"])), "| cache:", len(ns["_MODERN_CACHE"]))
+d = f2("3635 reads=name is as before       ", "")
+print("3635a found                        :", d["found"], "| refCnt read:", "refCnt" in F2["events"], "| package id:", "current_package_fgId" in d)
+f2("3636 the outlines differ           ", "&reads=outline", bad="shape")
+d = f2("3637 a node count that does not add up", "&reads=outline", bad="count")
+print("3637a outline                      :", d["found"]["outline"])
+d = f2("3638 a null result: refCnt, isNull ", "&reads=outline", bad="null", keys=("found",))
+f2("3639 a missing name                ", "&reads=outline&control=no", name="fn6gone", keys=("found", "legacy", "matches"))
+f2("3640 two fonts, the second in front", "&reads=outline&fonts=several", front=1, fonts=2)
+f2("3640a the first, cache kept        ", "&reads=outline&fonts=several", front=0, fonts=2, clear=False)
+f2("3641 several asked, one open       ", "&fonts=several", fonts=1, keys=("refused", "error", "calls_so_far"))
+f2("3641a counts differ                ", "&fonts=several", fonts=2, packages=1, keys=("refused", "error"))
+f2("3641b no current package           ", "&fonts=several", fonts=2, bad="nopkg", keys=("refused", "error"))
+f2("3641c a null package               ", "&fonts=several", fonts=2, bad="pkgnull", keys=("refused", "error"))
+f2("3641d two fonts without the option ", "", fonts=2, keys=("refused", "error"))
+for _q in ("&reads=all", "&control=maybe", "&fonts=2"):
+    f2("3642 a wrong value                 ", _q, keys=("refused", "error", "calls_so_far"))
+ns["_MODERN_CACHE"].clear()
+# --- v0.266: /debug/tryfontid, one read of fgFont.id ---
+print("--- v0.266 font id probe")
+FI = {}
+class _FIInfo:
+    familyName = "Unnamed1"; styleName = "Regular"
+class _FIFont:
+    path = ""; info = _FIInfo()
+    @property
+    def id(self):
+        FI["reads"] += 1
+        if FI["id"] == "raise": raise RuntimeError("id boom")
+        return FI["id"]
+class _FIPkg:
+    tfn = "Nm New"; tsn = "Regular"; ffn = "Unnamed1 Regular"
+    isNull = lambda self: FI["null"]
+    @property
+    def fgId(self): return FI["fg"]
+class _FIWS:
+    @property
+    def currentPackage(self): return None if FI["nopkg"] else _FIPkg()
+    def packages(self): return [None] * 3
+_fn_mod.CountFonts = lambda: FI["fonts"]
+_fn_mod.CurrentFont = lambda: _FIFont()
+_fn_mod.flWorkspace = types.SimpleNamespace(instance=lambda: _FIWS())
+_fi_fl = {a: getattr(ns["fl"], a, None) for a in ("CountFonts", "CurrentFont")}
+ns["fl"].CountFonts, ns["fl"].CurrentFont = _fn_mod.CountFonts, _fn_mod.CurrentFont
+def fi(tag, query="?go=yes", reset=True, **kw):
+    if reset: ns["_TRYFONTID"]["reads"] = 0
+    FI.clear(); FI.update(dict(id=4233, fg=4233, fonts=3, null=False, nopkg=False, reads=0), **kw)
+    st, d = call("/debug/tryfontid" + query)
+    print(tag, st, d, "| id reads:", FI["reads"])
+fi("3643 no go                         ", "")
+fi("3643a the ids agree                ")
+fi("3643b the ids differ               ", id=4229)
+fi("3643c an id that is no number      ", id="4233")
+fi("3643d a bool is no number          ", id=True)
+fi("3643e a callable is not called     ", id=lambda: 1 / 0)
+fi("3643f the read raises              ", id="raise")
+fi("3643g fgId is no number            ", fg=None)
+fi("3644 no font open                  ", fonts=0)
+fi("3644a no current package           ", nopkg=True)
+fi("3644b a null package               ", null=True)
+ns["_TRYFONTID"]["reads"] = 9
+fi("3645 the 10th read runs            ", reset=False)
+fi("3645a the 11th does not            ", reset=False)
+# --- v0.267: Font Info's names, fonts told apart by id ---
+print("--- v0.267 names from Font Info, fonts told apart by id")
+FN7 = {}
+class _F7Info: unitsPerEm = 1000
+class _F7Font:
+    glyphs = []
+    def __init__(self): self.info = _F7Info(); self.info.familyName, self.info.styleName = FN7["old"]; self.path = FN7["path"]
+    @property
+    def id(self):
+        if FN7["id"] is None: raise AttributeError("no id")
+        return FN7["id"]
+class _F7Pkg:
+    glyphsCount = 0; masters = ["Regular", "Bold"]; master = "Regular"; psn = "X-Regular"; sgn = "X"
+    def __init__(self):
+        self.fgId = FN7["fg"]; self.path = FN7["pkg_path"]; self.tfn, self.tsn, self.ffn = FN7["new"]
+    isNull = lambda self: FN7["null"]
+    def kerning(self, m): return types.SimpleNamespace(get=lambda *a: None)
+class _F7WS:
+    currentPackage = property(lambda self: _F7Pkg())
+    def packages(self): return [None] * FN7["fonts"]
+_f7_set = dict(CountFonts=lambda: FN7["fonts"], CurrentFont=lambda: _F7Font(), flWorkspace=types.SimpleNamespace(instance=lambda: _F7WS()))
+for _k, _v in _f7_set.items():
+    setattr(_fn_mod, _k, _v)
+_f7_ws = getattr(ns["fl"], "flWorkspace", None)
+for _k, _v in _f7_set.items(): setattr(ns["fl"], _k, _v)
+def f7(tag, **kw):
+    FN7.clear(); FN7.update(dict(old=("Unnamed2", "Regular"), new=("Fn Renamed", "Regular", "Unnamed2 Regular"), id=9, fg=9, path="", pkg_path="", fonts=3, null=False), **kw)
+    ns["_forget_request_font"](); ns["_open_font"](); r = ns["_REQUEST_FONT"]
+    print(tag, {k: r[k] for k in ("family", "style", "names_source", "tab")}, "| key kind:", r["key"][:3] if r["key"].startswith("id-") else ("none" if r["key"] == "none" else "path"))
+    return r["key"]
+_k1 = f7("3646 several unsaved, the ids agree   ")
+print("3646a headers                          :", [l for l in ns["_font_headers"]().split("\r\n") if "Tab" in l or l.startswith("X-Glyphbridge-Font:")])
+_k2 = f7("3646b its unsaved twin                 ", id=8, fg=8)
+_k3 = f7("3646c renamed again                    ", new=("Fn Third", "Regular", "Unnamed2 Regular"))
+print("3646d keys: twins differ, a rename keeps:", _k1 != _k2, _k1 == _k3, "| form:", bool(_re83.match(r"^id-[0-9a-f]{12}$", _k1)))
+f7("3647 another font's package: old names ", fg=8)
+f7("3647a no id, several fonts: old names  ", id=None)
+f7("3647b id 0 (macOS), several fonts      ", id=0, fg=0)
+f7("3647c id 0, the only font: new names   ", id=0, fg=0, fonts=1)
+f7("3647d a null package                   ", null=True)
+f7("3647e an empty family in the package   ", new=("", "Regular", "Unnamed2 Regular"))
+f7("3647f only font, but another id        ", fonts=1, fg=8)
+f7("3647g a saved font keeps the path key  ", path="C:/x/a.vfc", pkg_path="C:/x/a.vfc")
+_tab = ns["_tab_name"]
+print("3648 tab named only when needed        :", [_tab(*a) for a in (("Arial", "Regular", "Arial"), ("Arial", "Bold", "Arial Bold"), ("Frank Ruhl", "Regular", "FrankRuhl-Regular"),
+      ("Arial", "", "Arial"), ("Arial", "Bold", "Arial"), ("Fn Renamed", "Regular", "Unnamed2 Regular"), ("Unnamed", "Bold", "Unnamed Regular"), ("Arial", "Bold", ""))])
+f7("3649 /font/current                     "); _i7 = ns["get_current_font_info"]()
+print("3649a                                  :", {k: _i7.get(k) for k in ("family_name", "package_names", "package_matched_by", "glyph_count_source")})
+_t7, _w7 = ns["_kern_table_target"](_F7Font(), 3); print("3650 kerning, several unsaved           :", _t7 and _t7["matched_by"], _w7, "| family:", ns["_kern_family"](_F7Font()))
+f7("3650a the ids differ                   ", fg=8); print("3650b refused                          :", ns["_kern_table_target"](_F7Font(), 3)[1][:150])
+f7("3650c no id: the old rule              ", id=None); print("3650d refused                          :", ns["_kern_table_target"](_F7Font(), 3)[1][:150])
+f7("3650e no id, the same path             ", id=None, path="C:/x/a.vfc", pkg_path="C:/x/a.vfc"); print("3650f                                  :", ns["_kern_table_target"](_F7Font(), 3)[0]["matched_by"])
+f7("3650g same path, another id: refused   ", fg=8, path="C:/x/a.vfc", pkg_path="C:/x/a.vfc"); print("3650h                                  :", ns["_kern_table_target"](_F7Font(), 3)[0])
+_k1 = f7("3651 the dialogs name the tab          "); print("3651a                                  :", ns["_request_font_place"]("from"))
+print("3651b                                  :", ns["_kge_removal_text"]("grp", {"members": ["A"], "side": "left"}, "keep").split("\n")[0])
+print("3652 the change log's name             :", ns["_change_font"]()[1])
+def f7m(told):
+    ns["_note_request_expect"](told); return ns["_master_unconfirmed"]("Bold", 2) is None
+print("3653 master check: told under the old name:", f7m(f"Unnamed2/Regular|{_k1}|Bold"), "| the twin's entry does not count:", f7m(f"Fn%20Renamed/Regular|{_k2}|Bold"),
+      "| the newest entry of the font counts:", f7m(f"Old/Regular|{_k1}|Bold,Unnamed2/Regular|{_k1}|Regular"),
+      "| also against an older one under this very name:", f7m(f"Fn%20Renamed/Regular|{_k1}|Bold,Fn%20Renamed/Light|{_k1}|Regular"),
+      "| and the newest under this name passes:", f7m(f"Fn%20Renamed/Light|{_k1}|Regular,Fn%20Renamed/Regular|{_k1}|Bold"))
+ns["_note_request_expect"](None); ns["_forget_request_font"]()
+if _f7_ws is None:
+    if ns["fl"] is not _fn_mod: delattr(ns["fl"], "flWorkspace")
+else: ns["fl"].flWorkspace = _f7_ws
+for _a, _v in _fi_fl.items():
+    if _v is None: delattr(ns["fl"], _a)
+    else: setattr(ns["fl"], _a, _v)
 for _a, _v in _fn_saved.items():
     if _v is None:
         if hasattr(_fn_mod, _a): delattr(_fn_mod, _a)

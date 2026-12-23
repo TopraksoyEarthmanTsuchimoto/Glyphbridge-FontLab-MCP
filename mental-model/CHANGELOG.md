@@ -4,6 +4,41 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.136 (2026-12-23): a sentence corrected
+
+- With several fonts open, five kerning replies said the font was "matched to its kerning table by its file path", which is wrong for an unsaved font since listener 0.267; they now say "matched to its own kerning table". Found in 3272. The listener stays 0.268.
+
+## Listener v0.268 / server v0.135 (2026-12-23): the style name follows the master
+
+- The check of the master told to the agent takes the font's newest entry by its key, whatever the name was; a name match could find the entry of an earlier visit to the same master. Found by the missed prediction 3267.
+- `font_renamed` only when the family changed; a style that changes with the master gets a note.
+- Tests: listener 3653, server 74c2–74c3. Run live 3268–3269.
+
+## Listener v0.267 / server v0.134 (2026-12-23): the names Font Info shows, and unsaved fonts told apart
+
+Goal 6 ([DECISIONS.md](DECISIONS.md), 2026-12-23). Built in autonomous mode.
+
+- Family and style in every reply, the change log and the two dialogs come from the font package when `fgFont.id` is its `fgId`, or it is the only font open; else from the legacy view as before. `get_current_font` adds `legacy_family_name` and `legacy_style_name` when they differ.
+- `X-Glyphbridge-Font-Key` of an unsaved font is `id-` and a hash of FontLab's process id and the font's id (before: `none`); an older server takes it for none. `X-Glyphbridge-Font-Tab` carries the Full name when the label does not match it: `font_tab`, and in the dialogs. New: `font_renamed`.
+- **Lifted:** the kerning tools and `mark_intended_collisions` work on an unsaved font with several fonts open (`matched_by` "font id"); `get_current_font` counts from the font package with several open too.
+- `finish_changes` lists a font renamed meanwhile once, under its latest name.
+- Tests: listener 3646–3653, server 27zi2 and 74; 24 of 24 mutations caught, two after a test was added. Run live 3261–3267 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.266 (2026-12-23): `/debug/tryfontid` (research)
+
+Goal 6, the `font.info` row ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10); started on the user's "Start on the names". Built in autonomous mode. The server stays 0.133.
+
+- One read of the legacy `fgFont.id` beside the current package's `fgId`, with both views' family and style; any number of fonts open. If the two ids agree, the package can be matched to the font in front also with several unsaved fonts open.
+- Tests: listener 3643–3645. Run live 3256–3260: the ids agreed on three unsaved fonts ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.265 (2026-12-23): `/debug/tryfindname` reads the outline, and runs with several fonts (research)
+
+Goal 6, the `font.glyphs` and bridge rows ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10); started on the user's "Research findName". Built in autonomous mode. The server stays 0.133.
+
+- `reads=outline`: the result's `refCnt` first, then its ids, its package's `fgId` and its outline, read as the tools read one; the control reads the same through the bridge, and the two outlines are compared. `control=no` leaves out the scan and the bridge. `fonts=several` runs with two or more fonts open.
+- `_read_modern_outline` split in two (`_modern_outline_of` reads a modern glyph already at hand); its replies are unchanged.
+- Tests: listener 3633–3642; 8 of 8 mutations caught. Run live 3242–3255 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Listener v0.264 / server v0.133 (2026-12-23): the seven newer edit tools accept several shapes and components
 
 `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth` and `replace_contours`, as `move_nodes` does since 0.215. Built in autonomous mode.

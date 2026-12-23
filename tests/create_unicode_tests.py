@@ -1915,7 +1915,7 @@ for _lbl, _p in (("27za -12.5 refused before sending", [["A", "V", -12.5]]), ("2
     r = k27(setreply([]), pairs=_p); print(_lbl, ":", r[:200], "| sent", k27sent(), "| GETs", K27["paths"], "| changes", k27chg())
 r = k27(setreply([okset("A", "V", -12)]), pairs=[["A", "V", -12.0]]); print("27ze -12.0 is whole: sent        :", k27sent(), "| set", r.get("set_count") if isinstance(r, dict) else r[:120])
 r = k27(setreply([okset("A", "V", 1000)]), pairs=[["A", "V", 1000]]); print("27zf a large whole number        :", r.get("set_count") if isinstance(r, dict) else r[:120])
-for _lbl, _m in (("27zg matched_by path            ", "path"), ("27zh matched_by odd: dropped    ", "guess"), ("27zi matched_by missing        ", None)):
+for _lbl, _m in (("27zg matched_by path            ", "path"), ("27zh matched_by odd: dropped    ", "guess"), ("27zi matched_by missing        ", None), ("27zi2 matched_by font id       ", "font id")):
     _rep = setreply([okset("A", "B", -60)]); _rep.pop("matched_by")
     if _m is not None: _rep["matched_by"] = _m
     r = k27(_rep, pairs=[["A", "B", -60]]); print(_lbl, ":", r.get("matched_by"))
@@ -4998,3 +4998,38 @@ print("73j descriptions             -> several shapes:", all("SEVERAL SHAPES (li
       "| components only refused:", all("a glyph of components only" in d for d in _d73), "| lengths", all(len(getattr(srv, t).__doc__) < 4096 for t in _t73))
 srv._call_listener, srv._call_listener_post = _save73
 print("70z version:", srv.SERVER_VERSION)
+
+# 74: server 0.134: names from Font Info, fonts told apart by id (listener 0.267)
+print("\n74 names from Font Info; fonts told apart by id")
+_A74, _B74, _P74 = "id-" + "a" * 12, "id-" + "b" * 12, "c" * 12
+def f74(tag, name, key, count=2, tab=None):
+    h = {"X-Glyphbridge-Font": name, "X-Glyphbridge-Font-Key": key, "X-Glyphbridge-Fonts-Open": str(count)}
+    if tab: h["X-Glyphbridge-Font-Tab"] = tab
+    srv._FONT_CALLS.clear(); srv._FONT_TAB["value"] = None
+    srv._note_font_headers(h); print(tag, "->", srv._font_fields(list(srv._FONT_CALLS), {}))
+srv._FONT_SEEN.update(name=None, key=None, seen=False); srv._FONT_TAB_TOLD.clear()
+f74("74a unsaved, no switch note needed   ", "Unnamed/Regular", _A74)
+f74("74b its twin: a switch is seen       ", "Unnamed/Regular", _B74)
+f74("74c renamed in Font Info: same font  ", "Fn%20Renamed/Regular", _B74, tab="Unnamed%20Regular")
+f74("74c2 only the style: no rename       ", "Fn%20Renamed/Light", _B74, tab="Unnamed%20Regular")
+f74("74c3 back                            ", "Fn%20Renamed/Regular", _B74, tab="Unnamed%20Regular")
+f74("74d saved: the key turns into a path ", "Fn%20Renamed/Regular", _P74, tab="Unnamed%20Regular")
+f74("74e another file of the same name    ", "Fn%20Renamed/Regular", "d" * 12)
+f74("74f one font open: the tab told once ", "X/Regular", _A74, count=1, tab="Y%20Regular")
+f74("74g                                  ", "X/Regular", _A74, count=1, tab="Y%20Regular")
+f74("74h no id (none): the old note       ", "X/Regular", "none")
+f74("74i a malformed id key is none       ", "X/Regular", "id-xyz")
+srv._FONT_CALLS.clear(); srv._FONT_TAB["value"] = None; srv._FONT_SEEN.update(name=None, key=None, seen=False); srv._FONT_TAB_TOLD.clear()
+srv._note_font_headers({"X-Glyphbridge-Font": "X/Regular", "X-Glyphbridge-Font-Key": _A74, "X-Glyphbridge-Font-Tab": "Y%20Regular"})
+srv._note_font_headers({"X-Glyphbridge-Font": "X/Regular", "X-Glyphbridge-Font-Key": _A74}); print("74i2 the last reply names no tab      ->", srv._FONT_TAB["value"])
+srv._FONT_CALLS.clear()
+_pk74 = {"psn": "P-Regular", "ffn": "Unnamed2 Regular", "tfn": "Fn Renamed", "tsn": "Regular", "sgn": "P"}
+_in74 = {"open": True, "family_name": "Unnamed2", "style_name": "Regular", "postscript_font_name": "P-Regular", "postscript_full_name": "Unnamed2 Regular", "package_matched_by": "font id"}
+print("74j Font Info's family               ->", srv._clean_font(dict(_in74, package_names=_pk74)))
+print("74k an empty family in the package   ->", srv._clean_font(dict(_in74, package_names=dict(_pk74, tfn=""))).get("family_name"))
+print("74l no package: the old names, said  ->", {k: v for k, v in srv._clean_font(dict(_in74, package_names_unavailable="why")).items() if k in ("family_name", "notes")})
+_g74 = [{"font": "Unnamed2 Regular", "font_key": "fgId:9", "changed": 2, "first": "10:00:00", "last": "10:00:05"}, {"font": "Fn Renamed Regular", "font_key": "fgId:9", "changed": 1, "first": "10:01:00", "last": "10:01:00"},
+        {"font": "Unnamed Regular", "font_key": "fgId:5", "changed": 1, "first": "10:00:00", "last": "10:00:00"}]
+print("74m renamed mid-package: one row     ->", srv._fonts_changed_rows(_g74, set(), None), "| any order:", srv._fonts_changed_rows(_g74[::-1], set(), None))
+print("74n no tool text says unsaved refused->", "for example a new, unsaved font" not in " ".join(_re74.split()) if (_re74 := open(srv.__file__, encoding="utf-8").read()) else None)
+

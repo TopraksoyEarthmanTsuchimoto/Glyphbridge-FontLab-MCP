@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.264)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.268)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -329,7 +329,11 @@ Routes (GET unless marked POST):
     /debug/tryadvancewidth   names-only check, then one gated flGlyph.advanceWidth read (glyph names starting with "tri")
     /debug/tryfindname    name=fn1...&go=yes: ONE flPackage.findName(name); the result's type and isNull, then name and
                           advanceWidth only when it is an flGlyph and isNull is false; the legacy glyph and
-                          its bridge wrapper are read AFTER the call, as a control (v0.250)
+                          its bridge wrapper are read AFTER the call, as a control (v0.250). v0.265: reads=outline also reads
+                          refCnt, ids, package and outline of the result; control=no leaves the control out; fonts=several
+                          runs with two or more fonts open
+    /debug/tryfontid      go=yes: ONE read of the legacy fgFont.id beside the current package's fgId, and both views' family and style;
+                          read only, any number of fonts open, 10 per listener run (v0.266)
     /debug/trydialogtimeout  how=slot|python&seconds=3..50&go=yes: UI only, no font call: ONE test Yes/No dialog (default No)
                           with a single-shot QTimer owned by it, connected to the dialog's reject() slot (slot) or to a Python
                           function that calls reject() (python); elapsed time, result and clicked button; 10 per listener run (v0.201);
@@ -498,6 +502,7 @@ Routes (GET unless marked POST):
 import datetime
 import hashlib
 import json
+import os
 import socket
 import time
 from urllib.parse import urlsplit, parse_qs, quote, unquote
@@ -515,7 +520,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.264"
+VERSION = "0.268"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -660,7 +665,13 @@ def _open_font():
 # route's work and its reply. The path itself never leaves the listener: only a short hash of it ("none" when it is empty).
 # v0.114: the file name (the path's last part) is kept as well, for the delete dialog only; it is never sent in a header.
 # "saved": True (a path), False (no path: None or empty, a font never saved) or None (the path could not be read).
-_REQUEST_FONT = {"used": False, "family": "", "style": "", "key": "none", "saved": None, "file": "", "count": None}
+# v0.267 (goal 6, the user's choice of 2026-12-23): family and style are the ones Font Info shows, read from the font package when it is
+# proven to be this font (_request_names); else the legacy font.info's, as before. "names_source" is "package" or "legacy". "tab" is
+# the package's Full name, which FontLab's tab shows, only when a person would not recognize the label in it. The key of a font never
+# saved is "id-" and a hash of FontLab's process id and the font's id, so two unsaved fonts of one name differ and a rename does not
+# look like another font; "none" when it has no readable id. An older server takes such a key for none, as before.
+_REQUEST_FONT = {"used": False, "family": "", "style": "", "key": "none", "saved": None, "file": "", "count": None,
+                 "names_source": "legacy", "tab": ""}
 _FONT_TEXT_MAX = 100
 
 
@@ -680,8 +691,89 @@ def _font_text(info, attr):
     return _plain_text(value)
 
 
+def _legacy_font_id(font):
+    """The legacy fgFont.id when it is a whole number above 0 (it equals the package's fgId, FI 3256-3259), else None: also 0, which the
+    legacy glyph id reads on macOS (3014). ONE read. Never raises."""
+    try:
+        value = font.id
+    except Exception:
+        return None
+    return value if type(value) is int and value > 0 else None
+
+
+def _package_by_id(mod, font):
+    """v0.267. (package, None), (None, reason) when the current package is another font's, or (None, None) when the ids cannot tell.
+    READ ONLY: the workspace's current package, only when its fgId is the legacy font's id. packages() is never looked into."""
+    fid = _legacy_font_id(font)
+    if fid is None:
+        return None, None
+    try:
+        ws = mod.flWorkspace.instance()
+    except Exception:
+        return None, None
+    pkg, err = _pkg_get(ws, "currentPackage")
+    if err is not None or pkg is None:
+        return None, None
+    is_null, err = _pkg_get(pkg, "isNull")
+    if err is not None or is_null is not False:
+        return None, None
+    pid, err = _package_fg_id(pkg, "the current package")
+    if err is not None or pid <= 0:
+        return None, None
+    if pid != fid:
+        return None, "the current package belongs to another font (was another font window brought to the front?)"
+    return pkg, None
+
+
+def _package_of_font(mod, font):
+    """v0.267. (package, matched_by, None) or (None, None, reason), with several fonts open: by the font's id (also a font never saved),
+    and only when the ids cannot tell by the same non-empty path (_kern_package_by_path, v0.112)."""
+    pkg, why = _package_by_id(mod, font)
+    if pkg is not None:
+        return pkg, "font id", None
+    if why is not None:
+        return None, None, why
+    pkg, why = _kern_package_by_path(mod, font)
+    return (pkg, "path", None) if pkg is not None else (None, None, why)
+
+
+def _tab_name(family, style, full):
+    """The Full name when a person would not recognize "family style" in it, else "". Case, spaces and punctuation do not count, and the
+    style Regular may be missing from it."""
+    fam, sty, ful = ("".join(ch for ch in text.lower() if ch.isalnum()) for text in (family, style, full))
+    if not ful or ful == fam + sty or (ful == fam and sty in ("", "regular")):
+        return ""
+    return full
+
+
+def _request_names(font, count, family, style):
+    """v0.267. {"family", "style", "names_source", "tab"}: Font Info's names from the font package when its id is this font's, or when it
+    is the only font open and the ids cannot tell; else the legacy ones given. Never raises."""
+    old = {"family": family, "style": style, "names_source": "legacy", "tab": ""}
+    try:
+        import sys as _sys
+        mod = _sys.modules.get("fontlab") or fl
+        pkg, why = _package_by_id(mod, font)
+        if pkg is None and why is None and count == 1:
+            pkg = _trysync_target(mod)[1]
+        if pkg is None:
+            return old
+        fam, sty = _font_text(pkg, "tfn"), _font_text(pkg, "tsn")
+        if not fam:
+            return old
+        return {"family": fam, "style": sty, "names_source": "package", "tab": _tab_name(fam, sty, _font_text(pkg, "ffn"))}
+    except Exception:
+        return old
+
+
+def _font_title():
+    """This request's font as a dialog names it: family and style, and what its tab shows when that differs."""
+    title = " ".join(part for part in (_REQUEST_FONT.get("family"), _REQUEST_FONT.get("style")) if part)
+    return title, (f'its tab shows "{_REQUEST_FONT["tab"]}"' if _REQUEST_FONT.get("tab") else "")
+
+
 def _note_request_font(font, count):
-    """Remember the font this request uses (family, style, path hash, file name, CountFonts()). Never raises."""
+    """Remember the font this request uses (family, style, key, file name, CountFonts()). Never raises."""
     try:
         info = font.info
     except Exception:
@@ -692,14 +784,18 @@ def _note_request_font(font, count):
     except Exception:
         path, saved = None, None
     key = hashlib.sha1(path.encode("utf-8")).hexdigest()[:12] if saved else "none"
-    _REQUEST_FONT.update(used=True, family=_font_text(info, "familyName") if info is not None else "",
-                         style=_font_text(info, "styleName") if info is not None else "", key=key, saved=saved,
+    fid = _legacy_font_id(font) if saved is False else None
+    if fid is not None:
+        key = "id-" + hashlib.sha1(f"{os.getpid()}:{fid}".encode("utf-8")).hexdigest()[:12]
+    names = _request_names(font, count, _font_text(info, "familyName") if info is not None else "",
+                           _font_text(info, "styleName") if info is not None else "")
+    _REQUEST_FONT.update(used=True, key=key, saved=saved, **names,
                          file=_plain_text(path.replace("\\", "/").rsplit("/", 1)[-1]).strip() if saved else "",
                          count=count if type(count) is int else None)
 
 
 def _forget_request_font():
-    _REQUEST_FONT.update(used=False, family="", style="", key="none", saved=None, file="", count=None)
+    _REQUEST_FONT.update(used=False, family="", style="", key="none", saved=None, file="", count=None, names_source="legacy", tab="")
     _REQUEST_MASTER.update(master=None, count=None, aligned=[], created=[])
 
 
@@ -732,6 +828,8 @@ def _font_headers():
         return ""
     lines = (f"X-Glyphbridge-Font: {quote(_REQUEST_FONT['family'], safe='')}/{quote(_REQUEST_FONT['style'], safe='')}\r\n"
              f"X-Glyphbridge-Font-Key: {_REQUEST_FONT['key']}\r\n")
+    if _REQUEST_FONT["tab"]:
+        lines += f"X-Glyphbridge-Font-Tab: {quote(_REQUEST_FONT['tab'], safe='')}\r\n"      # v0.267
     if _REQUEST_FONT["count"] is not None:
         lines += f"X-Glyphbridge-Fonts-Open: {_REQUEST_FONT['count']}\r\n"
     if _REQUEST_MASTER["count"] == "unknown":
@@ -778,15 +876,19 @@ def _note_request_expect(raw):
 def _master_unconfirmed(master, count):
     """v0.225: None when this write may go ahead, otherwise the refusal reason (nothing has been changed when it is called). Checked only
     on a font with several masters, only when the server sent X-Glyphbridge-Expect-Master, and once per request. The font this request
-    uses is identified exactly as its reply headers name it (family/style and path hash); two unsaved fonts of the same name share one
-    entry, as they share one in the server. Never raises."""
+    uses is identified as its reply headers name it (since v0.268 by the key alone, by family/style only without one); two unsaved
+    fonts of the same name share one entry only when they have no readable id. Never raises."""
     try:
         if not _REQUEST_EXPECT["sent"] or _REQUEST_EXPECT["checked"] or not (type(count) is int and count > 1):
             return None
         if not _REQUEST_FONT["used"]:
             return None          # the reply would name no font, so the server could never record the master: do not refuse forever
         font_raw = f"{quote(_REQUEST_FONT['family'], safe='')}/{quote(_REQUEST_FONT['style'], safe='')}"
-        told = _REQUEST_EXPECT["told"].get((font_raw, _REQUEST_FONT["key"]))
+        if _REQUEST_FONT["key"] == "none":
+            told = _REQUEST_EXPECT["told"].get((font_raw, "none"))
+        else:       # v0.268: the font's newest entry, whatever its name was: the style name follows the current master (3267), so a
+            #         name match alone would find the entry of an earlier visit to this master
+            told = next((m for (_f, k), m in reversed(list(_REQUEST_EXPECT["told"].items())) if k == _REQUEST_FONT["key"]), None)
         if told == quote(_plain_text(master), safe=""):
             _REQUEST_EXPECT["checked"] = True
             return None
@@ -973,7 +1075,7 @@ def get_current_font_info():
     except Exception as exc:
         result["glyph_count"] = None
         result.setdefault("errors", []).append(f"glyph_count: {exc}")
-    result.update(_package_glyph_count(_REQUEST_FONT["count"], result["glyph_count"]))
+    result.update(_package_glyph_count(font, _REQUEST_FONT["count"], result["glyph_count"]))
 
     info = font.info
     for out_name, attr in _INFO_FIELDS.items():
@@ -996,7 +1098,7 @@ _PACKAGE_NAME_FIELDS = ("psn", "ffn", "tfn", "tsn", "sgn")
 def _package_names(font, count):
     """{"package_names": {...}, "package_matched_by": ...} or {"package_names_unavailable": reason}. READ ONLY: the five name
     attributes of the workspace's current package, only when that package is proven to be this font: the only font open
-    (_trysync_target), or, with several fonts, the same non-empty path (_kern_package_by_path). Each attribute is read once; a
+    (_trysync_target), or, with several fonts, the same id or the same non-empty path (_package_of_font). Each attribute is read once; a
     callable is never called, and a value that is not text is reported as None with the reason. Never raises."""
     try:
         import sys as _sys
@@ -1010,10 +1112,9 @@ def _package_names(font, count):
                 return {"package_names_unavailable": f"the font's package could not be reached: {why}"}
             matched_by = "only font"
         else:
-            pkg, why = _kern_package_by_path(mod, font)
+            pkg, matched_by, why = _package_of_font(mod, font)
             if pkg is None:
                 return {"package_names_unavailable": f"{count} fonts are open and this font's package could not be matched to it: {why}"}
-            matched_by = "path"
         names, errors = {}, []
         for attr in _PACKAGE_NAME_FIELDS:
             try:
@@ -1035,17 +1136,18 @@ def _package_names(font, count):
         return {"package_names_unavailable": f"the font's package could not be read ({type(exc).__name__}: {exc})"}
 
 
-def _package_glyph_count(count, legacy):
-    """v0.251: glyph_count from flPackage.glyphsCount, only when exactly one font is open (_trysync_target); the legacy count is
+def _package_glyph_count(font, count, legacy):
+    """v0.251: glyph_count from flPackage.glyphsCount, when exactly one font is open (_trysync_target) or, since v0.267, when the
+    package is matched to this font among several (_package_of_font; three fonts open, 3253 and 3255); the legacy count is
     the cross-check (legacy_glyph_count when it differs) and, with a reason, the fallback. READ ONLY. Never raises."""
     fallback = {"glyph_count_source": "older font view"}
     try:
         import sys as _sys
         mod = _sys.modules.get("fontlab") or fl
-        if type(count) is not int or count != 1:
-            return dict(fallback, glyph_count_fallback_reason="the font package's count is used only when exactly one font is open")
-        ws, pkg, why = _trysync_target(mod)
-        if ws is None:
+        if type(count) is not int or count < 1:
+            return dict(fallback, glyph_count_fallback_reason="the number of open fonts is unknown, so the font's package cannot be matched")
+        pkg, why = _trysync_target(mod)[1:] if count == 1 else _package_of_font(mod, font)[::2]
+        if pkg is None:
             return dict(fallback, glyph_count_fallback_reason=f"the font's package could not be reached: {why}")
         value, err = _pkg_get(pkg, "glyphsCount")
         if err is not None:
@@ -1731,9 +1833,9 @@ def _request_font_place(prep):
     contour-removal question (remove_contours) names the font the same way; prep is "from" or "in"."""
     font = _REQUEST_FONT
     if font["used"]:
-        title = " ".join(part for part in (font["family"], font["style"]) if part)
+        title, tab = _font_title()
         where = f'{prep} the font "{title}"' if title else f"{prep} a font without a name"
-        details = []
+        details = [tab] if tab else []
         if font["saved"] is False:
             details.append("not saved to a file yet")
         elif font["saved"] is None:
@@ -9281,8 +9383,8 @@ def _kern_mm_refusal(target, verb):
 
 def _kern_table_target(font, count):
     """(target, None) or (None, error text). READ ONLY. The current master's kerning table of the current font, matched as
-    /kerning/pairs always did: with one font open the workspace's current package (v0.104), with several only by path
-    (_kern_package_by_path, v0.112). target holds pkg, masters, master, kerning, getter (kerning.get), glyphs, by_name
+    /kerning/pairs always did: with one font open the workspace's current package (v0.104), with several by the
+    font's id, also a font never saved (v0.267), or by path (_package_of_font). target holds pkg, masters, master, kerning, getter (kerning.get), glyphs, by_name
     (first glyph of each name) and matched_by. Shared by the kerning read and, since v0.124, the kerning write."""
     import sys as _sys
     mod = _sys.modules.get("fontlab") or fl
@@ -9292,12 +9394,11 @@ def _kern_table_target(font, count):
             return None, f"the kerning table could not be matched to the current font: {why}"
         matched_by = "only font"
     else:
-        pkg, why = _kern_package_by_path(mod, font)
+        pkg, matched_by, why = _package_of_font(mod, font)
         if pkg is None:
             return None, (f"{count} fonts are open and the current font could not be matched to its kerning table: {why}. "
                           "Bring a saved font's window to the front, or close the other fonts (without saving them if they "
                           "are test fonts), and ask again")
-        matched_by = "path"
     masters, err = _pkg_get(pkg, "masters")
     if err is not None:
         return None, f"the font's masters could not be read: {err}"
@@ -9345,8 +9446,10 @@ def _kern_len(kerning):
 
 
 def _kern_family(font):
-    """The family name from the legacy font.info, or None (shown only to tell fonts apart)."""
+    """The family name, or None (shown only to tell fonts apart): Font Info's when this request read it (v0.267), else the legacy one."""
     try:
+        if _REQUEST_FONT["used"] and _REQUEST_FONT["names_source"] == "package":
+            return _REQUEST_FONT["family"]
         raw_family = font.info.familyName
         return raw_family if isinstance(raw_family, str) else None
     except Exception:
@@ -10417,8 +10520,8 @@ def _kge_removal_text(group, before, pairs):
     who = (f"{_request_client} (via Glyphbridge) is requesting to remove" if _request_client
            else "A request through Glyphbridge asks to remove")
     font = _REQUEST_FONT
-    title = " ".join(part for part in (font.get("family"), font.get("style")) if part) if font.get("used") else ""
-    where = f' from the font "{title}"' if title else ""
+    title, tab = _font_title() if font.get("used") else ("", "")
+    where = (f' from the font "{title}"' if title else "") + (f" ({tab})" if title and tab else "")
     members = before.get("members") or []
     shown = ", ".join(members[:_KGE_MEMBERS_SHOWN]) + (f" and {len(members) - _KGE_MEMBERS_SHOWN} more" if len(members) > _KGE_MEMBERS_SHOWN else "")
     side = {"left": "Kerning Left", "right": "Kerning Right", "both": "Kerning both"}.get(before.get("side"), "kerning")
@@ -15782,6 +15885,11 @@ def _read_modern_outline(name):
         state, layer = _tryshape_modern_state(w, by_master=True)       # v0.224: the outline read
     except Exception as exc:
         return {"available": False, "error": f"the modern glyph could not be reached: {type(exc).__name__}: {exc}"}
+    return _modern_outline_of(w, state, layer)
+
+
+def _modern_outline_of(w, state, layer):
+    """v0.265. _read_modern_outline for a modern glyph already at hand, with its _tryshape_modern_state. Same reply, never raises."""
     if layer is None:
         return {"available": False, "error": "this glyph has no modern active layer"}
     total = state.get("nodes")
@@ -16792,6 +16900,10 @@ def _modern_wrapper(glyph, font):
 # control, the legacy scan supplies name, width and the bridge wrapper's advanceWidth, so no wrapper is built for this
 # glyph by this request before findName. What the later reads and the control do is outside side_effect_detected. No
 # subscript and no iteration of the package or of the result.
+# v0.265 (FN2): reads=outline reads more of a non-null flGlyph, only through calls proven on the bridge's flGlyph: refCnt FIRST (a rise
+# from one request to the next is what the previous one left behind), fgGlyphId, isValid, package.fgId, and the outline as the product
+# reads it. The control then reads the same through the bridge. control=no leaves out the scan and the bridge (for the leak and F1
+# rounds). fonts=several needs two or more fonts open and takes the workspace's current package, the one in front.
 _TRYFINDNAME_MAX = 10
 _TRYFINDNAME = {"calls": 0}
 _TRYFINDNAME_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
@@ -16811,8 +16923,61 @@ def _tryfindname_snapshot(font, pkg):
     return snap
 
 
-def _tryfindname_legacy(font, name):
-    """The existing scan, as the control beside findName. Reads the legacy name and width, then the wrapper's advanceWidth."""
+def _tryfindname_target(mod, several):
+    """(package, None) or (None, reason). READ ONLY. One font: _trysync_target. Several (v0.265): CountFonts() is 2 or more, the
+    workspace holds as many packages, and its current package is not null."""
+    if not several:
+        _ws, pkg, why = _trysync_target(mod)
+        return pkg, why
+    try:
+        count = mod.CountFonts()
+        ws = mod.flWorkspace.instance()
+        npk = len(ws.packages())
+    except Exception as exc:
+        return None, f"the open fonts could not be counted ({type(exc).__name__}: {exc})"
+    if type(count) is not int or count < 2 or npk != count:
+        return None, f"fonts=several needs two or more fonts open, counted alike: CountFonts() is {count!r}, the workspace holds {npk} packages"
+    pkg, err = _pkg_get(ws, "currentPackage")
+    if err is not None or pkg is None:
+        return None, err or "the workspace has no current package"
+    is_null, err = _pkg_get(pkg, "isNull")
+    if err is not None or is_null is not False:
+        return None, "the current package is null or its state is unknown"
+    return pkg, None
+
+
+def _tryfindname_more(w):
+    """v0.265. (ids, outline) of a modern glyph: fgGlyphId, isValid and its package's fgId, then the product's outline reading."""
+    ids = {}
+    for attr in ("fgGlyphId", "isValid"):
+        value, err = _pkg_get(w, attr)
+        ids[attr] = err if err is not None else _tryfont_plain(value)
+    owner, err = _pkg_get(w, "package")
+    if err is None and owner is not None:
+        value, err = _package_fg_id(owner, "the glyph's package")
+        ids["package_fgId"] = err if err is not None else value
+    else:
+        ids["package_fgId"] = err or "the glyph names no package"
+    try:
+        state, layer = _tryshape_modern_state(w, by_master=True)
+    except Exception as exc:
+        return ids, {"available": False, "error": f"{type(exc).__name__}: {exc}"}
+    return ids, _modern_outline_of(w, state, layer)
+
+
+def _tryfindname_brief(outline):
+    """An outline reading in a few numbers: the full one is compared, not printed."""
+    if not outline.get("available"):
+        return outline
+    nodes = [n for c in outline["contours"] for n in c["nodes"]]
+    return {"available": True, "contours": len(outline["contours"]), "nodes": outline["node_count"],
+            "fractional_nodes": sum(1 for n in nodes if n["x"] != int(n["x"]) or n["y"] != int(n["y"])),
+            "smooth_nodes": sum(1 for n in nodes if n["smooth"] is True), "margins": outline.get("margins")}
+
+
+def _tryfindname_legacy(font, name, more=None):
+    """The existing scan, as the control beside findName. Reads the legacy name and width, then the wrapper's advanceWidth.
+    v0.265: with more (a dict) the bridge wrapper's ids go into the reply and its full outline into more["outline"]."""
     try:
         glyph = _find_glyph(font, name)
     except Exception as exc:
@@ -16840,16 +17005,24 @@ def _tryfindname_legacy(font, name):
             out["advance_error"] = "advanceWidth did not return a number"
         else:
             out["advance_width"] = advance
+        if more is not None:
+            out["legacy_id"] = _tryfont_plain(_call0(glyph, "id"))
+            out["ids"], more["outline"] = _tryfindname_more(wrapper)
+            out["outline"] = _tryfindname_brief(more["outline"])
     except Exception as exc:
         out["wrapper_error"] = f"{type(exc).__name__}: {exc}"
     return out
 
 
-def _tryfindname_result(found):
-    """Type first. name and advanceWidth only for an flGlyph whose isNull is false. Nothing else is read."""
+def _tryfindname_result(found, more=None):
+    """Type first. name and advanceWidth only for an flGlyph whose isNull is false. Nothing else is read, unless more (a dict)
+    is given (v0.265): then refCnt before everything, and last the ids and the outline, the full one in more["outline"]."""
     if found is None:
         return {"kind": "none"}
     out = {"kind": "object", "type": type(found).__name__}
+    if more is not None and out["type"] == "flGlyph":
+        value, err = _pkg_get(found, "refCnt")
+        out["refCnt"] = err if err is not None else _tryfont_plain(value)
     is_null, err = _pkg_get(found, "isNull")
     if err is not None:
         out["isNull_error"] = err
@@ -16874,10 +17047,13 @@ def _tryfindname_result(found):
             out["advance_error"] = "advanceWidth did not return a number"
         else:
             out["advance_width"] = advance
+    if more is not None:
+        out["ids"], more["outline"] = _tryfindname_more(found)
+        out["outline"] = _tryfindname_brief(more["outline"])
     return out
 
 
-def debug_try_find_name(name, go):
+def debug_try_find_name(name, go, reads="name", control="yes", fonts="one"):
     """ONE flPackage.findName(name). Research only: nothing is added, deleted, updated or saved."""
     result = {"name": name, "call": "flPackage.findName", "calls_so_far": _TRYFINDNAME["calls"],
               "max_calls": _TRYFINDNAME_MAX, "find_performed": False}
@@ -16885,13 +17061,15 @@ def debug_try_find_name(name, go):
             or any(ch not in _TRYFINDNAME_CHARS for ch in name)):
         return dict(result, refused=True,
                     error="name must be 3 to 40 ASCII letters, digits, dot, underscore or hyphen, starting with fn and a digit")
+    if reads not in ("name", "outline") or control not in ("yes", "no") or fonts not in ("one", "several"):
+        return dict(result, refused=True, error="reads must be name or outline, control yes or no, fonts one or several")
     if go != "yes":
         return dict(result, error="this calls flPackage.findName once; add &go=yes to run it",
                     plan="one flPackage.findName(name) on the current package, with the legacy glyph's name and width beside it")
     import sys as _sys
     mod = _sys.modules.get("fontlab") or fl
-    ws, pkg, why = _trysync_target(mod)
-    if ws is None:
+    pkg, why = _tryfindname_target(mod, fonts == "several")
+    if pkg is None:
         return dict(result, refused=True, error=why)
     try:
         font = mod.CurrentFont()
@@ -16914,12 +17092,15 @@ def debug_try_find_name(name, go):
     except Exception as exc:
         call_error = f"{type(exc).__name__}: {exc}"
     after = _tryfindname_snapshot(font, pkg)  # right after the call: nothing else has been read yet
+    found_more, bridge_more = ({}, {}) if reads == "outline" else (None, None)
     if call_error is not None:
         result["call_error"] = call_error
         found_report = {"kind": "error"}
     else:
-        found_report = _tryfindname_result(found)
-    legacy = _tryfindname_legacy(font, name)  # the control, last: it builds or reuses the bridge wrapper
+        found_report = _tryfindname_result(found, found_more)
+    legacy = {"skipped": True}
+    if control == "yes":
+        legacy = _tryfindname_legacy(font, name, bridge_more)  # the control, last: it builds or reuses the bridge wrapper
     side = None
     if before.get("glyph_count") is not None and after.get("glyph_count") is not None:
         side = before["glyph_count"] != after["glyph_count"]
@@ -16933,9 +17114,68 @@ def debug_try_find_name(name, go):
         matches["advance_width_legacy"] = found_report["advance_width"] == legacy["width"]
     if "advance_width" in found_report and "advance_width" in legacy:
         matches["advance_width_bridge"] = found_report["advance_width"] == legacy["advance_width"]
+    if reads == "outline":
+        value, err = _package_fg_id(pkg, "the current package")
+        result["current_package_fgId"] = err if err is not None else value
+        if "ids" in found_report:
+            matches["package_in_front"] = err is None and found_report["ids"]["package_fgId"] == value
+        if "ids" in legacy:
+            matches["bridge_package_in_front"] = err is None and legacy["ids"]["package_fgId"] == value
+        one, two = found_more.get("outline"), bridge_more.get("outline")
+        if one is not None and two is not None:
+            matches["outline_bridge"] = one == two if one.get("available") and two.get("available") else None
     result.update(open=True, legacy=legacy, found=found_report, before=before, after=after, side_effect_detected=side)
     if matches:
         result["matches"] = matches
+    return result
+
+
+# /debug/tryfontid (v0.266) - RESEARCH for goal 6, the font.info row: is the legacy fgFont.id the package's fgId, as the legacy glyph id is
+# flGlyph.fgGlyphId on Windows (736, 3242-3255)? Then the current package can be matched to CurrentFont() with several unsaved fonts
+# open, whose paths are all empty. Names only: fgFont lists "id" (/debug/fontdir, 2026-12-23). READ ONLY: one getattr of font.id, a
+# callable is never called; the package's fgId and names, and the legacy family and style, are reads already proven.
+_TRYFONTID_MAX = 10
+_TRYFONTID = {"reads": 0}
+
+
+def debug_try_font_id(go):
+    """ONE read of fgFont.id, beside the current package's fgId and both views' family and style. Changes nothing."""
+    result = {"reads_so_far": _TRYFONTID["reads"], "max_reads": _TRYFONTID_MAX}
+    if go != "yes":
+        return dict(result, error="this reads the legacy fgFont.id, never read before; add &go=yes to run it")
+    import sys as _sys
+    mod = _sys.modules.get("fontlab") or fl
+    font = _open_font()
+    if font is None:
+        return dict(result, open=False)
+    try:
+        ws = mod.flWorkspace.instance()
+        packages = len(ws.packages())
+    except Exception as exc:
+        return dict(result, refused=True, error=f"the workspace could not be reached ({type(exc).__name__}: {exc})")
+    pkg, err = _pkg_get(ws, "currentPackage")
+    if err is not None or pkg is None:
+        return dict(result, refused=True, error=err or "the workspace has no current package")
+    is_null, err = _pkg_get(pkg, "isNull")
+    if err is not None or is_null is not False:
+        return dict(result, refused=True, error="the current package is null or its state is unknown")
+    if _TRYFONTID["reads"] >= _TRYFONTID_MAX:
+        return dict(result, refused=True, error="per-listener-run read limit reached")
+    _TRYFONTID["reads"] += 1  # counted before the read under test
+    result["reads_so_far"] = _TRYFONTID["reads"]
+    try:
+        value = font.id  # the one read under test
+        legacy_id = value if type(value) is int else None
+        shown = value if type(value) is int else ("<callable, not called>" if callable(value) else f"<{type(value).__name__}>")
+    except Exception as exc:
+        legacy_id, shown = None, f"<error: {type(exc).__name__}: {exc}>"
+    fg_id, err = _package_fg_id(pkg, "the current package")
+    info = getattr(font, "info", None)
+    result.update(open=True, fonts_open=_REQUEST_FONT["count"], packages=packages, legacy_font_id=shown,
+                  package_fgId=err if err is not None else fg_id,
+                  ids_equal=None if legacy_id is None or fg_id is None else legacy_id == fg_id,
+                  legacy={"family": _font_text(info, "familyName"), "style": _font_text(info, "styleName")},
+                  package={attr: _trynames_read(pkg, attr) for attr in ("tfn", "tsn", "ffn")})
     return result
 
 
@@ -21176,7 +21416,7 @@ def _create_font_notes(out, family):
             notes.append("Not every name could be set, so the font was not marked as changed: FontLab may close it without asking to save.")
     after = out.get("fonts_open_after")
     if type(after) is int and after > 1:     # v0.150: no double-click note any more (P0.9: the first glyph's layer comes from its own package)
-        notes.append("Keep this font's window in front while an agent works on it: Glyphbridge cannot always tell two unsaved fonts apart.")
+        notes.append("Keep this font's window in front while an agent works on it: Glyphbridge works on the font whose window is in front.")
     return notes
 
 
@@ -21641,6 +21881,7 @@ def _change_id(raw):
 def _change_font():
     """(key, name) of the font in front, read once: key is the package fgId as text ("fgId:5"), or the path hash when the
     fgId cannot be read, or None. Never raises."""
+    count = None
     try:
         counter = getattr(fl, "CountFonts", None)
         count = counter() if callable(counter) else None
@@ -21653,7 +21894,8 @@ def _change_font():
         font = fl.CurrentFont()
         info = font.info if font is not None else None
         if info is not None:
-            name = " ".join(x for x in (_font_text(info, "familyName"), _font_text(info, "styleName")) if x) or None
+            names = _request_names(font, count, _font_text(info, "familyName"), _font_text(info, "styleName"))      # v0.267: as the reply
+            name = " ".join(x for x in (names["family"], names["style"]) if x) or None
     except Exception:
         font = None
     return _change_key(font), name
@@ -22024,7 +22266,15 @@ def _route(method, full_path, body=b""):
             if not names or not names[0].strip():
                 return _build_response(400, {"error": "provide ?name=fn1...&go=yes"})
             try:
-                return _build_response(200, debug_try_find_name(names[0].strip(), (query.get("go") or [""])[0]))
+                return _build_response(200, debug_try_find_name(names[0].strip(), (query.get("go") or [""])[0],
+                                                                (query.get("reads") or ["name"])[0], (query.get("control") or ["yes"])[0],
+                                                                (query.get("fonts") or ["one"])[0]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/tryfontid":      # v0.266: one read of fgFont.id (research, gated)
+            try:
+                return _build_response(200, debug_try_font_id((query.get("go") or [""])[0]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

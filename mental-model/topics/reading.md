@@ -49,7 +49,7 @@ and 8. `flWorkspace`/`flGlyphInfo` reach only the glyph open in the editor.
 
 **Leak (measured):** each construction leaves one native reference behind (cause not isolated). Mitigation: ONE cached wrapper per
 legacy glyph id, validated before reuse (name, `fgGlyphId`, `isValid()`), rebuilt if stale, cache cleared when the font path
-changes (`elements.wrapper` reports `cached`). Since listener 0.226 (Mac fork 0.223) a legacy id of 0 is accepted by name alone and never cached, so
+changes (`elements.wrapper` reports `cached`). `flPackage.findName` leaves one behind per call too (3244–3249, 2026-12-23), so it would need the same cache. Since listener 0.226 (Mac fork 0.223) a legacy id of 0 is accepted by name alone and never cached, so
 every use builds a wrapper (run live on macOS, 3017–3022). `release()` was deliberately NOT tried (crash risk).
 
 ## 8e. Reading an outline back from the modern layer; direction; curves (what is known)

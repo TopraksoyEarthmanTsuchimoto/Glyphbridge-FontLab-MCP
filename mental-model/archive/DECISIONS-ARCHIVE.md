@@ -627,3 +627,15 @@ Merged on 2026-11-24; each entry in full: this file ("Merged and condensed on 20
 - **No answer in time: the reply says so and that nothing changed (`not_answered_in_time`); the agent tells the person and asks before trying again, saying they will have 45 s.** *Reason:* the user's choice over one automatic retry.
 - **The server waits 55 s (was 120 s); the 45 s is set in the server and sent with each request; the dialog tools refuse a listener without self-closing dialogs.** *Reason:* the user's choice; the listener answers right after its dialog closes, so past 55 s FontLab is busy or frozen, reported as an unknown outcome while the AI app still listens.
 - **The change count behind the save reminder moves from the server into the listener, per font (option i; the design: "both counts", 2026-11-24).** *Reason:* the user's choice: an AI app can replace the server process at any time, losing the count and the reminder (TO 1582), and one server can serve two apps (TO2 1587); the reminder concerns the font, whichever app changed it. Reading FontLab's own unsaved state (option ii) stays a later refinement; its reset on save cannot be proven in Demo mode.
+
+## Superseded on 2026-12-23 (a font's names are the ones Font Info shows, everywhere)
+
+Moved from [DECISIONS.md](../DECISIONS.md) unchanged except for the link paths.
+
+From "2026-11-03: names read at the moment, not fixed strings":
+
+- **PostScript names come from the font package** (design C, listener 0.118 / server 0.41): the values FontLab's Font Info shows; no name is reported as "not set", since whether FontLab derived it or a person typed it cannot be read. *Reason:* tests 291–300 found no such marker, and showed the legacy `font.info` disagreeing with Font Info (298).
+
+### 2026-12-17: `get_current_font` counts glyphs from the font package with one font open (listener 0.251)
+
+- **`glyph_count` is `flPackage.glyphsCount` when exactly one font is open, otherwise the legacy count, and the reply names which.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the live runs cover only one font open (3107–3115).
