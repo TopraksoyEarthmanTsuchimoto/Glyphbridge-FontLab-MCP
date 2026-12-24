@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.318 / server v0.169 (2026-12-24): compare_masters names the odd masters, and is faster
+
+- **Reply:** in a group all masters go with each other. Masters that go with most of more than one group stand apart as `in_between`; `pairs` is gone. When none of the named glyphs is in the font, the reply says so.
+- **Listener:** each master's boxes, scaled nodes and areas are worked out once (`_match_shape`); FontLab is asked about a pair only when its answer does not follow from an earlier master both match (`_match_built`). The answers are the same, also in `masters_match`. `GET /glyph/masters` takes `name=`, repeated: those glyphs alone, with their number as `named`.
+- **Server:** named glyphs are read alone, then the components of those with a finding, for `look_at_component`. A list of names over 60,000 characters reads the whole font. Needs listener 0.318.
+- Tests: listener 3900–3903c, create_unicode 89k–89m7; 55 mutations: 47 caught at once, five more after cases were added, one by real outlines read outside FontLab; two change nothing. Run live as a script 3836–3839.
+
 ## Listener v0.317 / server v0.168 (2026-12-24): compare_masters
 
 - **New tool `compare_masters`** (49 tools), read only: which glyphs of the font, or of up to 500 named ones, do not go together on their masters, and why. Totals first, then the findings in three groups: `will_not_interpolate`, `will_distort`, `probably_wrong`; 100 a page. The masters that go together are grouped, so the odd one stands out; `look_at_component` names a component that has a finding of its own.

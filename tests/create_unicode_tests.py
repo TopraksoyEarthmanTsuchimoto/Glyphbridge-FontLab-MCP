@@ -5718,6 +5718,7 @@ _d88 = s63.get_compact_outlines.__doc__; print("88j description under 4096:", le
 
 # ---- v0.168: compare_masters, over the listener's rows
 print("\n==== 89. server 0.168: compare_masters ====")
+import urllib.parse
 _C89 = list(s63._CM_COLUMNS); _M89 = ["Light", "Regular", "Bold", "Black"]; _L89 = {}
 _D89 = lambda *oc: dict({"state": "different"}, open_closed=list(oc))
 def _r89(name, found=(), layers=None, nodes=None, comps=(), state="outline", error=None): return [name, state, layers or {}, [list(p) for p in found], nodes, list(comps), error]
@@ -5733,22 +5734,36 @@ _R89 = [_r89("same"), _r89("node more", _odd89("Bold", _D89()), nodes={"Light": 
         _r89("both", [("Light", "Regular", _D89()), ("Light", "Bold", _D89()), ("Light", "Black", _D89()), ("Regular", "Bold", {"state": "match", "direction": [0], "start": [1]}), ("Bold", "Black", {"state": "line_against_curve", "direction": [0], "start": [1]})], nodes={"Light": [3], "Regular": [4], "Bold": [4], "Black": [4]})]
 def _call89(path):
     if path == "/version": return {"version": _L89["version"]}
-    at = int(path.split("start=")[1]); _L89["asked"].append(at); rows = _L89["rows"][at:at + _L89["size"]]; end = at + len(rows); s63._FONT_CALLS.append(("KE Regular", None, 1)); s63._MASTER_CALLS.append({"master": "Bold", "count": 4})
-    return dict({"open": True, "glyph_count": len(_L89["rows"]), "start": at, "columns": _C89, "rows": rows, "next_start": end if end < len(_L89["rows"]) else None, "masters": _L89["masters"] if at or not _L89.get("late") else []}, **_L89.get("over", {}))
+    q = urllib.parse.parse_qs(path.split("?")[1]); at, want = int(q["start"][0]), q.get("name"); _L89["asked"].append((at, *want) if want else at); full = [r for r in _L89["rows"] if want is None or r[0] in want]; rows = full[at:at + _L89["size"]]; end = at + len(rows); s63._FONT_CALLS.append(("KE Regular", None, 1)); s63._MASTER_CALLS.append({"master": "Bold", "count": 4})
+    return dict({"open": True, "glyph_count": len(_L89["rows"]), "start": at, "columns": _C89, "rows": rows, "next_start": end if end < len(full) else None, "masters": (_L89["masters"] if at or not _L89.get("late") else []) if rows else []}, **{**({} if want is None else {"named": len(full)}), **_L89.get("over", {})})
 _keep89 = (s63._call_listener, s63._CM_PAGE, s63._CM_NAMES_SHOWN, s63._TABLE_SECONDS); s63._call_listener = _call89
 def t89(tag, *a, keep=None, rows=None, **kw):
-    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); _L89.clear(); _L89.update(dict(version="0.317", asked=[], rows=_R89 if rows is None else rows, size=500, masters=_M89), **kw)
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); _L89.clear(); _L89.update(dict(version="0.318", asked=[], rows=_R89 if rows is None else rows, size=500, masters=_M89), **kw)
     try: r = s63.read_master_comparison(*a)
     except ToolError as e: print(tag, "-> refused:", e, "| asked", _L89["asked"]); return
     for k, v in r.items():
         if keep is None or k in keep:
             if k in s63._CM_LEVELS: print(tag, k); [print("     ", e) for e in v]
             else: print(tag, k, "->", v)
+    if a and a[0]: print(tag, "asked", _L89["asked"])
 t89("89a the font"); t89("89b named", ["node more.acute", "same", "alone", "zz", " same "]); t89("89c portions, the masters named late", keep=("totals", "masters"), size=5, late=True)
 s63._CM_PAGE = 3; t89("89d page 1", None, 0, keep=("findings", "start", "next_start") + s63._CM_LEVELS); t89("89d2 the last page", None, 13, keep=("findings", "start", "next_start") + s63._CM_LEVELS); t89("89d3 past it", None, 50, keep=("findings", "next_start") + s63._CM_LEVELS); s63._CM_PAGE = _keep89[1]
 s63._CM_NAMES_SHOWN = 2; t89("89e many names", keep=("drawn_on_one_master_only", "line_against_curve", "glyphs_without_a_layer"), rows=[_r89("g%d" % i, layers={"Light": "no layer", "Bold": "no layer", "Black": "no layer"}) for i in range(3)] + [_r89("h", layers={"Regular": "no layer"})]); s63._CM_NAMES_SHOWN = _keep89[2]
 t89("89f one master", masters=["Regular"], rows=[_r89("same")]); t89("89f2 no masters", masters=None); t89("89f3 masters malformed", masters=["Regular", 5]); t89("89f4 nothing found", rows=[_r89("same"), _r89("same2")]); t89("89f5 no font", over={"open": False})
-t89("89g an old listener", version="0.316"); t89("89g2 a pair malformed", rows=[_r89("x", [("Light", "Bold", "no")])]); t89("89g3 a pair of two", rows=[_r89("x", [("Light", "Bold")])]); t89("89g4 unreadable with no reason", rows=[_r89("x", state="unreadable")]); t89("89g5 other columns", over={"columns": ["name"]})
+t89("89g an old listener", version="0.317"); t89("89g2 a pair malformed", rows=[_r89("x", [("Light", "Bold", "no")])]); t89("89g3 a pair of two", rows=[_r89("x", [("Light", "Bold")])]); t89("89g4 unreadable with no reason", rows=[_r89("x", state="unreadable")]); t89("89g5 other columns", over={"columns": ["name"]})
 t89("89h names empty", []); t89("89h2 start -1", None, -1); t89("89h3 501 names", ["a"] * 501)
-s63._TABLE_SECONDS = 0; t89("89i reading stops", ["same", "zz", "both"], keep=("totals", "checked", "incomplete_note", "not_among_the_glyphs_read"), size=5); s63._call_listener, s63._TABLE_SECONDS = _keep89[0], _keep89[3]; s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+# v0.169: groups whose members all go together, the masters between them apart (the pairs of 3832, Segoe UI Variable); named glyphs read alone
+def g89(tag, masters, *bad, unknown=()):
+    pairs = [(a, b, {"state": "match", "start": [0]}) for x, y in bad for a in masters for b in masters if masters.index(a) < masters.index(b) and ((a in x and b in y) or (a in y and b in x))]
+    t89(tag, keep=("probably_wrong",), masters=masters, rows=[_r89("g", pairs + [(a, b, {"state": "unknown", "reason": "no answer"}) for a, b in unknown])])
+_S89 = [p + w for p in ("", "Text", "Display") for w in ("Light", "Semilight", "Regular", "Semibold", "Bold")]; _b89 = [m for m in _S89 if m.endswith("Bold")]; _l89 = [m for m in _S89 if m.endswith(("ight", "Regular"))]
+g89("89k Semibold between, 15 masters", _S89, (_l89, _b89)); g89("89k2 nearly between: two groups by most", _S89, (_l89, _b89), (["Semibold"], ["TextSemibold", "DisplaySemibold"]))
+g89("89k3 one leans to a part of the others", _S89, (["Display" + "Regular"], [m for m in _S89 if m not in ("DisplayRegular", "DisplaySemibold")]), (["DisplaySemibold"], _l89[:6]))
+g89("89k4 all are between: the groups stay", list("ABCDEF"), ("A", "D"), ("B", "E"), ("C", "F")); g89("89k5 a chain of four", list("ABCD"), ("A", "CD"), ("B", "D")); g89("89k6 half is not most", list("ABCDE"), ("A", "CDE"), ("B", "DE")); g89("89k7 five in a ring", list("ABCDE"), ("A", "C"), ("B", "D"), ("C", "E"), ("D", "A"), ("E", "B"))
+g89("89k8 three groups and one between", list("ABCDEFG"), ("AB", "CDEF"), ("CD", "EF")); g89("89k9 a pair without an answer is not taken as going together", list("ABCD"), ("A", "D"), unknown=[("A", "B")]); g89("89k11 one group would be left: the groups stay", list("ABCDEXYZ"), ("A", "XY"), ("B", "X"), ("C", "Y"), ("DE", "Z")); g89("89k10 the largest group first", list("ABCDE"), ("AB", "CDE"))
+t89("89l the structure's own groups are left out of the others", keep=("will_distort",), rows=[_r89("g", [(a, b, _D89()) for a in ("Light", "Regular") for b in ("Bold", "Black")] + [("Light", "Regular", {"state": "match", "direction": [0]})], nodes=dict.fromkeys(_M89, [4]))])
+t89("89m none of them there", ["zz", "yy"]); t89("89m2 a source with a finding, named too", ["node more.acute", "node more"], keep=("will_not_interpolate",)); t89("89m3 a fine composite: its source is not read", ["comp"], keep=("totals",), rows=_R89 + [_r89("comp", comps=["node more"])]); t89("89m4 portions", ["same", "node more", "turned", "start", "zz"], keep=("totals", "not_found"), size=2)
+s63._CM_QUERY_CHARS = 8; t89("89m5 too long a list: the whole font", ["node more.acute", "same"], keep=("totals", "will_not_interpolate")); s63._CM_QUERY_CHARS = 60000; t89("89m6 a name with & and a space", ["a&b", "node more"], keep=("totals",), rows=_R89 + [_r89("a&b")])
+t89("89m7 named wrongly counted", ["same"], over={"named": 5})
+s63._TABLE_SECONDS = 0; t89("89i reading stops", ["same", "zz", "both"], keep=("totals", "checked", "incomplete_note", "not_among_the_glyphs_read"), size=1); t89("89i2 the whole font stops", keep=("checked", "incomplete_note"), size=5); s63._call_listener, s63._TABLE_SECONDS = _keep89[0], _keep89[3]; s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
 _d89 = s63.compare_masters.__doc__; print("89j description under 4096:", len(_d89) < 4096, "| limits:", s63._CM_PAGE, s63._CM_NAMES_SHOWN, s63._TABLE_NAMES_MAX, "| no master:", "master" not in s63.compare_masters.__annotations__, "| the listener's columns:", _C89)

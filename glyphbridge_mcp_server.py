@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.168)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.169)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.168"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.169"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1696,7 +1696,7 @@ def _clean_page(start: Any, limit: Any, least: int = 0) -> tuple:
 
 def _portion_rows(data: dict, start: int, columns: tuple, row_ok: Any, what: str) -> list:
     """The rows of one listener reply as dicts, or ToolError: a malformed row is never guessed at."""
-    rows, count, after = data.get("rows"), data.get("glyph_count"), data.get("next_start")
+    rows, count, after = data.get("rows"), data.get("named", data.get("glyph_count")), data.get("next_start")
     ok = (data.get("columns") == list(columns) and isinstance(rows, list) and type(count) is int and data.get("start") == start
           and all(isinstance(r, list) and len(r) == len(columns) for r in rows)
           and (start + len(rows) == count if after is None else after == start + len(rows) and rows != [] and after < count))
@@ -1706,13 +1706,14 @@ def _portion_rows(data: dict, start: int, columns: tuple, row_ok: Any, what: str
     return out
 
 
-def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str, keep: dict | None = None) -> tuple:
+def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str, keep: dict | None = None, query: str = "") -> tuple:
     """(rows, the font's glyph count, None or the index where reading stopped): every glyph's row, asked for portion by portion. Refuses to
-    combine portions of different fonts, glyph counts or masters. keep: a dict whose empty entries are filled from the replies."""
+    combine portions of different fonts, glyph counts or masters. keep: a dict whose empty entries are filled from the replies. query:
+    added to every request (v0.169, compare_masters: the glyphs named)."""
     rows: list = []
     t0, at, count = time.monotonic(), 0, None
     while at is not None and (not rows or time.monotonic() - t0 < _TABLE_SECONDS):
-        data = _call_listener(f"{path}?start={at}")
+        data = _call_listener(f"{path}?start={at}{query}")
         if not data.get("open"):
             raise ToolError(NO_FONT)
         got = _portion_rows(data, at, columns, row_ok, what)
@@ -9760,7 +9761,10 @@ def read_compact_outlines(glyphs: Any, nodes: Any = True, start: Any = None) -> 
 
 # ---- v0.168 (listener 0.317): compare_masters. The listener compares every pair of the masters a glyph is drawn on; here the pairs become
 # groups of masters that go together, so that the odd one stands out, sorted by how certain the finding is.
-_CM_MIN_LISTENER = (0, 317)
+# v0.169 (listener 0.318): a master that goes with most of more than one group stands apart as in_between (Semibold between Regular and Bold,
+# 3832), where the reply listed every pair until now; and named glyphs are read alone, not the whole font.
+_CM_MIN_LISTENER = (0, 318)
+_CM_QUERY_CHARS = 60000        # longer lists of names read the whole font: the listener takes a request of 64 KB
 _CM_COLUMNS = ("name", "state", "layers", "found", "nodes", "components", "error")
 _CM_PAGE = 100                 # findings of one reply
 _CM_NAMES_SHOWN = 20
@@ -9775,13 +9779,35 @@ def _cm_row_ok(r: dict) -> bool:
                 and all(isinstance(p, list) and len(p) == 3 and isinstance(p[2], dict) and isinstance(p[2].get("state"), str) for p in r["found"]))
 
 
-def _cm_groups(masters: list, clean: set) -> list:
-    """The masters in groups joined by clean pairs, the largest group first, otherwise in the font's order."""
-    groups: list = []
-    for m in masters:
-        near = [g for g in groups if any(frozenset((m, x)) in clean for x in g)]
-        groups = [g for g in groups if g not in near] + [[x for g in near for x in g] + [m]]
-    return sorted((sorted(g, key=masters.index) for g in groups), key=lambda g: (-len(g), masters.index(g[0])))
+def _cm_groups(masters: list, clean: set) -> tuple:
+    """(groups, in between): the masters in groups whose members all go with each other, the largest first, otherwise in the font's order;
+    apart, those that go with every master, or with most of their own group and of another."""
+    def goes(m: str, others: list) -> int:
+        return sum(frozenset((m, x)) in clean for x in others if x != m)
+
+    def split(left: list) -> list:
+        groups = []
+        while left:
+            best: list = []
+            for seed in left:
+                group = [seed]
+                for m in left:
+                    if m != seed and goes(m, group) == len(group):
+                        group.append(m)
+                if len(group) > len(best):
+                    best = group
+            groups.append(best)
+            left = [m for m in left if m not in best]
+        return groups
+
+    between = [m for m in masters if goes(m, masters) == len(masters) - 1]
+    groups = split([m for m in masters if m not in between])
+    also = [m for g in groups for m in g if any(h is not g and goes(m, h) * 2 > len(h) for h in groups)]
+    apart = split([m for g in groups for m in g if m not in also])
+    if len(apart) > 1:              # else too few are left to show what does not go together
+        groups, between = apart, between + also
+    groups = sorted((sorted(g, key=masters.index) for g in groups), key=lambda g: (-len(g), masters.index(g[0])))
+    return groups, sorted(between, key=masters.index)
 
 
 def _cm_findings(r: dict, masters: list) -> tuple:
@@ -9794,10 +9820,11 @@ def _cm_findings(r: dict, masters: list) -> tuple:
     out = []
 
     def add(level: str, what: str, names: list, bad: set, among: set, **more: Any) -> None:
-        groups = _cm_groups(names, among - bad)
+        odd = {m for p in bad for m in p}
+        groups, between = _cm_groups([m for m in names if m in odd or any(m in p and p & odd for p in among)], among - bad)
         entry = {"glyph": r["name"], "finding": what, "masters": groups}
-        if len(groups) == 1:        # each goes with some other master, yet not all with each other
-            entry["pairs"] = [sorted(p, key=masters.index) for p in sorted(bad, key=lambda p: sorted(map(masters.index, p)))]
+        if between:
+            entry["in_between"] = between
         out.append((level, dict(entry, **{k: v for k, v in more.items() if v})))
 
     if differ:
@@ -9814,7 +9841,7 @@ def _cm_findings(r: dict, masters: list) -> tuple:
             found: list = []
             for p in bad:
                 found += [c for c in pairs[p][key] if c not in found]
-            add(level, what, [m for m in drawn if any(m in p for p in among)], bad, among, contours=sorted(found))
+            add(level, what, drawn, bad, among, contours=sorted(found))
     why = [f"{m}: {v[len('not read: '):]}" for m, v in r["layers"].items() if v.startswith("not read: ")]
     why += [f"{' and '.join(sorted(p, key=masters.index))}: {pairs[p].get('reason')}" for p in sorted(unknown, key=lambda p: sorted(map(masters.index, p)))]
     return out, "; ".join(why) or None
@@ -9825,8 +9852,16 @@ def read_master_comparison(glyphs: Any = None, start: Any = None) -> dict:
     names = _clean_glyph_names(glyphs, _TABLE_NAMES_MAX)
     first = _clean_page(start, None)[0]
     _require_listener(_CM_MIN_LISTENER, "compare_masters")
-    keep: dict = {"masters": None}
-    rows, count, at = _read_font_portions("/glyph/masters", _CM_COLUMNS, _cm_row_ok, "comparison of the masters", keep)
+    keep: dict = {"masters": None, "named": None}
+
+    def read(wanted: Any) -> tuple:
+        query = "".join("&name=" + quote(n, safe="") for n in sorted(wanted or ()))
+        return _read_font_portions("/glyph/masters", _CM_COLUMNS, _cm_row_ok, "comparison of the masters", keep,
+                                   query if len(query) <= _CM_QUERY_CHARS else "")
+
+    rows, count, at = read(names)
+    if names is not None and not names & {r["name"] for r in rows} and at is None:
+        return {"glyph_count": count, "not_found": sorted(names), "note": "None of the glyphs named is in this font, so nothing was compared."}
     masters = keep["masters"]
     if not isinstance(masters, list) or not masters or not all(isinstance(m, str) for m in masters):
         raise ToolError("The font's masters could not be read, so nothing was compared. Nothing was changed.")
@@ -9834,11 +9869,11 @@ def read_master_comparison(glyphs: Any = None, start: Any = None) -> dict:
     if len(masters) == 1:
         out["note"] = "This font has one master, so there is nothing to compare."
         return out
-    told = {}
-    for r in rows:
-        if r["state"] == "outline":
-            told[r["name"]] = _cm_findings(r, masters)
+    told = {r["name"]: _cm_findings(r, masters) for r in rows if r["state"] == "outline"}
     chosen = [r for r in rows if names is None or r["name"] in names]
+    sources = {p for r in chosen if told.get(r["name"], ((), None))[0] for p in r["components"]} - {r["name"] for r in rows}
+    if keep["named"] is not None and sources:      # named glyphs were read alone: their components, for look_at_component
+        told.update({r["name"]: _cm_findings(r, masters) for r in read(sources)[0] if r["state"] == "outline"})
     shapes = [r for r in chosen if r["state"] == "outline"]
     alone = [r["name"] for r in shapes if len(masters) - len(r["layers"]) == 1 and "empty" not in r["layers"].values() and not told[r["name"]][1]]
     curved = [r["name"] for r in shapes if any(p[2]["state"] == "line_against_curve" for p in r["found"])]
@@ -9864,7 +9899,7 @@ def read_master_comparison(glyphs: Any = None, start: Any = None) -> dict:
         out["glyphs_without_a_layer"] = {m: v if len(v) <= _CM_NAMES_SHOWN else len(v) for m, v in without.items() if v}
     if skipped:
         out["not_compared"] = dict(list(skipped.items())[:_GUIDE_GLYPHS_SHOWN])
-    _note_missing_and_incomplete(out, rows, count, at, names)
+    _note_missing_and_incomplete(out, rows, count if keep["named"] is None else keep["named"], at, names)
     return out
 
 
@@ -10070,7 +10105,8 @@ def compare_masters(glyphs: list[str] | None = None, start: int | None = None, c
       probably_wrong        another start point, or two contours that changed places: LIKELY only. Say "probably", and look at the glyph on
                             both masters (get_compact_outlines with master) before calling it a mistake
     masters groups the masters that go together, the largest group first: a small group at the end is usually the odd one, but the tool does
-    not know which master is right. pairs is given when no such groups exist. contours counts from 0, as in get_glyph_outline.
+    not know which master is right. in_between names masters that go with most of more than one group, usually because their design lies
+    between them (a Semibold between Regular and Bold): not the odd ones. contours counts from 0, as in get_glyph_outline.
     look_at_component: the finding probably comes from that component's own glyph; start there.
     At most 100 findings come at once: when next_start is not null, call again with start=next_start, only if the task needs them.
     Facts, not faults: drawn_on_one_master_only; glyphs_without_a_layer, per master the glyphs that have no layer there (names, or their
@@ -10078,7 +10114,7 @@ def compare_masters(glyphs: list[str] | None = None, start: int | None = None, c
     straight segment on one master and a curve on another, which interpolates cleanly.
     not_compared: glyphs that could not be read or hold a Power Brush shape, with the reason: never call these fine.
     Widths, kerning, anchors and components of different glyphs with the same nodes are not compared. Change nothing unasked: tell the
-    person what was found and ask which master is right. If incomplete_note is there, follow it. Needs listener 0.317.
+    person what was found and ask which master is right. If incomplete_note is there, follow it. Needs listener 0.318.
     """
     _note_client(ctx)
     return _with_font(read_master_comparison, glyphs, start)

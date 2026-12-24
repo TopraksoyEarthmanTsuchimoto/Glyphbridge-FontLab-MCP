@@ -17387,8 +17387,34 @@ _G317 = [MFGlyph("same", Regular=_mfl(XS), Bold=_mfl(XS), Light=_mfl(XS)), MFGly
          MFGlyph("composite", Regular=_xcomp, Bold=_mfl(XS), Light=None), MFGlyph("brush", Regular=_xbrush, Bold=_mfl(XS), Light=_mfl(XS)), MFGlyph("brushes", Regular=_xbrush, Bold=_xbrush, Light=_xbrush), MFGlyph("curve", Regular=_mfl(XS), Bold=_mfl(XC), Light=None), MFGlyph("nowrap"), MFGlyph("boom")]
 cm317("3897 every case", _G317); cm317("3897b from 10 on: the masters from a later glyph", [MFGlyph("nowrap")] + _G317[:1]); cm317("3897c past the end", _G317, "?start=12"); cm317("3897d from 11", _G317, "?start=11")
 cm317("3898 one master", [MFGlyph("same", Regular=_mfl(XS))], masters={"master": "Regular", "masters": ["Regular"], "count": 1}); cm317("3898b masters unreadable", _G317[:1], masters={"error": "no masters"}); cm317("3898c no font", _G317, font=False); cm317("3898d a bad start", _G317, "?start=-1"); cm317("3898e an empty font")
-ns["_match_pair"] = lambda a, b: 1 / 0; cm317("3899 the comparison raises", _G317[:1]); ns["_match_pair"] = _mfk
+ns["_match_pair"] = lambda *a: 1 / 0; cm317("3899 the comparison raises", _G317[:1]); ns["_match_pair"] = _mfk
 print("3899b columns:", list(ns["_COMPARE_COLUMNS"]), "| OUTPUT:", ns["_ACT_READS"]["/glyph/masters"], "| takes no master:", ("GET", "/glyph/masters") not in ns["_TARGET_ROUTES"], "| dispatched once:", src.count('if path == "/glyph/masters"') == 1)
+# v0.318: fewer questions to FontLab, the same answers; name=
+_MF5 = {"master": "A", "masters": ["A", "B", "C", "D", "E"], "count": 5}
+class XTold(XLayer):                   # FontLab's answer about one named other layer
+    def isCompatible(s, o, strong): s.asked.append(strong); return o not in s.no
+    no = ()
+def ask318(tag, **L):
+    cm317(tag, [MFGlyph("g", **L)], masters=_MF5); print("      asked:", {m: len(l.asked) for m, l in L.items()})
+_t318 = [XS[0]] + XS[:0:-1]
+ask318("3900 five alike: the first is asked about the others", **{m: XTold([XS, XI]) for m in "ABCDE"})
+ask318("3900b a contour turned on C: found in every pair, asked no more", **{m: XTold([_t318 if m == "C" else XS]) for m in "ABCDE"})
+_n318 = {m: XTold([XS]) for m in "ABCDE"}; _n318["A"].no = (_n318["B"],); ask318("3900c the first says no about B: B's own pairs are asked", **_n318)
+_n318 = {m: XTold([XS]) for m in "ABCDE"}; _n318["A"].no = tuple(_n318[m] for m in "BCDE"); ask318("3900d the first says no about all: every pair is asked", **_n318)
+_n318 = {m: XTold([XS]) for m in "ABCDE"}; _n318["A"].no = (_n318["D"],); ask318("3900d2 the first says no about D: the others are asked about D", **_n318)
+ask318("3900e two structures: the first of each is asked", **{m: XTold([XS] if m in "ACE" else [XS + [(50, 200)]]) for m in "ABCDE"})
+_n318 = {m: XTold([XS]) for m in "ABCDE"}
+for _m in "CDE": _n318[_m].sh = [XShape(True, 0.0, True)]; _n318[_m].sh[0].shapeData = type("SD", (), {"componentGlyph": "base" + _m, "componentLayer": "", "referenceCount": 1})()
+ask318("3900f the same nodes from other components: asked", **_n318)
+ask318("3900g closed against open", **{m: XTold([["open"] + XS] if m in "BC" else [XS]) for m in "ABCDE"})
+_n318 = {m: XTold([XS]) for m in "ABCDE"}; _n318["B"].sh = [XShape(True, 0.0)]; ask318("3900h a layer that cannot be judged is never taken as alike", **_n318)
+_every = lambda: [_compare for _compare in (ns["_compare_row"](g, None, []) for g in _G317)]
+MF.clear(); MF.update(masters=_MF3); _short = _every(); _b318 = ns["_match_built"]; _i318 = iter(range(10 ** 6)); ns["_match_built"] = lambda s: next(_i318); print("3901 the same rows when every pair is asked:", _every() == _short); ns["_match_built"] = _b318
+cm317("3902 named, in the font's order", _G317, "?start=0&name=turned&name=zz&name=same&name=boom"); cm317("3902b named, from 1", _G317, "?start=1&name=turned&name=same"); cm317("3902c none of them there", _G317, "?name=zz"); cm317("3902d a name with a space and one with &", [MFGlyph("a&b", Regular=_mfl(XS)), MFGlyph("node more", Regular=_mfl(XS)), MFGlyph("a", Regular=_mfl(XS))], "?start=0&name=a%26b&name=node%20more")
+_side318 = {"contours": [{"closed": True, "nodes": [{"x": 0, "y": 0, "kind": "Off"}]}, {"closed": True, "nodes": [{"x": x, "y": y, "kind": "On"} for x, y in XS]}]}
+xm("3903b two contours nearly in one place", [XS, [(x + 9, y) for x, y in XS]], [[(x + 9, y) for x, y in XS], XS])
+_two318 = {"contours": _side318["contours"][1:]}; _five318 = {"contours": [{"closed": True, "nodes": _two318["contours"][0]["nodes"][::-1] + [{"x": 1, "y": 1, "kind": "On"}]}]}; print("3903c another number of on-curve nodes is not judged:", ns["_match_likely"](_two318, _five318, False), ns["_match_likely"](_five318, _two318, False))
+print("3903 a contour without an on-curve node:", ns["_match_likely"](_side318, dict(_side318), False), "| worked out once:", ns["_match_shape"](_side318) is ns["_match_shape"](_side318), "| ends:", ns["_match_shape"](_side318)["ends"])
 for _k, _v in _mf_saved.items(): ns[_k] = _v
 if _mf_count is None: del ns["fl"].CountFonts
 else: ns["fl"].CountFonts = _mf_count

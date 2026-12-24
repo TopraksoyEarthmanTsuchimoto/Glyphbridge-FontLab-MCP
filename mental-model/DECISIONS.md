@@ -222,10 +222,12 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
-### 2026-12-24: comparing the masters of a font (listener 0.317 / server 0.168; MF 3816–3822, CM 3823–3827)
+### 2026-12-24: comparing the masters of a font (listener 0.317 / server 0.168, then 0.318 / 0.169; MF 3816–3822, CM 3823–3839)
 
 - **A read-only tool, `compare_masters`: the whole font or named glyphs, every pair of masters, only the glyphs with a finding, sorted by how certain it is; it repairs nothing.** The user's approval of the design ("Build it"), after timing it. *Reason:* only the edit tools said whether masters match, and only after an edit.
 - **A master without a layer in a glyph is counted, not reported as a fault; an empty layer beside drawn masters is.** Part of the approved design. *Reason:* six of Bahnschrift's twelve masters have no layer in 913 glyphs (3821).
+- **The reply names the odd masters and, apart, those `in_between`; the list of `pairs` is gone.** The user's choice, after 3832. *Reason:* up to 33 pairs hid that the three Bold masters differ.
+- **FontLab is not asked about every pair (agent's choice, autonomous mode, not yet reviewed).** *Reason:* half the time, the same answers in five fonts (3836–3838).
 - **Agent's choices, autonomous mode, not yet reviewed:** 100 findings a page; names up to 20 glyphs, then their number; `look_at_component`; a line against a curve is listed as a fact, since it interpolates cleanly (3544).
 
 ### 2026-12-24: outlines of several glyphs in short (server 0.167; CO 3805–3815)

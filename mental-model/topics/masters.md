@@ -187,12 +187,15 @@ From CO 3519–3531 and MA 3532–3547 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one 
 - **A master need not have a layer in every glyph.** Six of Bahnschrift's twelve have none in 913 glyphs: they stand for corrections a few glyphs need, and the font file holds as many regions as FontLab shows other masters in 958 glyphs. `not_drawn` does not tell this apart from an empty layer, nor from a glyph empty on every master (`space`, `co4`); a tool has to.
 - **It found a mistake in a finished font:** in `uni20A9.var01`, both bars start at another corner on `BoldCondensed`; the font file holds the same, and half way to `Bold` they become tilted diamonds. No other glyph was flagged. Whether this is the one "false start" counted above was not checked.
 
-## 22. The tool compare_masters (listener 0.317 / server 0.168; CM 3823–3827, [LIVE-TESTS.md](../LIVE-TESTS.md))
+## 22. The tool compare_masters (listener 0.318 / server 0.169; CM 3823–3839, [LIVE-TESTS.md](../LIVE-TESTS.md))
 
 It asks §21's question for every glyph and every pair of the masters the glyph is drawn on.
 
-- **Groups:** masters joined by pairs without the finding form a group. The largest comes first; the last is usually the odd one, but the tool does not know which master is right. When all masters hang together although some pairs differ, `pairs` names those.
+- **Groups (since server 0.169):** all masters of a group go with each other. The largest comes first; the last is usually the odd one, but the tool does not know which master is right. `in_between` names the masters that go with every other one, or with most of their own group and of another: a Semibold between Regular and Bold fits both. Until 0.168 such a master joined all into one group and the reply listed up to 33 `pairs` (Segoe UI Variable, 3832).
 - **Will not interpolate:** FontLab's own check says no, or a layer exists and holds nothing while other masters are drawn. **Will distort:** a contour runs the other way, certain from its area. **Probably wrong:** another start point or two contours that changed places, with the limits of §21.
 - **Components:** a composite takes over its source's difference; `look_at_component` names a source with a finding of its own.
 - **Not compared:** widths, kerning, anchors, two different component glyphs with the same nodes, Power Brush shapes (named in `not_compared`).
-- **Cost:** always reads the whole font, named glyphs included: 1.5 s for Bahnschrift, 961 glyphs and 12 masters.
+- **Cost (listener 0.318, 3837–3839):** 7.7 s for Segoe UI Variable, 2,530 glyphs and 15 masters (13.4 s before); 1.1 s for Bahnschrift, 961 glyphs and 12 masters (1.5 s). Named glyphs are read alone, with the components of those that have a finding: under 0.1 s (13 s before). Most of the rest is reading the nodes, by code the edit tools share.
+- **What saves the time:** each master's boxes and areas are worked out once, not once a pair; and FontLab is asked about every master, not about every pair: when two masters both match an earlier one in its strong form and all three have the same structure, they match too. That step is an inference; the answers were the same as with every pair asked in five fonts, 5,504 glyphs (3836–3838).
+- **On finished fonts (3828–3834):** Bahnschrift one finding, Reem Kufi none, Sitka 2, Segoe UI Variable 15, every one of them in the font file too, and none there that the tool missed.
+- **A glyph that does not vary** has one layer after FontLab opens a variable font, unless a glyph that varies uses it as a component (3834): `drawn_on_one_master_only`, not a fault.

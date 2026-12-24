@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.317)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.318)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -143,6 +143,8 @@ v0.286: the outline read compares a component's nodes with its source's nodes (s
 edit on a master that is not current (3441, 3445). /debug/tryfollow (research): which one call brings such composites up to date.
 v0.293: research probe only: /debug/trycompat, one flLayer.isCompatible between two masters of a test glyph.
 v0.317: GET /glyph/masters: every glyph's masters compared, for the tool compare_masters (_compare_row).
+v0.318: the same answers sooner: each master's boxes and areas are worked out once (_match_shape), FontLab is not asked again about two
+masters that both match a third of the same structure, and name= reads the named glyphs alone.
 v0.316: research probe only: /debug/trymatchfont, that comparison (v0.294) for every glyph of a font, timed, before a tool for it is designed.
 v0.294: on a font with several masters the reply of a tool that can change a glyph's structure carries masters_match: how the edited
 master compares with every other one, before and after the edit. Details at _MATCH_ROUTES. Nothing is refused or changed by it.
@@ -626,7 +628,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.317"
+VERSION = "0.318"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -3999,56 +4001,63 @@ def _match_scaled(pts, box):
     return [((x - box[0]) / w, (y - box[1]) / h) for x, y in pts]
 
 
-def _match_cost(p, q, k=0):
-    n = len(p)
-    return sum((p[i][0] - q[(i + k) % n][0]) ** 2 + (p[i][1] - q[(i + k) % n][1]) ** 2 for i in range(n)) / n
+def _match_cost(p, q):
+    return sum((x - u) ** 2 + (y - v) ** 2 for (x, y), (u, v) in zip(p, q)) / len(p)
 
 
-def _match_turn(pts):
+def _match_turn(pts, box):
     """The signed area as a share of the box: its sign is the direction; near 0 it says nothing."""
-    box = _match_box(pts)
     size = (box[2] - box[0]) * (box[3] - box[1])
     return sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1] for i in range(len(pts))) / 2 / size if size else 0.0
 
 
-def _match_likely(a, b, moved):
-    """{"direction", "start", "order"} (only what was found) of two lists of contours FontLab calls compatible. moved: a shape carries a
-    transform, so where the contours stand is not known and their order is not judged."""
+def _match_shape(side):
+    """v0.318: what _match_likely needs of one master's contours, worked out once and kept in side: per contour its number of on-curve
+    nodes, their places as shares of its own box, its turn, and its box as shares of the whole glyph's (None beside a contour without any)."""
+    if "shape" not in side:
+        pts = [[(n["x"], n["y"]) for n in c["nodes"] if n["kind"] == "On"] for c in side["contours"]]
+        boxes = [_match_box(p) if p else None for p in pts]
+        whole = _match_box([pt for b in boxes for pt in (b[:2], b[2:])]) if pts and all(boxes) else None
+        side["shape"] = {"count": [len(p) for p in pts], "scaled": [_match_scaled(p, b) if p else [] for p, b in zip(pts, boxes)],
+                         "turn": [_match_turn(p, b) if p else 0.0 for p, b in zip(pts, boxes)],
+                         "ends": [_match_scaled([b[:2], b[2:]], whole) for b in boxes] if whole else None}
+    return side["shape"]
+
+
+def _match_likely(mine, other, moved):
+    """{"direction", "start", "order"} (only what was found) of two masters (_match_layer) FontLab calls compatible. moved: a shape carries
+    a transform, so where the contours stand is not known and their order is not judged."""
     out = {"direction": [], "start": [], "order": []}
-    pa, pb = [[(n["x"], n["y"]) for n in c["nodes"] if n["kind"] == "On"] for c in a], [[(n["x"], n["y"]) for n in c["nodes"] if n["kind"] == "On"] for c in b]
-    same = [len(p) == len(q) and len(p) > 1 for p, q in zip(pa, pb)]
-    if not moved and all(same) and len(pa) > 1:
-        boxes = [[_match_box(c) for c in _match_whole(side)] for side in (pa, pb)]
-        ends = [[[(x0, y0), (x1, y1)] for x0, y0, x1, y1 in side] for side in boxes]
-        for i in range(len(pa)):
-            for j in range(i + 1, len(pa)):
-                if len(pa[i]) == len(pa[j]) and not {i, j} & {k for pair in out["order"] for k in pair}:
-                    now = _match_cost(ends[0][i], ends[1][i]) + _match_cost(ends[0][j], ends[1][j])
-                    if now > _MATCH_COST and _match_cost(ends[0][i], ends[1][j]) + _match_cost(ends[0][j], ends[1][i]) < _MATCH_BETTER * now:
-                        out["order"].append([i, j])
+    a, b, closed = _match_shape(mine), _match_shape(other), [c["closed"] for c in mine["contours"]]
+    many = range(min(len(a["count"]), len(b["count"])))
+    same = [a["count"][i] == b["count"][i] and a["count"][i] > 1 for i in many]
+    if not moved and all(same) and len(same) > 1:
+        ea, eb = a["ends"], b["ends"]
+        cost = [_match_cost(ea[i], eb[i]) for i in many]
+        for i in many:
+            for j in range(i + 1, len(same)):
+                now = cost[i] + cost[j]
+                if (now > _MATCH_COST and a["count"][i] == a["count"][j] and not {i, j} & {k for pair in out["order"] for k in pair}
+                        and _match_cost(ea[i], eb[j]) + _match_cost(ea[j], eb[i]) < _MATCH_BETTER * now):
+                    out["order"].append([i, j])
     swapped = {k for pair in out["order"] for k in pair}
-    for i, (p, q) in enumerate(zip(pa, pb)):
+    for i in many:
         if not same[i] or i in swapped:
             continue
-        if a[i]["closed"] and len(p) > 2:
-            ta, tb = _match_turn(p), _match_turn(q)
+        p, q = a["scaled"][i], b["scaled"][i]
+        if closed[i] and len(p) > 2:
+            ta, tb = a["turn"][i], b["turn"][i]
             if ta * tb < 0 and min(abs(ta), abs(tb)) > 0.01:
                 out["direction"].append(i)
                 q = [q[0]] + q[:0:-1]           # its start point is judged as if it ran the same way
-        p, q = _match_scaled(p, _match_box(p)), _match_scaled(q, _match_box(q))
         now = _match_cost(p, q)
         if now > _MATCH_COST:
-            if not a[i]["closed"]:              # an open contour drawn from its other end: likely only
+            if not closed[i]:                   # an open contour drawn from its other end: likely only
                 if _match_cost(p, q[::-1]) < _MATCH_BETTER * now:
                     out["start"].append(i)
-            elif min(_match_cost(p, q, k) for k in range(1, len(p))) < _MATCH_BETTER * now:
+            elif any(_match_cost(p, q[k:] + q[:k]) < _MATCH_BETTER * now for k in range(1, len(p))):
                 out["start"].append(i)
     return {k: v for k, v in out.items() if v}
-
-
-def _match_whole(contours):
-    box = _match_box([pt for c in contours for pt in c])
-    return [_match_scaled(c, box) for c in contours]
 
 
 def _match_layer(w, master):
@@ -4066,29 +4075,29 @@ def _match_layer(w, master):
     return {"layer": layer, "contours": contours, "elements": elements}
 
 
-def _match_pair(mine, other):
-    """How two masters of a glyph compare (see _MATCH_ROUTES): {"state", ...}. Read only."""
+def _match_pair(mine, other, known=False):
+    """How two masters of a glyph compare (see _MATCH_ROUTES): {"state", ...}. known: FontLab's answers are known to be yes, so it is not
+    asked (v0.318, _compare_row). Read only."""
     for side in (mine, other):
         if "unknown" in side:
             return {"state": "unknown", "reason": side["unknown"]}
     a, b = mine["contours"], other["contours"]
     if not a or not b:
         return {"state": "not_drawn"}
-    answers = []
-    for strong in (False, True):
+    answers = [True, True] if known else []
+    for strong in () if known else (False, True):
         value, err = _tl_call(lambda: mine["layer"].isCompatible(other["layer"], strong))
         if err is not None or type(value) is not bool:
             return {"state": "unknown", "reason": "FontLab's own check gave no answer"}
         answers.append(value)
-    counts = [[len(c["nodes"]) for c in side] for side in (a, b)]
     ends = [i for i, (c, d) in enumerate(zip(a, b)) if bool(c["closed"]) != bool(d["closed"])]
     if not answers[0] or ends or len(a) != len(b):
-        return {"state": "different", "nodes": counts, "open_closed": ends}
+        return {"state": "different", "nodes": [[len(c["nodes"]) for c in side] for side in (a, b)], "open_closed": ends}
     moved = any(e.get("matrix") != _MOVE_IDENTITY for side in (mine, other) for e in side["elements"])
     out = {"state": "match" if answers[1] else "line_against_curve"}
     if not answers[1]:
         out["contours"] = [i for i, (c, d) in enumerate(zip(a, b)) if [n["kind"] for n in c["nodes"]] != [n["kind"] for n in d["nodes"]]]
-    out.update(_match_likely(a, b, moved))
+    out.update(_match_likely(mine, other, moved))
     return out
 
 
@@ -20413,8 +20422,16 @@ def get_glyph_table(start):
 # portions as /glyph/table. The comparison is that of masters_match (_match_layer, _match_pair), every pair of the masters the glyph is drawn
 # on. layers names the masters it is not drawn on and why: "no layer" (usual for a master only some glyphs need, 3821), "empty", or what
 # could not be read. found holds the pairs that are not a plain match; nodes, only beside a pair with different structure, the nodes per
-# contour of each master. READ ONLY.
+# contour of each master. name=, repeated, reads those glyphs alone (v0.318): "named" is then their number, and start and next_start count
+# among them. FontLab is asked about every master, but not about every pair (v0.318): when a and b both match an earlier master in FontLab's
+# strong form, and all three have the same structure (_match_built), a and b match too. 15 masters: 14 questions instead of 105. READ ONLY.
 _COMPARE_COLUMNS = ("name", "state", "layers", "found", "nodes", "components", "error")
+
+
+def _match_built(side):
+    """The structure of one master, for _compare_row: each contour's closing and kinds of nodes, each element's source."""
+    return repr([[bool(c["closed"]), [n["kind"] for n in c["nodes"]]] for c in side["contours"]] +
+                [[e.get("is_component"), e.get("component_glyph")] for e in side["elements"]])
 
 
 def _compare_row(glyph, font, masters):
@@ -20433,9 +20450,15 @@ def _compare_row(glyph, font, masters):
               for m, s in sides.items() if "unknown" in s or not s["contours"]}
     drawn = [m for m in names if m not in layers]
     found, nodes = [], None
+    built, first, agrees = {m: _match_built(sides[m]) for m in drawn}, {}, set()
+    for m in drawn:
+        first.setdefault(built[m], m)           # the earliest master of each structure: its pairs come before those of the others
     for i, a in enumerate(drawn):
         for b in drawn[i + 1:]:
-            got, err = _tl_call(lambda: _match_pair(sides[a], sides[b]))
+            known = built[a] == built[b] and a in agrees and b in agrees
+            got, err = _tl_call(lambda: _match_pair(sides[a], sides[b], known))
+            if err is None and got["state"] == "match" and first[built[b]] == a:
+                agrees.add(b)
             got = {"state": "unknown", "reason": err} if err is not None else {k: v for k, v in got.items() if k != "nodes"}
             if got["state"] == "different":
                 nodes = {m: [len(c["nodes"]) for c in sides[m]["contours"]] for m in drawn}
@@ -20446,9 +20469,9 @@ def _compare_row(glyph, font, masters):
     return [name, state, layers, found, nodes, sorted({p for p in parts if isinstance(p, str) and not p.startswith("<error")}), None]
 
 
-def get_master_comparison(start):
+def get_master_comparison(start, names=None):
     masters = []
-    out = _font_portion(start, _COMPARE_COLUMNS, lambda glyph, font: _compare_row(glyph, font, masters))
+    out = _font_portion(start, _COMPARE_COLUMNS, lambda glyph, font: _compare_row(glyph, font, masters), names)
     return dict(out, masters=masters) if out["open"] else out
 
 
@@ -20528,20 +20551,24 @@ def _anchor_row(glyph, font):
     return [name, cols["state"], cols.get("components"), anchors, guides, "; ".join(e for e in (cols.get("error"), why_a, why_g) if e) or None]
 
 
-def _font_portion(start, columns, row):
+def _font_portion(start, columns, row, names=None):
     """v0.305, one portion of a whole-font read, shared by /glyph/table and /glyph/anchors: {"open", "glyph_count", "start", "columns",
-    "rows", "next_start"} (next_start None at the end of the font). READ ONLY."""
+    "rows", "next_start"} (next_start None at the end of the font). names (v0.318): those glyphs alone, in the font's order, with "named",
+    their number; start and next_start then count among them. READ ONLY."""
     import time as _time
     font = _open_font()
     if font is None:
         return {"open": False}
     glyphs = list(font.glyphs)
+    more = {"glyph_count": len(glyphs)}
+    if names is not None:
+        glyphs = [g for g in glyphs if _tl_call(lambda: str(g.name))[0] in names]
+        more["named"] = len(glyphs)
     rows, i, t0 = [], start, _time.perf_counter()
     while i < len(glyphs) and len(rows) < _TABLE_ROWS and (not rows or _time.perf_counter() - t0 < _TABLE_SECONDS):
         rows.append(row(glyphs[i], font))
         i += 1
-    return {"open": True, "glyph_count": len(glyphs), "start": start, "columns": list(columns), "rows": rows,
-            "next_start": i if i < len(glyphs) else None}
+    return {"open": True, **more, "start": start, "columns": list(columns), "rows": rows, "next_start": i if i < len(glyphs) else None}
 
 
 # /debug/tryglyphtable (v0.303) - RESEARCH, READ ONLY, gated by go=yes: which values of every glyph can be read quickly and safely for a
@@ -26265,7 +26292,7 @@ def _route(method, full_path, body=b""):
             if not (raw.isascii() and raw.isdigit()):
                 return _build_response(400, {"error": '"start" must be a whole number, 0 or more'})
             try:
-                return _build_response(200, get_master_comparison(int(raw)))
+                return _build_response(200, get_master_comparison(int(raw), set(query["name"]) if query.get("name") else None))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
