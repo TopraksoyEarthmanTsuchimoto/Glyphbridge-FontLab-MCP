@@ -900,3 +900,91 @@ _sig20 = _inspect.signature(srv.mark_intended_collisions)
 print("s12 tool: params", list(_sig20.parameters), "| no master:", "master" not in _sig20.parameters, "| only after the person:",
       "only after the person said its clash is intended" in " ".join(srv.mark_intended_collisions.__doc__.split()), "| never saves:", "never saves" in srv.mark_intended_collisions.__doc__,
       "| scan takes languages:", "languages" in _inspect.signature(srv.scan_kerning_collisions).parameters, "| server", srv.SERVER_VERSION)
+
+# ======================= v0.172: render_glyph_shape (faked listener replies, the same fonts as above) =======================
+print("\n==== v0.172 render_glyph_shape ====")
+def rgb(png):
+    """(width, height, at(x, y) -> (r, g, b)) of the RGB PNG the tool writes (filter 0 on every row)."""
+    w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    assert png[24:26] == b"\x08\x02"
+    pos, idat = 8, b""
+    while pos < len(png):
+        n = int.from_bytes(png[pos:pos + 4], "big")
+        if png[pos + 4:pos + 8] == b"IDAT": idat += png[pos + 8:pos + 8 + n]
+        pos += 12 + n
+    raw = _zlib.decompress(idat)
+    return w, h, lambda x, y: tuple(raw[y * (w * 3 + 1) + 1 + x * 3 + k] for k in range(3))
+_get72, _FC72 = srv._call_listener, {"x_height": 500, "cap_height": 700, "metrics_master": "Regular"}
+def fake_get72(path):
+    if path == "/font/current":
+        LOG.append(("GET", path, srv._target_headers("GET", path)))
+        return dict({"open": True}, **_FC72)
+    if path.startswith("/glyph/outline"): srv._MASTER_CALLS.append({"master": "Regular", "count": 2, "aligned": [], "created": []})
+    return fake_get17(path)
+srv._call_listener = fake_get72
+def g72(tag, *a, keep=None, **k):
+    LOG.clear()
+    try: r = srv.render_shape(*a, **k)
+    except ToolError as e: print(tag, "-> ToolError:", str(e)[:230], "| requests:", len(LOG), "| master left over:", srv._TARGET["name"]); return None
+    print(tag, "->", {k: v for k, v in r.items() if k not in ("_png", "legend", "agent_instruction") and (keep is None or k in keep)})
+    print("     asked:", [(p.split("&")[0], h.get("X-Glyphbridge-Target-Master")) for _m, p, h in LOG], "| legend:", list(r["legend"]))
+    return r
+# ha: a rectangle x 50..250, y 0..700, advance 300. Height 768 - 68 = 700 pixels for 700 units: 1 pixel a unit; x0 = 0, so x px = 34 + x, y px = 734 - y
+r = g72("g1 a rectangle", "ha", height=768); w, h, at = rgb(r["_png"])
+print("   size", w, h, "(predicted 300 + 68 = 368 x 768) | inside", at(184, 380), "(fill 222 222 226) | outside", at(360, 100), "(white) | on the left edge", at(84, 500), "(dark) | x-height", at(20, 234), "(metric, y 734 - 500) | the advance", at(334, 60), "(side blue)")
+print("   corners: node (50, 0)", at(84, 734), "node (250, 700)", at(284, 34), "(both corner blue)")
+print("   the figures near node 0.0:", sum(1 for x in range(91, 113) for y in range(715, 727) if at(x, y) == (0, 0, 0)), "black pixels (two 0 of 12 and a point of 1, each 2 x 2: predicted 25 x 4 = 100)")
+r = g72("g2 without nodes", "ha", height=768, nodes=False); w, h, at = rgb(r["_png"]); print("   node (50, 0):", at(84, 734) != (20, 90, 200), "| fill still:", at(184, 380))
+r = g72("g3 another glyph over it", "ha", with_glyph="hb", height=768); w, h, at = rgb(r["_png"])
+print("   hb's right edge at x 260 ->", at(294, 400), "(red) | hb adds no fill at x 257:", at(291, 420), "(white)")
+r = g72("g4 another master over it", "ha", with_master="Bold", height=768)
+print("   the first keeps its own master:", r["master"], "| the overlay:", r["laid_over_in_red"]["master"], "| target cleared:", srv._TARGET["name"], srv._TARGET["value"])
+g72("g5 the named master is not the current one", "ha", master="Bold", keep=("master", "current_master", "heights_note", "status"))
+g72("g5b a named master and another glyph: both on it", "ha", master="Bold", with_glyph="hb", keep=("master", "laid_over_in_red"))
+_FC72.update(metrics_master=None); g72("g5c whose heights they are is not known", "ha", keep=("heights_note",))
+_FC72.update(metrics_master="Regular", x_height=None); g72("g5d no x-height", "ha", keep=("heights_note",)); _FC72.update(x_height=500)
+for tag, a, k in (("over itself", ("ha",), {"with_glyph": "ha"}), ("over itself, master named twice", ("ha",), {"master": "Bold", "with_master": "Bold"}), ("over itself, known after the reads", ("ha",), {"with_master": "Regular"}),
+                  ("no name", (" ",), {}), ("name 5", (5,), {}), ("height 299", ("ha",), {"height": 299}), ("height true", ("ha",), {"height": True}), ("nodes 1", ("ha",), {"nodes": 1}),
+                  ("with_glyph empty", ("ha",), {"with_glyph": ""}), ("master empty", ("ha",), {"with_master": " "}), ("a composite on the older route", ("comp",), {}), ("empty", ("empty",), {}), ("no such glyph", ("nosuch",), {}),
+                  ("the overlay is not there", ("ha",), {"with_glyph": "nosuch", "with_master": "Bold"})):
+    g72("g6 " + tag, *a, **k)
+GLYPHS["line"] = modern("line", [(False, [(0, 400, "On"), (0, 0, "On"), (300, 0, "On"), (300, 400, "On")])], 400)   # a U: a fill would show between its sides
+r = g72("g7 only an open contour", "line", height=768, keep=("open_contours", "contours", "status")); w, h, at = rgb(r["_png"]); s72 = r["picture"]["pixels_per_unit"]
+print("   its inside is white:", at(34 + int(150 * s72), 34 + int(500 * s72)), "| the line at (300, 200):", at(34 + round(300 * s72), 34 + round(500 * s72)))
+r = g72("g8 quadratic, older view", "qo", keep=("status", "nodes")); w, h, at = rgb(r["_png"])
+r = g72("g8b quadratic, modern route", "mqo", keep=("status", "nodes")); print("   same picture as the older view gives, nodes left out (the two stand-ins differ in smooth):", srv.render_shape("mqo", nodes=False)["_png"] == srv.render_shape("qo", nodes=False)["_png"])
+r = g72("g9 unverified", "off", keep=("status", "status_reason"))
+GLYPHS["many"] = legacy("many", [(i, (i % 2) * 5, "Move" if i == 0 else "On", False) for i in range(601)] + [(600, 300, "On", False), (0, 300, "On", False)], 700)
+g72("g10 603 nodes", "many", keep=("nodes", "nodes_note", "numbers_left_out"))
+GLYPHS["tight"] = legacy("tight", [(i, 0, "Move" if i == 0 else "On", False) for i in range(60)] + [(59, 700, "On", False), (0, 700, "On", False)], 700)
+r = g72("g10b numbers without room", "tight", keep=("nodes",)); print("   left out:", r["numbers_left_out"]["count"], r["numbers_left_out"]["first"][:3], "| all counted:", 0 < r["numbers_left_out"]["count"] < 62)
+def get72b(path):
+    srv._FONT_CALLS.append(("Font A" if len(LOG) < 2 else "Font B", None, 2)); return fake_get72(path)
+srv._call_listener = get72b; g72("g11 the font changed between the reads", "ha", with_glyph="hb")
+def get72c(path):
+    r = fake_get72(path)
+    if path.startswith("/glyph/outline") and len(LOG) > 1: srv._MASTER_CALLS[-1]["master"] = "Bold"
+    return r
+srv._call_listener = get72c; g72("g11b FontLab's master changed between them", "ha", with_glyph="hb"); srv._call_listener = fake_get72
+_sh = srv._shape_contours({"component_count": 1}, {"source": "modern layer", "contours": [dict(index=i, closed=True, node_list=[{"x": x, "y": y, "kind": "On"} for x, y in ((0, 0), (9, 0), (9, 9))]) for i in range(3)],
+                          "elements": [{"contours": 2, "is_component": True, "component_glyph": "acute"}, {"contours": 1, "is_component": False}]})
+print("g12 whose contours:", [c["from"] for c in _sh])
+c = srv.render_glyph_shape("ha"); t72 = json.loads(c[0].text)
+print("g13 the tool:", [type(x).__name__ for x in c], "| first key:", list(t72)[0], "| nothing private left:", [k for k in t72 if k.startswith("_")], "| description under 4096:", len(srv.render_glyph_shape.__doc__) < 4096, "| placeholder left:", "MASTER_PARAM" in srv.render_glyph_shape.__doc__)
+# v0.174: align. ha: ink 50..250; hb: ink 60..260, advance 320; hc (below): left edge a curve whose control points reach x = 0, ink 25..225
+GLYPHS["hc"] = modern("hc", [(True, [(100, 0, "On"), (225, 0, "On"), (225, 700, "On"), (100, 700, "On"), (0, 467, "Curve"), (0, 233, "Curve")])], 280)
+r = g72("g14 left edges", "ha", with_glyph="hb", align="left", height=768, keep=("laid_over_in_red",)); w, h, at = rgb(r["_png"])
+print("   size", w, "(predicted x -10..310: 320 + 68 = 388) | on the shared left edge x 50:", at(94, 400), "(red) | the old place, x 60:", at(104, 400), "(fill) | hb's own x = 0 at -10:", at(34, 60), "(red) | x = 0:", at(44, 60), "(blue) | hb's advance at 310:", at(354, 60), "(red)")
+print("   legend:", r["legend"]["red"])
+r = g72("g14b centers, a curved left edge", "ha", with_glyph="hc", align="center", height=768, keep=("laid_over_in_red",))
+print("   predicted 150 - 125 = 25:", r["laid_over_in_red"]["moved_x"], "| left edge, predicted 50 - 25 = 25:", srv.render_shape("ha", with_glyph="hc", align="left")["laid_over_in_red"]["moved_x"])
+r = g72("g14c nothing to move", "ha", with_glyph="line", align="center", height=768, keep=("laid_over_in_red",)); print("   an open contour alone counts, predicted 150 - 150 = 0")
+GLYPHS["hd"] = modern("hd", [(True, [(80, 0, "On"), (380, 0, "On"), (380, 700, "On"), (80, 700, "On")]), (False, [(-90, 0, "On"), (-90, 50, "On")])], 400)
+for al in ("left", "center"): print("g14d", al, "a stray open contour does not count, predicted -30 / -80:", srv.render_shape("ha", with_glyph="hd", align=al)["laid_over_in_red"]["moved_x"])
+r = g72("g14e another master of the other glyph", "ha", with_glyph="hb", with_master="Bold", align="left", keep=("master", "laid_over_in_red"))
+r = g72("g14f x = 0 stays the default", "ha", with_glyph="hb", height=768, keep=("laid_over_in_red",)); print("   legend:", r["legend"]["red"])
+for tag, a, k in (("align alone", ("ha",), {"align": "left"}), ("two masters", ("ha",), {"with_master": "Bold", "align": "left"}), ("the same glyph on another master", ("ha",), {"with_glyph": "ha", "with_master": "Bold", "align": "center"}),
+                  ("align right", ("ha",), {"with_glyph": "hb", "align": "right"}), ("align empty", ("ha",), {"with_glyph": "hb", "align": ""}), ("align a list", ("ha",), {"with_glyph": "hb", "align": ["left"]})):
+    g72("g15 " + tag, *a, **k)
+c = srv.render_glyph_shape("ha", with_glyph="hb", align="left"); print("g16 the tool passes align on:", json.loads(c[0].text)["laid_over_in_red"].get("moved_x"), "| description under 4096:", len(srv.render_glyph_shape.__doc__) < 4096)
+srv._call_listener = _get72

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.319)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.321)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -242,6 +242,7 @@ Routes (GET unless marked POST):
                                 1,000 rows or about 1 s per request; next_start says where to go on (v0.304)
     /glyph/anchors?start=I      the same for each glyph's own anchors (name, x, y, expressions) and guides (name, x, y, angle,
                                 expression), with its state and component sources (v0.305)
+    /font/info     line spacing, designer, legal and version fields as Font Info shows them, from the font package (v0.321)
     /font/features?part=prefix | part=code&start=I
                                 the OpenType feature code of the font in front, as FontLab writes it: the shared code, or the features
                                 from the I-th on (tag, code), at most 400,000 characters or about 1 s per request (v0.309)
@@ -414,6 +415,10 @@ Routes (GET unless marked POST):
                           F: units_per_em, ascender, descender, cap_height, x_height, weight_class; read only, any number of
                           fonts open, 20 requests per listener run (v0.310); field=info_weight_class reads the weight class of
                           flPackage.info beside font.info's, alone and never part of all (v0.312)
+    /debug/tryfontinfo    stage=names: the names FontLab lists on flPackage.info and on the older font.info for line spacing, versions,
+                          designer and legal texts, no value read; field=F or field=F,G,...&go=yes: those values in the font package,
+                          flPackage.info and font.info side by side; a field is first read alone; read only, any number of fonts
+                          open, 80 requests per listener run (v0.320)
     /debug/trydialogtimeout  how=slot|python&seconds=3..50&go=yes: UI only, no font call: ONE test Yes/No dialog (default No)
                           with a single-shot QTimer owned by it, connected to the dialog's reject() slot (slot) or to a Python
                           function that calls reject() (python); elapsed time, result and clicked button; 10 per listener run (v0.201);
@@ -629,7 +634,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.319"
+VERSION = "0.321"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -20230,6 +20235,104 @@ def debug_try_font_metrics(field, go):
     return result
 
 
+# /debug/tryfontinfo (v0.320) - RESEARCH: which source holds the line spacing (hhea, OS/2) and the designer and legal texts of Font Info, at
+# once after an edit there? flPackage has lineGap_value, safeTop_value, safeBottom_value, versionMajor and versionMinor of its own (names
+# only, 3870); the rest can stand in flPackage.info or in the older font.info, and both kept an old weight class after an edit (3768). What
+# safeTop_value and safeBottom_value mean is not known. READ ONLY: one getattr per value, a callable is never called. stage=names reads
+# dir() of the two info objects; only a name listed there is ever read, first alone, then together with others.
+_TRYFONTINFO_MAX = 80
+_TRYFONTINFO = {"reads": 0, "alone": set()}
+_TRYFONTINFO_PACKAGE = {"lineGap_value", "safeTop_value", "safeBottom_value", "versionMajor", "versionMinor"}
+_TRYFONTINFO_STARTS = ("openTypeHhea", "openTypeOS2Typo", "openTypeOS2Win", "openTypeOS2Vendor", "openTypeOS2Type", "openTypeName", "version")
+_TRYFONTINFO_EXACT = {"copyright", "trademark"}
+
+
+def _font_info_names(info):
+    """(the names of an info object this probe may read, or None, "" or why not). dir() only: no value is read. Never raises."""
+    if info is None:
+        return None, "the object could not be reached"
+    try:
+        return sorted(n for n in dir(info) if isinstance(n, str) and (n in _TRYFONTINFO_EXACT or n.startswith(_TRYFONTINFO_STARTS))), ""
+    except Exception as exc:
+        return None, f"dir() failed ({type(exc).__name__}: {exc})"
+
+
+def _font_info_read(obj, attr, names):
+    """One value as plain text or a number; a list or tuple of whole numbers as a list; any other object by its type only."""
+    if names is None or attr not in names:
+        return "<no such name>"
+    try:
+        value = getattr(obj, attr)
+    except Exception as exc:
+        return f"<error: {type(exc).__name__}: {exc}>"
+    if isinstance(value, str):
+        return _plain_text(value)
+    if type(value) in (list, tuple) and len(value) <= 40 and all(type(v) is int for v in value):
+        return list(value)
+    if value is None or type(value) in (bool, int, float):
+        return value if type(value) is not float or value - value == 0 else f"<not finite: {value}>"
+    return "<callable, not called>" if callable(value) else f"<{type(value).__name__}>"
+
+
+def debug_try_font_info(stage, field, go):
+    """The names, or the values of the fields named, in the font package, flPackage.info and the older font.info. Changes nothing."""
+    result = {"stage": stage, "reads_so_far": _TRYFONTINFO["reads"], "max_reads": _TRYFONTINFO_MAX}
+    if stage not in ("names", "read"):
+        return dict(result, error="stage must be names or read")
+    fields = list(dict.fromkeys(f.strip() for f in str(field or "").split(",") if f.strip()))
+    if stage == "read" and not 1 <= len(fields) <= 40:
+        return dict(result, error="field must name 1 to 40 fields, separated by commas")
+    if stage == "read" and go != "yes":
+        return dict(result, error="this reads Font Info values never read before; add &go=yes to run it")
+    import sys as _sys
+    mod = _sys.modules.get("fontlab") or fl
+    font = _open_font()
+    if font is None:
+        return dict(result, open=False)
+    count = _REQUEST_FONT["count"]
+    if type(count) is not int:
+        return dict(result, refused=True, error="the number of open fonts is unknown")
+    if count == 1:
+        pkg, why = _trysync_target(mod)[1:]
+        matched_by = "only font"
+    else:
+        pkg, matched_by, why = _package_of_font(mod, font)
+    if pkg is None:
+        return dict(result, refused=True, error=f"this font's package could not be reached: {why}")
+    fid, (pid, _err) = _legacy_font_id(font), _package_fg_id(pkg, "the current package")
+    if fid is not None and pid is not None and fid != pid:
+        return dict(result, refused=True, font_id=fid, package_fgId=pid, error="the package belongs to another font; nothing was read")
+    pinfo, pwhy = _package_info(pkg)
+    try:
+        info = font.info
+    except Exception as exc:
+        return dict(result, refused=True, error=f"font.info could not be read ({type(exc).__name__}: {exc})")
+    new_names, new_why = _font_info_names(pinfo)
+    old_names, old_why = _font_info_names(info)
+    result.update(open=True, fonts_open=count, matched_by=matched_by, font_id=fid, package_fgId=pid,
+                  family=_font_text(pkg, "tfn"), master=_tryfont_plain(_pkg_get(pkg, "master")[0]))
+    if pinfo is None or new_why or old_why:
+        result["unreadable"] = "; ".join(w for w in (pwhy, new_why if pinfo is not None else "", old_why) if w)
+    if stage == "names":
+        return dict(result, package=sorted(_TRYFONTINFO_PACKAGE), package_info=new_names, older_view=old_names)
+    known = _TRYFONTINFO_PACKAGE | set(new_names or ()) | set(old_names or ())
+    strange = [f for f in fields if f not in known]
+    if strange:
+        return dict(result, refused=True, error="not among the names of stage=names: " + ", ".join(strange))
+    if len(fields) > 1 and not set(fields) <= _TRYFONTINFO["alone"]:
+        return dict(result, refused=True, error="read alone first, one per request: " + ", ".join(f for f in fields if f not in _TRYFONTINFO["alone"]))
+    if _TRYFONTINFO["reads"] >= _TRYFONTINFO_MAX:
+        return dict(result, refused=True, error="per-listener-run read limit reached")
+    _TRYFONTINFO["reads"] += 1  # counted before the reads under test
+    before = {a: _pkg_get(pkg, a)[0] for a in ("glyphsCount", "master")}
+    values = {f: {"package": _font_info_read(pkg, f, _TRYFONTINFO_PACKAGE), "package_info": _font_info_read(pinfo, f, new_names),
+                  "older_view": _font_info_read(info, f, old_names)} for f in fields}
+    after = {a: _pkg_get(pkg, a)[0] for a in ("glyphsCount", "master")}
+    _TRYFONTINFO["alone"].update(fields)
+    return dict(result, reads_so_far=_TRYFONTINFO["reads"], values=values,
+                side_effect_detected=None if None in before.values() or None in after.values() else before != after)
+
+
 _TRYADVANCEWIDTH_MAX = 10
 _TRYADVANCEWIDTH = {"calls": 0}
 
@@ -20585,6 +20688,63 @@ def get_font_features(part, start=0):
         size += len(text)
         i += 1
     return {"open": True, "tags": tags, "start": start, "rows": rows, "next_start": i if i < len(tags) else None}
+
+
+# GET /font/info (v0.321, the tool get_font_info; research FI 3882-3891): the fields of Font Info that follow an edit there at once, from the
+# font package and its info object. The older font.info is never used: it kept old typo and win values (3884) and has no hhea values. Whether
+# FontLab uses the hhea values depends on a switch nothing read shows (3890), so they are passed on as they are. READ ONLY.
+_INFO_NUMBERS = (("ascender", "", "ascender_value"), ("descender", "", "descender_value"), ("line_gap", "", "lineGap_value"),
+                 ("safe_top", "", "safeTop_value"), ("safe_bottom", "", "safeBottom_value"),
+                 ("typo_ascender", "info", "openTypeOS2TypoAscender"), ("typo_descender", "info", "openTypeOS2TypoDescender"),
+                 ("typo_line_gap", "info", "openTypeOS2TypoLineGap"), ("win_ascent", "info", "openTypeOS2WinAscent"),
+                 ("win_descent", "info", "openTypeOS2WinDescent"), ("hhea_ascender", "info", "openTypeHheaAscender"),
+                 ("hhea_descender", "info", "openTypeHheaDescender"), ("hhea_line_gap", "info", "openTypeHheaLineGap"),
+                 ("version_major", "", "versionMajor"), ("version_minor", "", "versionMinor"))
+_INFO_TEXTS = (("designer", "openTypeNameDesigner"), ("designer_url", "openTypeNameDesignerURL"), ("manufacturer", "openTypeNameManufacturer"),
+               ("vendor_id", "openTypeOS2VendorID"), ("vendor_url", "openTypeNameManufacturerURL"), ("description", "openTypeNameDescription"),
+               ("copyright", "copyright"), ("trademark", "trademark"), ("license", "openTypeNameLicense"), ("license_url", "openTypeNameLicenseURL"),
+               ("version_text", "openTypeNameVersion"))
+_INFO_TEXT_MAX = 200000      # characters of one text; the full length is given beside a cut one
+
+
+def get_font_info_fields():
+    """{"open", "numbers", "texts", "embedding", "errors", "master", "masters"}; a field that is not a plain value of its kind is null and
+    named in errors, and an empty text stays "" (FontLab gives None for one never set), so that neither is taken for the other."""
+    import sys as _sys
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    count = _REQUEST_FONT["count"]
+    if type(count) is not int or count < 1:
+        return {"open": True, "error": "the number of open fonts is unknown, so the font's package cannot be matched"}
+    mod = _sys.modules.get("fontlab") or fl
+    pkg, why = _trysync_target(mod)[1:] if count == 1 else _package_of_font(mod, font)[::2]
+    if pkg is None:
+        return {"open": True, "error": f"the font's package could not be reached: {why}"}
+    fid, (pid, _err) = _legacy_font_id(font), _package_fg_id(pkg, "the current package")
+    if fid is not None and pid is not None and fid != pid:
+        return {"open": True, "error": "FontLab's current package belongs to another font"}
+    info, why = _package_info(pkg)
+    numbers, texts, errors = {}, {}, {}
+    for name, where, attr in _INFO_NUMBERS:
+        value, shown = _metric_read(info if where else pkg, attr) if info is not None or not where else (None, why)
+        numbers[name] = value
+        if value is None:
+            errors[name] = f"{attr} gave {shown}" if info is not None or not where else why
+    for name, attr in _INFO_TEXTS:
+        value, err = _pkg_get(info, attr) if info is not None else (None, why)
+        texts[name] = value[:_INFO_TEXT_MAX] if type(value) is str else ("" if value is None and err is None else None)
+        if texts[name] is None:
+            errors[name] = err or f"{attr} is a {type(value).__name__}, not text"
+        elif len(value or "") > _INFO_TEXT_MAX:
+            texts[name + "_length"] = len(value)
+    bits, err = _pkg_get(info, "openTypeOS2Type") if info is not None else (None, why)
+    if err is not None or type(bits) not in (list, tuple) or any(type(b) is not int for b in bits):
+        bits, errors["embedding"] = None, err or f"openTypeOS2Type is a {type(bits).__name__}, not a list of whole numbers"
+    masters = _pkg_masters(pkg)[0]
+    return {"open": True, "numbers": numbers, "texts": texts, "embedding": None if bits is None else list(bits), "errors": errors,
+            "master": _plain_text(_pkg_get(pkg, "master")[0]) or None,
+            "masters": [_plain_text(m) for m in masters] if isinstance(masters, (list, tuple)) else None}
 
 
 # GET /glyph/anchors (v0.305, the tool get_anchors_and_guides): each glyph's own anchors and guides on the layer of the master in use, in the
@@ -25924,6 +26084,13 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/debug/tryfontinfo":      # v0.320: line spacing, designer and legal texts of Font Info (research, read only, gated)
+            try:
+                return _build_response(200, debug_try_font_info((query.get("stage") or ["read"])[0], (query.get("field") or [""])[0],
+                                                                (query.get("go") or [""])[0]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/debug/tryadvancewidth":
             names = query.get("name")
             if not names or not names[0].strip():
@@ -26380,6 +26547,12 @@ def _route(method, full_path, body=b""):
             try:
                 return _build_response(200, _font_portion(int(raw), _DRAWING_COLUMNS, lambda glyph, font: _drawing_row(glyph, font, every),
                                                           set(query["name"]) if query.get("name") else None))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/font/info":      # v0.321
+            try:
+                return _build_response(200, get_font_info_fields())
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -27062,7 +27235,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/font/intended-collisions": "intended collisions"}
 _ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/glyph/masters": "masters compared", "/glyph/drawing": "drawing check", "/font/features": "feature code", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
-              "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
+              "/font/current": "font info", "/font/info": "font credits", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",
               "/changes": "change log", "/font/intended-collisions": "intended collisions"}
 _ACT_SILENT = ("/health", "/version", "/shutdown", "/restart", STARTS_WITH_FONTLAB_ROUTE)   # v0.244: its change prints its own line

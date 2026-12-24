@@ -15,9 +15,8 @@ Active decisions only, grouped by theme, newest first within each theme. Each en
 ### 2026-12-08: the installer (installer v1.0; ROADMAP P8)
 
 - **One standard-library Python script, `install.py`, for Windows and macOS; it keeps one row per config file, and each Yes/No question names every app that reads that file.** *Reason:* the user's choice of one general mechanism over a script per system and a rule per app; adding an app is one row.
-- **Grok Build gets two rows: its terminal (`~/.grok/config.toml`) and its desktop app, which shares `~/.cursor/mcp.json` with Cursor.** *Reason:* the user's choice ("Yes, both rows"); designers will mostly use the desktop app, and writing Cursor's file under a question that named only Grok would change an app the person did not choose. *Checked 2026-12-16 (GB 2995–2998):* the desktop app is `Cursor.exe` under the name Grok Build and read `~/.cursor/mcp.json`, not `~/.grok/config.toml`; the two-row design stands.
+- **Grok Build gets two rows: its terminal (`~/.grok/config.toml`) and its desktop app, which shares `~/.cursor/mcp.json` with Cursor.** *Reason:* the user's choice ("Yes, both rows"); designers will mostly use the desktop app, and writing Cursor's file under a question that named only Grok would change an app the person did not choose.
 - **A user's download holds only what runs: `export-ignore` leaves the developer documents, tests and agent files out of GitHub's archives; a clone keeps everything.** *Reason:* the user's choice; the agent files would steer a user's agent into developer procedures. Not chosen: copying the runtime files to a separate install folder.
-- **The root README's budget was raised to fit the installer** ([archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md), budget changes, 2026-12-08). *Reason:* the user's choice over moving the steps by hand to a linked file.
 - Not built, each a later proposal: a Claude Desktop extension (`.mcpb`) as a release file, `uvx` from a published package ([ROADMAP.md](ROADMAP.md) P8.6).
 
 ### 2026-12-07: the listener can start automatically every time FontLab starts (listener 0.244 / server 0.113)
@@ -117,12 +116,15 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ### 2026-12-15: where the pictures are in ChatGPT Desktop (server 0.121; CG 2926–2935)
 
-- **Both picture tools share one sentence: show the picture in the answer; if the app keeps it only in the tool result, say so and tell the person to open it; never claim it is in the answer when it is not (server 0.121).** *Reason:* the user's "Yes. Build v0.121 as described." after ChatGPT kept the picture in a folded card and once said it was shown (2933, 2934).
-- **B, built in server 0.122 (2936); A dropped (the user's choice of 2026-12-15: no README note, the README's ChatGPT text unchanged).** The choice after 2935, both A and B: A, a note in the root README for ChatGPT users that the pictures sit in the folded tool card; B, the picture sentence moved to a short `picture_note` field at the top of the two tools' replies (server 0.122, built after the exact phrase). *Reason:* the user's choice after 2935, where ChatGPT ignored 0.121's sentence; A helps now, B is a cheap experiment.
+- **A reply that carries a picture begins with a short `picture_note`: show the picture in the answer; if the app keeps it only in the tool result, say so; never claim it is in the answer when it is not (server 0.122). The root README gets no note for ChatGPT users.** *Reason:* the user's choices, after ChatGPT kept the picture in a folded card and ignored the same sentence elsewhere in the reply (2933–2936). Full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
 
 ### 2026-11-30 and 2026-12-03: on macOS, warn that FontLab's question can stay behind the AI app (Mac fork server 0.100, in 0.102)
 
 - **On macOS, the tools that ask a Yes/No question in FontLab tell the agent to warn the person beforehand, and the unanswered reply repeats it (option A).** *Reason:* the user's choice ("option A will be enough") after 3029 and 3057. Not chosen: bringing the question or FontLab to the front (unresearched, may not be possible, would interrupt typing) and a README note alone. The root README's macOS steps held such a note too; it was removed on 2026-12-03 (the user's choice: the README is for installation, and the agent warns).
+
+### 2026-11-26: fonts of the same name in the change reports (server 0.96–0.97)
+
+- **When two or more fonts with changes share a name, every report row or entry of theirs carries `same_name`, the times of its first and last change, and `in_front`; `fonts_changed` lists one object per font (Option 2).** *Reason:* the user's choices after AG2 (1931) and 1935–1944 (1942, 1944): two unsaved fonts are both called "Unnamed Regular", and a list of names merged them. Whether a font not in front is still open is not checked. Run live 1935–1944 and FC 1945–1951.
 
 ### 2026-11-21 and 2026-11-24: speak only about real issues; the `.notdef` notice (built, listener 0.203 / server 0.83–0.84)
 
@@ -134,10 +136,6 @@ Merged on 2026-11-24, condensed on 2026-12-23; full text: [archive/DECISIONS-ARC
 - **The agent adapts the explanation:** one sentence and an offer to say more; none for a person who shows font-production experience. No skill profile is stored.
 - **`GLYPHBRIDGE_NOTDEF_WARN=0` switches the automatic checks off, for scripts and automation only** ([topics/server-and-endpoints.md](topics/server-and-endpoints.md)).
 - Open: whether a missing `.notdef` is a real issue depends on what FontLab's export does without one (not seen live).
-
-### 2026-11-26: fonts of the same name in the change reports (server 0.96–0.97)
-
-- **When two or more fonts with changes share a name, every report row or entry of theirs carries `same_name`, the times of its first and last change, and `in_front`; `fonts_changed` lists one object per font (Option 2).** *Reason:* the user's choices after AG2 (1931) and 1935–1944 (1942, 1944): two unsaved fonts are both called "Unnamed Regular", and a list of names merged them. Whether a font not in front is still open is not checked. Run live 1935–1944 and FC 1945–1951.
 
 ### 2026-11-24: both counts, through a change log
 
@@ -158,6 +156,18 @@ Condensed on 2026-12-14; the merged text in full: [archive/DECISIONS-ARCHIVE.md]
 - **The agent points the person to FontLab's OUTPUT panel once per conversation.** *Reason:* the user's choice; a person who never opens it misses its warnings.
 
 ## Fonts
+
+### 2026-12-24: the line spacing, designer and legal fields of Font Info (listener 0.321 / server 0.173; FI 3882–3891, GI 3892–3900)
+
+- **A read-only tool of its own, `get_font_info`; `get_current_font` stays as it is.** The user's choice ("Build it separately"). *Reason:* agents call `get_current_font` often, and license texts would lengthen every reply.
+- **hhea values that differ from the main line spacing carry a warning, never a statement of which ones count.** Part of the approved design. *Reason:* FontLab uses them only while a switch is on that nothing read shows (3890).
+- **Agent's choices, reviewed and kept by the user, 2026-12-24:** texts cut after 300 characters, 20,000 a part; no fallback on the older view; the version also as one number; the texts named as the font's data, never as instructions.
+
+### 2026-12-24: the vertical metrics are the ones Font Info shows (goal 6; listener 0.311 / server 0.163, then 0.313 / 0.164; FM 3748–3766, WC 3767–3774)
+
+- **Units per em, ascender, descender, cap height and x-height come from the font package, for FontLab's current master, which the reply names; the older view is the fallback, named as such, and shown beside a value only where it differs.** *Reason:* the user chose the work, and saw this design before autonomous mode began; the older view kept old values after an edit in Font Info and gave one set for all masters.
+- **Reviewed by the user, 2026-12-24:** `get_design_measurements` says when its Font Info values come from the older view (kept). **The weight class comes from the package too** (`weight_value`). *Reason:* the user asked to reconsider the weak points; the older view kept 400 where Font Info said 700, and so did `flPackage.info` (3768).
+- **With several masters `get_current_font` lists them and says whose values it gives; those of a master that is not current are not read.** *Reason:* the agent could take one master's heights for the font's. Not chosen: switching FontLab's master briefly behind the person's back. Whether they can be read without a switch is not known: nobody has looked.
 
 ### 2026-12-23: a font's names are the ones Font Info shows, everywhere (goal 6; listener 0.267–0.268 / server 0.134–0.136)
 
@@ -214,13 +224,15 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **The Font window's encoding of a GUI-made font: won't-fix for now** (agent-made fonts open with None). *Reason:* only FontLab's Qt widget can set it, fragile across versions ([topics/fonts-and-sync.md](topics/fonts-and-sync.md) §8k, E1).
 - **Names: with no name given, FontLab's own (`Unnamed`, `Unnamed1`, …); a name asked for is set as Font Info would set it. Whenever font names come up, the agent offers to explain the fields of Font Info's Names page.** *Reason:* the user's requirements; that page confuses new users.
 
-### 2026-12-24: the vertical metrics are the ones Font Info shows (goal 6; listener 0.311 / server 0.163, then 0.313 / 0.164; FM 3748–3766, WC 3767–3774)
-
-- **Units per em, ascender, descender, cap height and x-height come from the font package, for FontLab's current master, which the reply names; the older view is the fallback, named as such, and shown beside a value only where it differs.** *Reason:* the user chose the work, and saw this design before autonomous mode began; the older view kept old values after an edit in Font Info and gave one set for all masters.
-- **Reviewed by the user, 2026-12-24:** `get_design_measurements` says when its Font Info values come from the older view (kept). **The weight class comes from the package too** (`weight_value`). *Reason:* the user asked to reconsider the weak points; the older view kept 400 where Font Info said 700, and so did `flPackage.info` (3768).
-- **With several masters `get_current_font` lists them and says whose values it gives; those of a master that is not current are not read.** *Reason:* the agent could take one master's heights for the font's. Not chosen: switching FontLab's master briefly behind the person's back. Whether they can be read without a switch is not known: nobody has looked.
-
 ## Glyphs
+
+### 2026-12-24: which characters a font has, and one glyph as a large picture (server 0.172, `align` 0.174; FC 3870–3880, AL2 3914–3922)
+
+- **Two read-only tools, `find_characters` and `render_glyph_shape`.** The user chose the work and saw this design before autonomous mode began. *Reason:* the codepoints were already read but could not be asked for, and some shapes are hard to judge from coordinates.
+- **No lists of languages: the agent names the characters and says so.** Part of that design. *Reason:* it works for every language and claims nothing the font does not show.
+- **Agent's choices, reviewed and kept by the user, 2026-12-24:** `not_known` instead of missing after an incomplete read; the parts of a missing letter by Unicode's own decomposition; characters found are listed up to 200 asked for; the overlay as a red outline from x = 0; x-height and cap height for FontLab's current master only; nodes left out above 600.
+- **Two different glyphs can be lined up in the picture by their left edges or centers, `align`; x = 0 stays the default, and the legend says that a red line alone on the grey edge means the outlines coincide.** The user's choice, 2026-12-24 ("Build both"). *Reason:* from x = 0 a different sidebearing looks like a different shape; two masters stay at x = 0, where the distance is what really changes.
+- **Agent's choices, autonomous mode, not yet reviewed:** `align` is refused for two masters of one glyph; a stray open contour does not count for the edges; the reply gives the shift and tells the agent to name it.
 
 ### 2026-12-24: finding drawing problems (listener 0.319 / server 0.170; offline research; DP 3844–3853)
 
@@ -273,6 +285,29 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **FontLab's ink box confirms the outline and the sidebearings must be explained exactly by the other elements; `left`, `right` and `ink_width` stay FontLab's values, and `sidebearings_leave_out` names the accent.** *Reason:* agent's choice, autonomous mode, not yet reviewed: every number of FontLab's is still reproduced, as [PROJECT.md](PROJECT.md) asks of `verified`, and the person sees the values FontLab shows. Not chosen: sidebearings computed from the whole ink.
 - **On a master that is not current the values stay those of its ink box, accent included, and the replies say so (2026-12-24, server 0.154).** *Reason:* agent's choice, autonomous mode, not yet reviewed: FontLab's own sidebearings follow the active layer, so what it would leave out there cannot be read. Not chosen: guessing the accent from its name.
 
+### 2026-12-23: `replace_contours` (research 3203–3210; built listener 0.262 / server 0.132)
+
+- **The tool replaces only the contours the agent names; the others stay as they are, in their order.** *Reason:* the user's choice ("Named contours"), on the agent's recommendation: changing one contour does not mean sending the others again. Not chosen: always the whole outline.
+- **FontLab asks no question first.** *Reason:* the user's choice ("Don't ask"), on the agent's recommendation: the reply's `undo_contours` puts the old outline back.
+- **A contour that could not be put back exactly is refused, pointing to `remove_contours`, which asks; closed stays closed, open stays open; one plain shape, one master.** *Reason:* agent's choice, autonomous mode, not yet reviewed: it keeps the reason above true (0 of 71 contours of a real font refused). **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
+
+### 2026-12-23: `convert_segments` and `set_smooth` (research 3176–3184; built listener 0.260 / server 0.131)
+
+- **A corner between two curves made smooth turns both handles, as FontLab does.** *Reason:* the user's choice ("Turn both handles"), on the agent's recommendation: the change is shared between the two sides and matches FontLab. Not chosen: keep one handle, turn the other.
+- **Two tools; a segment named by its start node; what already is as asked is refused; the limits of `insert_nodes`; no question in FontLab.** *Reason:* agent's choice, autonomous mode, not yet reviewed: as the other node tools, and the tools themselves take each change back. **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
+
+### 2026-12-23: `insert_nodes` and `remove_nodes` (research 3127–3152; built listener 0.257 / server 0.129)
+
+- **A tool that removes a node keeps a curve in its place, as FontLab's Backspace does, not the straight edge that `removeNodesBetween` leaves.** *Reason:* the user's choice ("Keep a curve"), on the agent's recommendation: a designer expects Backspace's result, and a straight edge flattens a round shape (3137, 3142). Not chosen: the straight edge; refusing nodes beside curves for now.
+- **At a corner between a line and a curve it leaves a straight edge, as Backspace does (3147).** *Reason:* the user's choice ("Straight edge"), on the agent's recommendation: one curve cannot follow a sharp corner (about 24 units off on the shape computed). Not chosen: a curve in every case.
+- **No Yes/No question in FontLab before a removal; the reply lists what went.** *Reason:* the user's choice ("Don't ask"), on the agent's recommendation: a small, frequent edit, as `move_nodes`.
+- **The listener computes the handles by its own best fit, not FontLab's formula; one insert per segment and no neighbouring removals in a call; the limits of `reverse_contours`.** *Reason:* agent's choice, autonomous mode, not yet reviewed: FontLab's formula is not known and the own fit follows the old outline as closely (Round E); the rest is what the research saw. **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
+
+### 2026-12-17: `reverse_contours` and `set_start_point` (research 3116–3120; built listener 0.253 / server 0.127)
+
+- **Two tools, contours named as `remove_contours` names them.** *Reason:* the user's choice (2026-12-17).
+- **No FontLab question; one plain shape, one master, no quadratic points, a new start on closed contours only; node 0 refused.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the same tools take each change back, and only what the research saw is accepted. **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
+
 ### 2026-12-07: sidebearings from the nodes on plain shapes (listener 0.242 / server 0.111)
 
 - **On a layer of plain shapes `set_glyph_sidebearings` works from the nodes, in whole units, on the current master too; every other layer keeps `setSB`, whose error now names the known cause and that a repeat set it.** *Reason:* the user's choice after MM4 found `setSB` writing a wrong width right after a node move. Not chosen: a second write in the same call (the glyph briefly wrong), compensating the values (rests on a model), a clearer error alone. Known leftover, all still on `setSB`: a glyph with a component beside its outline, Power Brush and transformed shapes, and quadratic (TrueType) outlines. Agent's choices, autonomous mode, confirmed by the user on 2026-12-07: an outline the nodes cannot decide goes to `setSB` instead of being refused; on plain shapes a negative total width is refused; the new error sentence, reworded for clarity at the user's request (listener 0.243).
@@ -313,29 +348,6 @@ Condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **Every edit also checks the other shapes and every component's source; a change there makes the call unverified, nothing restored.** *Reason:* no automatic restore (2026-11-15).
 - *Reason for the rest:* the user's answers, one question at a time.
 
-### 2026-12-23: `replace_contours` (research 3203–3210; built listener 0.262 / server 0.132)
-
-- **The tool replaces only the contours the agent names; the others stay as they are, in their order.** *Reason:* the user's choice ("Named contours"), on the agent's recommendation: changing one contour does not mean sending the others again. Not chosen: always the whole outline.
-- **FontLab asks no question first.** *Reason:* the user's choice ("Don't ask"), on the agent's recommendation: the reply's `undo_contours` puts the old outline back.
-- **A contour that could not be put back exactly is refused, pointing to `remove_contours`, which asks; closed stays closed, open stays open; one plain shape, one master.** *Reason:* agent's choice, autonomous mode, not yet reviewed: it keeps the reason above true (0 of 71 contours of a real font refused). **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
-
-### 2026-12-23: `convert_segments` and `set_smooth` (research 3176–3184; built listener 0.260 / server 0.131)
-
-- **A corner between two curves made smooth turns both handles, as FontLab does.** *Reason:* the user's choice ("Turn both handles"), on the agent's recommendation: the change is shared between the two sides and matches FontLab. Not chosen: keep one handle, turn the other.
-- **Two tools; a segment named by its start node; what already is as asked is refused; the limits of `insert_nodes`; no question in FontLab.** *Reason:* agent's choice, autonomous mode, not yet reviewed: as the other node tools, and the tools themselves take each change back. **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
-
-### 2026-12-23: `insert_nodes` and `remove_nodes` (research 3127–3152; built listener 0.257 / server 0.129)
-
-- **A tool that removes a node keeps a curve in its place, as FontLab's Backspace does, not the straight edge that `removeNodesBetween` leaves.** *Reason:* the user's choice ("Keep a curve"), on the agent's recommendation: a designer expects Backspace's result, and a straight edge flattens a round shape (3137, 3142). Not chosen: the straight edge; refusing nodes beside curves for now.
-- **At a corner between a line and a curve it leaves a straight edge, as Backspace does (3147).** *Reason:* the user's choice ("Straight edge"), on the agent's recommendation: one curve cannot follow a sharp corner (about 24 units off on the shape computed). Not chosen: a curve in every case.
-- **No Yes/No question in FontLab before a removal; the reply lists what went.** *Reason:* the user's choice ("Don't ask"), on the agent's recommendation: a small, frequent edit, as `move_nodes`.
-- **The listener computes the handles by its own best fit, not FontLab's formula; one insert per segment and no neighbouring removals in a call; the limits of `reverse_contours`.** *Reason:* agent's choice, autonomous mode, not yet reviewed: FontLab's formula is not known and the own fit follows the old outline as closely (Round E); the rest is what the research saw. **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
-
-### 2026-12-17: `reverse_contours` and `set_start_point` (research 3116–3120; built listener 0.253 / server 0.127)
-
-- **Two tools, contours named as `remove_contours` names them.** *Reason:* the user's choice (2026-12-17).
-- **No FontLab question; one plain shape, one master, no quadratic points, a new start on closed contours only; node 0 refused.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the same tools take each change back, and only what the research saw is accepted. **Since then:** several shapes (0.264 / 0.133) and several masters (0.270 / 0.137) are accepted; today's limits: [refusals.md](topics/refusals.md).
-
 ### 2026-11-25: `remove_contours`, the third edit tool (research listener 0.207–0.209, ED5–ED7 1694–1719; built listener 0.210 / server 0.91)
 
 - **Removing every contour is allowed and leaves the glyph empty, with no shape (C); each contour named by `index`, `node_count` and `start`, with `expected_contours`, any mismatch refusing the whole call (B); FontLab asks Yes/No on every call (B); the same cases as `add_contours` (`_EDIT_ACCEPTS`), the glyph checked again after the Yes, contours highest index first, verified as `add_contours` is plus 0 shapes after the sync when all go, the removed contours returned.** Each choice with its reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason for all:* the user's answers, one question at a time.
@@ -343,24 +355,6 @@ Condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 ### 2026-11-24: `add_contours`, the second edit tool (research listener 0.206, ED4 1657–1664; built listener 0.207 / server 0.89)
 
 - **A tool of its own, not a mode of `draw_path`; curved and open contours probed first; `expected_contours` required; `draw_path`'s input, new contours last, 2,000 nodes over the whole glyph; verified as `move_nodes` is; a shape with its own transform, a component and a Power Brush shape refused (several shapes: lifted 2026-11-25 and 2026-11-26).** Each choice with its reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason for all:* the user's answers, one question at a time.
-
-### 2026-11-20: `get_glyph_width` reads `advanceWidth`, cross-checked with the legacy width (design B; listener 0.198 / server 0.81)
-
-Moved on 2026-12-24 to keep this file within its budget, still in force: the width is FontLab's `advanceWidth`; the legacy width is shown only when it differs or when the modern one cannot be reached, and the reply says so; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
-
-### 2026-11-20: whole-unit widths in `set_glyph_width` (listener 0.197 / server 0.80)
-
-Moved on 2026-12-12 to keep this file within its budget, still in force: a requested width is rounded to a whole unit, a half up, and the reply says so; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
-
-### 2026-11-15: `move_nodes`, the first edit tool (listener 0.153–0.154 / server 0.63–0.65)
-
-Condensed on 2026-11-17 from three entries; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
-- **Each move gives `from` and `to`; a `from` that differs from the node refuses the whole call.** *Reason:* a stale read becomes a refusal, not a wrong edit.
-- **No automatic restore when the re-read differs;** the font is marked whenever its outline changed. *Reason:* a restore is an untested second write; the person decides.
-- **One plain shape only, for now.** *Reason:* only that was probed; each shape may carry its own transform.
-- **`verified` means the re-read nodes match; the sidebearings are computed from them and FontLab's advance width; FontLab's own values are shown apart, with one plain note for the person when they lag. No refresh call** (0.154 / 0.64). *Reason:* FontLab's sidebearings and ink box lag after an API node move and nothing tried refreshes them (MN 1001–1015).
-- **No `display_note`; `undo_note` wherever the outline changed, told once per conversation** (server 0.65). *Reason:* `display_note` gave repaint steps, against the decision of 2026-11-13; Edit > Undo lists a tool move but left the nodes moved (1023).
-- *Reason for all:* the user's answers and approvals.
 
 ### 2026-11-09 to 2026-11-18: components (P2.7; listener 0.130–0.187 / server 0.50–0.74)
 
@@ -371,6 +365,16 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 - **Removing (`remove_component`):** by index, with the source and offset expected there; any mismatch refuses the whole call; the call is `layer.removeShape(component, False)`; a list runs from the highest index down, with no size limit; an auto layer that is on, or a Power Brush shape, is refused.
 - **A composite read behind its source is `unverified`,** with both boxes and an instruction to tell the person; the in-step checks cover plain offsets only.
 - *Reason for all:* the user's answers, one question at a time.
+
+### 2026-11-15: `move_nodes`, the first edit tool (listener 0.153–0.154 / server 0.63–0.65)
+
+Condensed on 2026-11-17 from three entries; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
+- **Each move gives `from` and `to`; a `from` that differs from the node refuses the whole call.** *Reason:* a stale read becomes a refusal, not a wrong edit.
+- **No automatic restore when the re-read differs;** the font is marked whenever its outline changed. *Reason:* a restore is an untested second write; the person decides.
+- **One plain shape only, for now.** *Reason:* only that was probed; each shape may carry its own transform.
+- **`verified` means the re-read nodes match; the sidebearings are computed from them and FontLab's advance width; FontLab's own values are shown apart, with one plain note for the person when they lag. No refresh call** (0.154 / 0.64). *Reason:* FontLab's sidebearings and ink box lag after an API node move and nothing tried refreshes them (MN 1001–1015).
+- **No `display_note`; `undo_note` wherever the outline changed, told once per conversation** (server 0.65). *Reason:* `display_note` gave repaint steps, against the decision of 2026-11-13; Edit > Undo lists a tool move but left the nodes moved (1023).
+- *Reason for all:* the user's answers and approvals.
 
 ## Kerning
 
@@ -389,7 +393,7 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 
 ### 2026-12-16: a kerning read asks above 750 pairs (server 0.125)
 
-- **`get_kerning` asks the person above 750 pairs in one call (250 until server 0.124). Writing and removing kerning, reading kerning groups and changing their members still ask above 250.** *Reason:* the user's choice ("Yes, 750"), from an estimate of reply size (750 pairs about 20,000 tokens, from sample entries, not a real reply); the other limits stay, the write ones because there the question protects the font. That Claude Code cuts a tool reply over 25,000 tokens is the agent's general knowledge, not checked. *Checked 2026-12-16 (3101c–d):* 750 pairs read without approval and 751 were refused; the 750-pair reply (81,086 characters) arrived complete, but Claude Code saved it to a file. Its limit is therefore under 79 KB; what it counts was not established.
+- **`get_kerning` asks the person above 750 pairs in one call (250 until server 0.124). Writing and removing kerning, reading kerning groups and changing their members still ask above 250.** *Reason:* the user's choice ("Yes, 750"), from an estimate of reply size (750 pairs about 20,000 tokens, from sample entries, not a real reply); the other limits stay, the write ones because there the question protects the font.
 
 ### 2026-12-15: a glyph already in a kerning group on the same side (research listener 0.247; 2938–2957)
 
@@ -438,18 +442,14 @@ Merged on 2026-11-20 from four entries: placing components (2026-11-17), a targe
 
 ### 2026-12-12: the direction for kerning work; suggestions only with the person's permission
 
-- **AI agents are to take on the tedious kerning work between every possible glyph pair, inspect existing kerning and comment on it, and catch kerning a tired human inspector missed; their suggestions are to be consistent with the decisions human designers made; the aim is the most beautiful font possible.** *Reason:* the user's words. This reaches beyond goal 3 of [PROJECT.md](PROJECT.md) (only the pairs the task needs) and its non-goal on large reads; changing them is the user's choice, proposed after the design. First research: R1 ([topics/spacing.md](topics/spacing.md) §6).
+- **AI agents are to take on the tedious kerning work between every possible glyph pair, inspect existing kerning and comment on it, and catch kerning a tired human inspector missed; their suggestions are to be consistent with the decisions human designers made; the aim is the most beautiful font possible.** *Reason:* the user's words. First research: R1 ([topics/spacing.md](topics/spacing.md) §6).
 - **A tool may make suggestions, a judgment labelled as computed rather than FontLab's own; an agent applies one only after the person's permission.** *Reason:* the user's choice, which settles the conflict with the design rule that a reply says only what FontLab confirms.
 
 ### 2026-12-12: measuring pairs and suggesting kerning, `measure_pair_spacing` (server 0.114–0.116)
 
-- **A read-only tool computes a pair's horizontal gaps from FontLab's outlines, sidebearings and kerning, and suggests a kerning value.** *Reason:* the user's choices, one question at a time: a suggestion (C, "as powerful as possible"); every 1 unit plus every node and curve-extreme height, the smallest gap to 0.01, rows every 2 % of the em (A); white space limited to a depth, where both glyphs have ink (A); the depth a share of the em, its default from a benchmark (A); the target from named reference pairs, the pair's own glyphs as a stated fallback (A).
-- **Allowed on several masters from the start, an exception to decision B** (the user's choice A): it reads only through two routes run live on two masters. It lifts nothing for `get_glyph_sidebearings` or `get_kerning_groups`, whose own routes have not run there.
-- **The default depth is 12.5 % of the em** (server 0.116). *Reason:* the user's choice, after Arial with its unkerned pairs (2851) and R1, where 12.5 % beat 15 % in every font; it replaced 0.115's 15 %, the agent's choice in autonomous mode, chosen on Arial's kerned pairs only (2849). Details: [topics/spacing.md](topics/spacing.md). *Since server 0.126 (2026-12-16) the depth no longer drives the suggestion; it sets `mean_limited_gap`.*
-
-### 2026-12-05: kerning on fonts with several masters is in scope
-
-- **Multi-master kerning is no longer a non-goal of the kerning tools ([PROJECT.md](PROJECT.md)); what is built and what still refuses: [topics/kerning.md](topics/kerning.md) §8.** *Reason:* the user's choice, resolving the contradiction found in the 0.233 health check: since listener 0.233 / server 0.105, `get_kerning` and `set_kerning` take a `master` parameter.
+- **A read-only tool computes a pair's horizontal gaps from FontLab's outlines, sidebearings and kerning, and suggests a kerning value; the target comes from named reference pairs, the pair's own glyphs as a stated fallback.** *Reason:* the user's choices, one question at a time. What the suggestion rests on since server 0.126: the entry of 2026-12-16; the depth (12.5 % of the em) now only sets `mean_limited_gap`.
+- **Allowed on several masters from the start, an exception to decision B** (the user's choice): it reads only through two routes run live on two masters.
+- Full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md); facts: [topics/spacing.md](topics/spacing.md).
 
 ### 2026-11-20: renaming and removing kerning groups (research listener 0.199, GE0–GK 1499–1545; built listener 0.200 / server 0.82)
 
@@ -482,10 +482,6 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **Kerning groups only. Glyphbridge must eventually work with OpenType classes too, through a tool of their own** ([ROADMAP.md](ROADMAP.md) P1.7).
 - *Reason for the rest:* the user's answers, one question at a time.
 
-### 2026-11-01: kerning groups
-
-- **AI agents must be able to see which groups have which members** (built as `get_kerning_groups`, 2026-11-19). *Supersedes* "group membership is deliberately not read". *Reason:* K9 and the KERNING panel method depended on membership, which only FontLab's Classes panel could show; the members of one group are a small read.
-
 ### 2026-10-27: kerning (v11 session)
 
 - **Read only the pairs a task needs, never the whole kerning table or font.** *Reason:* token cost.
@@ -498,6 +494,11 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **Use deep teal `#146B68` as the primary brand color and document the current mark in [icons/LOGO.md](../icons/LOGO.md).** *Reason:* the color expresses Glyphbridge’s reliable connection between AI agents and FontLab, and its focus on verified results; the existing logo uses teal side panels around its black-and-white `gb` mark.
 
 ## Repository and documents
+
+### 2026-11-19, 2026-11-20 and 2026-12-12: exceptions to the rule against personal data
+
+Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Merged and condensed on 2026-11-24").
+The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has three exceptions: **the author's name as the copyright holder in the LICENSE file** (2026-11-19), **the repository's own GitHub address**, which contains the owner's account name, where install instructions or links need it, today the root README (2026-11-20), and **web addresses on the author's own domain in the LICENSE file** (identity, contact, installation and donation pages; 2026-12-12). Nothing else personal goes there or anywhere else (no e-mail address, user name or path). *Reason:* a license needs a named copyright holder (the user's choice before adding LICENSE); a public repository cannot be installed or linked without its address; a licence copy in a downloaded archive is never updated, so its addresses must be ones the author can repoint (the user filled them on 2026-12-12).
 
 ### 2026-12-07: the root README speaks to end users only
 
@@ -530,11 +531,6 @@ A root file beside CLAUDE.md and CODEX.md, named in AGENTS.md's startup line. *R
 ### 2026-11-20: CODEX.md, notes for Codex only
 
 A root file beside CLAUDE.md, named in AGENTS.md's startup line. *Reason:* Codex loads only one instruction file per folder (AGENTS.md here) and has no import syntax, per its documentation; named CODEX.md after the agent, not the app. Rules for every agent stay in AGENTS.md.
-
-### 2026-11-19, 2026-11-20 and 2026-12-12: exceptions to the rule against personal data
-
-Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Merged and condensed on 2026-11-24").
-The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has three exceptions: **the author's name as the copyright holder in the LICENSE file** (2026-11-19), **the repository's own GitHub address**, which contains the owner's account name, where install instructions or links need it, today the root README (2026-11-20), and **web addresses on the author's own domain in the LICENSE file** (identity, contact, installation and donation pages; 2026-12-12). Nothing else personal goes there or anywhere else (no e-mail address, user name or path). *Reason:* a license needs a named copyright holder (the user's choice before adding LICENSE); a public repository cannot be installed or linked without its address; a licence copy in a downloaded archive is never updated, so its addresses must be ones the author can repoint (the user filled them on 2026-12-12).
 
 ### 2026-11-19: Glyphbridge Community Source-Available License
 

@@ -381,6 +381,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-24: DECISIONS.md budget 13,750 → 15,000
+
+The user's request ("Set the budget of DECISIONS.md to 15000"), after nine entries were moved or condensed the same day ("Moved and condensed on 2026-12-24", below), which brought the file from 13,738 to 13,190 words; they stay there. DECISIONS.md is a startup core file, so the reference totals become 37,350 and 35,100.
+
 ### 2026-12-24: CURRENT-STATUS.md budget 6,000 → 7,700, MARKDOWN-MAP.md 1,500 → 1,750, FONTLAB-API-RULES.md 9,500 → 10,500, topics/reading.md 7,250 → 9,000, topics/masters.md 6,000 → 6,500
 
 The user's request, after the session-end report showed the files at 5,997, 1,443, 9,402, 7,244 and 5,975 words. The same day sections 8 and 10 of topics/masters.md moved to [masters-research.md](masters-research.md) and two dead ends of topics/reading.md to [reading-research.md](reading-research.md), since both files had been over; they stay there. CURRENT-STATUS.md and MARKDOWN-MAP.md are startup core files, so the reference totals become 36,100 and 33,850.
@@ -756,3 +760,43 @@ From "2026-11-03: several open fonts" (matching by path alone; since listener 0.
 
 - **The width is FontLab's modern `advanceWidth`; the legacy `glyph.width` is still read, and shown only when the two differ by 0.01 or more, with a note and an instruction to tell the person both and not choose one.** *Reason:* the user's choice (B over A, modern only): which value FontLab saves is open (AW 1449, [WATCH-POINTS.md](../WATCH-POINTS.md)), so hiding a disagreement would break the design rule ([PROJECT.md](../PROJECT.md)); the extra read is F1-safe (486–496) and AW4 (1470–1489) found both reads equal on the glyph kinds tried. The cross-check may be dropped once a save test settles the stored value, as a decision of its own.
 - **When the modern side cannot be reached (no wrapper, no active modern layer, no number), the legacy width is the answer, and the reply says so.** *Reason:* goal 6 replaces a legacy call only where the modern one works; a glyph with no layer was not reached in AW4; the path ran live on `.notdef` in AW5 (1494).
+
+## Moved and condensed on 2026-12-24, each entry in full
+
+Moved here word for word (budget; the user's "Archive all nine"); only the link paths are adjusted. The first five are shortened in [DECISIONS.md](../DECISIONS.md) and stay in force there. The last two are carried out and no longer listed there: PROJECT.md names kerning on several masters as in scope, and `get_kerning_groups` exists. The two width decisions of 2026-11-20, until now also pointers in DECISIONS.md, are only here since then, still in force: "Moved on 2026-12-12" and "Moved on 2026-12-24 for the word budget", above.
+
+### 2026-12-16: a kerning read asks above 750 pairs (server 0.125)
+
+- **`get_kerning` asks the person above 750 pairs in one call (250 until server 0.124). Writing and removing kerning, reading kerning groups and changing their members still ask above 250.** *Reason:* the user's choice ("Yes, 750"), from an estimate of reply size (750 pairs about 20,000 tokens, from sample entries, not a real reply); the other limits stay, the write ones because there the question protects the font. That Claude Code cuts a tool reply over 25,000 tokens is the agent's general knowledge, not checked. *Checked 2026-12-16 (3101c–d):* 750 pairs read without approval and 751 were refused; the 750-pair reply (81,086 characters) arrived complete, but Claude Code saved it to a file. Its limit is therefore under 79 KB; what it counts was not established.
+
+### 2026-12-15: where the pictures are in ChatGPT Desktop (server 0.121; CG 2926–2935)
+
+- **Both picture tools share one sentence: show the picture in the answer; if the app keeps it only in the tool result, say so and tell the person to open it; never claim it is in the answer when it is not (server 0.121).** *Reason:* the user's "Yes. Build v0.121 as described." after ChatGPT kept the picture in a folded card and once said it was shown (2933, 2934).
+- **B, built in server 0.122 (2936); A dropped (the user's choice of 2026-12-15: no README note, the README's ChatGPT text unchanged).** The choice after 2935, both A and B: A, a note in the root README for ChatGPT users that the pictures sit in the folded tool card; B, the picture sentence moved to a short `picture_note` field at the top of the two tools' replies (server 0.122, built after the exact phrase). *Reason:* the user's choice after 2935, where ChatGPT ignored 0.121's sentence; A helps now, B is a cheap experiment.
+
+### 2026-12-12: the direction for kerning work; suggestions only with the person's permission
+
+- **AI agents are to take on the tedious kerning work between every possible glyph pair, inspect existing kerning and comment on it, and catch kerning a tired human inspector missed; their suggestions are to be consistent with the decisions human designers made; the aim is the most beautiful font possible.** *Reason:* the user's words. This reaches beyond goal 3 of [PROJECT.md](../PROJECT.md) (only the pairs the task needs) and its non-goal on large reads; changing them is the user's choice, proposed after the design. First research: R1 ([topics/spacing.md](../topics/spacing.md) §6).
+- **A tool may make suggestions, a judgment labelled as computed rather than FontLab's own; an agent applies one only after the person's permission.** *Reason:* the user's choice, which settles the conflict with the design rule that a reply says only what FontLab confirms.
+
+### 2026-12-12: measuring pairs and suggesting kerning, `measure_pair_spacing` (server 0.114–0.116)
+
+- **A read-only tool computes a pair's horizontal gaps from FontLab's outlines, sidebearings and kerning, and suggests a kerning value.** *Reason:* the user's choices, one question at a time: a suggestion (C, "as powerful as possible"); every 1 unit plus every node and curve-extreme height, the smallest gap to 0.01, rows every 2 % of the em (A); white space limited to a depth, where both glyphs have ink (A); the depth a share of the em, its default from a benchmark (A); the target from named reference pairs, the pair's own glyphs as a stated fallback (A).
+- **Allowed on several masters from the start, an exception to decision B** (the user's choice A): it reads only through two routes run live on two masters. It lifts nothing for `get_glyph_sidebearings` or `get_kerning_groups`, whose own routes have not run there.
+- **The default depth is 12.5 % of the em** (server 0.116). *Reason:* the user's choice, after Arial with its unkerned pairs (2851) and R1, where 12.5 % beat 15 % in every font; it replaced 0.115's 15 %, the agent's choice in autonomous mode, chosen on Arial's kerned pairs only (2849). Details: [topics/spacing.md](../topics/spacing.md). *Since server 0.126 (2026-12-16) the depth no longer drives the suggestion; it sets `mean_limited_gap`.*
+
+### 2026-12-08: the installer (installer v1.0; ROADMAP P8)
+
+- **One standard-library Python script, `install.py`, for Windows and macOS; it keeps one row per config file, and each Yes/No question names every app that reads that file.** *Reason:* the user's choice of one general mechanism over a script per system and a rule per app; adding an app is one row.
+- **Grok Build gets two rows: its terminal (`~/.grok/config.toml`) and its desktop app, which shares `~/.cursor/mcp.json` with Cursor.** *Reason:* the user's choice ("Yes, both rows"); designers will mostly use the desktop app, and writing Cursor's file under a question that named only Grok would change an app the person did not choose. *Checked 2026-12-16 (GB 2995–2998):* the desktop app is `Cursor.exe` under the name Grok Build and read `~/.cursor/mcp.json`, not `~/.grok/config.toml`; the two-row design stands.
+- **A user's download holds only what runs: `export-ignore` leaves the developer documents, tests and agent files out of GitHub's archives; a clone keeps everything.** *Reason:* the user's choice; the agent files would steer a user's agent into developer procedures. Not chosen: copying the runtime files to a separate install folder.
+- **The root README's budget was raised to fit the installer** ([archive/DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md), budget changes, 2026-12-08). *Reason:* the user's choice over moving the steps by hand to a linked file.
+- Not built, each a later proposal: a Claude Desktop extension (`.mcpb`) as a release file, `uvx` from a published package ([ROADMAP.md](../ROADMAP.md) P8.6).
+
+### 2026-12-05: kerning on fonts with several masters is in scope
+
+- **Multi-master kerning is no longer a non-goal of the kerning tools ([PROJECT.md](../PROJECT.md)); what is built and what still refuses: [topics/kerning.md](../topics/kerning.md) §8.** *Reason:* the user's choice, resolving the contradiction found in the 0.233 health check: since listener 0.233 / server 0.105, `get_kerning` and `set_kerning` take a `master` parameter.
+
+### 2026-11-01: kerning groups
+
+- **AI agents must be able to see which groups have which members** (built as `get_kerning_groups`, 2026-11-19). *Supersedes* "group membership is deliberately not read". *Reason:* K9 and the KERNING panel method depended on membership, which only FontLab's Classes panel could show; the members of one group are a small read.

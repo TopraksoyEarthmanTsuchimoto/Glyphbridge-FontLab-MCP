@@ -4,6 +4,28 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.174 (2026-12-24; listener unchanged at v0.321): render_glyph_shape lines up two glyphs
+
+- **New parameter `align`** of `render_glyph_shape`, "left" or "center", with `with_glyph` only: the red outline is moved sideways until the left edges or the centers of the two shapes meet. The reply gives `aligned`, `moved_x` and `moved_note`; the second glyph's own x = 0 and advance width move along. Left out, both start at x = 0 as before, and the pictures are byte for byte what they were.
+- **Legend:** where a red line runs along the edge of the grey shape with no dark line beside it, the two outlines coincide.
+- Tests: server_analysis g14–g16; 12 mutations, all caught. Run live as a script 3914–3919, through Claude Code 3920–3922.
+
+## Listener v0.321 / server v0.173 (2026-12-24): get_font_info
+
+- **New tool `get_font_info`** (53 tools), read only: line spacing (main, safe zones, typo, win, hhea) for FontLab's current master, designer, manufacturer, vendor, addresses, description, copyright, trademark, license, embedding setting and version. Empty texts are listed under `empty`, unreadable fields under `not_read`. Texts over 300 characters are cut; `full` and `start` give one text in parts of 20,000. `get_current_font` is unchanged.
+- **hhea** that differs from the main line spacing carries `hhea_note`: FontLab uses it only while "Custom hhea linespacing" is on, which cannot be read (3890).
+- **Version:** FontLab's minor number counts thousandths, so the reply also gives `number` ("2.010").
+- **Listener:** `GET /font/info`, from the font package and `flPackage.info`, never the older `font.info`; refused when the package cannot be matched to the font. OUTPUT: "font credits".
+- Tests: listener 3910–3915e, create_unicode 92; 12 mutations, all caught. Run live as a script 3892–3900, through Claude Code 3901–3913.
+
+## Listener v0.320 / server v0.172 (2026-12-24): find_characters, render_glyph_shape, and a probe for Font Info's line spacing and texts
+
+- **New tool `find_characters`** (server alone; needs listener 0.304), read only: which glyphs hold the characters named, and which characters the font lacks, with the glyphs it already has for the parts of a missing accented letter. No table of languages: the agent names the characters. A character is called missing only when every glyph's Unicode values were read, else `not_known`. A glyph without an outline is named in `found_not_drawn`.
+- **New tool `render_glyph_shape`** (server alone), read only: one glyph large, with nodes, handles, node numbers, sidebearings and heights; `with_master` or `with_glyph` lays another outline over it in red. Each of the two reads is a tool read with its own master. 52 tools, 37 with `master`.
+- **The pictures of `render_glyph_line` are byte for byte what they were;** the filling and the PNG writing are now shared (`_png_cover`, `_png_bytes`).
+- **Listener, research only:** `/debug/tryfontinfo`. `stage=names` lists the names FontLab gives for line spacing, versions, designer and legal texts, and reads no value; `field=F[,G,…]&go=yes` reads those values in the font package, `flPackage.info` and the older `font.info` side by side. Only a listed name is read, first alone; 80 requests per listener run. Run live 3882–3891.
+- Tests: server_analysis g1–g13, create_unicode 91 and 22r2, listener 3900–3909c; 16 mutations, all caught (one only after its test shape was changed). Run live as a script 3871–3880, the names 3881, through Claude Code 3903–3913.
+
 ## Server v0.171 (2026-12-24; listener unchanged at v0.319): one sentence of find_drawing_problems
 
 - **Description only:** `stray_points` no longer says that a stray point in a finished TrueType font "can be a mark for hinting". It says that finding none does not mean that the font file has none, because FontLab dropped contours of one point when it opened such fonts (3654, 3863–3868). No rule and no reply changed.
@@ -1152,7 +1174,7 @@ Built in autonomous mode after the user's choice "Yes, no switch" ([DECISIONS.md
 
 ## Listener v0.198 / server v0.81 (2026-11-20): `get_glyph_width` reads the modern advance width, cross-checked with the legacy width
 
-**Built as proposed and approved** (design B, [DECISIONS.md](DECISIONS.md)). Research: AW–AW4 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+**Built as proposed and approved** (design B, [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md)). Research: AW–AW4 ([LIVE-TESTS.md](LIVE-TESTS.md)).
 
 - Listener: GET `/glyph/width` reads the modern wrapper's `activeLayer` and then `advanceWidth` once (`source: "modern"`, `advance_width`), and the legacy `glyph.width` as `legacy_width`. With no wrapper, no active modern layer, or an `advanceWidth` that raises or is not a number, the answer is the legacy width (`source: "legacy"`, `modern_reason`). A failed legacy read gives `legacy_error`; when both fail, `width` and `source` are null, `readable: false` and `reason` names both causes. The legacy layer is never touched (F1). `width` stays the chosen value, so an older server keeps working.
 - Server: `get_glyph_width` adds `width_source`. When both widths are numbers 0.01 or more apart: `legacy_width`, `widths_disagree: true`, `width_note` and an `agent_instruction` to tell the person both values and not choose one. A legacy answer, a failed cross-check, and a listener older than 0.198 each get a `width_note`. An unreadable width is an error that says it is not a width of 0. The tool description says all this. `MIN_LISTENER_VERSION` unchanged.

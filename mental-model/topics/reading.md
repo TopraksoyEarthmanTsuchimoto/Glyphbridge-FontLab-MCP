@@ -150,6 +150,26 @@ every use builds a wrapper (run live on macOS, 3017–3022). `release()` was del
 - **Positions count from 0,** the numbers the edit tools take (3812). The values are those FontLab draws; those inside a transformed element come from `get_glyph_outline`.
 - **Pages** end before 20,000 characters or after 30 s. Reading took 0.03 s a letter, 0.09 s on average over 470 glyphs of Arial, composites included.
 
+## Characters and one glyph as a picture (2026-12-24, server 0.172, FC 3870–3881; Claude Code, NR 3901–3913, [LIVE-TESTS.md](../LIVE-TESTS.md))
+
+- **`find_characters`** compares characters with the Unicode values in `/glyph/table`. The agent names the characters and says that the list is its own; that all are there does not prove that a language is supported. When a glyph's values could not be read, or reading stopped, an absent character is `not_known`, never missing.
+- **Parts** follow Unicode's canonical decomposition, taken apart fully; for each part the combining or the spacing accent counts, and under an accent above the dotless `i` or `j` too. `Ł`, `Ø` and `Đ` have no parts in Unicode. A decomposed letter in the request stays two characters.
+- **`render_glyph_shape`** draws what `get_glyph_outline` reads. Numbers are contour.node, the places the edit tools take. Open contours are lines without a fill. Above 600 nodes, nodes and numbers are left out.
+- **x-height and cap height** are drawn only for FontLab's current master, the only one whose Font Info values can be read; otherwise `heights_note` says why.
+- **An overlay** is a second read with its own master; a change of font or of FontLab's master between the two refuses the call. Time: 0.15 to 0.3 s for glyphs of 39 to 65 nodes.
+- **`align`** (server 0.174, AL2 3914–3922): `with_glyph` alone takes "left" or "center", which moves the second glyph sideways in the picture until the left edges or the centers of the two shapes meet; `moved_x` gives the shift. The edges are those of the curves, not of their control points; a stray open contour does not count. Two masters always start at x = 0. In Sitka the bowls of `b` and `p` look shifted from x = 0 and nearly coincide with "left".
+- Open: other AI apps, `.vfc` and `.ufo` files, macOS.
+
+## Font Info's line spacing, designer and legal fields (2026-12-24, by probe, FI 3882–3891; `get_font_info`, listener 0.321 / server 0.173, GI 3892–3900; Claude Code, NR 3901–3913, [LIVE-TESTS.md](../LIVE-TESTS.md))
+
+- **`get_font_info`** gives them for FontLab's current master; the line spacing differs from master to master (3897, 3898). `safe_bottom` carries the minus sign Font Info shows. It never falls back on the older view: without the font's own package it refuses.
+- **The version's minor number counts thousandths:** 2.01, 2.03 and 6.27 read 10, 30 and 270.
+- **Embedding** is a list of bits: 1 not allowed, 2 preview and print, 3 editable, none installable; 8 no subsetting, 9 bitmaps only.
+- **`flPackage.info` followed every edit at once:** typo, win and hhea values, designer, manufacturer, license, copyright, trademark, vendor, version. For the weight class it had lagged (3768), so each field stands on its own run. The older `font.info` lagged on the typo and win values and has neither hhea values nor a version.
+- **The package's own** `lineGap_value`, `safeTop_value` and `safeBottom_value` are Family Dimensions' line gap, safe top and safe bottom, the last without its minus sign; `info`'s win values follow the safe ones.
+- **The hhea values may not be in use:** FontLab takes them only while "Custom hhea linespacing" is on, else those of Family Dimensions, and nothing read shows the switch. When the two sets differ, only the person can say which one counts.
+- A text never set reads `None`, one cleared `""`.
+
 ## Design measurements (2026-12-24, server 0.160–0.161, DM 3730–3743, [LIVE-TESTS.md](../LIVE-TESTS.md))
 
 `get_design_measurements` computes everything in the server; FontLab measures none of it. Reference letters are found by codepoint, not by name.

@@ -17794,3 +17794,85 @@ for m, a, v in _fm3_keep:
     if v is None:
         if hasattr(m, a): delattr(m, a)
     else: setattr(m, a, v)
+
+# ================= v0.320: /debug/tryfontinfo, line spacing, designer and legal texts of Font Info =================
+print("\n==== v0.320 /debug/tryfontinfo ====")
+FI = {}
+class FIInfo:      # every value it gives is recorded; dir() is what FontLab would list
+    def __init__(s, key): object.__setattr__(s, "_k", key)
+    def __dir__(s):
+        if FI["nodir"]: raise RuntimeError("dir boom")
+        return ["__class__", "familyName", "save"] + list(FI[s._k])
+    def __getattr__(s, a):
+        if a == "familyName": return "Fi"
+        if a == "styleName": return "Regular"
+        if a not in FI[s._k]: raise AssertionError(s._k + ": touched " + a)
+        FI["reads"].append(s._k + "." + a); return _fm_value(FI[s._k], a)
+    def __setattr__(s, a, v): raise AssertionError("set " + a)
+class FIPackage(FMPackage):
+    def __getattr__(s, a):
+        if a in s._plain: return s._plain[a]
+        if a in ("isNull", "fgId", "master"): return FI[a]
+        if a == "masters": return ["Regular"]
+        if a == "glyphsCount": return 3 + (1 if FI["grows"] and FI["reads"] else 0)
+        if a == "info": return FIInfo("pinfo") if FI["infook"] else None
+        if a in FI["pkg"]: FI["reads"].append("package." + a); return _fm_value(FI["pkg"], a)
+        raise AssertionError("package: touched " + a)
+class FIFont:
+    path = ""; glyphs = [0, 0, 0]; id = 7
+    @property
+    def info(s): return FIInfo("old")
+class FIWorkspace:
+    @staticmethod
+    def instance(): return FIWorkspace()
+    def packages(s): return [0] * FI["fonts"]
+    currentPackage = property(lambda s: FIPackage())
+_fi_new = {"flWorkspace": FIWorkspace, "CountFonts": lambda: FI["fonts"], "CurrentFont": lambda: FIFont()}
+_fi_keep = [(m, a, getattr(m, a, None)) for m in _fm3_mods for a in _fi_new]
+for m in _fm3_mods:
+    for a, v in _fi_new.items(): setattr(m, a, v)
+def fi(tag, q, reset=False, **kw):
+    if reset: ns["_TRYFONTINFO"].update(reads=0, alone=set())
+    FI.clear(); FI.update(dict(isNull=False, fgId=7, master="Regular", fonts=1, grows=False, infook=True, nodir=False, reads=[], pkg={"lineGap_value": 90.0, "safeTop_value": 950.0},
+                               pinfo={"openTypeHheaLineGap": 90, "openTypeNameDesigner": "New Name", "copyright": "raise", "xHeight": 1}, old={"openTypeHheaLineGap": 0, "openTypeNameDesigner": "Old\nName", "openTypeOS2Type": [2, 8], "trademark": None, "versionMajor": 1}), **kw)
+    c, d = call("/debug/tryfontinfo?" + q)
+    print(tag, ":", c, d); print("      values read:", FI["reads"])
+fi("3900 names, no go needed, nothing read", "stage=names", reset=True)
+fi("3901 no go", "field=lineGap_value"); fi("3901b no field", "go=yes"); fi("3901c another stage", "stage=write&go=yes")
+fi("3902 the package's own", "field=lineGap_value&go=yes"); fi("3902b both info objects differ", "field=openTypeNameDesigner&go=yes"); fi("3902c a list of whole numbers", "field=openTypeOS2Type&go=yes")
+fi("3902d a read that fails", "field=copyright&go=yes"); fi("3902e None", "field=trademark&go=yes")
+fi("3903 a name FontLab lists but the probe does not take", "field=xHeight&go=yes"); fi("3903b save", "field=save&go=yes"); fi("3903c a name nobody lists", "field=openTypeHheaAscender&go=yes")
+fi("3904 several, each read alone before", "field=lineGap_value,openTypeNameDesigner&go=yes"); fi("3904b one not yet", "field=lineGap_value,versionMajor&go=yes")
+fi("3905 a callable, an object, not finite", "field=openTypeHheaLineGap&go=yes", pinfo={"openTypeHheaLineGap": lambda: 1 / 0}, old={"openTypeHheaLineGap": float("inf")}); fi("3905b a list with an object", "field=openTypeOS2Type&go=yes", old={"openTypeOS2Type": [1, object()]})
+fi("3906 no flPackage.info", "field=openTypeNameDesigner&go=yes", infook=False); fi("3906b dir fails", "stage=names", nodir=True)
+fi("3907 no font", "stage=names", fonts=0); fi("3907b another font's package", "field=lineGap_value&go=yes", fgId=8); fi("3907c the count is no number", "stage=names", fonts="1")
+fi("3908 the glyph count changed", "field=lineGap_value&go=yes", grows=True)
+ns["_TRYFONTINFO"]["reads"] = 79; fi("3909 the 80th request", "field=lineGap_value&go=yes"); fi("3909b the 81st", "field=lineGap_value&go=yes"); fi("3909c names still", "stage=names")
+ns["_TRYFONTINFO"].update(reads=0, alone=set())
+for m, a, v in _fi_keep:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
+
+# ================= v0.321: GET /font/info, the product route of get_font_info, over the stand-ins of v0.320 =================
+print("\n==== v0.321 GET /font/info ====")
+for m in _fm3_mods:
+    for a, v in _fi_new.items(): setattr(m, a, v)
+_FP = {"ascender_value": 750.0, "descender_value": -250.0, "lineGap_value": 130.0, "safeTop_value": 900.0, "safeBottom_value": 300.0, "versionMajor": 1, "versionMinor": 5}
+_FPI = {a: v for (_n, w, a), v in zip([r for r in ns["_INFO_NUMBERS"] if r[1]], (750, -250, 130, 900, 300, 810.0, -250.0, 55.0))}
+_FPI.update({a: "text of " + n for n, a in ns["_INFO_TEXTS"]}, openTypeOS2Type=[2])
+def fj(tag, pkg=None, pinfo=None, old=None, **kw):
+    FI.clear(); FI.update(dict(isNull=False, fgId=7, master="Regular", fonts=1, grows=False, infook=True, nodir=False, reads=[], pkg=dict(_FP, **(pkg or {})), pinfo=dict(_FPI, **(pinfo or {})), old={}), **kw)
+    c, d = call("/font/info"); print(tag, ":", c, d)
+    print("      reads", len(FI["reads"]), "| the older view read:", [r for r in FI["reads"] if r.startswith("old.")])
+fj("3910 every field")
+fj("3911 never set, cleared, not text", pinfo={"openTypeNameDesigner": None, "trademark": "", "copyright": 5, "openTypeNameLicense": "raise"})
+fj("3911b a line break stays", pinfo={"openTypeNameLicense": "one\ntwo"}); ns["_INFO_TEXT_MAX"] = 6; fj("3911c a text over the limit", pinfo={"openTypeNameLicense": "123456789", "copyright": "123456"}); ns["_INFO_TEXT_MAX"] = 200000
+fj("3912 numbers: None, text, not finite, a failing read", pinfo={"openTypeHheaAscender": None, "openTypeOS2WinAscent": "900", "openTypeOS2WinDescent": float("nan")}, pkg={"lineGap_value": "raise"})
+fj("3913 no embedding restriction", pinfo={"openTypeOS2Type": []}); fj("3913b embedding is no list", pinfo={"openTypeOS2Type": 2}); fj("3913c embedding holds text", pinfo={"openTypeOS2Type": [2, "8"]})
+fj("3914 no info object", infook=False)
+fj("3915 no font", fonts=0); fj("3915b another font's package", fgId=8); fj("3915c the count is no number", fonts="1"); fj("3915d a null package", isNull=True); fj("3915e no master", master=None)
+for m, a, v in _fi_keep:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
