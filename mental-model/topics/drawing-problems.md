@@ -1,6 +1,6 @@
 # Drawing problems: `find_drawing_problems`
 
-The read-only tool (listener 0.319 / server 0.170, DP 3844–3868, [LIVE-TESTS.md](../LIVE-TESTS.md)) and the offline scan its rules come from: 435 installed font files (293 TrueType, 142 PostScript), up to 500 glyphs each, 287,638 contours ([scripts](../../scripts/drawing-problems-research/README.md)). Sizes are in thousandths of the em. Word budget: 1,000.
+The read-only tool (listener 0.319 / server 0.170, DP 3844–3869, [LIVE-TESTS.md](../LIVE-TESTS.md)) and the offline scan its rules come from: 435 installed font files (293 TrueType, 142 PostScript), up to 500 glyphs each, 287,638 contours ([scripts](../../scripts/drawing-problems-research/README.md)). Sizes are in thousandths of the em. Word budget: 1,000.
 
 ## What the scan found
 

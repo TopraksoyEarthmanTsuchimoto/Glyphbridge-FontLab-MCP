@@ -7,7 +7,7 @@ Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listene
 ## Server v0.171 (2026-12-24; listener unchanged at v0.319): one sentence of find_drawing_problems
 
 - **Description only:** `stray_points` no longer says that a stray point in a finished TrueType font "can be a mark for hinting". It says that finding none does not mean that the font file has none, because FontLab dropped contours of one point when it opened such fonts (3654, 3863–3868). No rule and no reply changed.
-- Tests: create_unicode 90u checks the sentence; otherwise only version lines changed.
+- Tests: create_unicode 90u checks the sentence; otherwise only version lines changed. Run through Claude Code 3869.
 
 ## Listener v0.319 / server v0.170 (2026-12-24): find_drawing_problems
 

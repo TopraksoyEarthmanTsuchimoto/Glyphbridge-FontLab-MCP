@@ -1,4 +1,4 @@
-Last verified: 2026-12-24 against commit `bfc6837` plus the uncommitted server 0.171 (listener 0.319 / installer 1.0.2; md5 match the table; five harnesses PASS; the deployed listener identical; `/version` answers 0.319; Claude Code's server still 0.170 until Claude Desktop restarts; other AI apps not checked). Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md).
+Last verified: 2026-12-24 against commit `e5726cd` (listener 0.319 / server 0.171 / installer 1.0.2; md5 match the table; five harnesses PASS; the deployed listener identical; `/version` answers 0.319; Claude Code's server read as 0.171; other AI apps not checked). Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md).
 
 # Current status
 
@@ -103,7 +103,7 @@ These items name the founding developer's fonts and programs. In a fork, ask the
 4. **New fonts (P0, the user's choice of 2026-11-11):** `create_font` is built and live-proven (listener 0.146–0.150 / server 0.60–0.62, CF 915–925, PK 932–936; [ROADMAP.md](ROADMAP.md) P0.3, P0.9). Left in P0: P0.3's comparison with File > New Font, (7)–(12), and P0.10 (research, low priority). The required P1.6 kerning group read and the selected pair-removal tool are built and live-proven; class writes are built (0.194 / 0.78) and live-proven (CW, CK).
 5. **Editing existing glyphs (P2.2, the user's requirement of 2026-11-14, [DECISIONS.md](DECISIONS.md)):** the first tool, `move_nodes`, is built and live-proven (listener 0.154 / server 0.65, MN 1016–1025; [topics/geometry.md](topics/geometry.md)); `add_contours` and `remove_contours` followed (listener 0.207 and 0.210); `reverse_contours` and `set_start_point` followed (listener 0.253). `insert_nodes` and `remove_nodes` followed (listener 0.257), `convert_segments` and `set_smooth` (listener 0.260), `replace_contours` (listener 0.262). Still open: the refused cases; next, the user's choice, not yet made.
 
-The next free test number is **3869**; the numbers in use, with their series: [LIVE-TESTS.md](LIVE-TESTS.md). Large-glyph and very-large-read tests stay in the LAST block.
+The next free test number is **3870**; the numbers in use, with their series: [LIVE-TESTS.md](LIVE-TESTS.md). Large-glyph and very-large-read tests stay in the LAST block.
 
 ## Contradictions and watch points
 
