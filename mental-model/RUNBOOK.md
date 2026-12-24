@@ -122,6 +122,6 @@ Expected: 400 with the NAME:NAME message for the first three; 200 with `errors` 
 ```
 $o='158_features.txt'; $h='http://127.0.0.1:8765'; function Gb($m,$p,$b){ "== $(Get-Date -Format HH:mm:ss) $m $p $b" | Out-File $o -Append -Encoding utf8; try { $r=Invoke-RestMethod "$h$p"; ($r | ConvertTo-Json -Depth 10 -Compress) | Out-File $o -Append -Encoding utf8 } catch { "ERR $_ $($_.ErrorDetails.Message)" | Out-File $o -Append -Encoding utf8 } }; Gb GET '/debug/fontdir?stage=sub&attr=features'
 ```
-Expected: the type, `len`, docstring and public names of `font.features` (and nothing else). Then PROPOSE (do not build) what a feature read would need.
+Expected: the type, `len`, docstring and public names of `font.features` (and nothing else). The feature read has been built since: [topics/opentype.md](topics/opentype.md).
 
 A1 to A3 above were written for v0.89 and still work with v0.95 (the listener banner then says v0.95). Test 135 (File > Save) and everything like it runs only by preference, with the user's agreement ([DECISIONS.md](DECISIONS.md)).

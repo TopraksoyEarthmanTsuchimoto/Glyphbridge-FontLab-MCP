@@ -243,3 +243,10 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* do not wave a survivor through as harmless; search random input for a case that needs the line. A distance between two outlines is measured both ways.
 - **A rule fitted to the data afterwards failed its first prediction, three times** (the rounding chain 3140, the Schneider variant 3150, the corner explanation 3151).
   *Lesson:* choosing among many variants finds one that fits by chance; only a prediction made before the next run counts.
+
+## Reading whole fonts (2026-12-24, 3823–3869)
+
+- **A total was given as proof although it leaves out the very thing in question.** "4,101 − 60 = 4,041 contours" was to show that FontLab drops contours of one point; the tool's total never counts such contours, and the font file, which has them, gave 4,041 too. Two reviewers saw it.
+  *Lesson:* before a number counts as evidence, compute it on the control where the thing is present.
+- **"Every file is within its word budget" was said from a list of counts.** `topics/reading.md` had been over since before the first commit of that day's work, `topics/masters.md` since `4d87f4a`.
+  *Lesson:* compare each count with its budget in [MARKDOWN-MAP.md](MARKDOWN-MAP.md) by script, `topics/` included, before each commit.

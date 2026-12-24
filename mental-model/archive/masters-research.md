@@ -1,0 +1,20 @@
+# Fonts with several masters: the research record
+
+Moved from [topics/masters.md](../topics/masters.md) on 2026-12-24, to keep that file within its word budget, word for word except for the link paths. The section numbers are those of the topic file; "§7" and "§11" are sections there.
+
+## 8. Writing to a master that is not current (the MR10 repeat)
+
+From the MR10 repeat 2456–2479 ([LIVE-TESTS.md](../LIVE-TESTS.md); the plan: [archive/MR10-PLAN-run-2026-12-05.md](MR10-PLAN-run-2026-12-05.md)), one run, listener 0.232's `/debug/trymaster` stages (those of 0.231), straight contours, `Bold` added in the GUI after `mr12_a` … `mr12_e` were drawn on `Regular`; each glyph drawn on `Bold` too, then `Regular` clicked current. Every write below went to `Bold` while `Regular` was FontLab's current master and every glyph's active layer.
+- **A node move and an added contour change that master's layer only** (2468, 2469): `node.x` / `node.y` set on a contour of `findLayer("Bold").getContours()`, and a rectangle added, then one `fontlab.Update`. `Regular`, FontLab's current master and every glyph's active layer stayed as they were, also through a rebuilt wrapper (2468); the layer's and the element's matrices stayed the identity. A move on the current master is refused by the probe (2466).
+- **Both sidebearing routes work** (60 / 70 asked, 530 and 60 / 70 read): (A) `setActive()` on `Bold`, `setSB`, `setActive()` back on `Regular` (2470); (B) `layer.applyTransform(QTransform().translate(10, 0))`, then `layer.advanceWidth` (2472), the shift going into the nodes, the matrices the identity after. Neither moved the current master or an active layer.
+- **No split afterwards:** selecting `mr12_c` (route A) and `mr12_e` left the title at `Regular` (2471).
+- **FontLab shows the same outlines** on both masters (2475, 2477); the width of 530 on `Bold` did not carry over to `Regular`, whose width was set (2477; compare 2198).
+- **`inkBox()` lags after a direct node edit, not after the sidebearing routes:** after the node moves and the added contour it still gave the old box (2468, 2469a, 2473), while both sidebearing routes gave the new one (2470, 2472). FontLab's canvas sidebearing markers were current in the glyph window; its info box and the font window's bottom bar lagged where `inkBox()` did, after the node moves (2474, 2475); after the added contour the info box was current (2475b). Open: [WATCH-POINTS.md](../WATCH-POINTS.md).
+- **What it means for the build:** `move_nodes`, `add_contours` and, untested, `remove_contours` can take a `master` parameter without touching the active layer; for `set_glyph_sidebearings` the choice between routes A and B is the user's; `set_glyph_width` has its route by name (2102, 2467).
+
+## 10. Writing with no layer switch, on the selected glyph (NS)
+
+From NS 2658–2669 ([LIVE-TESTS.md](../LIVE-TESTS.md)), listener 0.237, one run each, straight contours, two masters; the writes of §8 with a drawing and a width added, each on a glyph that was selected and FontLab's current glyph, and on a control that was neither.
+- **No write by master name moved FontLab's current master or the glyph's active layer:** a drawing into an empty layer (`layer.addShape`), a width, a node move, an added contour and sidebearings by route B with the box taken from the nodes.
+- **A product write that switches layers did move it:** in the same font, one `set_glyph_width` with `master` took the master to `Bold` (2668). Besides the switch, that route also marks the change and runs its own reads; the four marked probe writes make the mark an unlikely cause. `setActive()` alone on a selected glyph was not probed.
+- **`inkBox()` lagged on both glyphs after the node move**, was current after route B, and after the added contour was old on the control and current on the selected glyph ([WATCH-POINTS.md](../WATCH-POINTS.md)). Compare §8. NS (2026-12-07): after an added contour (600–650) the ink box still read 60–470 on the unselected glyph (2666) and 60–650 at once on the selected one (2667); the first read 60–650 in a later request (2667a) (moved from [WATCH-POINTS.md](../WATCH-POINTS.md) on 2026-12-15).

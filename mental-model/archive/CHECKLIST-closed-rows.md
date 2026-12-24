@@ -2,6 +2,8 @@
 
 Rows closed since the v11 matrix, moved from [CHECKLIST.md](../CHECKLIST.md) on 2026-11-06, newest first. Each row's scenario is in [scenarios-checklist-v11.md](scenarios-checklist-v11.md); the evidence is in the topic files and [LIVE-TESTS.md](../LIVE-TESTS.md). When a row is closed, add its date, number and tests here.
 
+Closed on 2026-12-24: rows 15, 40 and 51 (a real designed letter, read-only): Arial's a to z, `eacute` and 469 glyphs read `verified`, with nodes, node kinds and widths as in the font file (CO 3805–3807, [LIVE-TESTS.md](../LIVE-TESTS.md)). The row as it stood: "A real designed letter (Arial `O`, `S`, `g`, `eacute`), read-only; TODO (P1.5), under about 150 nodes each".
+
 Closed on 2026-12-15: row 44 (`set_glyph_width` with an existing but inactive layer; stub-only), by the user's choice: one live try did not reach the state (IL 1720–1725), since every tool write syncs; accepted as not worth more live effort, like row 36 ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md) §9). No live test.
 
 Trimmed on 2026-12-15 (still open in [CHECKLIST.md](../CHECKLIST.md), cut there to their status, open items and a link to the evidence, approved by the user): rows 91 and 31 as they stood, unchanged except for the link paths.

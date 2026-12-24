@@ -381,6 +381,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-24: CURRENT-STATUS.md budget 6,000 → 7,700, MARKDOWN-MAP.md 1,500 → 1,750, FONTLAB-API-RULES.md 9,500 → 10,500, topics/reading.md 7,250 → 9,000, topics/masters.md 6,000 → 6,500
+
+The user's request, after the session-end report showed the files at 5,997, 1,443, 9,402, 7,244 and 5,975 words. The same day sections 8 and 10 of topics/masters.md moved to [masters-research.md](masters-research.md) and two dead ends of topics/reading.md to [reading-research.md](reading-research.md), since both files had been over; they stay there. CURRENT-STATUS.md and MARKDOWN-MAP.md are startup core files, so the reference totals become 36,100 and 33,850.
+
 ### 2026-12-23: WHAT-WORKS.md budget 6,750 → 7,750, topics/kerning.md budget 7,500 → 8,250, DECISIONS.md budget 12,500 → 13,750
 
 The user's request ("WHAT-WORKS.md +1000, kerning.md +750, DECISIONS.md +1250"), after a list of the files still above 90 % of their budget: 6,380, 6,941 and 11,360 words after the same day's tidy-up. Nothing was moved. DECISIONS.md is a startup core file, so the reference totals become 34,150 and 31,900.
