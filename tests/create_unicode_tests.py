@@ -5188,6 +5188,20 @@ c72("72v refused                   ", [_E72], {"open": True, "replaced": False, 
 c72("72x unknown state             ", [_E72], {"open": True, "replaced": False, "changed": "unknown", "reason": "unreadable"}); c72("72y no font                   ", [_E72], {"open": False}); c72("72y no glyph                  ", [_E72], {"open": True, "found": False})
 _d72 = " ".join((srv.replace_contours.__doc__ or "").split())
 print("72z description              -> never saves:", "NEVER saves" in _d72, "| needs 0.262:", "Needs listener 0.262" in _d72, "| placeholder gone:", "SAVE_KEYS" not in _d72, "| several masters described:", "SEVERAL MASTERS" in _d72, "| length", len(srv.replace_contours.__doc__) < 4096)
+# ---- v0.175: quadratic contours (listener 0.323)
+_q72 = [{"x": 0, "y": 0}, {"x": 0, "y": 200}, {"x": 200, "y": 200, "off": [{"x": 50, "y": 300}, {"x": 150, "y": 300}]}]; _E72q = dict(_E72, points=_q72)
+_AQ = {"closed": True, "nodes": _n72([(0, 0, "On"), (0, 200, "On"), (50, 300, "Off"), (150, 300, "Off"), (200, 200, "On")])}
+c72("72aa off is sent              ", [_E72q], dict(_OK72, after=[_AQ]), version="0.323", keys=("replaced", "left", "right")); print("72ab                         ->", _last72())
+c72("72ac listener 0.322           ", [_E72q], dict(_OK72), version="0.322")
+for _t, _p in (("both kinds", _q72[:2] + [dict(_q72[2], c1={"x": 1, "y": 1}, c2={"x": 2, "y": 2})]), ("off empty", _q72[:2] + [dict(_q72[2], off=[])]), ("off is a point", _q72[:2] + [dict(_q72[2], off={"x": 1, "y": 1})]), ("off holds text", _q72[:2] + [dict(_q72[2], off=[{"x": "1", "y": 1}])])):
+    c72(f"72ad {_t:15s}          ", [dict(_E72, points=_p)], dict(_OK72), version="0.323")
+c72("72ae open, off on the first   ", [dict(_E72, points=[_q72[2], _q72[0]], closed=False)], dict(_OK72), version="0.323"); c72("72af None is left out          ", [dict(_E72, points=[dict(p, off=None) for p in _E72["points"]])], dict(_OK72), keys=("replaced",))
+print("72ag draw_path, add_contours ->", s9_try(lambda: srv.write_glyph_path("a", [_q72])), "|", s9_try(lambda: srv.write_glyph_add_contours("a", 1, [_q72])))
+r = c70("72ah implied points          ", "insert_nodes", [_N70], dict(_OKI, inserted_nodes=_OKI["inserted_nodes"] + [{"contour": 0, "node": 6, "x": 450.0, "y": 450.0, "smooth": True, "segment_from": 1, "implied": True}]), keys=("inserted_nodes", "also_became_nodes")); print("72ai", r["note"][-260:])
+r = c70("72aj a quadratic removal     ", "remove_nodes", [_N70], dict(_OKR, removed_nodes=[dict(_OKR["removed_nodes"][0], quadratic=True, handles_before=[])], smooth_changed=[{"contour": 0, "node": 6, "x": 380.0, "y": 60.0, "smooth": True}]), keys=("removed_nodes", "smooth_changed")); print("72ak", r["note"][-400:])
+r = c70("72al a line, quadratic contour", "remove_nodes", [_N70], dict(_OKR, removed_nodes=[dict(_OKR["removed_nodes"][0], quadratic=True, edge="line")]), keys=("smooth_changed",)); print("72am nothing fitted:", "nothing was fitted" in r["note"])
+c71("72an curve_type              ", "convert_segments", [_C71], dict(_OKC, converted_segments=[_OKC["converted_segments"][1], dict(_OKC["converted_segments"][1], quadratic=True, handles=[{"node": 1, "x": 200.0, "y": 0.0}])]), keys=("converted_segments",))
+print("72ao lengths", {t: len(getattr(srv, t).__doc__) < 4096 for t in ("reverse_contours", "set_start_point", "replace_contours", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "set_glyph_sidebearings")}, "| none still refuses quadratic points:", not any("contour with quadratic" in getattr(srv, t).__doc__ or "not among them" in getattr(srv, t).__doc__ for t in ("reverse_contours", "set_start_point", "replace_contours", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "set_glyph_sidebearings")))
 srv._call_listener, srv._call_listener_post = _save72
 
 # ================= v0.133: several shapes in the newer edit tools =================

@@ -226,6 +226,12 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: TrueType curves in the edit tools (listener 0.323 / server 0.175; QD 3923–3972, QE 3973–4000)
+
+- **All seven newer edit tools take quadratic contours, and `set_glyph_sidebearings` works from the nodes there.** The user's choice ("Build both"). *Reason:* most of them refused every finished TrueType font.
+- **A point of `replace_contours` may have `off`; `draw_path` and `add_contours` do not take it.** The user's choice ("Add it"). *Reason:* without it a quadratic contour can be neither redrawn nor put back.
+- **Agent's choices, autonomous mode, not yet reviewed:** a removed node leaves the control points of both sides, not a fitted curve; a line becomes a curve with one control point; a contour of lines alone follows the glyph's other contours, else cubic; a node sharing a single control point with another smooth node is refused; a contour that starts off the curve is refused by all but `set_start_point`.
+
 ### 2026-12-24: which characters a font has, and one glyph as a large picture (server 0.172, `align` 0.174; FC 3870–3880, AL2 3914–3922)
 
 - **Two read-only tools, `find_characters` and `render_glyph_shape`.** The user chose the work and saw this design before autonomous mode began. *Reason:* the codepoints were already read but could not be asked for, and some shapes are hard to judge from coordinates.

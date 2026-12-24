@@ -14271,7 +14271,7 @@ sb_current(masters=("Regular",), master="Regular"); print("3223c one master, pla
 for _tag, _kw in (("a component", {"element": {"is_component": True}}), ("a composite (brush)", {"element": {"is_composite": True}}),
                   ("an element transform", {"element": {"matrix": dict(ns["_MOVE_IDENTITY"], dx=5.0)}}),
                   ("a quadratic outline", {"contours": [_c([_n(0, 0), _n(50, 50, "Off"), _n(100, 0)])]})):
-    sb_current(**_kw); print("3223d", _tag, "-> setSB:", sb_cur("mm_a", 50, 60), "| calls", MM["calls"])
+    sb_current(**_kw); print("3223d", _tag, "-> setSB:" if "quad" not in _tag else "-> its nodes (v0.323):", sb_cur("mm_a", 50, 60), "| calls", MM["calls"])
 # v0.285: on a glyph used as a component FontLab puts the shift in the shape's transform (TM 3447, 3448): it goes into the nodes
 _apply285, _el285 = MMLayer.applyTransform, ns["_trycomp_elements"]
 def _apply_matrix(self, t):
@@ -17876,3 +17876,204 @@ for m, a, v in _fi_keep:
     if v is None:
         if hasattr(m, a): delattr(m, a)
     else: setattr(m, a, v)
+
+# ================= v0.322: /debug/tryedit on quadratic contours, kind=quad and fonts=several =================
+print("\n==== v0.322 /debug/tryedit, quadratic contours ====")
+# What the fakes make of a quadratic segment is an ASSUMPTION of the stub (the segment is split at its first point off the curve), not a FontLab fact.
+_qd_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems", "flNode", "CurrentFont")]
+_qd_props = (P81Node.isOff, P81Node.isCurve)
+P81Node.isOff = property(lambda s: bool(s._r.get("off"))); P81Node.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+class QDNode:
+    NodeType = {"On": 1, "Off": 2, "Curve": 4}
+def _qd_type(s, v): s._r["on"] = v == 1; s._r["off"] = v == 2 and not QD.get("cubic")
+P81Node.type = property(lambda s: "on" if s._r["on"] else "off" if s._r.get("off") else "curve", _qd_type)
+QD = {}
+class QDContour(NNContour):
+    def __init__(s, pts=(), closed=False):
+        P81Contour.__init__(s, pts)
+        if QD.get("shift") and pts: s.rows[0]["x"] += 1.0
+    def isTT(s): return any(r.get("off") for r in s.rows)
+    def insertNodeTo(s, t):
+        TE["calls"].append(("insertNodeTo", t)); i = next(k for k, r in enumerate(s.rows) if r.get("off"))
+        r = s.rows[i]; s.rows[i:i + 1] = [r, _nn_row(r["x"] + QD.get("off_by", 0), r["y"])]
+QD_ROWS = [(0, 0, 1), (0, 100, 1), (100, 200, 0), (200, 100, 1), (200, 50, 0), (150, 0, 0), (100, 0, 1)]
+def qd_setup(rows=QD_ROWS, closed=True, mode=None, count=1, **kw):
+    QD.clear(); QD.update(kw); te_setup(mode=mode, count=count); _fm.flContour = QDContour
+    for m in _tf_mods: m.flNode = QDNode
+    c = QDContour([]); c.rows = [dict_row for dict_row in (P81Row(x=float(x), y=float(y), on=bool(on), smooth=False, off=not on) for x, y, on in rows)]; c._closed = closed
+    TS["edpq"] = TsGlyph("edpq", [TsLayer(1, 4)]); P72["layers"]["edpq"] = TELayer("test_font", [TEShape([c])])
+QDK = ("edited", "changed", "is_tt", "quadratic", "contour_judged", "order", "tmap", "segment_t", "mismatches", "side_effect_detected", "synced_before_read", "error")
+def qd(tag, stage, node=None, more="", **kw):
+    qd_setup(**kw); d = te(tag, QE + f"stage={stage}&name=edpq&contour=0" + ("" if node is None else f"&node={node}") + more + "&go=yes", keys=QDK)
+    if "after" in d: print("      after:", [(n["x"], n["y"], n["kind"]) for c in d["after"]["contours"] for n in c["nodes"]])
+    return d
+qd("3916 move an on-curve node      ", "movenode", 1, "&dx=10&dy=0"); qd("3916b move a point off the curve", "movenode", 4, "&dx=10&dy=0")
+qd("3917 reverse                    ", "reverse", mode={"reverse_keeps_start": 1}); qd("3917b set the start point      ", "setstart", 3); qd("3917c start on a point off      ", "setstart", 2)
+qd("3918 tmap, one point off        ", "tmap", 1); qd("3918b tmap, two points off      ", "tmap", 3)
+qd("3919 insert: reported           ", "insertnode", 1, "&t=1.5"); qd("3919b insert outside the segment", "insertnode", 1, "&t=2.5"); qd("3919c insert, 30 units off      ", "insertnode", 1, "&t=1.5", off_by=30)
+qd("3920 remove between: reported   ", "removebetween", 3); qd("3920b remove raw                ", "removeraw", 3, "&how=at"); qd("3920c removekeep stays refused   ", "removekeep", 3, "&x1=1&y1=1&x2=2&y2=2")
+qd("3921 to a line                  ", "toline", 3); qd("3921b to a curve, a line       ", "tocurve", 1); qd("3921c to a curve, already one   ", "tocurve", 3)
+qd("3921d the segment made a line   ", "segline", 3); qd("3921e segline on a line         ", "segline", 0); qd("3921f segline from a point off  ", "segline", 2); qd("3921g segline does nothing      ", "segline", 3, mode={"between_noop": 1})
+qd("3921h a node goes off the curve ", "settype", 6, "&value=off"); qd("3921i a point goes on           ", "settype", 2, "&value=on"); qd("3921j already off               ", "settype", 2, "&value=off"); qd("3921k settype without value     ", "settype", 2)
+qd("3921l remove a point off        ", "removeraw", 4, "&how=at"); qd("3921m removeOne of a point off  ", "removeraw", 4, "&how=one")
+qd("3922 smooth                     ", "setsmooth", 3, "&value=yes")
+qd("3923 add the quadratic contour  ", "addcontour", more="&kind=quad"); qd("3923b assign it                ", "assign", more="&kind=quad"); qd("3923c swap                      ", "swap", more="&kind=quad")
+qd("3923d built with cubic points   ", "assign", more="&kind=quad", cubic=1); qd("3923e built one unit off        ", "assign", more="&kind=quad", shift=1)
+_dr, _q1 = ns["_tryedit_drift"], ns["_tryedit_quad_new"]()
+_ln = lambda *p: {"closed": True, "nodes": [{"x": x, "y": y, "kind": k, "smooth": False} for x, y, k in p]}
+_one, _two = _ln((0, 0, "On"), (100, 200, "Off"), (200, 0, "On")), _ln((0, 0, "On"), (50, 100, "Off"), (150, 100, "Off"), (200, 0, "On"))
+print("3924 drift: itself, a split into two points, a line for the curve, ten up:", _dr(_q1, _q1), _dr(_one, _two), _dr(_one, _ln((0, 0, "On"), (200, 0, "On"))), _dr(_one, _ln((0, 10, "On"), (100, 210, "Off"), (200, 10, "On"))))
+print("3924b mixed run, no on-curve point:", ns["_tryedit_pieces"](_ln((0, 0, "On"), (5, 5, "Off"), (6, 6, "Curve"), (9, 0, "On"))), ns["_tryedit_pieces"](_ln((0, 0, "Off"), (5, 5, "Off"))))
+qd_setup(count=2); te("3925 two fonts, no fonts=      ", QE + "stage=reverse&name=edpq&contour=0&go=yes"); te("3925b fonts=all                ", QE + "stage=reverse&name=edpq&contour=0&fonts=all&go=yes")
+_qd_keep = ns["_package_by_id"], ns["_open_font"]
+for _t, _path, _pk in (("c never saved, matched  ", None, (object(), None)), ("d never saved, another's", "", (None, "another font's")), ("e ids cannot tell       ", None, (None, None)), ("f a font with a file    ", "C:/x.vfc", (object(), None))):
+    qd_setup(count=2); _ft = types.SimpleNamespace(path=_path) if "types" in globals() else type("F", (), {"path": _path})()
+    ns["_package_by_id"] = lambda mod, font, _p=_pk: _p; ns["_open_font"] = lambda _f=_ft: _f
+    print("3925" + _t, ":", ns["_tryedit_target"](_fm, "several"))
+    ns["_package_by_id"], ns["_open_font"] = _qd_keep
+ns["_open_font"] = lambda: None; print("3925g no font            :", ns["_tryedit_target"](_fm, "several")); ns["_open_font"] = _qd_keep[1]
+QD.clear()
+for _h in ("", "types", "contour_node_set", "node_text"): print("3925h tryquad %-17s:" % _h, call("/debug/tryquad?how=" + _h + "&go=yes")[1])
+print("3925i without go          :", call("/debug/tryquad?how=types")[1])
+print("3926 forbidden                  :", TE["forbidden"], sorted(set(TE_ALL_FORBIDDEN)))
+P81Node.isOff, P81Node.isCurve = _qd_props; del P81Node.type
+for _m, _a, _v in _qd_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)
+
+# ================= v0.323: the seven newer edit tools and set_glyph_sidebearings on quadratic contours =================
+print("\n==== v0.323 quadratic contours in the edit tools ====")
+# The fakes do what FontLab did in QD 3923-3972: t counts pieces; insertNodeTo splits a piece and makes the implied points at its ends nodes,
+# all rounded to whole units; removeAt sets the smooth flag of the nodes beside anew; removeNodesBetween leaves the flags; convertToLine does
+# nothing and convertToCurve adds cubic handles on a quadratic contour; smooth turns the points beside the node and rounds them.
+_qp_saved = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "flWorkspace", "Update", "flItems", "flNode")]
+_qp_props = [(TENode, a, TENode.__dict__.get(a)) for a in ("isOff", "isCurve", "type", "smooth", "convertToLine", "convertToCurve")] + [(TEShape, "transform", TEShape.__dict__.get("transform"))]
+import math as _qp_math
+def _qp_in_line(rows, i):
+    a, c, b = rows[i - 1], rows[i], rows[(i + 1) % len(rows)]; ax, ay, bx, by = a["x"] - c["x"], a["y"] - c["y"], b["x"] - c["x"], b["y"] - c["y"]
+    return ax * bx + ay * by < 0 and abs(ax * by - ay * bx) < 1e-6 and not (a["on"] and b["on"])
+def _qp_type(s, v):
+    TE["calls"].append(("type", v))
+    if TE["mode"].get("type_raises"): raise RuntimeError("type boom")
+    s._r["on"], s._r["off"] = v == 1, v == 2
+def _qp_smooth(s, v):
+    TE["calls"].append(("smooth", v)); rows, c = s._c.rows, s._r; i = next(k for k, r in enumerate(rows) if r is c); a, b = rows[i - 1], rows[(i + 1) % len(rows)]
+    if v and a["on"] and b["on"]: return
+    c["smooth"] = bool(v)
+    if not v: return
+    p, q = [(r["x"] - c["x"], r["y"] - c["y"]) for r in (a, b)]; d = (p[0] - q[0], p[1] - q[1]) if not a["on"] and not b["on"] else (p if a["on"] else (-q[0], -q[1])); size = _qp_math.hypot(*d)
+    for r, o, sign in ((a, p, 1), (b, q, -1)):
+        if not r["on"]: L = _qp_math.hypot(*o) * sign / size; r["x"], r["y"] = c["x"] + float(round(d[0] * L)), c["y"] + float(round(d[1] * L))
+class QPNodeType: NodeType = {"On": 1, "Off": 2, "Curve": 4}
+class QPContour(NNContour):
+    def _segs(s):     # [(on index, [indexes between], next on index)]
+        ons, n = _nn_ons(s), len(s.rows); out = []
+        for k, a in enumerate(ons):
+            if k == len(ons) - 1 and not s._closed: break
+            b = ons[(k + 1) % len(ons)]; out.append((a, [(a + j) % n for j in range(1, (b - a) % n or n)], b))
+        return out
+    def _size(s, run): return len(run) if run and s.rows[run[0]].get("off") else 1
+    @property
+    def paramT1(s): return float(sum(s._size(r) for _a, r, _b in s._segs()))
+    def getT(s, node):
+        t = 0
+        for a, r, _b in s._segs():
+            if s.rows[a] is node._r: return float(t)
+            t += s._size(r)
+        return float(t - 1)
+    def insertNodeTo(s, t):
+        TE["calls"].append(("insertNodeTo", round(t, 4)))
+        for a, r, b in s._segs():
+            k = s._size(r)
+            if t < k: break
+            t -= k
+        if not (r and s.rows[r[0]].get("off")): s.rows.insert(a + 1, _nn_row(*[float(int(s.rows[a][c] + (s.rows[b][c] - s.rows[a][c]) * t + 0.5)) for c in "xy"])); return
+        whole = lambda p: (float(_qp_math.floor(p[0] + 0.5)), float(_qp_math.floor(p[1] + 0.5))); mix = lambda u, v, g: (u[0] + (v[0] - u[0]) * g, u[1] + (v[1] - u[1]) * g); P = [(s.rows[i]["x"], s.rows[i]["y"]) for i in [a] + r + [b]]
+        def row(p, on): q = whole(p); d = _nn_row(q[0], q[1], on, on); d["off"] = not on; return d
+        j, g = int(t), t - int(t); imp = lambda i: P[0] if i == 0 else P[-1] if i == k else mix(P[i], P[i + 1], 0.5)
+        if g: q0, q1 = mix(imp(j), P[j + 1], g), mix(P[j + 1], imp(j + 1), g); new = ([row(imp(j), True)] if j else []) + [row(q0, False), row(mix(q0, q1, g), True), row(q1, False)] + ([row(imp(j + 1), True)] if j < k - 1 else [])
+        else: new = [row(imp(j), True), s.rows[r[j]]]
+        if TE["mode"].get("no_implied"): new = [x for x in new if not x["on"]][:1] + [x for x in new if x["on"]][:1]
+        s.rows[a + 1 + j:a + 2 + j] = new
+    def removeAt(s, i):
+        TE["calls"].append(("removeAt", i)); beside = [s.rows[a] for a, r, b in s._segs() if b == i] + [s.rows[b] for a, r, b in s._segs() if a == i]; s.rows.pop(i)
+        for r in beside:
+            r["smooth"] = _qp_in_line(s.rows, next(k for k, x in enumerate(s.rows) if x is r)) or bool(TE["mode"].get("flags_wrong"))
+        if TE["mode"].get("far_flag"): s.rows[0]["smooth"] = True
+        if TE["mode"].get("far_clear"): s.rows[0]["smooth"] = False
+QP_S = [(100, 0), (100, 500), (300, 500, 1, 1), (400, 500, 0), (500, 400, 0), (500, 300, 1, 1), (500, 150, 0), (380, 60), (300, 0)]     # the contour of QD
+QP_B = [(579, 188, 1, 1), (579, 100, 0), (458, 0, 0), (351, 0, 1, 1), (67, 0), (67, 659), (323, 659, 1, 1), (430, 659, 0), (540, 573, 0), (540, 493, 1, 1), (540, 437, 0), (475, 360, 0), (408, 346), (492, 337, 0), (579, 255, 0)]
+QP_G = {"edpS": (QP_S, 1), "edpB": (QP_B, 1), "edpR": ([(0, 0), (0, 200), (0, 300, 0), (100, 400, 0), (300, 400, 0), (400, 300, 0), (400, 200), (400, 0)], 1),     # a run of four
+        "edpM": ([(0, 0), (0, 100), (50, 200, 0), (100, 100), (100, 50, 4), (100, 20, 4), (100, 0)], 1), "edpT": ([(200, 100, 0), (200, 0), (0, 0), (0, 100)], 1), "edpA": ([(200, 100, 0), (200, 0, 0), (0, 0, 0)], 1),
+        "edpL": ([(0, 0), (0, 200), (200, 200), (200, 0)], 1), "edp1": (QP_S, 1), "edpC": ([(0, 0), (0, 200), (100, 300, 0), (200, 200), (200, 0)], 1),     # one curve, one point off it, corners
+        "edpN": ([(0, 0), (0, 200), (0, 300, 0), (150, 400, 0), (300, 300, 0), (300, 200), (300, 0)], 1),     # a run of three
+        "edpE": ([(0, 0), (0, 200, 1, 1), (10, 300, 0), (200, 300), (200, 0)], 1), "edpO": ([(0, 0), (0, 200), (100, 300, 0), (200, 200)], 0), "edpH": ([(0, 0), (100, 200, 0), (200, 0)], 1), "edpQ": ([(0, 0), (0, 200), (100, 300, 0), (200, 200)], 1)}
+def qp_contour(name):
+    rows, closed = QP_G[name]; c = QPContour([]); c.rows = []; c._closed = bool(closed)
+    for r in rows: k = r[2] if len(r) > 2 else 1; d = _nn_row(r[0], r[1], k == 1, len(r) > 3); d["off"] = k == 0; c.rows.append(d)
+    return c
+TENode.isOff = property(lambda s: bool(s._r.get("off"))); TENode.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off")); TENode.type = property(lambda s: "on" if s._r["on"] else "off", _qp_type); TENode.smooth = property(lambda s: s._r["smooth"], _qp_smooth)
+TENode.convertToLine = lambda s: TE["calls"].append("convertToLine") or False; TEShape.transform = property(_mv_transform)
+def _qp_ctc(s, *a): TE["calls"].append("convertToCurve"); return P81Node.convertToCurve(s, *a)
+TENode.convertToCurve = _qp_ctc
+def qp_text(c): return " ".join(f"{n['x']:g},{n['y']:g}{ {'On': '', 'Off': 'q', 'Curve': 'c'}[n['kind']]}{'s' if n['smooth'] else ''}" for n in c["nodes"])
+def qp_setup(name, extra=(), mode=None):
+    te_setup(mode=dict({"reverse_keeps_start": 1}, **(mode or {}))); _fm.flContour = QPContour
+    for m in _tf_mods: m.flNode = QPNodeType
+    TS["edpq"] = TsGlyph("edpq", [TsLayer(1, 4)]); P72["layers"]["edpq"] = TELayer("test_font", [TEShape([qp_contour(g) for g in (name,) + tuple(extra)])])
+def qp(tag, path, name, picks, extra=(), mode=None, keys=(), show=True):
+    qp_setup(name, extra, mode); rows = QP_G[name][0]; body = {"name": "edpq"}
+    if "/nodes/" in path:
+        body["nodes"] = [dict({"contour": 0, "node_count": len(rows), "node": i, "at": {"x": rows[i][0], "y": rows[i][1]}}, **x) for i, x in picks]
+    else: body.update(expected_contours=1 + len(extra), contours=[dict({"index": 0, "node_count": len(rows), "start": {"x": rows[0][0], "y": rows[0][1]}}, **x) for x in picks])
+    code, d = sbpost(path, body)
+    ks = ("inserted", "removed", "converted", "applied", "reordered", "replaced", "changed", "reason", "inserted_nodes", "no_longer_smooth", "smooth_changed", "smooth_nodes", "old_start_nodes", "undo_contours", "coordinates_rounded", "error") + tuple(keys)
+    print(tag, ":", code, {k: d[k] for k in ks if k in d and d[k] not in ([], None)}, "| calls", TE["calls"])
+    for r in (d.get("removed_nodes") or []) + (d.get("converted_segments") or []): print("      ", {k: r.get(k) for k in ("edge", "to", "largest_gap", "quadratic", "handles", "handles_before") if k in r})
+    if show and d.get("after"): print("      after:", " | ".join(qp_text(c) for c in d["after"]))
+    return d
+QI, QR, QC, QS, QV, QT, QX = ("/glyph/nodes/insert", "/glyph/nodes/remove", "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/contours/reverse", "/glyph/contours/start", "/glyph/contours/replace")
+_f = lambda v: {"fraction": v}; _to = lambda v: {"to": v}; _sm = lambda v: {"smooth": v}
+qp("3930 insert, one point off        ", QI, "edpS", [(5, _f(0.5))]); qp("3930b on the implied point        ", QI, "edpS", [(2, _f(0.5))]); qp("3930c the first piece of two      ", QI, "edpS", [(2, _f(0.25))]); qp("3930d the second                  ", QI, "edpS", [(2, _f(0.65))])
+qp("3930e a middle piece of four       ", QI, "edpR", [(1, _f(0.375))]); qp("3930f the closing curve           ", QI, "edpB", [(12, _f(0.75))]); qp("3930g a line, two curves, one call", QI, "edpS", [(0, _f(0.5)), (2, _f(0.25)), (5, _f(0.5))]); qp("3930h too near the implied point   ", QI, "edpS", [(2, _f(0.5005))])
+qp("3930i the implied ones not made   ", QI, "edpS", [(2, _f(0.25))], mode={"no_implied": 1}); qp("3930k a third, typed in decimals  ", QI, "edpN", [(1, _f(0.3333333))]); qp("3930j an open contour             ", QI, "edpO", [(1, _f(0.5))])
+qp("3931 remove, smooth, two curves   ", QR, "edpB", [(9, {})]); qp("3931b its neighbour gets smooth    ", QR, "edpS", [(5, {})]); qp("3931c smooth, a line and a curve   ", QR, "edpE", [(1, {})]); qp("3931d a corner beside a curve     ", QR, "edpS", [(7, {})]); qp("3931e a corner between two lines  ", QR, "edpS", [(1, {})])
+qp("3931f the start node              ", QR, "edpB", [(0, {})]); qp("3931g flags not in line           ", QR, "edpB", [(9, {})], mode={"flags_wrong": 1}); qp("3931h a far flag                  ", QR, "edpS", [(5, {})], mode={"far_flag": 1}); qp("3931i a far flag is cleared       ", QR, "edpB", [(9, {})], mode={"far_clear": 1})
+qp("3932 to a line, two points        ", QC, "edpS", [(2, _to("line"))]); qp("3932b one point                    ", QC, "edpS", [(5, _to("line"))]); qp("3932c the closing curve            ", QC, "edpB", [(12, _to("line"))]); qp("3932d a line to a curve            ", QC, "edpS", [(0, _to("curve"))]); qp("3932e the closing line             ", QC, "edpS", [(8, _to("curve"))])
+qp("3932f all at once                 ", QC, "edpS", [(0, _to("curve")), (2, _to("line")), (5, _to("line")), (8, _to("curve"))]); qp("3932g lines beside a quadratic one", QC, "edpL", [(0, _to("curve"))], extra=("edpS",)); qp("3932h lines alone: cubic           ", QC, "edpL", [(0, _to("curve"))]); qp("3932i type raises                  ", QC, "edpS", [(0, _to("curve"))], mode={"type_raises": 1})
+qp("3932j two nodes, no curve left    ", QC, "edpH", [(0, _to("line"))]); qp("3932k already a curve             ", QC, "edpS", [(2, _to("curve"))])
+qp("3933 smooth, a line and a curve   ", QS, "edpC", [(1, _sm(True))]); qp("3933b both ends of one point      ", QS, "edpC", [(1, _sm(True)), (3, _sm(True))]); qp("3933c the other end is smooth     ", QS, "edpE", [(3, _sm(True))]); qp("3933d a corner                    ", QS, "edpS", [(5, _sm(False))]); qp("3933e in line already             ", QS, "edpS", [(7, _sm(True))])
+qp("3934 reverse                      ", QV, "edpB", [{}]); qp("3934b reverse, starts off          ", QV, "edpT", [{}]); qp("3934c start point                  ", QT, "edpB", [{"node": 12, "at": {"x": 408, "y": 346}}]); qp("3934d start off the curve, mended  ", QT, "edpT", [{"node": 1, "at": {"x": 200, "y": 0}}]); qp("3934e onto a point off the curve   ", QT, "edpS", [{"node": 3, "at": {"x": 400, "y": 500}}])
+for _g, _n in (("edpM", 0), ("edpT", 1), ("edpA", 0)):
+    for _p, _x in ((QI, _f(0.5)), (QR, {}), (QC, _to("line")), (QS, _sm(True))): qp(f"3935 {_g} {_p.rsplit('/', 1)[1]:8s}          ", _p, _g, [(_n, _x)])
+    qp(f"3935 {_g} reverse            ", QV, _g, [{}])
+# replace
+TEContour.assign = lambda s, c: (TE["calls"].append("assign"), setattr(s, "rows", [P81Row(r) for r in c.rows]))[0]
+def qp_pts(rows):     # the rows of QP_G as the points of a request
+    out, held = [], []
+    for r in rows:
+        if len(r) > 2 and r[2] == 0: held.append({"x": r[0], "y": r[1]}); continue
+        out.append(dict({"x": r[0], "y": r[1]}, **({"off": held} if held else {}), **({"smooth": True} if len(r) > 3 else {}))); held = []
+    if held: out[0]["off"] = held
+    return out
+_d = qp("3936 replace S by B              ", QX, "edpS", [{"points": qp_pts(QP_B)}]); _u = _d["undo_contours"][0]
+_c2, _d2 = sbpost(QX, {"name": "edpq", "expected_contours": 1, "contours": [_u]}); print("3936b and back                    :", _d2.get("replaced"), qp_text(_d2["after"][0]), "| equal", [(n["x"], n["y"]) for n in _d2["after"][0]["nodes"]] == [(float(r[0]), float(r[1])) for r in QP_S])
+qp("3936c a cubic one instead         ", QX, "edpS", [{"points": [{"x": 0, "y": 0}, {"x": 400, "y": 0}, {"x": 400, "y": 300, "c1": {"x": 500, "y": 100}, "c2": {"x": 500, "y": 200}}]}]); qp("3936d fractions are rounded       ", QX, "edpS", [{"points": [{"x": 0, "y": 0}, {"x": 0, "y": 200}, {"x": 200, "y": 200, "off": [{"x": 100.5, "y": 299.6}]}]}])
+for _t, _p in (("cubic and quadratic", [{"x": 0, "y": 0}, {"x": 9, "y": 0, "off": [{"x": 5, "y": 5}]}, {"x": 9, "y": 9, "c1": {"x": 1, "y": 1}, "c2": {"x": 2, "y": 2}}]), ("off is empty", [{"x": 0, "y": 0, "off": []}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]), ("off is one point", [{"x": 0, "y": 0, "off": {"x": 1, "y": 1}}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]), ("off holds text", [{"x": 0, "y": 0, "off": [{"x": "1", "y": 1}]}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]), ("smooth, not in line", [{"x": 0, "y": 0}, {"x": 0, "y": 200, "smooth": True}, {"x": 200, "y": 200, "off": [{"x": 100, "y": 300}]}])):
+    qp(f"3936e {_t:20s}        ", QX, "edpS", [{"points": _p}])
+qp("3936f a mixed contour             ", QX, "edpM", [{"points": qp_pts(QP_S)}]); qp("3936g open: off on its first point ", QX, "edpO", [{"closed": False, "points": [{"x": 0, "y": 0, "off": [{"x": 5, "y": 5}]}, {"x": 9, "y": 9}]}]); qp("3936h open                        ", QX, "edpO", [{"closed": False, "points": [{"x": 0, "y": 0}, {"x": 90, "y": 90, "off": [{"x": 50, "y": 5}]}]}])
+qp_setup("edpS"); print("3937 off in the other two routes   :", sbpost("/glyph/path", {"name": "edpq", "contours": [qp_pts(QP_S)]}), sbpost("/glyph/contours/add", {"name": "edpq", "expected_contours": 1, "contours": [qp_pts(QP_S)]}))
+_xb = lambda *rows: ns["_x_box"]([{"closed": True, "nodes": [{"x": float(r[0]), "y": float(r[1]), "kind": {1: "On", 0: "Off", 4: "Curve"}[r[2] if len(r) > 2 else 1]} for r in rows]}])
+print("3938 box: S, B, a run of four, a bulge left, starts off, mixed, none on:", _xb(*QP_S), _xb(*QP_B), _xb(*QP_G["edpR"][0]), _xb((0, 0), (-100, 50, 0), (0, 100)), _xb(*QP_G["edpT"][0]), _xb(*QP_G["edpM"][0]), _xb(*QP_G["edpA"][0]))
+_g = ns["_nodes_gaps"]; print("3939 a run of two is no cubic:", ns["_tryedit_segment"]([{"x": x, "y": y, "kind": k} for x, y, k in ((0, 0, "On"), (0, 100, "Off"), (200, 100, "Off"), (200, 0, "On"))], True, 0, quad=True)[0].get("quad"), _g(ns["_quad_pieces"]([(0, 0), (0, 100), (200, 100), (200, 0)]), [[(0, 0), (200, 0)]]), _g([[(0, 0), (0, 100), (200, 100), (200, 0)]], [[(0, 0), (200, 0)]]))
+print("3939b forbidden:", TE["forbidden"])
+del TEContour.assign
+for _c, _a, _v in _qp_props:
+    if _v is None:
+        if _a in _c.__dict__: delattr(_c, _a)
+    else: setattr(_c, _a, _v)
+for _m, _a, _v in _qp_saved:
+    if _v is None:
+        if hasattr(_m, _a): delattr(_m, _a)
+    else: setattr(_m, _a, _v)

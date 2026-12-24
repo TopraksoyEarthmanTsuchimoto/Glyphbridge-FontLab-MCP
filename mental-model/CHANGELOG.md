@@ -4,6 +4,22 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.323 / server v0.175 (2026-12-24): the edit tools take TrueType curves
+
+- **`reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth` and `replace_contours` accept quadratic (TrueType) contours**, on every master too. What each does there: [topics/geometry.md](topics/geometry.md).
+- **`replace_contours`: a point may have `off`**, the list of the quadratic control points of the segment that ends there (the user's choice); `undo_contours` uses it. `draw_path` and `add_contours` do not take it.
+- **New in the replies:** `also_became_nodes`, `smooth_changed`, `curve_type`.
+- **`set_glyph_sidebearings` works from the nodes on quadratic outlines too**, so it no longer goes wrong right after an edit, and a named master that is not current is accepted; sidebearings there are whole units, as on cubic outlines.
+- **Fixed on cubic contours too:** `remove_nodes` reported a failure when FontLab changed the smooth mark of a node beside a removed corner.
+- Four descriptions lost a sentence or a bracket to stay under 4,096 characters.
+- Tests: listener 3930–3939b, create_unicode 72aa–72ao; 29 mutations, all caught. Run live as a script 3973–4000, through Claude Code 4001–4022.
+
+## Listener v0.322 (2026-12-24; server unchanged at v0.174): a probe for edits on quadratic contours
+
+- **Research only; no tool changed.** `/debug/tryedit` takes contours with quadratic points in every stage but `removekeep`, and reports what an insert, a removal or a conversion made of them (`quadratic`: the nodes that differ, the drift of the curve) instead of judging it. New: `kind=quad`, a fixed quadratic contour; `stage=segline` and `stage=settype`; `fonts=several`, which runs beside other open fonts only when the font in front was never saved and is matched to its package by id.
+- **New `/debug/tryquad`:** which documented call makes a point off a quadratic curve, on loose objects.
+- Tests: listener 3916–3926. Run live 3923–3972 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Server v0.174 (2026-12-24; listener unchanged at v0.321): render_glyph_shape lines up two glyphs
 
 - **New parameter `align`** of `render_glyph_shape`, "left" or "center", with `with_glyph` only: the red outline is moved sideways until the left edges or the centers of the two shapes meet. The reply gives `aligned`, `moved_x` and `moved_note`; the second glyph's own x = 0 and advance width move along. Left out, both start at x = 0 as before, and the pictures are byte for byte what they were.
