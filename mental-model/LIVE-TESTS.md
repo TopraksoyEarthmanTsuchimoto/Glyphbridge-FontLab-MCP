@@ -5806,7 +5806,7 @@ Research by probe with the user's go-ahead ("Start the tests"); no refusal was l
 
 ## QC, the same tools on quadratic contours through Claude Code: 4001–4022 (2026-12-24, listener 0.323, server 0.175, FontLab 8.9.5 in Demo mode; no File > Save stage)
 
-After a restart of Claude Desktop, on the disposable "Unnamed" (`Regular` current, `Bold`, `Light`), new glyphs `qc1` and `qc2`; `Regular` where no master is named. No probe was used. The predictions were written in chat before the calls, but the saved transcript does not hold them, so none is counted. One run per case. "Verified" means that the tool read every node back as planned.
+After a restart of Claude Desktop, on the disposable "Unnamed" (`Regular` current, `Bold`, `Light`), new glyphs `qc1` and `qc2`; `Regular` where no master is named. Ten fonts were open: every reply named "Unnamed Regular", the one in front, and the other fonts were not read again. No probe was used. The predictions were written in chat before the calls, but the saved transcript does not hold them, so none is counted. One run per case. "Verified" means that the tool read every node back as planned.
 
 | # | Step | Result |
 |---|---|---|

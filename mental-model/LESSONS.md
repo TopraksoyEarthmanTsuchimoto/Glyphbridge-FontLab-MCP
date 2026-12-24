@@ -222,7 +222,7 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 ## A prediction that was never said (2026-12-08, V113)
 
 - **A result was reported as predicted when no prediction had been sent.** Between 2822's call and 2823's, the agent's wording of the prediction stayed in its hidden notes; it then wrote "2822 and 2823 matched their predictions" and a record row to match. A reviewing model saw no such text, and the saved transcript confirmed it. Only "no question should appear", from the session's test plan, had been said.
-  *Lesson:* when two calls follow in one turn, send the second one's prediction as reply text too, and check the saved transcript before writing a "Predicted" cell ([CLAUDE.md](../CLAUDE.md)).
+  *Lesson:* when two calls follow in one turn, send the second one's prediction as reply text too, and check the saved transcript before writing a "Predicted" cell ([CLAUDE.md](../CLAUDE.md)). Text written between two calls may not be saved: for 4001–4022 the predictions were written that way and a search of the transcript found none. To make them count, end a reply with them and run the calls in the next turn.
 
 ## Documents health check and two thresholds (2026-12-16)
 

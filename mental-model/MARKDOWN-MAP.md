@@ -74,7 +74,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 - [archive/ROADMAP-finished-items.md](archive/ROADMAP-finished-items.md): finished ROADMAP items moved word for word: P0.3's design record and P0.4 (2026-12-03).
 - [archive/kerning-research.md](archive/kerning-research.md), [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md), [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md), [archive/reading-research.md](archive/reading-research.md), [archive/geometry-research.md](archive/geometry-research.md): the research record moved word for word on 2026-11-26 out of the topic file it belongs to (`topics/kerning.md` for `kerning-research.md`, not `topics/kerning-research.md`), under its section numbers.
 - [archive/masters-research.md](archive/masters-research.md): sections 8 and 10 of `topics/masters.md`, moved word for word on 2026-12-24.
-- [archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md](archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md): passages of WHAT-WORKS.md, FONTLAB-API-RULES.md and mental-model/README.md as they stood before the tidy-up of 2026-12-23.
+- [archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md](archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md): passages of WHAT-WORKS.md, FONTLAB-API-RULES.md and mental-model/README.md as they stood before the tidy-up of 2026-12-23, and texts and old version-table rows of WHAT-WORKS.md moved on 2026-12-24.
 - [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md): the old module docstrings with the full version history.
 
 ## Where the sections of milestone summary v11 went
