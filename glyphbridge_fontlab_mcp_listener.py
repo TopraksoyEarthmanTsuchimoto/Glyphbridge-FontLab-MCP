@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.313)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.315)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -446,7 +446,8 @@ Routes (GET unless marked POST):
     /debug/trykerngroupset WRITES: name=N&members=a,b&side=left|right|both[&form=short|mode][&glyph=G]: ONE item assignment
                           groups[N] = (members, side) on the current master's kerning groups, a new group or a confirmed kerning group
                           on the same side; both sources, len() of the table and the groups, the members' group ids and G's class entry
-                          before and after; no mark, no refresh; 10 per listener run (v0.247)
+                          before and after; no mark, no refresh; 10 per listener run (v0.247); &empty=yes in place of members empties
+                          a confirmed kerning group that has members (v0.314)
     /debug/trylib         stage=read&store=packageLib|lib, stage=mutate|assign|remove, all with go=yes: flPackage.packageLib and the
                           legacy fgFont.lib read; one probe key added or removed on a font whose family starts with SR2; one font
                           open; 6 writes and 10 reads per listener run (v0.245)
@@ -620,7 +621,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.313"
+VERSION = "0.315"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -7819,7 +7820,7 @@ def _all_state_text(state):
         return "no such group"
     if isinstance(state, str):
         return state
-    return f"{state[0]}: {', '.join(state[1])}"
+    return f"{state[0]}: {', '.join(state[1]) or 'no member'}"
 
 
 def _all_groups_prepare(path, payload, seconds):
@@ -7935,6 +7936,9 @@ def all_masters_groups(path, payload):
         good = stopped is None and not wrong
         out.update({flag: good, "changed": _all_changed(done), "per_master": done, "masters_verified": good,
                     "verified": good})
+        emptied = [n for n, members, _t in plan["checks"][masters[0]].get("plan") or [] if not members] if good else []
+        if emptied:                               # v0.315: the plan is the same on every master
+            out["groups_emptied"] = sorted(emptied)
         for k in ("side", "new_name", "pairs"):
             if k in payload:
                 out[k] = payload[k]
@@ -13231,7 +13235,7 @@ def _kge_after_change(ctx, member_names, side, expected_id):
         elif glyph_name is None:
             check["reason"] = "no member of the group is a glyph of the font"
         elif type(expected_id) is not int:
-            check["reason"] = "the id to expect could not be read"
+            check["reason"] = "the id to expect is not known"
         else:
             attr = "kerningRight" if side == "right" else "kerningLeft"
             value, err = _kern_class_id(by_name[glyph_name], attr)
@@ -13524,11 +13528,13 @@ class _RecordingPen:
 # DECISIONS.md; research listener 0.247, 2938-2959, topics/kerning.md section 20). The font and its table are matched as /kerning/pairs
 # matches them, one master only (_kge_target). The only write is the item assignment proven live in 2940-2949 (FONTLAB-API-RULES.md):
 #     container[name] = (list(members), side text)
-# with the side text items() gives (KernLeft / KernRight / KernBothSide) and at least one member. A glyph that another kerning group
+# with the side text items() gives (KernLeft / KernRight / KernBothSide). A glyph that another kerning group
 # already holds on an overlapping side (left and left, right and right, either one both) is refused unless existing is "move" (ONE
 # more assignment per old group: its members without the glyph, its own side text) or "keep" (the glyph stays in both; FontLab then
-# applied the newer group, 2952, 2954). A move that would leave an old group empty, or take a glyph out of a both group for a left or
-# right one, is refused: no empty member list was ever assigned through the API, and FontLab's GUI was not seen doing the second.
+# applied the newer group, 2952, 2954). A move that would take a glyph out of a both group for a left or right one is refused: FontLab's
+# GUI was not seen doing it. v0.315: a move may take an old group's last member, and members may remove the group's own last one: the list
+# written is then empty, and FontLab keeps the group with its id and its kerning (KE 3780-3793), as its own Move does (2959); the reply
+# names such groups (groups_emptied).
 # Verified by re-reading both sources: every group written with its expected members and side, every other kerning group unchanged,
 # the table's size unchanged, the container one larger (create) or the same (change). Then the mark, ONE refresh and the catch-up
 # check of the rename (_kge_after_change): without the refresh the glyphs' group ids lag (2945; caught up after it, 2948). Container
@@ -13565,7 +13571,7 @@ def _kgm_state(read, name):
     return None if entry is None else (sorted(entry["members"]), entry["side"])
 
 
-def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
+def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb, dropping=()):
     """The shared part of both tools, from the conflict check to the reply: refusals before any change, then the assignments, the
     re-read, the verdict, the mark, the refresh and the catch-up check. Returns the reply."""
     read = ctx["read"]
@@ -13593,10 +13599,6 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
             entry = read["items"][other]
             leaving = [c["glyph"] for c in conflicts if c["group"] == other]
             remaining = [m for m in entry["members"] if m not in leaving]
-            if not remaining:
-                return _kge_reply(ctx, {"error": f"moving {leaving} would leave the kerning group {other!r} with no member; Glyphbridge cannot "
-                                                 f"empty a group yet (use existing \"keep\", or remove_kerning_group); nothing was {verb}",
-                                        "conflicts": conflicts})
             if entry["side"] == "both" and side != "both":
                 return _kge_reply(ctx, {"error": f"{leaving} would leave {other!r}, a Kerning both group, for a {side} group: the glyph would "
                                                  f"also lose its class on the other side; use existing \"keep\"; nothing was {verb}",
@@ -13649,6 +13651,9 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
                            "other_groups_changed": others_changed, "written": written,
                            "table_size_before": ctx["table_before"], "table_size_after": table_after,
                            "groups_before": ctx["groups_before"], "groups_after": groups_after, **masters})
+    emptied = [name for name, members, _t in plan if not members and (groups_written.get(name) or {}).get("as_expected") is True]
+    if emptied:                                   # v0.315
+        out["groups_emptied"] = sorted(emptied)
     if call_error is not None:
         out["call_error"] = call_error
     if not readable:
@@ -13671,8 +13676,13 @@ def _kgm_write(ctx, group, side, new_members, adding, existing, created, verb):
         kept_names = {k["glyph"] for k in kept}
         ordered = ([g for g in adding if g in after_members and g not in kept_names] + [m for m in after_members if m not in adding]
                    + [g for g in adding if g in after_members and g in kept_names])
+        expected_id = target_after.get("id")
+        if not ordered:      # v0.315: the group lost its last member: a removed glyph takes the mark, and should carry no group on that side now
+            elsewhere = {m for n, e in (after_read["items"] or {}).items() if n != group and _kgm_overlap(e["side"], side) for m in e["members"]}
+            free = [g for g in dropping if g not in elsewhere]
+            ordered, expected_id = free + [g for g in dropping if g in elsewhere], 0 if free else None
         out["fontlab_changed_mark"], out["fontlab_panel_refresh"], out["fontlab_caught_up"] = _kge_after_change(
-            ctx, ordered, side, target_after.get("id"))
+            ctx, ordered, side, expected_id)
     else:
         out["fontlab_changed_mark"] = {"called": False, "reason": "nothing changed"}
         out["fontlab_panel_refresh"] = {"called": False, "reason": "nothing changed"}
@@ -13712,7 +13722,7 @@ def create_kerning_group(group, side, glyphs, existing=None):
 def change_kerning_group_members(group, add, remove, existing=None):
     """v0.248 - adds glyphs to and / or removes glyphs from ONE kerning group of the current master, keeping its side (see the section
     above). Refused before any change: a group not confirmed by both sources, a glyph to add that is not in the font or already a member,
-    a glyph to remove that is not a member, a glyph in both lists, a change that leaves the group with no member."""
+    a glyph to remove that is not a member, a glyph in both lists. v0.315: the last member may go; the group stays, empty."""
     if not _kern_name_ok(group):
         return _kern_bad("group must be 1 to 63 characters from A-Z a-z 0-9 . _ -")
     adding, err = _kgm_names(add, "add", True)
@@ -13742,9 +13752,7 @@ def change_kerning_group_members(group, add, remove, existing=None):
     if absent:
         return _kge_reply(ctx, {"error": f"not in {group!r}, so they cannot be removed from it: {absent}; nothing was changed"})
     new_members = [m for m in members if m not in dropping] + adding
-    if not new_members:
-        return _kge_reply(ctx, {"error": f"this would leave {group!r} with no member; to remove the group, use remove_kerning_group; nothing was changed"})
-    out = _kgm_write(ctx, group, ctx["before"]["side"], new_members, adding, existing, False, "changed")
+    out = _kgm_write(ctx, group, ctx["before"]["side"], new_members, adding, existing, False, "changed", dropping)
     if "error" not in out and "check_passed" not in out:
         out["added"], out["removed"] = adding, dropping
     return out
@@ -17279,7 +17287,10 @@ def debug_try_shape(name, go, route, stage=None, what="layer", variant="single",
 #                                              KernLeftGroupMode / KernRightGroupMode / KernBothSideGroupMode (fgGroup's docstring)
 #   &glyph=G (optional)                        N's class entry against G, read with get() after, and before when N is already a
 #                                              kerning group: ((N, True), (G, False)) for a left or both group, else ((G, False), (N, True))
-# Refused before any kerning call: a bad name, side, form or member list (1 to _TRYKGSET_MAX_MEMBERS glyph names, none twice); a member
+#   &empty=yes (v0.314) in place of members    the same ONE assignment with an EMPTY list, on an existing kerning group that has members:
+#                                              does FontLab keep the emptied group, its id and its pairs, as its own Move does (2959)?
+# Refused before any kerning call: a bad name, side, form or member list (1 to _TRYKGSET_MAX_MEMBERS glyph names, none twice), members
+# together with empty, empty for a name that is no kerning group of the class list; a member
 # or G not a glyph of the font; N the name of a glyph of the font (defect B) or of a class that is not a kerning group. Refused before
 # the assignment: N a kerning group not confirmed by both items() and getAllGroups(), or on another side. Calls: pkg.masters,
 # pkg.master, pkg.getAllGroups() before and after, pkg.kerning(current master) once, kerning.groups (never called), len() of the table
@@ -17306,7 +17317,7 @@ def _trykgset_ids(font, names):
     return out
 
 
-def debug_try_kern_group_set(name, members, side, form, glyph, go):
+def debug_try_kern_group_set(name, members, side, form, glyph, go, empty=""):
     import sys as _sys
     if go != "yes":
         return {"error": "this probe WRITES: it creates one kerning group or replaces its members, flPackage.kerning(master).groups[name] = "
@@ -17319,8 +17330,12 @@ def debug_try_kern_group_set(name, members, side, form, glyph, go):
         return {"error": 'side must be "left", "right" or "both"'}
     if not _kern_name_ok(name):
         return {"error": "name must be 1 to 63 characters from A-Z a-z 0-9 . _ -"}
-    wanted = [m.strip() for m in (members or "").split(",")]
-    if not members or not all(_kern_name_ok(m) for m in wanted):
+    if empty not in ("", "yes"):
+        return {"error": "empty must be yes, or left out"}
+    if empty and members:
+        return {"error": "give members or empty=yes, not both"}
+    wanted = [] if empty else [m.strip() for m in (members or "").split(",")]
+    if not empty and (not members or not all(_kern_name_ok(m) for m in wanted)):
         return {"error": "members must be glyph names separated by commas, each 1 to 63 characters from A-Z a-z 0-9 . _ -"}
     if len(wanted) > _TRYKGSET_MAX_MEMBERS:
         return {"error": f"members: at most {_TRYKGSET_MAX_MEMBERS} names"}
@@ -17362,6 +17377,9 @@ def debug_try_kern_group_set(name, members, side, form, glyph, go):
     if name in all_before and name not in kern_before:
         return {"open": True, "error": f"{name!r} is a class of the font but not a kerning group; nothing was assigned",
                 "calls_so_far": _TRYKGSET["calls"]}
+    if empty and name not in kern_before:
+        return {"open": True, "error": f"{name!r} is no kerning group of the font: empty=yes only empties one that exists; nothing was assigned",
+                "calls_so_far": _TRYKGSET["calls"]}
     try:
         kerning_of = pkg.kerning
     except Exception as exc:
@@ -17396,6 +17414,9 @@ def debug_try_kern_group_set(name, members, side, form, glyph, go):
         if group_before.get("side") != side:
             return dict(cnt, open=True, error=f"the kerning group {name!r} is on the {group_before.get('side')} side, not {side}; this probe "
                                               "does not change a side; nothing was assigned", group_before=group_before, master_used=current)
+        if empty and not group_before.get("members"):
+            return dict(cnt, open=True, error=f"the kerning group {name!r} has no member already; nothing was assigned", group_before=group_before,
+                        master_used=current)
     dropped = [m for m in (group_before or {}).get("members") or [] if m not in wanted]
     ids_before = _trykgset_ids(font, wanted + dropped)
     entry_key = _trykgedit_key(name, glyph, side) if glyph else None
@@ -26029,7 +26050,8 @@ def _route(method, full_path, body=b""):
             try:
                 return _build_response(200, debug_try_kern_group_set((query.get("name") or [""])[0], (query.get("members") or [""])[0],
                                                                      (query.get("side") or [""])[0], (query.get("form") or [""])[0],
-                                                                     (query.get("glyph") or [""])[0], (query.get("go") or [""])[0]))
+                                                                     (query.get("glyph") or [""])[0], (query.get("go") or [""])[0],
+                                                                     (query.get("empty") or [""])[0]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -27162,6 +27184,12 @@ def _act_describe_kerning_remove(payload, code, reply):
     return f"NOT DONE {head}: {len(done)} removed{where}", False
 
 
+def _act_emptied(reply):
+    """v0.315: ", now empty: a, b" for the groups a create or a member change left with no member, or ""."""
+    names = reply.get("groups_emptied")
+    return f", now empty: {', '.join(_act_text(n) for n in names)}" if isinstance(names, list) and names else ""
+
+
 def _act_describe_kerning_group(kind, payload, code, reply):
     """(line, collapsible) for one /kerning/group/rename or /kerning/group/remove request (v0.200)."""
     group = payload.get("group") if isinstance(payload, dict) else None
@@ -27180,7 +27208,7 @@ def _act_describe_kerning_group(kind, payload, code, reply):
         if reply.get("not_answered") is True:
             return f"{head}: not answered within {_act_num(_act_dialog_seconds(reply))} s, nothing removed", False
         if reply.get("masters_verified") is True:
-            return f"{head}: done (verified)", False
+            return f"{head}: done{_act_emptied(reply)} (verified)", False
         return f"NOT DONE {head}: {_act_text(reply.get('reason') or 'not confirmed by the re-read')}", False
     caught = reply.get("fontlab_caught_up") if isinstance(reply.get("fontlab_caught_up"), dict) else {}
     lag = "" if caught.get("caught_up") is True or caught.get("not_applicable") is True else "; FontLab's panels may lag until a font switch"
@@ -27192,7 +27220,7 @@ def _act_describe_kerning_group(kind, payload, code, reply):
         count = after.get("member_count")
         moves = reply.get("moved") if isinstance(reply.get("moved"), list) else []
         kept = reply.get("kept_in_both") if isinstance(reply.get("kept_in_both"), list) else []
-        extra = (f", {len(moves)} moved from another group" if moves else "") + (f", {len(kept)} kept in another group too" if kept else "")
+        extra = (f", {len(moves)} moved from another group" if moves else "") + (f", {len(kept)} kept in another group too" if kept else "") + _act_emptied(reply)
         if kind == "kerning group create":
             return f"{head}: created, {_act_text(reply.get('side'))}, {_act_num(count)} members{extra} (verified{lag})", False
         added = reply.get("added") if isinstance(reply.get("added"), list) else []

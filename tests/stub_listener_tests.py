@@ -14979,6 +14979,9 @@ class KSGroups:
         gid = old["id"] if old is not None and m != "new_id" else KS["next_id"]
         if old is None or m == "new_id": KS["next_id"] += 1
         stored = list(members)[:-1] if m == "drop_one" else list(members)
+        if m == "vanish" and not members: del KS["groups"][name]; return
+        if m == "keep_members" and not members: stored = list(old["members"])
+        if m == "lose_pairs" and not members: KS["table"] = {k: v for k, v in KS["table"].items() if (name, True) not in k}
         KS["groups"][name] = {"kern": True, "id": gid, "members": stored, "text": "KernSomething" if m == "odd_side" else text}
         if m == "list_only_items": KS["cfg"]["hide_list"] = (name,)
         if m == "table_grows": KS["table"][(("ks1", False), ("ks2", False))] = 0.0
@@ -15109,6 +15112,24 @@ for tag, over in (("3265a no font open        ", dict(count=0)), ("3265b two fon
 ks_setup(calls=9); ksc("3266 request 10 allowed         ", _KSQ + "&name=ksN&members=ks4&side=left", keys=("assigned", "calls_so_far", "max_calls"))
 KS["sets"].clear(); KS["kerning_args"].clear(); KS["groups_calls"] = 0; KS["items_calls"] = 0; KS["gets"].clear()
 ksc("3266a request 11 refused        ", _KSQ + "&name=ksM&members=ks5&side=left", keys=("error", "calls_so_far", "max_calls"))
+# v0.314: empty=yes
+_KE = _KSQ + "&empty=yes&side=left&name="
+ks_setup(); ksc("3874 v0.314 empty ksL, glyph ks4  ", _KE + "ksL&glyph=ks4", keys=_KSK)
+ks_setup(); ksc("3874b empty a right group         ", _KSQ + "&empty=yes&side=right&name=ksR&glyph=ks4", keys=("call", "assigned", "group_after", "entry_before", "dropped_members", "groups_len_after"))
+ks_setup(); ksc("3874c the long side name          ", _KE + "ksL&form=mode", keys=("call", "assigned"))
+ks_setup(set="vanish"); ksc("3875 FontLab drops the group       ", _KE + "ksL", keys=("assigned", "id_changed", "group_after", "groups_len_before", "groups_len_after"))
+ks_setup(set="keep_members"); ksc("3875b FontLab keeps the members    ", _KE + "ksL", keys=("assigned", "group_after", "dropped_members"))
+ks_setup(set="lose_pairs"); ksc("3875c its pairs go                 ", _KE + "ksL&glyph=ks4", keys=("assigned", "table_len_before", "table_len_after", "entry_before", "entry_after"))
+ks_setup(set="raise"); ksc("3875d the assignment raises        ", _KE + "ksL", keys=("call_error", "assigned", "group_after", "calls_so_far"))
+for tag, q in (("3876 a name that is no group      ", "ksN"), ("3876b an OpenType class           ", "ksF"), ("3876c the wrong side              ", "ksR"),
+               ("3876d members as well             ", "ksL&members=ks1"), ("3876e a glyph's name              ", "ks5"), ("3876f glyph not in the font       ", "ksL&glyph=Q")):
+    ks_setup(); ksc(tag, _KE + q, keys=("error", "calls_so_far"))
+ks_setup(); ksc("3876g empty=no                    ", "/debug/trykerngroupset?go=yes&empty=no&side=left&name=ksL&members=ks1", keys=("error", "calls_so_far"))
+ks_setup(); ksc("3876h no go                       ", "/debug/trykerngroupset?empty=yes&side=left&name=ksL", keys=("calls_so_far",))
+ks_setup(); KS["groups"]["ksL"]["members"] = []; ksc("3877 empty already                ", _KE + "ksL", keys=("error", "calls_so_far"))
+ks_setup(); KS["groups"]["ksL"]["members"] = []; ksc("3877b an empty group filled again  ", _KSQ + "&name=ksL&members=ks5&side=left&glyph=ks4", keys=("assigned", "id_changed", "group_after", "entry_after"))
+ks_setup(hide_items=("ksL",)); ksc("3877c not in items()              ", _KE + "ksL", keys=("error", "calls_so_far"))
+ks_setup(calls=10); ksc("3877d request 11                  ", _KE + "ksL", keys=("error", "calls_so_far"))
 ks_setup(); _ks_real = ns["debug_try_kern_group_set"]
 ns["debug_try_kern_group_set"] = _pk_boom; ksc("3267 probe raises: HTTP 500     ", _KSQ + "&name=ksN&members=ks4&side=left"); ns["debug_try_kern_group_set"] = _ks_real
 for k in ("pkg_all", "k_all", "g_all"): KS[k] = set()
@@ -15173,6 +15194,8 @@ class GMGroups:
         if not old: GM["next_id"] += 1
         g = {"kern": True, "id": gid, "members": list(members)[:-1] if m == "drop_one" and len(members) > 1 else list(members),
              "side": _GM_TEXT_SIDE.get(text, "left"), "text": "KernOdd" if m == "odd" else text}
+        if not members and m == "vanish": GP["groups"].pop(name); return
+        if not members and m == "keep_last": g["members"] = list(old["members"])
         GP["groups"][name] = g
         if m == "touch_other": GP["groups"]["geR"]["members"] = ["ge3"]
         if m == "table_grows": GP["table"][(("ge2", False), ("ge3", False))] = 0.0
@@ -15248,8 +15271,25 @@ gm_setup(refresh_works=False); gmp("3285a the same, FontLab lags      ", _MB, {"
 gm_setup(); gmp("3285b remove only: first member    ", _MB, {"group": "geL", "remove": ["ge1"]}, keys=("verified", "fontlab_caught_up"))
 gm_setup(); gmp("3285c add ge5 kept in geB: old one  ", _MB, {"group": "geL", "add": ["ge5"], "existing": "keep"}, keys=("verified", "kept_in_both", "fontlab_caught_up"))
 gm_setup(); gmp("3285d add ge4 and ge5 (kept): ge4   ", _MB, {"group": "geL", "add": ["ge5", "ge4"], "existing": "keep"}, keys=("verified", "kept_in_both", "fontlab_caught_up"))
-for tag, body in (("3280a remove every member       ", {"group": "geL", "remove": ["ge1", "ge2"]}),
-                  ("3280b add a member already in   ", {"group": "geL", "add": ["ge1"]}),
+# v0.315: a group may lose its last member
+_EK = ("error", "created", "verified", "changed", "moved", "group_after", "groups_written", "groups_emptied", "other_groups_changed", "removed", "reason", "groups_before", "groups_after", "table_size_after", "fontlab_changed_mark", "fontlab_caught_up")
+gm_setup(); d = gmp("3878 v0.315 geL loses both members ", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=_EK)
+print("3878a OUTPUT:", ns["_act_describe_write"](_MB, {"group": "geL", "remove": ["ge1", "ge2"]}, 200, d), "| ids after:", GP["glyph_ids"].get("ge1", (0, 0)))
+gm_setup(); GP["groups"]["geL"]["members"] = []; GP["glyph_ids"] = _gp_ids_now(); gmp("3878b the empty group is filled    ", _MB, {"group": "geL", "add": ["ge2"]}, keys=("verified", "group_after", "groups_emptied", "fontlab_caught_up"))
+gm_setup(set="vanish"); gmp("3878c FontLab drops the group      ", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=("verified", "changed", "groups_emptied", "reason"))
+gm_setup(set="keep_last"); gmp("3878d FontLab keeps the members    ", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=("verified", "changed", "groups_emptied", "reason"))
+gm_setup(refresh_works=False); gmp("3878e the ids lag                  ", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=("verified", "fontlab_caught_up"))
+gm_setup(); GP["groups"]["geM"] = {"kern": True, "id": 5155, "members": ["ge1"], "side": "left"}; GP["glyph_ids"] = _gp_ids_now()
+gmp("3878f ge1 is in geM too: ge2 read   ", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=("verified", "groups_emptied", "fontlab_changed_mark", "fontlab_caught_up"))
+gm_setup(); GP["groups"]["geM"] = {"kern": True, "id": 5155, "members": ["ge1"], "side": "right"}; GP["glyph_ids"] = _gp_ids_now()
+gmp("3878f2 ge1 is in a right group: read", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=("verified", "groups_emptied", "fontlab_caught_up"))
+gm_setup(); GP["groups"]["geM"] = {"kern": True, "id": 5155, "members": ["ge1", "ge2"], "side": "left"}; GP["glyph_ids"] = _gp_ids_now()
+gmp("3878g both are in geM too: no check ", _MB, {"group": "geL", "remove": ["ge1", "ge2"]}, keys=("verified", "groups_emptied", "fontlab_changed_mark", "fontlab_caught_up"))
+gm_setup(); GP["groups"]["geM"] = {"kern": True, "id": 5155, "members": ["ge3"], "side": "left"}; GP["glyph_ids"] = _gp_ids_now()
+d = gmp("3878h both moved from geL to geM    ", _MB, {"group": "geM", "add": ["ge1", "ge2"], "existing": "move"}, keys=_EK)
+print("3878i OUTPUT:", ns["_act_describe_write"](_MB, {"group": "geM", "add": ["ge1", "ge2"], "existing": "move"}, 200, d))
+gm_setup(set="raise_second"); gmp("3878j the emptying raises           ", _CR, {"group": "geN", "side": "left", "glyphs": ["ge1", "ge2"], "existing": "move"}, keys=("verified", "changed", "written", "groups_emptied", "reason"))
+for tag, body in (("3280b add a member already in   ", {"group": "geL", "add": ["ge1"]}),
                   ("3280c remove a glyph not in it  ", {"group": "geL", "remove": ["ge3"]}),
                   ("3280d a glyph in both lists     ", {"group": "geL", "add": ["ge3"], "remove": ["ge3"]}),
                   ("3280e neither list              ", {"group": "geL"}),
@@ -17150,6 +17190,15 @@ k1("3802d a conflict on both, no existing", "group/create", {"group": "gN", "sid
 k1("3802e a conflict on both, move", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28c"], "existing": "move"})
 k1("3803 add a member", "group/members", {"group": "gS", "add": ["mx28f"]})
 k1("3803b the group differs", "group/members", {"group": "gL", "add": ["mx28f"]})
+r = k1("3879 v0.315 every member removed, every master", "group/members", {"group": "gS", "remove": ["mx28c", "mx28d"]}); print("       emptied:", r.get("groups_emptied"), "| each:", {m: x.get("groups_emptied") for m, x in r["per_master"].items()})
+print("       OUTPUT:", _aw("/kerning/group/members", {"group": "gS"}, 200, r))
+r = k1("3879b create, both moved from gS", "group/create", {"group": "gN", "side": "left", "glyphs": ["mx28c", "mx28d"], "existing": "move"}); print("       emptied:", r.get("groups_emptied"), "| gS:", {m: KM["groups"][m]["gS"] for m in KM["groups"]})
+_cg315 = ns["change_kerning_group_members"]
+ns["change_kerning_group_members"] = lambda *a: (lambda r: r if ns["_ALL_MASTERS"]["check"] else dict(r, verified=False, reason="not confirmed"))(_cg315(*a))
+r = k1("3879b2 not confirmed on the first master", "group/members", {"group": "gS", "remove": ["mx28c", "mx28d"]}); print("       emptied:", r.get("groups_emptied")); ns["change_kerning_group_members"] = _cg315
+km_setup()
+for m in KM["groups"]: KM["groups"][m]["gS"] = ("left", ["mx28c"] if m == "Bold" else [])
+print("3879c empty on one master:", mt_send("POST", "/kerning/group/members", {"group": "gS", "add": ["mx28f"], "all_masters": True}, None)[1].get("error"))
 k1("3804 remove, Yes", "group/remove", {"group": "gS", "pairs": "delete"}); print("       question:", KM["dialogs"][0].split("(Kerning")[0])
 k1("3804b remove, No", "group/remove", {"group": "gS", "pairs": "delete"}, answer="no")
 k1("3804c remove, a differing group: no question", "group/remove", {"group": "gL", "pairs": "delete"})

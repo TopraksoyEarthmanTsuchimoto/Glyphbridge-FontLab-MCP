@@ -741,3 +741,7 @@ From "2026-11-03: several open fonts" (matching by path alone; since listener 0.
 ### 2026-12-24: the agent's choices on Font Info's metrics, as they stood before the user's review (listener 0.311 / server 0.163)
 
 - **Agent's choices, autonomous mode, not yet reviewed:** `get_design_measurements` says when its Font Info values come from the older view; the weight class stays with the older view; the metrics of a master that is not current are not read, since that would switch FontLab's master.
+
+### 2026-12-15: a kerning group's last member stays (replaced on 2026-12-24, listener 0.315 / server 0.166), as it stood
+
+- **A `move` that would empty the old group is refused, as are a `move` out of a Kerning both group for a left or right group and removing a group's last member.** *Agent's choice, autonomous mode, not yet reviewed.* *Reason:* no empty member list was ever assigned through the API, and FontLab's GUI was not seen moving a glyph out of a both group; FontLab's own Move leaves an emptied group in place with its kerning (2959), the behaviour to copy once an empty list is proven. **Since then:** the empty list is proven by probe (listener 0.314, KE 3780–3793); lifting the refusal in the tools is the user's choice, not yet made.

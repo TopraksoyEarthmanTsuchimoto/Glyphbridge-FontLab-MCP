@@ -5044,6 +5044,15 @@ for _lbl, _kw in (("68r neither list             ", dict(group="kgcL")), ("68r2 
                   ("68r5 bad existing            ", dict(group="kgcL", add=["kgc3"], existing="copy")),
                   ("68r6 251 names, no approval  ", dict(group="kgcL", add=[f"g{i}" for i in range(200)], remove=[f"h{i}" for i in range(51)]))):
     row50(_lbl, k50(CM, gmreply(), version="0.248", **_kw))
+# v0.166 (listener 0.315): a group left with no member
+_gE = dict(_gN, name="kgcL", members=[], member_count=0, id=5119)
+r = k50(CM, gmreply(group="kgcL", group_after=_gE, groups_written={"kgcL": _gE}, groups_emptied=["kgcL"]), version="0.315", group="kgcL", remove=["kgc1", "kgc2"])
+print("68v the last member removed      :", {q: r.get(q) for q in ("changed", "members", "member_count", "removed", "groups_emptied")}, "| told:", r["agent_instruction"].count("groups_emptied names"), "| ask first:", "never remove one on your own" in r["agent_instruction"])
+r = k50(CG, gmreply(moved=[{"glyph": "kgc2", "from": "kgcL"}], groups_emptied=["kgcL", 5, "k L"]), version="0.315", group="kgcN", side="left", glyphs=["kgc2"], existing="move")
+print("68v2 the last member moved       :", r["moved"], r.get("groups_emptied"), "| told:", r["agent_instruction"].count("groups_emptied names"))
+r = k50(CG, gmreply(), version="0.315", group="kgcN", side="left", glyphs=["kgc2"]); print("68v3 nothing emptied             :", "groups_emptied" in r, "groups_emptied" in r["agent_instruction"])
+print("68v4 texts: no old claim         :", any("never left empty" in x for x in (srv._KGM_DONE, srv.create_kerning_group.__doc__, srv.change_kerning_group_members.__doc__)),
+      any("leave that group empty" in d or "with no member" in d for d in (srv.create_kerning_group.__doc__, srv.change_kerning_group_members.__doc__)), "| new:", all("groups_emptied" in d for d in (srv.create_kerning_group.__doc__, srv.change_kerning_group_members.__doc__)))
 row50("68s listener refusal          ", k50(CM, {"open": True, "error": "this would leave 'kgcL' with no member; to remove the group, use remove_kerning_group; nothing was changed"}, version="0.248", group="kgcL", remove=["kgc1", "kgc3"]))
 _tools68 = _re19.findall(r"@_tool\(\)\ndef (\w+)\(", open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
 _d68c, _d68m = srv.create_kerning_group.__doc__, srv.change_kerning_group_members.__doc__
@@ -5377,6 +5386,7 @@ _go74 = lambda flag, **k: dict({"open": True, "all_masters": True, "group": "gS"
 c74("82i rename", "rename_kerning_group", ("gS", "gS2"), _GRN, _go74("renamed"), all_masters=True)
 c74("82j create", "create_kerning_group", ("gS", "left", ["a"]), _GCR, _go74("created"), all_masters=True, keep=("created", "masters", "verified"))
 c74("82k members", "change_kerning_group_members", ("gS", ["a"]), _GMB, _go74("verified"), all_masters=True, keep=("changed", "added", "verified"))
+c74("82k2 members, emptied", "change_kerning_group_members", ("gS", None, ["a"]), _GMB, _go74("verified", groups_emptied=["gS"]), all_masters=True, keep=("changed", "removed", "groups_emptied", "agent_instruction"))
 c74("82l remove", "remove_kerning_group", ("gS", "delete"), _GRM, _go74("removed"), all_masters=True, keep=("removed", "pairs", "verified"))
 for _t, _b in (("a group differs", {"error": "not the same on every master, so nothing was renamed", "changed": False}), ("stopped", dict(_go74("renamed"), renamed=False, masters_verified=False, stopped_at="Bold", not_reached=["Light"], reason="differs", before={"Regular": "left: a"}))):
     c74("82m " + _t, "rename_kerning_group", ("gS", "gS2"), _GRN, dict({"open": True, "all_masters": True, "group": "gS"}, **_b), all_masters=True)

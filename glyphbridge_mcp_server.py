@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.165)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.166)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.165"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.166"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -3725,7 +3725,7 @@ def _all_group_reply(data: dict, name: str, key: str, verb: str, extra: dict) ->
     bad = [m for m in marks if not (isinstance(m, dict) and m.get("called") is True and not m.get("call_error"))]
     if marks:
         reply["fontlab_changed_mark"] = (bad or marks)[0]
-    reply["agent_instruction"] = _kern_group_say(_ALL_GROUP_DONE, data)
+    reply["agent_instruction"] = _kern_group_say(_ALL_GROUP_DONE + _kgm_emptied(reply, data), data)
     _mark_modified(reply, True)
     return reply
 
@@ -3826,7 +3826,7 @@ _KGM_DONE = (
     "The change was verified by re-reading both of FontLab's sources: every group written has the expected members and side, the other "
     "kerning groups and the number of kerning entries are unchanged. The group's kerning entries now apply to its new members and no longer "
     "to removed ones (members that have their own glyph exceptions keep them). moved lists glyphs taken out of another group (that group's "
-    "kerning no longer applies to them; a group is never left empty); kept_in_both lists glyphs left in another group too: FontLab applies the "
+    "kerning no longer applies to them); kept_in_both lists glyphs left in another group too: FontLab applies the "
     "NEWER group to such a glyph, so say so. To undo, call change_kerning_group_members with the opposite lists (and move glyphs back). "
     + _KGE_COMMON)
 
@@ -3884,6 +3884,18 @@ def _kgm_moves(raw: Any, key: str) -> list:
     return out
 
 
+def _kgm_emptied(reply: dict, data: dict) -> str:
+    """v0.166 (listener 0.315): groups_emptied into the reply, and what the agent says about them, or ""."""
+    raw = data.get("groups_emptied")
+    names = [n for n in raw if isinstance(n, str) and _KERN_NAME_RE.match(n)] if isinstance(raw, list) else []
+    if not names:
+        return ""
+    reply["groups_emptied"] = names
+    return (" groups_emptied names the kerning groups that have no member now. FontLab keeps such a group with its kerning entries, as its own Move "
+            "does: they apply to no glyph now, and again to any glyph added later. Tell the person which groups these are, and ask whether to keep "
+            "them or remove them with remove_kerning_group; never remove one on your own.")
+
+
 def _kgm_finish(data: dict, name: str, verb: str, tool: str) -> dict:
     """The shared reply handling of both tools after the listener answered."""
     if not data.get("open"):
@@ -3928,6 +3940,7 @@ def create_group_write(group: Any, side: Any, glyphs: Any, existing: Any = None,
                    "group; it has no kerning entries yet. " + _KGM_DONE)
     if reply["same_name_glyph"]:
         instruction += _KGE_SAME_NAME_GLYPH.replace("new_name is", "group is").replace("{n}", name)
+    instruction += _kgm_emptied(reply, data)
     reply["agent_instruction"] = _kern_group_say(instruction + _kge_instruction_tail(reply), data)
     _mark_modified(reply, True)
     return reply
@@ -3957,8 +3970,9 @@ def change_members_write(group: Any, add: Any = None, remove: Any = None, existi
         return _all_group_reply(data, name, "changed", "changed", {"added": adding, "removed": dropping})
     reply = _kgm_finish(data, name, "changed", "change_kerning_group_members")
     reply = {"changed": True, **reply, "added": adding, "removed": dropping}
+    emptied = _kgm_emptied(reply, data)
     reply["agent_instruction"] = _kern_group_say("The members of the kerning group were changed in the current master (master names it). " + _KGM_DONE
-                                                 + _kge_instruction_tail(reply), data)
+                                                 + emptied + _kge_instruction_tail(reply), data)
     _mark_modified(reply, True)
     return reply
 
@@ -10452,7 +10466,7 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     glyph that is not in the font. A name that is also a glyph's name is allowed (same_name_glyph): '@name' then means the group.
     A glyph that another kerning group already holds on the same side (left and left, right and right, or either one both) is
     refused unless existing says what to do: "move" takes it out of that group (FontLab's own default when a person adds it in the
-    Classes panel; refused if it would leave that group empty, or take the glyph out of a both group for a left or right one), "keep"
+    Classes panel; that group may end up empty: groups_emptied; refused out of a both group for a left or right one), "keep"
     leaves it in both groups (FontLab then applies the NEWER group to it). Never choose for the person: when the reply says existing
     is needed, tell them which glyphs are in which groups and ask.
     The new group has no kerning entries: set them with set_kerning ('@' + group). The result is verified by re-reading both of FontLab's
@@ -10486,11 +10500,11 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
 
     group is the group's name (a leading '@' is allowed); add and remove list glyph names, at least one in either. Read the group first
     with get_kerning_groups. Refused before any change: a group that is not a kerning group confirmed by both of FontLab's sources, a glyph
-    to add that is not in the font or already a member, a glyph to remove that is not a member, a glyph in both lists, and a change that
-    would leave the group with no member (to remove a group, use remove_kerning_group).
+    to add that is not in the font or already a member, a glyph to remove that is not a member, a glyph in both lists. The last member
+    may go (listener 0.315): the group stays, empty, with its kerning; to remove it, use remove_kerning_group.
     A glyph that another kerning group already holds on the same side (left and left, right and right, or either one both) is
     refused unless existing says what to do: "move" takes it out of that group (FontLab's own default when a person adds it in the
-    Classes panel; refused if it would leave that group empty, or take the glyph out of a both group for a left or right one), "keep"
+    Classes panel; that group may end up empty: groups_emptied; refused out of a both group for a left or right one), "keep"
     leaves it in both groups (FontLab then applies the NEWER group to it). Never choose for the person: when the reply says existing
     is needed, tell them which glyphs are in which groups and ask.
     The group's kerning entries then apply to its new members and no longer to removed ones. The result is verified by re-reading both of

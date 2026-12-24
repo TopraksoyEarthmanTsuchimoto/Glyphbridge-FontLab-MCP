@@ -4,6 +4,24 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.315 / server v0.166 (2026-12-24): a kerning group may lose its last member
+
+The user's choice after the probe of 0.314 (KE 3780–3793; [DECISIONS.md](DECISIONS.md), 2026-12-15).
+
+- **`create_kerning_group` and `change_kerning_group_members`** with `existing` `move` may take an old group's last member, and `change_kerning_group_members` may remove its own group's last one, with `master` and `all_masters` too. The group stays, empty, with its id and its kerning entries.
+- **Listener:** the reply names such groups in `groups_emptied`, only where the re-read shows them empty; when the group itself was emptied, the font is marked changed through a removed glyph, and the catch-up check expects that glyph to carry no group on that side (no check when another group holds every removed glyph). OUTPUT adds "now empty: …"; a refused `all_masters` call writes "no member" for an empty group.
+- **Server:** `groups_emptied` in the reply; the agent tells the person which groups are empty and asks whether to keep or remove them. Descriptions corrected.
+- **Still refused:** a move out of a Kerning both group for a left or right one; since the empty case is lifted, a both group with one member gets this reason too.
+- Tests: listener 3878–3879c (3272c, 3272d, 3278a changed, 3280a gone), create_unicode 68v–68v4 and 82k2; 19 of 19 mutations caught, after two runs in which one or two survived and tests were added. Run live as a script 3794–3801.
+
+## Listener v0.314 (2026-12-24; server unchanged at v0.165): `empty=yes` in `/debug/trykerngroupset` (research)
+
+Built with the user's go-ahead ("Build the probe … the group tools stay unchanged"), from the review of the older choices.
+
+- **`/debug/trykerngroupset?name=N&side=left|right|both&empty=yes[&glyph=G]&go=yes`**: the probe's ONE item assignment with an empty member list, on a kerning group confirmed by both sources that has members. Refused before any assignment: `members` as well, a name that is no kerning group, another side, a group that is empty already. The gate, the cap of 10 and every reading are those of 0.247.
+- `create_kerning_group` and `change_kerning_group_members` still refuse to empty a group.
+- Tests: listener 3874–3877d; 10 of 10 mutations caught. Run live 3780–3793 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Server v0.165 (2026-12-24; listener unchanged at v0.313): marked collisions on several masters
 
 The user's choice, from the review of the older choices made in autonomous mode ([DECISIONS.md](DECISIONS.md), 2026-12-14).
