@@ -4,6 +4,12 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.154 (2026-12-24; listener unchanged at v0.302): sidebearings of a master that is not current
+
+- **The same glyph on the same master gave two answers, and neither tool said why** (ACC 3630–3632). On a master that is not current the values come from the layer's own ink box, which holds an accent that sticks out; FontLab's own sidebearings leave it out. `get_glyph_sidebearings` called both "FontLab's exact values".
+- `get_glyph_sidebearings` now adds `margins_source` there, and its note says the values are computed from the ink box. `get_glyph_outline` adds `sidebearings_note` there on a glyph of two or more elements with a component. The numbers are unchanged; both descriptions say it.
+- No new FontLab call. Tests: create_unicode 32as–32az; 9 mutations, all caught. Run live as a script, 3634–3636.
+
 ## Server v0.153 (2026-12-23; listener unchanged at v0.302): accents that FontLab leaves out of the sidebearings
 
 - **A wrong outline could read `verified`.** FontLab's sidebearings leave out a component it takes for an accent, so they also fitted such a glyph with the accent's offset not applied: Arial's `aogonek`, `Aogonek`, `uni0163`, `uniFE84`, `uniFEF7` and `uniFEF8` were returned with the accent in the wrong place (found by 3621). The reading without the transforms must now fit FontLab's ink box sideways too, and is not trusted on a glyph with components when that box is missing.

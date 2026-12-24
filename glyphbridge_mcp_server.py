@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.153)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.154)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -47,7 +47,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.153"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.154"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1744,6 +1744,12 @@ def _check_margin_number(label: str, value: Any) -> None:
         raise ToolError(f"{label} must be a number between -10000 and 10000.")
 
 
+_SIDEBEARINGS_LAYER_SOURCE = (       # v0.154 (3631, 3632)
+    "This master is not the one the glyph shows in FontLab, so the values come from its layer's own ink box and advance width, which hold "
+    "every component. FontLab leaves a component it takes for an accent out of its own sidebearings: when this glyph has an accent that "
+    "reaches past the rest of it, FontLab shows other values once this master is the current one.")
+
+
 def read_glyph_sidebearings(name: str) -> dict:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
@@ -1758,10 +1764,14 @@ def read_glyph_sidebearings(name: str) -> dict:
         raise ToolError(f"Sidebearings of glyph '{clean}' cannot be read: {data.get('reason') or 'no editable layer'}")
     if not data.get("readable"):
         raise ToolError(f"Sidebearings of glyph '{clean}' could not be read: {data.get('reason') or 'unknown reason'}")
+    own_box = isinstance(data.get("margins_source"), str)      # v0.154: a master's layer that is not the glyph's active one (listener 0.279)
     return {"name": clean, "left": _tidy_number(data.get("lsb")), "right": _tidy_number(data.get("rsb")),
             "advance_width": _tidy_number(data.get("advance")), "ink_width": _tidy_number(data.get("ink_width")),
+            **({"margins_source": _SIDEBEARINGS_LAYER_SOURCE} if own_box else {}),
             # v0.59: FontLab's panels round these DOWN to whole units (live: 61.75 -> 61, -38.25 -> -39)
-            "note": ("Left, right and advance width are FontLab's exact values; ink_width = advance - left - right. "
+            "note": (("Left and right are computed from FontLab's exact ink box and advance width of this layer; "
+                      if own_box else "Left, right and advance width are FontLab's exact values; ") +
+                     "ink_width = advance - left - right. "
                      "FontLab's editor panel and font grid bar show sidebearings rounded DOWN to whole units "
                      "(61.75 shows as 61, -38.25 as -39), so a value with a fraction looks lower on screen.")}
 
@@ -6926,6 +6936,10 @@ def _apply_outline_lag(result: dict) -> None:
 _LAYER_MARGINS_SOURCE = (
     "left, right, advance_width and ink_width are those of the layer read here (its own ink box and advance width), because it is "
     "not the glyph's active layer: FontLab's sidebearings for the glyph are those of another master.")
+_LAYER_COMPONENTS_NOTE = (       # v0.154 (3631, 3632)
+    "left, right and ink_width hold every component, because this master is not the one the glyph shows in FontLab. FontLab leaves a "
+    "component it takes for an accent out of its own sidebearings, so when an accent reaches past the rest of the glyph, FontLab shows "
+    "other values once this master is the current one. Which components it would leave out cannot be read from here.")
 
 
 def _with_layer_margins(data: dict):
@@ -6959,6 +6973,9 @@ def _modern_first_result(clean: str, data: dict) -> dict:
             v["reason"] = f"this layer is not the glyph's active one, and {no_margins}, so the horizontal values could not be checked"
         else:
             result["margins_source"] = _LAYER_MARGINS_SOURCE
+            parts = result.get("elements") or []
+            if len(parts) > 1 and any(e.get("is_component") is True for e in parts):
+                result["sidebearings_note"] = _LAYER_COMPONENTS_NOTE
             old = "the modern left sidebearing and ink width"
             if isinstance(v.get("reason"), str):
                 v["reason"] = v["reason"].replace(old, "the left side and width of that layer's own ink box")
@@ -8560,7 +8577,7 @@ def get_glyph_outline(name: str, master: str | None = None, ctx: Context | None 
 
     SEVERAL MASTERS (listener 0.236): when the layer read is not the glyph's active layer (a master named that FontLab is not
     on), left, right, advance_width, ink_width and the check come from that layer's own ink box and advance width, and
-    margins_source says so. After a node edit that ink box can still show the old shape: the read is then 'unverified' with
+    margins_source says so; they hold an accent that FontLab's own sidebearings leave out (sidebearings_note). After a node edit that ink box can still show the old shape: the read is then 'unverified' with
     outline_lag_note.
 
     .notdef: this is the mandatory glyph shown when a character is missing from the font; it may legitimately be empty
@@ -8797,6 +8814,8 @@ def get_glyph_sidebearings(name: str, master: str | None = None, ctx: Context | 
     The glyph needs an editable layer (the person opens it once in an editor tab in FontLab); otherwise this answers with
     an error that says so. Reading changes nothing. In a font with several masters it reads
     FontLab's current master (listener 0.270), or the one named in master.
+    FontLab leaves a component it takes for an accent out of these values when it sticks out (Iacute has those of I). On a named master
+    that is not the current one the values come from the layer's own ink box, which holds the accent; margins_source then says so.
 
     MASTER_SHORT
     """

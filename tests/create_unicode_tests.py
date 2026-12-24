@@ -2522,6 +2522,24 @@ for _t, _r, _o in (("Iacute", _ria, _oia), ("aogonek", _rao, _oao)):
     print("32aq spacing profile", _t, "->", _g["verified"], _g["reasons"], _g["check"], "| ink", _g["left"], _g["right"])
 _g = srv._mp_build_glyph("Iacute", _ria, dict(_oia, ink_bbox=_oia["ink_bbox"], contours=_oia["contours"][:1]))
 print("32ar a profile short of the ink box ->", _g["verified"], _g["reasons"])
+# v0.154: a master's layer that is not the active one: its ink box holds the accent, and the replies say so (3631, 3632)
+def lay32(tag, r, **kw):
+    r = dict(r, layer_metrics={"advance_width": 569.0}, **kw)
+    out = s32(tag, r)
+    print("     L/R/ink", out.get("left"), out.get("right"), out.get("ink_width"), "| margins_source", "margins_source" in out, "| leaves out", out.get("sidebearings_leave_out"), "| note:", out.get("sidebearings_note"))
+lay32("32as Iacute on a layer that is not active", _ria)
+_one32 = g26([sq32(*_I32)], _MI32, fontlab_ink_box=rect32(*_I32))
+_one32["elements"]["shapes"], _one32["shape_count"] = [el32("base", mx32(), ink_box=rect32(*_I32), source_ink_box=rect32(*_I32))], 1
+lay32("32at one component alone: no note", _one32)
+_rpl = dict(_ria, elements=dict(_ria["elements"], shapes=[dict(x, is_component=False) for x in _ria["elements"]["shapes"]]))
+lay32("32au two plain elements: no note", _rpl)
+_rp1 = dict(_ria, elements=dict(_ria["elements"], shapes=[dict(_ria["elements"]["shapes"][0], is_component=False), _ria["elements"]["shapes"][1]]))
+lay32("32au2 a plain base and a component", _rp1)
+lay32("32av its ink box unread: no margins, no note", _ria, fontlab_ink_box={"error": "boom"})
+for _t, _extra in (("32aw the active layer", {}), ("32ax a layer that is not active", {"margins_source": "the master layer's own ink box and advance width"}), ("32ay a malformed margins_source", {"margins_source": None})):
+    srv._call_listener = lambda path, *a, _x=_extra, **k: {"version": "0.302"} if path == "/version" else dict({"open": True, "found": True, "modern_layer": True, "readable": True, "lsb": 60.0, "rsb": 20.0, "advance": 280.0, "ink_width": 200.0}, **_x)
+    print(_t, "->", srv.read_glyph_sidebearings("Iacute"))
+print("32az docs -> sidebearings names margins_source:", "margins_source" in (srv.get_glyph_sidebearings.__doc__ or ""), "| outline names sidebearings_note:", "sidebearings_note" in (srv.get_glyph_outline.__doc__ or ""))
 _g32, _s32 = srv.get_glyph_outline.__doc__ or "", srv.set_glyph_sidebearings.__doc__ or ""
 print("32zq docs -> outline names source_in_step:", "source_in_step" in _g32, "| element_boxes_checked:", "element_boxes_checked" in _g32, "| sidebearings warns:", "may not follow" in _s32, "component_note" in _s32, "| names sidebearings_leave_out:", "sidebearings_leave_out" in _g32)
 print("32zr listener / server versions:", ns["VERSION"], srv.SERVER_VERSION, "| MIN_LISTENER_VERSION:", srv.MIN_LISTENER_VERSION)

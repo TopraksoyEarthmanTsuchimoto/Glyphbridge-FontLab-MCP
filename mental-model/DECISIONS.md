@@ -215,6 +215,7 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 ### 2026-12-23: a glyph whose accent sticks out can be `verified` (server 0.153; OV 3614–3626)
 
 - **FontLab's ink box confirms the outline and the sidebearings must be explained exactly by the other elements; `left`, `right` and `ink_width` stay FontLab's values, and `sidebearings_leave_out` names the accent.** *Reason:* agent's choice, autonomous mode, not yet reviewed: every number of FontLab's is still reproduced, as [PROJECT.md](PROJECT.md) asks of `verified`, and the person sees the values FontLab shows. Not chosen: sidebearings computed from the whole ink.
+- **On a master that is not current the values stay those of its ink box, accent included, and the replies say so (2026-12-24, server 0.154).** *Reason:* agent's choice, autonomous mode, not yet reviewed: FontLab's own sidebearings follow the active layer, so what it would leave out there cannot be read. Not chosen: guessing the accent from its name.
 
 ### 2026-12-07: sidebearings from the nodes on plain shapes (listener 0.242 / server 0.111)
 
