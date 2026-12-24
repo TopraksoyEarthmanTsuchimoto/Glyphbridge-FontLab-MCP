@@ -222,6 +222,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: finding drawing problems (listener 0.319 / server 0.170; offline research; DP 3844–3853)
+
+- **A read-only tool, `find_drawing_problems`: mistakes; probable leftovers, named only where they are the exception in their font (at most 2 %); common kinds as the font's habit in one line; slight kinks only counted.** The user's approval of the design ("Build it"). *Reason:* in 435 fonts mistakes are rare, while the other kinds are also ways of drawing ([topics/drawing-problems.md](topics/drawing-problems.md)).
+- **Agent's choices, autonomous mode, not yet reviewed:** "shows nothing" only after comparing the filled shape with and without the contour, since a test of its edges called visible crossbars invisible; a `master` parameter, as the other reads; at most 20 places are always listed; a tenth for turned contours; FontLab's own FontAudit is not read (filling it changes the glyph object, and nobody has probed it).
+
 ### 2026-12-24: comparing the masters of a font (listener 0.317 / server 0.168, then 0.318 / 0.169; MF 3816–3822, CM 3823–3839)
 
 - **A read-only tool, `compare_masters`: the whole font or named glyphs, every pair of masters, only the glyphs with a finding, sorted by how certain it is; it repairs nothing.** The user's approval of the design ("Build it"), after timing it. *Reason:* only the edit tools said whether masters match, and only after an edit.
@@ -341,8 +346,7 @@ Condensed on 2026-12-23; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ### 2026-11-20: `get_glyph_width` reads `advanceWidth`, cross-checked with the legacy width (design B; listener 0.198 / server 0.81)
 
-- **The width is FontLab's modern `advanceWidth`; the legacy `glyph.width` is still read, and shown only when the two differ by 0.01 or more, with a note and an instruction to tell the person both and not choose one.** *Reason:* the user's choice (B over A, modern only): which value FontLab saves is open (AW 1449, [WATCH-POINTS.md](WATCH-POINTS.md)), so hiding a disagreement would break the design rule ([PROJECT.md](PROJECT.md)); the extra read is F1-safe (486–496) and AW4 (1470–1489) found both reads equal on the glyph kinds tried. The cross-check may be dropped once a save test settles the stored value, as a decision of its own.
-- **When the modern side cannot be reached (no wrapper, no active modern layer, no number), the legacy width is the answer, and the reply says so.** *Reason:* goal 6 replaces a legacy call only where the modern one works; a glyph with no layer was not reached in AW4; the path ran live on `.notdef` in AW5 (1494).
+Moved on 2026-12-24 to keep this file within its budget, still in force: the width is FontLab's `advanceWidth`; the legacy width is shown only when it differs or when the modern one cannot be reached, and the reply says so; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md).
 
 ### 2026-11-20: whole-unit widths in `set_glyph_width` (listener 0.197 / server 0.80)
 

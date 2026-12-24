@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.169)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.170)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.169"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.170"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -165,6 +165,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             # v0.147 (listener 0.292)
                             ("GET", "/glyph/table"),      # v0.155 (listener 0.304)
                             ("GET", "/glyph/anchors"),      # v0.156 (listener 0.305)
+                            ("GET", "/glyph/drawing"),      # v0.170 (listener 0.319)
                             ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
                             ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
                             ("POST", "/kerning/group/members")})
@@ -172,7 +173,7 @@ _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener who
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
-_TARGET_LATER = {"read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
+_TARGET_LATER = {"read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_drawing_problems": (0, 319), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
                  "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
@@ -1706,13 +1707,15 @@ def _portion_rows(data: dict, start: int, columns: tuple, row_ok: Any, what: str
     return out
 
 
-def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str, keep: dict | None = None, query: str = "") -> tuple:
+def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str, keep: dict | None = None, query: str = "",
+                        each: Any = None, seconds: float | None = None) -> tuple:
     """(rows, the font's glyph count, None or the index where reading stopped): every glyph's row, asked for portion by portion. Refuses to
     combine portions of different fonts, glyph counts or masters. keep: a dict whose empty entries are filled from the replies. query:
-    added to every request (v0.169, compare_masters: the glyphs named)."""
+    added to every request (v0.169, compare_masters: the glyphs named). each: what is kept of a row instead of the row itself (v0.170),
+    worked out within the time limit. seconds: another time limit than _TABLE_SECONDS."""
     rows: list = []
     t0, at, count = time.monotonic(), 0, None
-    while at is not None and (not rows or time.monotonic() - t0 < _TABLE_SECONDS):
+    while at is not None and (not rows or time.monotonic() - t0 < (_TABLE_SECONDS if seconds is None else seconds)):
         data = _call_listener(f"{path}?start={at}{query}")
         if not data.get("open"):
             raise ToolError(NO_FONT)
@@ -1723,7 +1726,7 @@ def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str, keep:
             raise ToolError(f"The font in front, its number of glyphs or FontLab's current master changed while the {what} was being read, so "
                             "the readings were not combined. Nothing was changed: repeat the call.")
         count = data["glyph_count"]
-        rows += got
+        rows += got if each is None else [each(r) for r in got]
         for k in keep or ():
             keep[k] = keep[k] or data.get(k)
         at = data["next_start"]
@@ -9903,6 +9906,557 @@ def read_master_comparison(glyphs: Any = None, start: Any = None) -> dict:
     return out
 
 
+# ---- v0.170 (listener 0.319): find_drawing_problems. The listener gives each glyph's own contours; here they are judged. The kinds and their
+# limits come from a scan of 435 installed fonts (mental-model/topics/drawing-problems.md): mistakes are rare in finished fonts, while the
+# kinds of _DP_LEFTOVERS are also ways of drawing, so they are named only where they are the exception in their own font. Sizes are in 1/1000 em.
+_DP_MIN_LISTENER = (0, 319)
+_DP_COLUMNS = ("name", "state", "parts", "contours", "others", "error")
+_DP_MISTAKES = ("doubled_nodes", "doubles_back", "same_contour_twice", "shows_nothing", "wrong_direction", "stray_points")
+_DP_LEFTOVERS = ("extremes_without_node", "tiny_segments", "nearly_straight")
+_DP_MEET = ("doubled_nodes", "doubles_back", "same_contour_twice", "tiny_segments")      # normal where they part on another master
+_DP_SAME = 0.01                # font units: two nodes nearer than this stand in one place
+_DP_BULGE = 2.0                # a curve reaches this far beyond the nodes at its ends
+_DP_SHORT = 1.1                # a segment this short, or a long line this far off straight (one unit of 1000 units per em)
+_DP_LONG = 40.0
+_DP_BACK = (0.5, 5.0)          # the outline runs back on itself: less is a rounded handle, more is mostly a cusp drawn on purpose
+_DP_KINK = (1.0, 8.0, 2.0)     # degrees from and to, and font units a handle is off: rounding explains less
+_DP_AREA = (1.0, 20.0)         # square 1/1000 em: below the first a contour shows nothing, below the second its direction is not judged
+_DP_SHARE = {"wrong_direction": 0.1}
+_DP_SHARE_REST = 0.02          # a kind that is more common than this in its font is the font's way of drawing
+_DP_FEW = 20                   # but so few places are always listed: a small font has no habits yet
+_DP_WORK = 5000000             # edges looked at to judge how the contours of one glyph lie in each other, about a second
+_DP_CONFIRM_MAX = 500          # glyphs compared with the font's other masters
+_DP_MORE_SECONDS = 10.0        # for each further read after the font, within _DP_ALL_SECONDS: the call stays under the AI apps' 60 s
+_DP_ALL_SECONDS = 50.0
+_DP_PAGE = 100                 # findings (one kind in one glyph) of one reply
+_DP_PLACES = 5                 # places of one finding
+_DP_NAMES_SHOWN = 20
+_DP_NOT_COMPARED = "it has nodes or contours that meet, which could not be compared with the font's other masters: they are not listed"
+_DP_MASTERS_UNREAD = "the font's masters could not be read, so nodes or contours that meet or hide each other are not listed"
+_DP_ENTANGLED = "its contours are too many or too entangled: hidden contours and directions were not judged"
+
+
+def _dp_row_ok(r: dict) -> bool:
+    """A listener row that can be trusted: whole triples of numbers for every node, and a missing part says why."""
+    def contours(rows: Any) -> bool:
+        return isinstance(rows, list) and all(
+            isinstance(c, list) and len(c) == 3 and type(c[0]) is int and type(c[1]) is bool and isinstance(c[2], list) and len(c[2]) % 3 == 0
+            and all(_num(v) and math.isfinite(v) for v in c[2]) and all(k in (0, 1, 2) for k in c[2][2::3]) for c in rows)
+
+    def layer(got: Any) -> bool:
+        return isinstance(got, list) and len(got) == 2 and isinstance(got[0], list) and all(
+            isinstance(p, list) and len(p) == 4 and type(p[0]) is int and (p[1] is None or isinstance(p[1], str)) and type(p[3]) is bool
+            and (p[2] is None or (isinstance(p[2], list) and len(p[2]) == 6 and all(_num(v) and math.isfinite(v) for v in p[2])))
+            for p in got[0]) and contours(got[1]) and [c[0] for c in got[1]] == sorted(
+            {c[0] for c in got[1]}) and all(0 <= c[0] < sum(p[0] for p in got[0]) for c in got[1])
+    if not (isinstance(r["name"], str) or r["error"]) or (r["state"] == "unreadable" and not r["error"]):
+        return False
+    return r["state"] != "outline" or bool(layer([r["parts"], r["contours"]]) and isinstance(r["others"], dict)
+                                            and all(v is None or isinstance(v, str) or layer(v) for v in r["others"].values()))
+
+
+def _dp_nodes(flat: list, matrix: Any) -> list:
+    """[(x, y, kind)] as drawn: with the element's transform. kind: 0 on the curve, 1 cubic control point, 2 quadratic off-curve point."""
+    nodes = list(zip(flat[::3], flat[1::3], flat[2::3]))
+    return nodes if matrix is None else [(*_apply_matrix(matrix, x, y), k) for x, y, k in nodes]
+
+
+def _dp_segments(nodes: list, closed: bool) -> list | None:
+    """[(points, start node, end node)] of one contour, a node None where TrueType leaves the point out; None for a contour that is not made
+    of lines, cubic and quadratic curves."""
+    count = len(nodes)
+    first = next((i for i, n in enumerate(nodes) if n[2] == 0), None)
+    at = [n[:2] for n in nodes]
+    if first is None:
+        if not closed or any(n[2] != 2 for n in nodes):
+            return None
+        return [([_mid(at[i - 1], at[i]), at[i], _mid(at[i], at[(i + 1) % count])], None, None) for i in range(count)]
+    if not closed and (first != 0 or nodes[-1][2] != 0):
+        return None
+    out, start, pending = [], first, []
+    for i in [(first + k) % count for k in range(1, count)] + ([first] if closed else []):
+        if nodes[i][2] != 0:
+            pending.append(i)
+            continue
+        kinds = {nodes[p][2] for p in pending}
+        if not pending:
+            out.append(([at[start], at[i]], start, i))
+        elif kinds == {1} and len(pending) == 2:
+            out.append(([at[start], at[pending[0]], at[pending[1]], at[i]], start, i))
+        elif kinds == {2}:
+            a, node = at[start], start
+            for j, p in enumerate(pending):
+                last = j == len(pending) - 1
+                b = at[i] if last else _mid(at[p], at[pending[j + 1]])
+                out.append(([a, at[p], b], node, i if last else None))
+                a, node = b, None
+        else:
+            return None
+        start, pending = i, []
+    return out
+
+
+def _dp_bulges(points: list) -> list:
+    """[(how far, the point)] where a curve reaches beyond both of its ends, per axis."""
+    out = []
+    for axis in (0, 1):
+        ends = sorted((points[0][axis], points[-1][axis]))
+        inner = [p[axis] for p in points[1:-1]]
+        if min(inner) >= ends[0] and max(inner) <= ends[1]:
+            continue                               # a curve stays within its control points
+        for t in _mp_axis_roots(("Q" if len(points) == 3 else "C", *points), axis):
+            p = _dp_at(points, t)
+            out.append((max(ends[0] - p[axis], p[axis] - ends[1]), p))
+    return out
+
+
+def _dp_at(points: list, t: float) -> tuple:
+    """The point of a curve at t (de Casteljau)."""
+    while len(points) > 1:
+        points = [(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for p, q in zip(points, points[1:])]
+    return points[0]
+
+
+def _dp_angle(u: tuple, v: tuple) -> float:
+    return abs(math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])))
+
+
+def _dp_contour(segments: list, closed: bool, em: float) -> dict:
+    """What one contour shows node by node: {"found": {kind: [(node, x, y, size)]}, "extremes", "joins", "kinks": numbers}; a tiny segment
+    ends with its other node. em: font units per 1/1000 em."""
+    found: dict = {k: [] for k in ("doubled_nodes", "doubles_back", "extremes_without_node", "tiny_segments", "nearly_straight")}
+    extremes = joins = kinks = 0
+    short, last_node = [], None
+    for i, (pts, start, end) in enumerate(segments):
+        a, b, curve = pts[0], pts[-1], len(pts) > 2
+        if start is not None:
+            last_node = start
+        length = sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
+        if start is not None and end is not None:
+            if length <= _DP_SAME:
+                found["doubled_nodes"].append((start, *a, None))
+            elif length <= _DP_SHORT * em:
+                short.append((start, end, a, length))
+        if curve:
+            for far, p in _dp_bulges(pts):
+                if far > _DP_BULGE * em:
+                    extremes += 1
+                    found["extremes_without_node"].append((last_node, *p, far))
+        else:
+            off, along = sorted((abs(a[0] - b[0]), abs(a[1] - b[1])))
+            if _DP_SAME < off <= _DP_SHORT * em and along > _DP_LONG * em:
+                found["nearly_straight"].append((start, *a, off))
+        if i == len(segments) - 1 and not closed:
+            continue
+        after = segments[(i + 1) % len(segments)][0]
+        if end is None:
+            continue
+        into = next(((b[0] - q[0], b[1] - q[1]) for q in pts[-2::-1] if math.dist(q, b) > _DP_SAME), None)
+        out = next(((q[0] - b[0], q[1] - b[1]) for q in after[1:] if math.dist(q, b) > _DP_SAME), None)
+        if into is None or out is None:
+            continue
+        angle = _dp_angle(into, out)
+        if curve or len(after) > 2:
+            if angle < 15:
+                joins += 1
+                kinks += _DP_KINK[0] < angle <= _DP_KINK[1] and min(math.hypot(*into), math.hypot(*out)) * math.sin(math.radians(angle)) > _DP_KINK[2]
+            if angle < 30:
+                for axis in (0, 1):                # the curve turns at this node: both neighbours lie on the same side of it
+                    before = (pts[-2][axis] - b[axis]) or (a[axis] - b[axis])
+                    behind = (after[1][axis] - b[axis]) or (after[-1][axis] - b[axis])
+                    extremes += before * behind > 0
+        if angle > 175:
+            size = math.hypot(*into)
+            way = (-into[0] / size, -into[1] / size)
+            back = min(_dp_reach(segments, i, -1, closed, way), _dp_reach(segments, i + 1, 1, closed, way))
+            if _DP_BACK[0] * em <= back <= _DP_BACK[1] * em:
+                found["doubles_back"].append((end, *b, back))
+    found["tiny_segments"] = [(s, *a, length, e) for s, e, a, length in short]
+    return {"found": found, "extremes": extremes, "joins": joins, "kinks": kinks}
+
+
+def _dp_reach(segments: list, i: int, step: int, closed: bool, way: tuple) -> float:
+    """How far the outline goes in one direction (a unit vector) from the node where segment i starts (step 1) or ends (step -1), up to the
+    next node on the curve; over a node that only divides a straight run it goes on."""
+    far, origin, heading = 0.0, None, None
+    for _ in segments:
+        if not closed and not 0 <= i < len(segments):
+            break
+        pts, start, end = segments[i % len(segments)]
+        pts, node = pts[::step], start if step == 1 else end
+        i += step
+        away = next(((q[0] - pts[0][0], q[1] - pts[0][1]) for q in pts[1:] if math.dist(q, pts[0]) > _DP_SAME), None)
+        if away is None:
+            continue                               # no length
+        if origin is None:
+            origin = pts[0]
+        elif node is not None and (_dp_angle(heading, away) > 1 or _dp_angle(heading, way) > 5):
+            break
+        along = [((x - origin[0]) * way[0] + (y - origin[1]) * way[1], 0.0) for x, y in pts]
+        turns = _mp_axis_roots(("Q" if len(pts) == 3 else "C", *along), 0) if len(pts) > 2 else []
+        far = max(far, along[-1][0], *(_dp_at(along, t)[0] for t in turns))
+        heading = next(((pts[-1][0] - q[0], pts[-1][1] - q[1]) for q in pts[-2::-1] if math.dist(q, pts[-1]) > _DP_SAME), away)
+    return far
+
+
+def _dp_outline(segments: list, pieces: int = 4) -> list:
+    """A contour as a polygon: its nodes, and every curve in so many straight pieces."""
+    out = []
+    for pts, _s, _e in segments:
+        out += [pts[0]] if len(pts) == 2 else [_dp_at(pts, k / pieces) for k in range(pieces)]
+    if out and segments[-1][0][-1] != out[0]:
+        out.append(segments[-1][0][-1])            # an open contour's other end
+    return out
+
+
+def _dp_winding(x: float, y: float, polygon: list) -> int:
+    """How often a contour runs around a point, counterclockwise counted up. What is not 0 is filled."""
+    turns = 0
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (y0 <= y) != (y1 <= y) and x < x0 + (x1 - x0) * (y - y0) / (y1 - y0):
+            turns += 1 if y0 <= y else -1
+    return turns
+
+
+def _dp_sides(polygon: list, off: float, most: int = 0) -> list:
+    """[(a point just left, one just right)] of the middles of a contour's edges, all of them or about most, evenly spread."""
+    edges = [(a, b, math.dist(a, b)) for a, b in zip(polygon, polygon[1:] + polygon[:1])]
+    edges = [e for e in edges if e[2] > _DP_SAME]
+    out = []
+    for (x0, y0), (x1, y1), long in edges[::max(1, len(edges) // most)] if most else edges:
+        x, y, dx, dy = (x0 + x1) / 2, (y0 + y1) / 2, (y0 - y1) / long * off, (x1 - x0) / long * off
+        out.append(((x + dx, y + dy), (x - dx, y - dy)))
+    return out
+
+
+def _dp_same_without(alone: list, others: list, em: float, most: int) -> tuple:
+    """(True when the filled shape is the same without the contour alone, None when that takes more than most steps; the steps). The plane is
+    cut into strips at the heights of all nodes and of all crossings: inside a strip no edge ends or meets another, so its middle line
+    tells the exact area that only this contour fills or opens."""
+    low, high = min(y for _x, y in alone), max(y for _x, y in alone)
+    edges, heights, steps = [], {low, high}, 0
+    for polygon in (alone, *others):
+        for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+            if y0 != y1 and max(y0, y1) > low and min(y0, y1) < high:
+                edges.append((y0, y1, x0, x1, -1, polygon is alone) if y0 < y1 else (y1, y0, x1, x0, 1, polygon is alone))
+        heights |= {y for _x, y in polygon if low < y < high}
+    edges.sort(key=lambda e: e[0])
+    heights, active, coming, seen = sorted(heights), [], 0, 0.0
+
+    def at(e: tuple, y: float) -> float:
+        return e[2] + (e[3] - e[2]) * (y - e[0]) / (e[1] - e[0])
+
+    for bottom, top in zip(heights, heights[1:]):
+        active = [e for e in active if e[1] >= top]
+        while coming < len(edges) and edges[coming][0] <= bottom:
+            active.append(edges[coming])
+            coming += 1
+        steps += len(active) * len(active)
+        if steps > most:
+            return None, steps
+        ends = sorted((at(e, bottom), at(e, top)) for e in active)
+        cuts = {bottom, top}
+        for i, (a0, a1) in enumerate(ends):
+            for b0, b1 in ends[i + 1:]:
+                if b1 < a1 and b0 > a0:            # they change places in this strip
+                    cuts.add(bottom + (top - bottom) * (b0 - a0) / ((b0 - a0) + (a1 - b1)))
+        cuts = sorted(cuts)
+        steps += len(active) * len(cuts)
+        for y0, y1 in zip(cuts, cuts[1:]):
+            own = rest = 0
+            last = 0.0
+            for x, turn, mine in sorted((at(e, (y0 + y1) / 2), e[4], e[5]) for e in active):
+                if own and (rest != 0) != (rest + own != 0):
+                    seen += (x - last) * (y1 - y0)
+                last = x
+                if mine:
+                    own += turn
+                else:
+                    rest += turn
+        if seen > _DP_AREA[0] * em * em:
+            return False, steps
+    return True, steps
+
+
+def _dp_nesting(closed: dict, opened: list, repeats: list, em: float) -> dict | None:
+    """{"nothing": contours the filled shape does not need, "outer": {outer contour: runs counterclockwise}, "crossed": contours that cross
+    themselves, so that they have no one direction} of one glyph, or None when that is too much work. closed: {contour: segments}; opened and
+    repeats: the segments of its open contours and of contours drawn twice. A contour is an outer one when nothing else lies just inside it."""
+    shapes = {c: _dp_outline(s) for c, s in closed.items()}
+    lines = [_dp_outline(s) for s in opened]
+    boxes = {c: (min(x for x, _y in p), min(y for _x, y in p), max(x for x, _y in p), max(y for _x, y in p)) for c, p in shapes.items()}
+    out: dict = {"nothing": [], "outer": {}, "crossed": []}
+    work = 0
+    for c, polygon in shapes.items():
+        area = _signed_area(polygon) / em / em
+        if abs(area) < _DP_AREA[0] and not any(_dp_winding(*p, polygon) for pair in _dp_sides(polygon, em / 4) for p in pair):
+            out["nothing"].append(c)               # without area
+            continue
+        around, open_too = [], False
+        for most in (6, 0):                        # a few edges, or all of them when none of those will do
+            for left, right in _dp_sides(polygon, em / 50, most) if not around else ():
+                sides = _dp_winding(*left, polygon), _dp_winding(*right, polygon)
+                if (sides[0] == 0) == (sides[1] == 0):
+                    continue                       # an edge inside the contour itself, or one it runs along twice
+                own, (x, y) = (sides[0], left) if sides[0] else (sides[1], right)
+                near = [q for o, q in shapes.items() if o != c and boxes[o][0] <= x <= boxes[o][2] and boxes[o][1] <= y <= boxes[o][3]]
+                work += 2 * len(polygon) + len(shapes) + sum(len(q) for q in near)
+                around.append((own, sum(_dp_winding(x, y, q) for q in near)))
+                open_too = open_too or any(_dp_winding(x, y, q) for q in lines)
+        turns = {own > 0 for own, _others in around}
+        if len(turns) > 1 or (abs(area) >= _DP_AREA[1] and turns != {area > 0}):
+            out["crossed"].append(c)
+        elif abs(area) >= _DP_AREA[1] and not open_too and not any(others for _own, others in around):
+            out["outer"][c] = area > 0
+        if around and all(others and others + own for own, others in around):
+            box = boxes[c]
+            near = [_dp_outline(closed[o], 16) for o in shapes if o != c and boxes[o][0] <= box[2] and box[0] <= boxes[o][2]
+                    and boxes[o][1] <= box[3] and box[1] <= boxes[o][3]] + [_dp_outline(s, 16) for s in repeats]
+            same, steps = _dp_same_without(_dp_outline(closed[c], 16), near, em, _DP_WORK - work)
+            work += steps
+            if same:
+                out["nothing"].append(c)
+        if work > _DP_WORK:
+            return None
+    return out
+
+
+def _dp_glyph(r: dict, em: float) -> dict:
+    """One listener row judged: {"name", "state", "why" (not checked), "found": {kind: [(contour, node, x, y, size)]}, numbers, "outer",
+    "open"}. The contours themselves are not kept."""
+    out: dict = {"name": r["name"], "state": r["state"], "why": r["error"], "found": {}, "outer": [], "others": None, "open": False, "own": False, "crossed": False,
+                 "contours": 0, "extremes": 0, "joins": 0, "kinks": 0}
+    if r["state"] != "outline":
+        return out
+    found: dict = {}
+    parts, owner = r["parts"], _dp_owners(r["parts"])
+    if any(p[3] for p in parts):
+        out["why"] = out["why"] or "it holds a Power Brush or other composite shape"
+        return out
+    out["own"] = bool(r["contours"])
+    whole = all(p[1] is None for p in parts)       # no components: every contour of the glyph is at hand
+    same, first = {}, {}                           # first: a contour's first node on the curve, where a finding about all of it is placed
+    whole_ones, opened, repeats = {}, [], []
+    for index, closed, flat in r["contours"]:
+        nodes = _dp_nodes(flat, owner[index][2])
+        if len(nodes) < 3 and (closed or len(nodes) < 2):
+            if nodes:
+                found.setdefault("stray_points", []).append((index, 0, *nodes[0][:2], None))
+            continue
+        out["contours"] += 1
+        out["open"] = out["open"] or not closed
+        segments = _dp_segments(nodes, closed)
+        if segments is None:
+            out["why"] = f"contour {index} is not made of lines, cubic or quadratic curves alone"
+            whole = False
+            continue
+        first[index] = (segments[0][1], *segments[0][0][0])
+        got = _dp_contour(segments, closed, em)
+        for k in ("extremes", "joins", "kinks"):
+            out[k] += got[k]
+        for kind, places in got["found"].items():
+            if places:
+                found.setdefault(kind, []).extend((index, *p) for p in places)
+        if not closed:
+            opened.append(segments)
+            continue
+        key = _dp_key(nodes)
+        if key in same:
+            found.setdefault("same_contour_twice", []).append((index, *first[index], same[key]))
+            repeats.append(segments)
+        else:
+            same[key] = index
+            whole_ones[index] = segments
+    if whole and whole_ones:
+        nesting = _dp_nesting(whole_ones, opened, repeats, em)
+        if nesting is None:
+            out["why"] = _DP_ENTANGLED
+        else:
+            for c in nesting["nothing"]:
+                found.setdefault("shows_nothing", []).append((c, *first[c], None))
+            out["outer"] = [(c, *first[c], ccw) for c, ccw in nesting["outer"].items()]
+            out["crossed"] = bool(nesting["crossed"])
+    out["found"] = found
+    out["others"] = _dp_other_masters(r, em)
+    return out
+
+
+def _dp_owners(parts: list) -> list:
+    """The element of every contour of the layer."""
+    return [p for p in parts for _ in range(p[0])]
+
+
+def _dp_key(nodes: list) -> tuple:
+    return tuple(sorted((round(x, 2), round(y, 2), k) for x, y, k in nodes))
+
+
+def _dp_other_masters(r: dict, em: float) -> list | None:
+    """Per other master whose contours have the same nodes: the places that are short there, those that double back, and each contour's nodes.
+    None when the other masters were not asked for or one of them could not be read."""
+    def built(contours: list) -> list:
+        return [(i, closed, flat[2::3]) for i, closed, flat in contours]
+
+    if not r["others"] or any(isinstance(v, str) for v in r["others"].values()):
+        return None
+    out = []
+    for parts, contours in filter(None, r["others"].values()):
+        if built(contours) != built(r["contours"]):
+            continue
+        owner, short, back, keys = _dp_owners(parts), set(), set(), {}
+        for index, closed, flat in contours:
+            nodes = _dp_nodes(flat, owner[index][2])
+            keys[index] = _dp_key(nodes)
+            segments = _dp_segments(nodes, closed) if len(nodes) > (2 if closed else 1) else None
+            if segments:
+                back |= {(index, p[0]) for p in _dp_contour(segments, closed, em)["found"]["doubles_back"]}
+                short |= {(index, s) for pts, s, e in segments if s is not None and e is not None
+                          and sum(math.dist(p, q) for p, q in zip(pts, pts[1:])) <= _DP_SHORT * em}
+        out.append((short, back, keys))
+    return out
+
+
+def _dp_meets(kind: str, p: tuple, master: tuple) -> bool:
+    """Whether a place of the master in use is found on another master too (one entry of _dp_other_masters)."""
+    short, back, keys = master
+    if kind == "same_contour_twice":
+        return keys.get(p[0]) == keys.get(p[4])
+    return p[:2] in (back if kind == "doubles_back" else short)
+
+
+def _dp_place(kind: str, p: tuple) -> str:
+    contour, node, x, y, size = p[:5]
+    text = f"{contour}:{'?' if node is None else node} at {_co_number(x)},{_co_number(y)}"
+    if kind == "same_contour_twice":
+        return f"{text}, as contour {size}"
+    if size is None or isinstance(size, bool):
+        return text
+    return text + {"extremes_without_node": ", {} beyond", "tiny_segments": ", {} long", "doubles_back": ", {} back",
+                   "nearly_straight": ", {} off"}[kind].format(_tidy_number(round(size, 1)) or _tidy_number(round(size, 3)))
+
+
+def read_drawing_problems(glyphs: Any = None, start: Any = None) -> dict:
+    """The font's drawing problems: totals, one page of findings, and what is the font's own way of drawing."""
+    names = _clean_glyph_names(glyphs, _TABLE_NAMES_MAX)
+    first = _clean_page(start, None)[0]
+    _require_listener(_DP_MIN_LISTENER, "find_drawing_problems")
+    upm = read_current_font().get("units_per_em")
+    if not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so nothing was checked. Nothing was changed.")
+    em, t0 = float(upm) / 1000, time.monotonic()
+
+    def rest() -> float:
+        return min(_DP_MORE_SECONDS, _DP_ALL_SECONDS - (time.monotonic() - t0))
+
+    def read(query: str = "") -> tuple:
+        return _read_font_portions("/glyph/drawing", _DP_COLUMNS, _dp_row_ok, "list of contours", None, query, lambda r: _dp_glyph(r, em),
+                                   rest() if query else None)
+
+    rows, count, at = read()
+    for i, r in enumerate(rows):
+        r["place"] = i + 1
+    by_name = {r["name"]: r for r in rows}
+    missing, left_out = sorted((names or set()) - set(by_name)), at is not None      # left_out: glyphs named that were not reached
+    if left_out and missing:
+        asked = _dp_fit(missing) if rest() > 0 else []
+        extra, _count, more = read(_dp_query(asked)) if asked else ([], None, 0)      # the whole font did not fit: the named ones alone
+        left_out = more is not None or len(asked) < len(missing)
+        by_name.update((r["name"], r) for r in extra)
+        rows += extra
+
+    counts = {c["count"] for c in _MASTER_CALLS}
+    if counts - {1}:                               # several masters, or their number could not be read
+        unread = "unknown" in counts
+        for r in rows:                             # contours overlap there on purpose, and what meets on one master may part on another
+            if r["found"].pop("shows_nothing", None) and unread:
+                r["why"] = r["why"] or _DP_MASTERS_UNREAD
+        ask = [r["name"] for r in rows if any(k in r["found"] for k in _DP_MEET)]
+        told: dict = {}
+        for some in ([n for n in ask if names and n in names], [n for n in ask if not names or n not in names]):      # the listener answers in
+            asked = [] if unread or rest() <= 0 else _dp_fit(some)                                                    # the font's order
+            if asked:
+                told.update({r["name"]: r["others"] for r in read("&every=1" + _dp_query(asked))[0]})
+        for name in ask:
+            r, others = by_name[name], told.get(name)
+            if others is None:
+                r["why"], r["not_compared"] = r["why"] or (_DP_MASTERS_UNREAD if unread else _DP_NOT_COMPARED), True
+            for k in _DP_MEET:
+                kept = [] if others is None else [p for p in r["found"].get(k, ()) if all(_dp_meets(k, p, o) for o in others)]
+                r["found"].pop(k, None)
+                if kept:
+                    r["found"][k] = kept
+
+    for r in rows:                                 # a short piece that doubles back is told once
+        back = {(p[0], p[1]) for p in r["found"].get("doubles_back", ())}
+        if back and "tiny_segments" in r["found"]:
+            r["found"]["tiny_segments"] = [p for p in r["found"]["tiny_segments"] if (p[0], p[1]) not in back and (p[0], p[5]) not in back]
+
+    outer = [o for r in rows for o in r["outer"]]
+    left = sum(o[4] for o in outer)
+    if left * 2 != len(outer):                     # the direction most outer contours have; none when they are split evenly
+        for r in rows:
+            against = [(*o[:4], None) for o in r["outer"] if o[4] != (left * 2 > len(outer))]
+            if against:
+                r["found"]["wrong_direction"] = against
+    contours = sum(r["contours"] for r in rows)
+    habits = {}
+    for kind, base, word in (("extremes_without_node", sum(r["extremes"] for r in rows), "extremes"), ("wrong_direction", len(outer), "outer contours"),
+                             ("nearly_straight", contours, "contours"),
+                             ("tiny_segments", sum(r["contours"] for r in rows if not r.get("not_compared")), "contours")):
+        places = [(id(r), p[0]) for r in rows for p in r["found"].get(kind, ())]
+        have = len(set(places)) if word == "contours" else len(places)
+        if len(places) > _DP_FEW and have > _DP_SHARE.get(kind, _DP_SHARE_REST) * base:
+            habits[kind] = f"{have} of {base} {word} ({_tidy_number(round(100 * have / base, 1))} %)"
+
+    chosen = [r for r in rows if names is None or r["name"] in names]
+    listed = [(group, kind, r["name"], r["found"][kind]) for group, kinds in (("mistakes", _DP_MISTAKES), ("probably_leftovers", _DP_LEFTOVERS))
+              for kind in kinds if kind not in habits for r in chosen if r["found"].get(kind)]
+    skipped = [r for r in chosen if r["why"]]
+    out: dict = {"glyph_count": count, "units_per_em": upm,
+                 "totals": {"glyphs": len(chosen), "checked": sum(r["own"] for r in chosen), "with_a_finding": len({n for _g, _k, n, _p in listed}),
+                            "components_only": sum(r["state"] == "outline" and not r["own"] and not r["why"] for r in chosen),
+                            "no_outline": sum(r["state"] in ("empty", "no layer") for r in chosen), "not_fully_checked": len(skipped)}}
+    page = listed[first:first + _DP_PAGE]
+    out.update(findings=len(listed), start=first, next_start=first + len(page) if page and first + len(page) < len(listed) else None)
+    for group, kind, name, places in page:
+        out.setdefault(group, {}).setdefault(kind, {})[name] = [_dp_place(kind, p) for p in places[:_DP_PLACES]] + (
+            [f"and {len(places) - _DP_PLACES} more"] if len(places) > _DP_PLACES else [])
+    if habits:
+        out["habits_of_this_font"] = habits
+    kinked = [r for r in chosen if r["kinks"]]
+    if kinked:
+        out["slight_kinks"] = {"number": sum(r["kinks"] for r in kinked), "glyphs": len(kinked), "of_smooth_joins": sum(r["joins"] for r in chosen)}
+    for key, some in (("open_contours", [r["name"] for r in chosen if r["open"]]), ("crosses_itself", [r["name"] for r in chosen if r["crossed"]])):
+        if some:
+            out[key] = some[:_DP_NAMES_SHOWN] + ([f"and {len(some) - _DP_NAMES_SHOWN} more"] if len(some) > _DP_NAMES_SHOWN else [])
+    if skipped:
+        out["not_checked"] = {r["name"] if r["name"] is not None else f"(glyph {r['place']} of the font, whose name could not be read)": r["why"]
+                              for r in skipped[:_GUIDE_GLYPHS_SHOWN]}
+        if len(skipped) > _GUIDE_GLYPHS_SHOWN:
+            out["not_checked"][f"(and {len(skipped) - _GUIDE_GLYPHS_SHOWN} more)"] = "not named here; not_fully_checked counts them all"
+    absent = sorted((names or set()) - set(by_name))
+    if at is not None:
+        out["incomplete_note"] = (f"Reading stopped after {_TABLE_SECONDS:g} s: {len(by_name)} of {count} glyphs were read. The findings and habits "
+                                  "cover those alone; tell the person, and do not call this a check of the whole font.")
+    if absent:
+        out["not_among_the_glyphs_read" if left_out else "not_found"] = absent
+    return out
+
+
+def _dp_fit(names: list) -> list:
+    """The first of these names that one request can hold."""
+    out, size = [], 0
+    for n in names[:_DP_CONFIRM_MAX]:
+        size += len(_dp_query([n]))
+        if size > _CM_QUERY_CHARS:
+            break
+        out.append(n)
+    return out
+
+
+def _dp_query(names: list) -> str:
+    return "".join("&name=" + quote(n, safe="") for n in names)
+
+
 mcp = MCPServer("Glyphbridge FontLab")
 
 
@@ -10118,6 +10672,44 @@ def compare_masters(glyphs: list[str] | None = None, start: int | None = None, c
     """
     _note_client(ctx)
     return _with_font(read_master_comparison, glyphs, start)
+
+
+@_tool()
+def find_drawing_problems(glyphs: list[str] | None = None, start: int | None = None, master: str | None = None,
+                          ctx: Context | None = None) -> dict[str, Any]:
+    """Find likely drawing mistakes in the font open in FontLab 8: doubled nodes, contours that run the wrong way or show nothing, stray
+    points, extremes without a node, tiny segments. Reading only: nothing is changed or repaired.
+
+    With no parameter: the whole font. glyphs: up to 500 glyph names; they are judged by the habits of the whole font all the same.
+    mistakes, seldom on purpose:
+      doubled_nodes       two nodes in one place
+      doubles_back        the outline runs back on itself for a few units (N back)
+      same_contour_twice  as contour N: the one it repeats
+      shows_nothing       the filled glyph is the same without this one contour: a counter that runs like the contour around it (so it is
+                          filled), a contour hidden inside others, or one without area
+      wrong_direction     an outer contour that runs against most others of the font
+      stray_points        a closed contour of one or two nodes, or a single node; in a finished TrueType font it can be a mark for hinting
+    probably_leftovers, LIKELY only (say "probably"):
+      extremes_without_node  the curve turns there, N beyond the points on either side of it (in TrueType curves also points left out)
+      tiny_segments          about 1/1000 of the em long or shorter (N long)
+      nearly_straight        a long line that misses horizontal or vertical by that little (N off)
+    Each kind gives glyph: places, "contour:node at x,y" and a size in font units. Both numbers count from 0 as in get_glyph_outline; for a
+    place on a curve the node is the last one on the curve before it, ? when the contour has none. Look at a glyph (get_glyph_outline,
+    render_glyph_line) before calling it wrong.
+    habits_of_this_font: kinds so common in this font that they are its way of drawing: not listed, not faults. Say it in one sentence.
+    slight_kinks: only a number, since a slight corner cannot be told from an intended one. open_contours: a fact; FontLab leaves them out
+    of an exported font. crosses_itself: a contour there has no one direction, so its direction was not judged.
+    Contours inside components are checked in their source glyph alone (components_only counts glyphs made of nothing else); beside
+    components only the nodes of a glyph's own contours are checked. In a font with several masters, nodes and contours that do not meet on
+    every master are left out, and so is shows_nothing, since contours overlap there on purpose.
+    not_checked: glyphs not or not fully checked, with the reason: never call these fine. At most 100 findings come at once: when next_start
+    is not null, call again with start=next_start, only if the task needs them. Change nothing unasked: tell the person what was found. If
+    incomplete_note is there, follow it. Needs listener 0.319.
+
+    MASTER_SHORT
+    """
+    _note_client(ctx)
+    return _with_font_master(master, read_drawing_problems, glyphs, start)
 
 
 @_tool()

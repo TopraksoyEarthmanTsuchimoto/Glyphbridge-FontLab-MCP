@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.318)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.319)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -143,6 +143,7 @@ v0.286: the outline read compares a component's nodes with its source's nodes (s
 edit on a master that is not current (3441, 3445). /debug/tryfollow (research): which one call brings such composites up to date.
 v0.293: research probe only: /debug/trycompat, one flLayer.isCompatible between two masters of a test glyph.
 v0.317: GET /glyph/masters: every glyph's masters compared, for the tool compare_masters (_compare_row).
+v0.319: GET /glyph/drawing: every glyph's own contours, for the tool find_drawing_problems (_drawing_row).
 v0.318: the same answers sooner: each master's boxes and areas are worked out once (_match_shape), FontLab is not asked again about two
 masters that both match a third of the same structure, and name= reads the named glyphs alone.
 v0.316: research probe only: /debug/trymatchfont, that comparison (v0.294) for every glyph of a font, timed, before a tool for it is designed.
@@ -628,7 +629,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.318"
+VERSION = "0.319"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1039,6 +1040,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.290
                             # v0.292, run live 3498-3507
                             ("GET", "/glyph/table"), ("GET", "/glyph/anchors"),      # v0.304, v0.305
+                            ("GET", "/glyph/drawing"),      # v0.319
                             ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
                             ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
                             ("POST", "/kerning/group/members")})
@@ -20475,6 +20477,80 @@ def get_master_comparison(start, names=None):
     return dict(out, masters=masters) if out["open"] else out
 
 
+# GET /glyph/drawing (v0.319, the tool find_drawing_problems): each glyph's own contours on the layer of the master in use, in the font's
+# order, in portions as /glyph/table; name=, repeated, reads those glyphs alone. The server judges them. The FontLab reads are those of
+# _match_layer (_tl_contours, _trycomp_elements) and _remove_contour_counts, no new call. parts: per element its number of contours, its
+# source glyph (None for an own shape), its transform (None for none) and whether it is a Power Brush or other composite shape. contours:
+# [its number on the layer, closed, x, y and kind of every node in one list], of the own shapes alone: a component's contours belong to its
+# source glyph. A glyph without own contours, or with a composite shape, is not read node by node. every=1 adds others: {master: [parts,
+# contours] there, or None when the
+# glyph has no such layer, or text that says why it could not be read}, for the font's other masters. READ ONLY.
+_DRAWING_COLUMNS = ("name", "state", "parts", "contours", "others", "error")
+_DRAWING_KINDS = {"On": 0, "Curve": 1, "Off": 2}
+
+
+def _drawing_layer(layer):
+    """(parts, contours) of one layer. Raises RuntimeError with the reason when a value could not be read. Read only."""
+    elements = _trycomp_elements(layer)
+    if isinstance(elements, dict):
+        raise RuntimeError(elements["error"])
+    counts, why = _remove_contour_counts(layer.shapes)
+    if counts is None:
+        raise RuntimeError(why)
+    if len(counts) != len(elements):
+        raise RuntimeError("the elements changed while they were read")
+    parts = []
+    for i, (e, count) in enumerate(zip(elements, counts)):
+        matrix, component = e["matrix"], e["is_component"]
+        if "error" in matrix or type(component) is not bool or type(e["is_composite"]) is not bool:
+            raise RuntimeError(f"element {i} could not be read")
+        source = e.get("component_glyph")
+        if component and (not isinstance(source, str) or not source or source.startswith("<error")):
+            raise RuntimeError(f"the source of component {i} could not be read")
+        parts.append([count, source if component else None, None if matrix == _MOVE_IDENTITY else [matrix[k] for k in _TRYCOMP_MATRIX_KEYS],
+                      e["is_composite"] and not component])
+    if any(p[3] for p in parts) or not any(p[0] and p[1] is None for p in parts):
+        return parts, []
+    contours = _tl_contours(layer)
+    if isinstance(contours, dict):
+        raise RuntimeError(contours["error"])
+    if len(contours) != sum(counts):
+        raise RuntimeError(f"FontLab lists {sum(counts)} contours in the elements and {len(contours)} on the layer")
+    own = [p[1] is None for p in parts for _ in range(p[0])]
+    return parts, [[i, bool(c["closed"]), [v for n in c["nodes"] for v in (n["x"], n["y"], _DRAWING_KINDS[n["kind"]])]]
+                   for i, c in enumerate(contours) if own[i]]
+
+
+def _drawing_row(glyph, font, every=False):
+    """One row, in the order of _DRAWING_COLUMNS. Read only. Never raises."""
+    name, err = _tl_call(lambda: str(glyph.name))
+    if err is not None:
+        return [None, "unreadable", None, None, None, f"name: {err}"]
+    got, err = _tl_call(lambda: _modern_wrapper(glyph, font)[0])
+    w = got
+    layer, err = _tl_call(lambda: _glyph_layer(w)) if err is None else (None, err)
+    if err is not None:
+        return [name, "unreadable", None, None, None, f"layer: {err}"]
+    if layer is None:
+        return [name, "no layer", None, None, None, None]
+    got, err = _tl_call(lambda: _drawing_layer(layer))
+    if err is not None:
+        return [name, "unreadable", None, None, None, err]
+    parts, contours = got
+    others = {}
+    if every and contours:
+        mi = _glyph_masters(w)
+        for m in mi.get("masters") or []:
+            if m != mi["master"]:
+                there, err = _tl_call(lambda: w.findLayer(m))
+                if err is None and there is None:
+                    others[m] = None
+                    continue
+                got, err = _tl_call(lambda: _drawing_layer(there)) if err is None else (None, err)
+                others[m] = list(got) if err is None else f"not read: {err}"
+    return [name, "outline" if any(p[0] for p in parts) else "empty", parts, contours, others, None]
+
+
 # GET /font/features (v0.309, the tool get_opentype_features; research OF 3688-3714): font.features of the font in front (fgOTLayout), with
 # the calls run live there and no other: keys(), has_key(tag) and get_feature(tag) with a tag from keys(), get_prefix(). FontLab writes the
 # shared code anew for each call, with the time (3713, 3714). The text goes to the server whole; the server pages it for the agent.
@@ -26296,6 +26372,17 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/glyph/drawing":      # v0.319
+            raw = (query.get("start") or ["0"])[0].strip()
+            if not (raw.isascii() and raw.isdigit()):
+                return _build_response(400, {"error": '"start" must be a whole number, 0 or more'})
+            every = query.get("every") == ["1"]
+            try:
+                return _build_response(200, _font_portion(int(raw), _DRAWING_COLUMNS, lambda glyph, font: _drawing_row(glyph, font, every),
+                                                          set(query["name"]) if query.get("name") else None))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/font/features":      # v0.309
             part, raw = (query.get("part") or [""])[0], (query.get("start") or ["0"])[0].strip()
             if part not in ("prefix", "code") or not (raw.isascii() and raw.isdigit()):
@@ -26973,7 +27060,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
-_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/glyph/masters": "masters compared", "/font/features": "feature code", "/glyph/nodes": "nodes", "/glyph/width": "width",
+_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/glyph/masters": "masters compared", "/glyph/drawing": "drawing check", "/font/features": "feature code", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",

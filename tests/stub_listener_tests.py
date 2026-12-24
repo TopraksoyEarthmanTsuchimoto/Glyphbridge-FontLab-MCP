@@ -17415,6 +17415,41 @@ _side318 = {"contours": [{"closed": True, "nodes": [{"x": 0, "y": 0, "kind": "Of
 xm("3903b two contours nearly in one place", [XS, [(x + 9, y) for x, y in XS]], [[(x + 9, y) for x, y in XS], XS])
 _two318 = {"contours": _side318["contours"][1:]}; _five318 = {"contours": [{"closed": True, "nodes": _two318["contours"][0]["nodes"][::-1] + [{"x": 1, "y": 1, "kind": "On"}]}]}; print("3903c another number of on-curve nodes is not judged:", ns["_match_likely"](_two318, _five318, False), ns["_match_likely"](_five318, _two318, False))
 print("3903 a contour without an on-curve node:", ns["_match_likely"](_side318, dict(_side318), False), "| worked out once:", ns["_match_shape"](_side318) is ns["_match_shape"](_side318), "| ends:", ns["_match_shape"](_side318)["ends"])
+# v0.319: GET /glyph/drawing, over the same stand-ins
+class DPShape(XShape):
+    def __init__(s, n, source=None, composite=False, tx=(1, 0, 0, 1, 0, 0), kind=None, count=None):
+        XShape.__init__(s, composite, 0.0, source is not None if kind is None else kind); s.transform = FOTx(*tx); s.contoursCount = n if count is None else count
+        s.shapeData = type("SD", (), {"componentGlyph": source or "", "componentLayer": "", "referenceCount": 1})()
+class DPLayer(XLayer):
+    def __init__(s, *parts, **kw):
+        XLayer.__init__(s, [c for p in parts for c in p[0]], unread=kw.get("unread", False)); s.sh = [DPShape(len(p[0]), **(p[1] if len(p) > 1 else {})) for p in parts]; s.reads = 0; s.changes = kw.get("changes")
+    def getContours(s): s.reads += 1; return XLayer.getContours(s)
+    @property
+    def shapes(s):
+        got = list(s.sh)
+        if s.changes: s.sh = s.sh[:-1]
+        return got
+class DPBad(DPLayer): shapes = property(lambda s: (_ for _ in ()).throw(RuntimeError("no shapes")))
+_XQ = [(0, 0), (0, 300), (150, 400, 1), (300, 300, 1), (300, 0)]; _dq = DPLayer(([XS],))
+class XOff(XNode):
+    def __init__(s, p): XNode.__init__(s, p); s.isCurve = s.isCurve and len(p) < 4
+def dp319(tag, glyphs, q="?start=0", target=None, masters=_MF3, **kw):
+    MF.clear(); MF.update(masters=dict(masters, master=target or masters["master"]), glyphs=glyphs); MF.update(kw); ns["fl"].CountFonts = lambda: 1
+    c, d = call("/glyph/drawing" + q); print(tag, ":", c, {k: v for k, v in d.items() if k not in ("rows", "columns")})
+    for r in d.get("rows", []): print("     ", r)
+_own, _acc = DPLayer(([XS, XI],)), DPLayer(([XS],), ([XI, XU], {"source": "acute", "tx": (1, 0, 0, 1, 20, 30)})); _only = DPLayer(([XS], {"source": "A"}), ([XI], {"source": "acute"})); _brush = DPLayer(([XS], {"composite": True}))
+_G319 = [MFGlyph("own", Bold=_own), MFGlyph("own and a component", Bold=_acc), MFGlyph("components only", Bold=_only), MFGlyph("brush", Bold=_brush), MFGlyph("a component FontLab calls composite", Bold=DPLayer(([XS],), ([XI], {"source": "acute", "composite": True}))),
+         MFGlyph("slanted, mirrored", Bold=DPLayer(([XS],), ([XU], {"tx": (-1, 0, 0.5, 1, 7, 0)}))), MFGlyph("cubic", Bold=DPLayer(([_XQ],))), MFGlyph("open", Bold=DPLayer(([["open"] + XS],))), MFGlyph("empty", Bold=DPLayer()), MFGlyph("a shape without contours", Bold=DPLayer(([],))), MFGlyph("not drawn"),
+         MFGlyph("nowrap"), MFGlyph("boom"), MFGlyph("contours unread", Bold=DPLayer(([XS],), unread=True)), MFGlyph("shapes unread", Bold=DPBad(([XS],))), MFGlyph("counts differ", Bold=DPLayer(([XS], {"count": 2}))), MFGlyph("count no number", Bold=DPLayer(([XS], {"count": 1.5}))),
+         MFGlyph("no source", Bold=DPLayer(([XS], {"source": "", "kind": True}))), MFGlyph("shapes change", Bold=DPLayer(([XS],), ([XI],), changes=True)), MFGlyph("unclear shape", Bold=DPLayer(([XS], {"kind": 1})))]
+dp319("3904 every case", _G319); print("      read node by node:", {g.n: g.w.L["Bold"].reads for g in _G319[:4]})
+dp319("3905 named", _G319, "?start=0&name=open&name=own&name=zz"); dp319("3905b from 12", _G319, "?start=12&name=boom&name=empty"); dp319("3905c from 19", _G319, "?start=19"); dp319("3905d a bad start", _G319, "?start=x"); dp319("3905e no font", _G319, font=False)
+_three = [MFGlyph("g", Regular=DPLayer(([XS], {"tx": (2, 0, 0, 2, 0, 0)})), Bold=DPLayer(([XS],)), Light=DPLayer(([XI],))), MFGlyph("one", Bold=DPLayer(([XS],))), MFGlyph("only parts", Bold=_only, Light=_only), MFGlyph("brush there", Bold=DPLayer(([XS],)), Light=_brush, Regular=DPLayer(([XS],), unread=True))]
+_boom319 = MFGlyph("no layer to find", Bold=DPLayer(([XS],))); _find319 = _boom319.w.findLayer; _boom319.w.findLayer = lambda m: _find319(m) if m == "Bold" else 1 / 0; _three.append(_boom319)
+dp319("3906 every master", _three, "?start=0&every=1"); dp319("3906b not asked", _three[:1], "?start=0&every=0"); dp319("3906c another master named", _three[:2], "?start=0&every=1", target="Light")
+_ns_active = MFW.activeLayer; MFW.activeLayer = property(lambda s: s.L.get("Regular")); dp319("3907 one master: the active layer", [MFGlyph("g", Regular=_own)], "?start=0&every=1", masters={"master": "Regular", "masters": ["Regular"], "count": 1}); MFW.activeLayer = _ns_active
+_s319 = src[src.index("# GET /glyph/drawing (v0.319"):src.index("# GET /font/features (v0.309, the tool")]
+print("3908 never called:", [x for x in ("Update(", ".update(", ".save", "setActive(", "eval(", "applyTransform", "notify", "findLayerCreate", "Audit") if x in _s319], "| columns:", list(ns["_DRAWING_COLUMNS"]), "| OUTPUT:", ns["_ACT_READS"]["/glyph/drawing"], "| takes a master:", ("GET", "/glyph/drawing") in ns["_TARGET_ROUTES"], "| dispatched once:", src.count('if path == "/glyph/drawing"') == 1)
 for _k, _v in _mf_saved.items(): ns[_k] = _v
 if _mf_count is None: del ns["fl"].CountFonts
 else: ns["fl"].CountFonts = _mf_count

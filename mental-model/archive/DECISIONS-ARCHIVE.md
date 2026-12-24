@@ -745,3 +745,10 @@ From "2026-11-03: several open fonts" (matching by path alone; since listener 0.
 ### 2026-12-15: a kerning group's last member stays (replaced on 2026-12-24, listener 0.315 / server 0.166), as it stood
 
 - **A `move` that would empty the old group is refused, as are a `move` out of a Kerning both group for a left or right group and removing a group's last member.** *Agent's choice, autonomous mode, not yet reviewed.* *Reason:* no empty member list was ever assigned through the API, and FontLab's GUI was not seen moving a glyph out of a both group; FontLab's own Move leaves an emptied group in place with its kerning (2959), the behaviour to copy once an empty list is proven. **Since then:** the empty list is proven by probe (listener 0.314, KE 3780–3793); lifting the refusal in the tools is the user's choice, not yet made.
+
+## Moved on 2026-12-24 for the word budget, still in force
+
+### 2026-11-20: `get_glyph_width` reads `advanceWidth`, cross-checked with the legacy width (design B; listener 0.198 / server 0.81)
+
+- **The width is FontLab's modern `advanceWidth`; the legacy `glyph.width` is still read, and shown only when the two differ by 0.01 or more, with a note and an instruction to tell the person both and not choose one.** *Reason:* the user's choice (B over A, modern only): which value FontLab saves is open (AW 1449, [WATCH-POINTS.md](../WATCH-POINTS.md)), so hiding a disagreement would break the design rule ([PROJECT.md](../PROJECT.md)); the extra read is F1-safe (486–496) and AW4 (1470–1489) found both reads equal on the glyph kinds tried. The cross-check may be dropped once a save test settles the stored value, as a decision of its own.
+- **When the modern side cannot be reached (no wrapper, no active modern layer, no number), the legacy width is the answer, and the reply says so.** *Reason:* goal 6 replaces a legacy call only where the modern one works; a glyph with no layer was not reached in AW4; the path ran live on `.notdef` in AW5 (1494).

@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.319 / server v0.170 (2026-12-24): find_drawing_problems
+
+- **New tool `find_drawing_problems`** (50 tools), read only, for the whole font or up to 500 named glyphs, with `master`: doubled nodes, steps back, repeated, hidden and turned contours, stray points; extremes without a node, tiny segments and lines just off straight where they are the exception in their font, else one line per kind under `habits_of_this_font`. Slight kinks are counted; open contours and contours that cross themselves are named as facts. The rules: [topics/drawing-problems.md](topics/drawing-problems.md).
+- **Listener:** `GET /glyph/drawing?start=I`, in portions as `/glyph/table`; `name=` repeated for named glyphs, `every=1` for the other masters. Per glyph its elements and the nodes of its own contours, by calls already in use. OUTPUT: "drawing check".
+- **Server:** the judging. A call reads for at most 30 s, then compares with other masters while less than 50 s have passed.
+- Tests: listener 3904–3908, create_unicode 90; 150 mutations, the 7 not caught change no result. Three reviews by other agents: 43 confirmed reports, many of them the same flaw twice, all repaired. Run live as a script 3844–3853.
+
 ## Listener v0.318 / server v0.169 (2026-12-24): compare_masters names the odd masters, and is faster
 
 - **Reply:** in a group all masters go with each other. Masters that go with most of more than one group stand apart as `in_between`; `pairs` is gone. When none of the named glyphs is in the font, the reply says so.
