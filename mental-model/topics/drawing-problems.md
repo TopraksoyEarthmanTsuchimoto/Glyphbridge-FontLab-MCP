@@ -18,7 +18,7 @@ The read-only tool (listener 0.319 / server 0.170, DP 3844–3868, [LIVE-TESTS.m
 - **Not judged:** the direction of contours that cross others or themselves; contours inside components (their source glyph is checked); Power Brush shapes.
 - **"Shows nothing"** compares exact areas: the plane is cut at every node and every crossing. A test of the contour's own edges alone called the bar of an unmerged `Ш` invisible; five fixed lines per strip missed gaps between crossing strokes.
 - **Stray points are those FontLab holds, not those in the file.** Opening three installed TrueType fonts, FontLab 8.9.5 dropped every contour of one point: 11 in Arial (3654), 60 in Calibri Light Italic, 9 in Liberation Mono Bold (3863–3868). It kept the eight contours of two points in the last, and the tool names them. Finding none therefore says nothing about contours of one point in the file.
-- **To reword with the next server build:** the description says that a stray point in a finished TrueType font "can be a mark for hinting". That was meant for contours of one point, which FontLab dropped in the three fonts seen.
+- **The tool's description says so since server 0.171.** Before, it said that a stray point in a finished TrueType font "can be a mark for hinting": meant for contours of one point, which FontLab dropped in the three fonts seen.
 - **An extreme at a point TrueType leaves out** (39 % of the TrueType fonts) is not counted.
 
 ## What was checked

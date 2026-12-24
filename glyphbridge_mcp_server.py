@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.170)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.171)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.170"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.171"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -10688,7 +10688,8 @@ def find_drawing_problems(glyphs: list[str] | None = None, start: int | None = N
       shows_nothing       the filled glyph is the same without this one contour: a counter that runs like the contour around it (so it is
                           filled), a contour hidden inside others, or one without area
       wrong_direction     an outer contour that runs against most others of the font
-      stray_points        a closed contour of one or two nodes, or a single node; in a finished TrueType font it can be a mark for hinting
+      stray_points        a closed contour of one or two nodes, or a single node. None found does not mean that the font file has none:
+                          FontLab dropped contours of one point when it opened finished TrueType fonts (seen in three)
     probably_leftovers, LIKELY only (say "probably"):
       extremes_without_node  the curve turns there, N beyond the points on either side of it (in TrueType curves also points left out)
       tiny_segments          about 1/1000 of the em long or shorter (N long)
