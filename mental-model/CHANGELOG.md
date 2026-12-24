@@ -4,6 +4,19 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.309 / server v0.158 (2026-12-24): get_opentype_features
+
+- **New tool `get_opentype_features`** (46 tools), read only, for the whole font (no `master`): with nothing named an overview (features with their sizes, languagesystems, classes); `feature`: its code and the shared lookups it uses; `glyph`: every substitution that names it, also through classes and shared or called lookups, with the features and languages; `class_name`: its glyphs in order. Pages of 200, at most 500, and about 20,000 characters. Needs listener 0.309.
+- **`GET /font/features?part=prefix`** and **`part=code&start=I`**: the feature code as FontLab writes it, at most 400,000 characters or about 1 s per request.
+- Tests: listener 3859–3864, create_unicode 86; 17 mutations, 16 caught at once, the last after a test was added; two copies without a fault passed. Run live 3715–3722 as a script.
+
+## Listener v0.308 (2026-12-24; server unchanged at v0.157): the probe reads the shared feature code
+
+Built and run after the user's "Build and run it". No tool changed.
+
+- **`/debug/features?stage=prefix&go=yes`**: ONE `font.features.get_prefix()`; its size, line counts, first 300 characters and the names of its lookup blocks (at most 100). **`stage=prefixlines&contains=a,b,c`**: only the lines naming those names. The text is never returned whole; the limit of 10 requests per listener run is unchanged.
+- Tests: listener 3854–3858; 6 mutations: 5 caught at once, the sixth after case 3856e was added. Run live 3703–3714.
+
 ## Server v0.157 (2026-12-24; listener unchanged at v0.307): up to 275 names
 
 - `get_anchors_and_guides` takes up to 275 glyph names in one call, 200 before (the user's choice). Without `limit`, all the named glyphs come on one page.

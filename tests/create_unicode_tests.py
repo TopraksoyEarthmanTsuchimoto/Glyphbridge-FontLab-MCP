@@ -5461,3 +5461,63 @@ _O.replies[("GET", "/glyph/anchors")] = ({"open": True, "glyph_count": 1, "start
 _r85 = s63.get_anchors_and_guides(glyphs=["I"], master="Bold"); print("85j master named ->", _r85["rows"], "| sent", _O.reqs[-1], "| note there:", "font_guides_note" in _r85)
 _d85 = s63.get_anchors_and_guides.__doc__; print("85l angles as the panel's:", [(d, s63._guide_view(["", 0.0, 0.0, math.radians(d), None])[3]) for d in (90, -90, 0, 180, 78.015, 110.02, 270, 45, 0.02, 179.98)])
 print("85k description under 4096:", len(_d85) < 4096, "| placeholder left:", "MASTER_SHORT" in _d85, "| shared limits:", s63._TABLE_LIMIT_MAX, s63._ANCHOR_GLYPHS_MAX)
+
+# ---- v0.158: get_opentype_features (listener 0.309), over invented feature code
+print("\n==== 86. server 0.158: get_opentype_features ====")
+_P86 = """# a comment with { ; }
+languagesystem DFLT dflt; languagesystem latn TRK ;
+@lc = [a b c]; @sc = [a.sc b.sc c.sc];
+@mix = [@lc d-f]; @rng = [x.01 - x.03 a-z]; @one = @lc; @two = [a a b];
+lookup shared {
+  sub @lc by @sc;
+} shared;
+lookup inner { sub a by a.alt; } inner;
+lookup orphan { sub q by q.alt; } orphan;
+"""
+_F86 = [["smcp", "feature smcp {\n  script latn;\n    lookup shared;\n    language TRK;\n      sub i\n        by i.sc;\n  script cyrl;\n    lookup shared;\n} smcp;\n"],
+        ["calt", "feature calt {\n lookup L { lookupflag UseMarkFilteringSet @lc; sub b [c d]' lookup inner a; ignore sub x a' b, a c'; } L;\n sub a' lookup inner b;\n} calt;"],
+        ["liga", "feature liga { sub f i by f_i; substitute f_f by f f; sub @lc b by one; sub a from [a.x a.y]; sub q by NULL; rsub b' c by b.end; sub @two' b' by t; } liga;"],
+        ["ss01", "feature ss01 { featureNames { name \"Alt; {x} sub a by z;\"; }; sub \\a by a.alt; sub @lc by b; } ss01;"],
+        ["aalt", "feature aalt { feature smcp; feature ss01; } aalt;"],
+        ["kern", "feature kern { @k = [a b]; pos @k V -152; enum pos a [V W] <0 0 -5 0>; } kern;"]]
+_G86 = ["a", "b", "c", "d", "i", "f", "q", "x", "a.alt", "a.sc", "i.sc", "f_i", "f_f", "one", "b.end", "V", "z", "a-z", "q.alt", "t"]
+_L86 = {}
+def _call86(path):
+    s63._FONT_CALLS.append(_L86["fonts"][min(len(_L86["asked"]), len(_L86["fonts"]) - 1)]); _L86["asked"].append(path)
+    if path == "/version": return {"version": _L86["version"]}
+    if _L86.get("closed"): return {"open": False}
+    tags = [t for t, _x in _L86["features"]]
+    if path == "/font/glyphs": return {"open": True, "names": _L86["glyphs"]}
+    if path == "/font/features?part=prefix": return dict({"open": True, "tags": tags, "text": _L86["prefix"]}, **_L86.get("first", {}))
+    at = int(path.split("start=")[1]); assert path == f"/font/features?part=code&start={at}", path
+    rows = _L86["features"][at:at + 4]
+    return dict({"open": True, "tags": tags, "start": at, "rows": rows, "next_start": None}, **_L86.get("later", {}))
+_keep86 = (s63._call_listener, s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN); s63._call_listener = _call86
+def t86(tag, k=None, show=None, **set_):
+    s63._FONT_CALLS.clear(); _L86.clear(); _L86.update({"version": "0.309", "asked": [], "prefix": _P86, "features": _F86, "glyphs": _G86, "fonts": [("F", "k", 1)]}, **set_)
+    try: r = s63.read_opentype_features(**(k or {}))
+    except ToolError as e: print(tag, "-> refused:", e); return
+    rows = r.pop("rules", None); print(tag, "->", r if show is None else {x: r.get(x) for x in show})
+    for x in rows or []: print("     ", json.dumps(x))
+t86("86a the overview"); print("     asked", _L86["asked"])
+for _g in _G86[:17] + ["q.alt", "t"]: t86("86b " + _g, {"glyph": _g})
+t86("86c a feature with its shared lookup", {"feature": "smcp"}); t86("86c2 called from a rule", {"feature": "calt"}); t86("86c3 aalt", {"feature": "aalt"})
+t86("86c4 a page", {"feature": "smcp", "start": 2, "limit": 3}); t86("86c5 no such feature", {"feature": "zero"})
+for _c in ("lc", "@sc", "mix", "rng", "one", "two", "k", "LC", "nope"): t86("86d class " + _c, {"class_name": _c})
+for _t, _k in (("two asked", {"feature": "liga", "glyph": "a"}), ("an empty name", {"glyph": " "}), ("a list", {"feature": ["liga"]}), ("limit 0", {"limit": 0}), ("limit 501", {"limit": 501}), ("start -1", {"start": -1}), ("no such glyph", {"glyph": "zz"})):
+    t86("86e " + _t, _k)
+t86("86f an old listener", version="0.308"); t86("86f2 no font", closed=True); t86("86f3 an empty font", prefix="# only\nlanguagesystem DFLT dflt;\n", features=[])
+t86("86f4 another font between the pieces", fonts=[("F", "k", 1), ("F", "k", 1), ("G", "m", 1)]); t86("86f5 other tags", later={"tags": ["liga"]})
+for _t, _s in (("no text", {"first": {"text": None}}), ("no tags", {"first": {"tags": None}}), ("no rows", {"later": {"rows": []}}), ("a row without code", {"later": {"rows": [["smcp", None]]}}), ("another feature's row", {"later": {"rows": [["calt", ""]]}}), ("another start", {"later": {"start": 9}})):
+    t86("86g malformed, " + _t, **_s)
+def x86(tag, code, glyph="a", prefix="", **k): t86("86h " + tag, {"glyph": glyph}, ("rule_count", "none_note", "rules_that_may_name_it", "not_determined"), prefix=prefix, features=[["test", "feature test {" + code + "} test;"]], **k)
+x86("an undefined class", "sub @gone by b;"); x86("an undefined class beside the glyph", "sub @gone by a;"); x86("an undefined lookup", "lookup gone;"); x86("a class defined twice, alike", "sub @k by b;", prefix="@k = [a]; @k = [a];")
+x86("a class defined twice, differently", "sub @k by b;", prefix="@k = [a]; @k = [a b];"); x86("a class that holds itself", "sub @k by b;", prefix="@k = [a @j]; @j = [@k];"); x86("classes of unequal length", "sub [a b c] by [d i];")
+x86("a lookup defined twice", "lookup k;", prefix="lookup k { sub a by b; } k; lookup k { sub a by c; } k;"); x86("a loop of lookups", "lookup k;", prefix="lookup k { sub a' lookup j b; } k; lookup j { sub a' lookup k c; } j;")
+x86("the second class in another order", "sub [a b c] by [t q i];"); x86("include", "sub a by b; include(other.fea);"); x86("a variation block", "sub a by b;", prefix="variation rvrn heavy { sub a by z; } rvrn;"); x86("not closed", "lookup k { sub a by b; "); x86("a bracket too many", "} test; } sub a by c; sub a by d;")
+x86("no semicolon at the end", "sub a by b"); x86("a range of names", "sub [z.8 - z.11] by a; sub [aa - ad] by b;", "a"); x86("a class of a position rule undefined", "pos @gone a 5; sub a by b;"); x86("useExtension", "lookup k useExtension { sub a by b; } k;")
+x86("nothing under default", "script latn; language dflt; sub a by b; language ROM exclude_dflt; sub a by c;"); x86("a list among several replaced", "sub [a b]' c' d by i;"); x86("written over lines", "sub\n a # why\n by\n b\n;")
+s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN = 40, 1
+t86("86i long pages end early", {"feature": "smcp"}); t86("86i2 a long line cut", {"feature": "liga"}); t86("86i3 one rule at a time", {"glyph": "a"}, ("rule_count", "next_start")); t86("86i4 the last class", {"start": 5}, ("classes", "next_start"))
+s63._call_listener, s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN = _keep86
+_d86 = s63.get_opentype_features.__doc__; print("86k description under 4096:", len(_d86) < 4096, "| limits:", s63._TABLE_LIMIT_MAX, s63._FEATURE_PAGE_CHARS, "| no master:", "master" not in s63.get_opentype_features.__annotations__)

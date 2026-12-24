@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.307)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.309)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -236,6 +236,9 @@ Routes (GET unless marked POST):
                                 1,000 rows or about 1 s per request; next_start says where to go on (v0.304)
     /glyph/anchors?start=I      the same for each glyph's own anchors (name, x, y, expressions) and guides (name, x, y, angle,
                                 expression), with its state and component sources (v0.305)
+    /font/features?part=prefix | part=code&start=I
+                                the OpenType feature code of the font in front, as FontLab writes it: the shared code, or the features
+                                from the I-th on (tag, code), at most 400,000 characters or about 1 s per request (v0.309)
     /glyph/unicode?name=X       raw primary codepoint (no standard checks here: the server does that)
     /glyph/nodes?name=X[&attrs=a,b][&calls=c,d]
                                 older bulk node read, superseded by /glyph/outline
@@ -450,7 +453,8 @@ Routes (GET unless marked POST):
                           stage=items (v0.189) the same for groups.items(): (name, (members, side))
     /debug/features       stage=tags: font.features.keys(); stage=size&tag=T: has_key(T), get_feature(T), only the SIZE of that
                           feature's code is returned; stage=shape&tag=T: line counts by kind and the first 300 characters;
-                          stage=lines&tag=T&contains=a,b,c: only the lines naming those names (v0.108); exactly one font open,
+                          stage=lines&tag=T&contains=a,b,c: only the lines naming those names (v0.108); stage=prefix and
+                          stage=prefixlines&contains=a,b,c: the same for ONE get_prefix() (v0.308); exactly one font open,
                           10 per listener run (v0.107, K11)
     /debug/tryopen        stage=detached|draw&name=ocp...&kind=line|curve: ONE open contour (never closed), detached or drawn into an
                           empty glyph and read back; 6 per listener run (v0.125, P2.1 research)
@@ -611,7 +615,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.307"
+VERSION = "0.309"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -20135,6 +20139,42 @@ def get_glyph_table(start):
     return _font_portion(start, _TABLE_COLUMNS, _table_row)
 
 
+# GET /font/features (v0.309, the tool get_opentype_features; research OF 3688-3714): font.features of the font in front (fgOTLayout), with
+# the calls run live there and no other: keys(), has_key(tag) and get_feature(tag) with a tag from keys(), get_prefix(). FontLab writes the
+# shared code anew for each call, with the time (3713, 3714). The text goes to the server whole; the server pages it for the agent.
+# Never called: clear, remove, set_feature, set_prefix. READ ONLY.
+_FEATURE_CHARS = 400000
+_FEATURE_SECONDS = 1.0
+
+
+def get_font_features(part, start=0):
+    """One piece of the font's feature code: {"open", "tags", "text"} for part "prefix", {"open", "tags", "start", "rows", "next_start"} for
+    part "code", each row [tag, code]. An answer that is not plain text raises: it is never passed on as code."""
+    import time as _time
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    features = font.features
+    keys = features.keys()
+    if type(keys) not in (list, tuple) or any(type(k) is not str for k in keys):
+        raise TypeError("FontLab's list of features is not a plain list of text")
+    tags = list(keys)
+    if part == "prefix":
+        text = features.get_prefix()
+        if type(text) is not str:
+            raise TypeError(f"FontLab gave the shared feature code as {type(text).__name__}, not as text")
+        return {"open": True, "tags": tags, "text": text}
+    rows, i, size, t0 = [], start, 0, _time.perf_counter()
+    while i < len(tags) and (not rows or (size < _FEATURE_CHARS and _time.perf_counter() - t0 < _FEATURE_SECONDS)):
+        text = features.get_feature(tags[i]) if features.has_key(tags[i]) is True else None
+        if type(text) is not str:
+            raise TypeError(f"FontLab gave the code of the feature {tags[i][:16]!r} as {type(text).__name__}, not as text")
+        rows.append([tags[i], text])
+        size += len(text)
+        i += 1
+    return {"open": True, "tags": tags, "start": start, "rows": rows, "next_start": i if i < len(tags) else None}
+
+
 # GET /glyph/anchors (v0.305, the tool get_anchors_and_guides): each glyph's own anchors and guides on the layer of the master in use, in the
 # font's order, in portions as /glyph/table. The FontLab reads are those of _pin_row and _gt_columns (3397-3434, 3652-3661). Font-wide
 # guides are not on a layer (3397) and are not read. A list that cannot be read in full is None and named in the row's error, never [].
@@ -23068,13 +23108,18 @@ def debug_try_kern_groups(stage, contains, name, go):
 #                            (pos, enum pos, a pos with a class on the left, lookup, ...), and the first _FEATURES_HEAD characters
 #   stage=lines&tag=TAG&contains=a,b,c   (v0.108) the same calls; the size, and only the lines that name a token (1 to 3 glyph or class
 #                            names) as a whole word: at most _FEATURES_LINES_SHOWN per token, each cut at _FEATURES_LINE_CUT characters
+#   stage=prefix             (v0.308) ONE features.get_prefix(), documented (230) as "string get_prefix() - get common part of fea
+#                            data"; keys() is not called. The report of stage=shape, plus the number of lookup blocks and the first
+#                            _FEATURES_SHOWN of their names
+#   stage=prefixlines&contains=a,b,c   (v0.308) the same call; the report of stage=lines
 # len(features) is read before and after (side_effect_detected). Never called, ever: clear, remove, set_feature, set_prefix (they change
-# the font), get_prefix, and any subscript of a native object.
+# the font), and any subscript of a native object.
 # --------------------------------------------------------------------------
 
 _FEATURES = {"calls": 0}
 _FEATURES_MAX = 10
-_FEATURES_STAGES = ("tags", "size", "shape", "lines")
+_FEATURES_STAGES = ("tags", "size", "shape", "lines", "prefix", "prefixlines")
+_FEATURES_PREFIX_STAGES = {"prefix": "shape", "prefixlines": "lines"}      # v0.308: stage -> the report it gives
 _FEATURES_SHOWN = 100
 _FEATURES_TAG_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 _FEATURES_HEAD = 300
@@ -23088,21 +23133,21 @@ _FEATURES_KINDS = (("pos", r"pos\b"), ("enum_pos", r"enum\s+pos\b"), ("class_lef
 def debug_features(stage, tag, go, contains=()):
     if go != "yes":
         return {"error": "this probe calls font.features.keys() (stage=tags), then has_key(tag) and get_feature(tag) (stages size, shape and "
-                         "lines); add &go=yes to run it", "calls_so_far": _FEATURES["calls"], "max_calls": _FEATURES_MAX}
+                         "lines), or get_prefix() (stages prefix and prefixlines); add &go=yes to run it", "calls_so_far": _FEATURES["calls"], "max_calls": _FEATURES_MAX}
     if stage not in _FEATURES_STAGES:
-        return {"error": 'stage must be "tags", "size", "shape" or "lines"'}
+        return {"error": 'stage must be "tags", "size", "shape", "lines", "prefix" or "prefixlines"'}
     if not isinstance(contains, (list, tuple)):
         return {"error": "contains must be a list of names"}
-    if stage == "tags":
+    if stage == "tags" or stage in _FEATURES_PREFIX_STAGES:
         if tag is not None:
-            return {"error": "stage=tags takes no tag"}
+            return {"error": f"stage={stage} takes no tag"}
     elif not isinstance(tag, str) or not (1 <= len(tag) <= 4) or any(ch not in _FEATURES_TAG_CHARS for ch in tag):
         return {"error": f"stage={stage} needs tag=<1 to 4 characters from A-Z a-z 0-9>, one of the tags that stage=tags lists"}
-    if stage != "lines" and contains:
-        return {"error": f"stage={stage} takes no contains (only stage=lines does)"}
-    if stage == "lines" and (not (1 <= len(contains) <= 3)
+    if stage not in ("lines", "prefixlines") and contains:
+        return {"error": f"stage={stage} takes no contains (only stage=lines and stage=prefixlines do)"}
+    if stage in ("lines", "prefixlines") and (not (1 <= len(contains) <= 3)
                              or not all(isinstance(t, str) and 1 <= len(t) <= 63 and all(ch in _TRYGROUPS_TOKEN_CHARS for ch in t) for t in contains)):
-        return {"error": "stage=lines needs contains=<1 to 3 glyph or class names of 1 to 63 characters from A-Z a-z 0-9 . _ - @>"}
+        return {"error": f"stage={stage} needs contains=<1 to 3 glyph or class names of 1 to 63 characters from A-Z a-z 0-9 . _ - @>"}
     count = None
     try:
         counter = getattr(fl, "CountFonts", None)
@@ -23143,17 +23188,20 @@ def debug_features(stage, tag, go, contains=()):
     _FEATURES["calls"] += 1        # counted BEFORE the first call: whatever happens, it is on record
     out = {"open": True, "count_fonts": count, "stage": stage, "features_type": type(features).__name__}
     tags = None
-    try:
-        keys = keys_of()
-    except Exception as exc:
-        out["keys_error"] = f"{type(exc).__name__}: {exc}"
+    if stage in _FEATURES_PREFIX_STAGES:
+        out.update(_features_prefix(features, _FEATURES_PREFIX_STAGES[stage], contains))
     else:
-        out["keys_type"] = type(keys).__name__
-        if isinstance(keys, (list, tuple)) and all(isinstance(k, str) for k in keys):
-            tags = list(keys)
-            out["tags_count"] = len(tags)
+        try:
+            keys = keys_of()
+        except Exception as exc:
+            out["keys_error"] = f"{type(exc).__name__}: {exc}"
         else:
-            out["keys_note"] = "not a real list or tuple of text, so nothing in it was read"
+            out["keys_type"] = type(keys).__name__
+            if isinstance(keys, (list, tuple)) and all(isinstance(k, str) for k in keys):
+                tags = list(keys)
+                out["tags_count"] = len(tags)
+            else:
+                out["keys_note"] = "not a real list or tuple of text, so nothing in it was read"
     if tags is not None and stage == "tags":
         out.update(tags=[t[:16] for t in tags[:_FEATURES_SHOWN]], cut=len(tags) > _FEATURES_SHOWN, duplicates=len(tags) - len(set(tags)))
     elif tags is not None:
@@ -23193,6 +23241,29 @@ def debug_features(stage, tag, go, contains=()):
                calls_so_far=_FEATURES["calls"], max_calls=_FEATURES_MAX,
                note="RESEARCH (K11): what font.features answers; compare with FontLab's Features panel. The size alone does not show whether "
                     "the feature code holds kerning that the master's kerning table lacks; nothing is changed or saved by Glyphbridge")
+    return out
+
+
+def _features_prefix(features, report, tokens):
+    """v0.308: ONE features.get_prefix() and the report on its text; nothing else of the features object is touched here."""
+    try:
+        prefix_of = features.get_prefix
+    except Exception as exc:
+        return {"error": f"get_prefix not reachable: {type(exc).__name__}: {exc}"}
+    if not callable(prefix_of):
+        return {"error": "get_prefix is not callable"}
+    try:
+        text = prefix_of()
+    except Exception as exc:
+        return {"get_prefix_error": f"{type(exc).__name__}: {exc}"}
+    out = {"text_type": type(text).__name__}
+    if not isinstance(text, str):
+        return out
+    out.update(_features_text_report(text, report, tokens))
+    if report == "shape":
+        import re as _re
+        blocks = _re.findall(r"^[ \t]*lookup[ \t]+([A-Za-z0-9_.\-]+)[^;{\n]*\{", text, _re.M)
+        out.update(lookup_blocks=len(blocks), lookup_names=blocks[:_FEATURES_SHOWN], lookup_names_cut=len(blocks) > _FEATURES_SHOWN)
     return out
 
 
@@ -25863,6 +25934,15 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/font/features":      # v0.309
+            part, raw = (query.get("part") or [""])[0], (query.get("start") or ["0"])[0].strip()
+            if part not in ("prefix", "code") or not (raw.isascii() and raw.isdigit()):
+                return _build_response(400, {"error": 'give part=prefix, or part=code with "start" a whole number, 0 or more'})
+            try:
+                return _build_response(200, get_font_features(part, int(raw)))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/glyph/sidebearings":
             names = query.get("name")
             if not names or not names[0].strip():
@@ -26531,7 +26611,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
-_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/glyph/nodes": "nodes", "/glyph/width": "width",
+_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/font/features": "feature code", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",

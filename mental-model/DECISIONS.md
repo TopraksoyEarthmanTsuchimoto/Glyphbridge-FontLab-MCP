@@ -212,6 +212,14 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: reading OpenType features and classes (listener 0.309 / server 0.158; OF 3688–3722)
+
+- **One read-only tool, `get_opentype_features`, apart from the kerning tools:** an overview; one feature's code with its shared lookups; the substitutions that name a glyph; a class's glyphs. The user's approval of the design.
+- **Feature code may be given in pages of one named feature;** never the whole code at once. The user's change of the rule of 2026-11-03. *Reason:* `ss02` or `smcp` cannot be understood from sizes and single lines.
+- **The agent gets FontLab's own statements; what cannot be followed is named, never reported as "none".** Part of the approved design.
+- **Position rules are counted, not listed,** by the kind of rule, not by the feature's name. *Reason:* Calibri's `ss07` and `ss08` hold position rules, and Arial's `kern` alone has 1,558 lines (the agent's choice, autonomous mode, not yet reviewed).
+- **A contextual rule that replaces several glyphs, a list among them, is marked `result_uncertain`** (the agent's choice, autonomous mode, not yet reviewed). *Reason:* FontLab's code for Arial and Calibri names one result where the font file has several (3716, 3717).
+
 ### 2026-12-24: reading anchors and guides (listener 0.305 / server 0.156; AN4 3662–3675)
 
 - **A tool of its own, `get_anchors_and_guides`, in two stages: the glyphs' own first, the guides of the whole font later, after research.** The user's approval. *Reason:* the first needs no new FontLab call; `get_glyph_outline` is long enough without them.

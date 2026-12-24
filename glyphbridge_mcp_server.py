@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.157)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.158)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.157"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.158"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1824,6 +1824,518 @@ def read_anchors_and_guides(glyphs: Any = None, anchor: Any = None, start: Any =
         out["unreadable"] = dict(list(unread.items())[:_GUIDE_GLYPHS_SHOWN])
     _note_missing_and_incomplete(out, rows, count, at, names)
     out["font_guides_note"] = "Guides that belong to the whole font are not read by this tool."
+    return out
+
+
+# ---- v0.158 (listener 0.309): get_opentype_features. The listener hands over the feature code as FontLab writes it (OF 3688-3714); the
+# code is read here, statement by statement (the AFDKO feature file syntax), and FontLab's own statements are what the agent gets. What
+# cannot be followed (an undefined or doubly defined class or lookup, include(), a variation block) is named, never passed over.
+_FEATURE_MIN_LISTENER = (0, 309)
+_FEATURE_PAGE_CHARS = 20000        # beside the number of rows: one line of a class can hold hundreds of names
+_FEATURE_RULE_CHARS = 300
+_FEATURE_NAMES_SHOWN = 100
+# Arial and Calibri, every glyph compared with the font file: the one place where FontLab's code differs from the file
+_FEATURE_FOLDED_NOTE = ("A rule marked result_uncertain replaces several glyphs, a list among them, by one result. When FontLab wrote this code "
+                        "itself from a finished font (TTF, OTF), it was seen to fold several such rules into one, although each glyph of "
+                        "the list has a result of its own in the font file: do not state the result as certain. In code a person wrote, the rule means what it says.")
+_FEA_TOKEN = re.compile(r'"[^"]*"|#[^\n]*|@[A-Za-z0-9_.\-]+|[A-Za-z0-9_.\\*+:^|~\-]+|[^\sA-Za-z0-9]')
+_FEA_SUB = {"sub", "substitute", "rsub", "reversesub"}
+_FEA_POS = {"pos", "position"}
+
+
+def _fea_tokens(text: str) -> list:
+    """[(token, start, end)] without comments. A character the syntax does not know is a token of its own, so nothing is dropped."""
+    return [(m.group().lstrip("\\") or m.group(), m.start(), m.end()) for m in _FEA_TOKEN.finditer(text) if m.group()[0] != "#"]
+
+
+class _FeatureCode:
+    """The font's feature code, read once per call: its lookups, classes and rules, and which feature reaches which lookup."""
+
+    def __init__(self, prefix: str, features: list, glyphs: Any = ()) -> None:
+        self.glyphs = frozenset(glyphs)
+        self.lookups: dict = {}         # name -> {"rules", "calls", "text", "home", "count"}
+        self.classes: dict = {}         # name -> [(home, tokens), ...]
+        self.entries: dict = {}         # tag -> [(lookup name, where), ...] in the order of the code
+        self.rules: list = []           # every substitution and position rule
+        self.gathers: dict = {}         # tag -> the features named inside it (aalt)
+        self.languages: list = []
+        self.problems: list = []
+        self._resolved: dict = {}
+        self._read(prefix, None)
+        for tag, text in features:
+            self.entries.setdefault(tag, [])
+            self._read(text, tag)
+        for rule in self.rules:
+            for name in rule["calls"]:
+                self._lookup_known(name)
+        for entries in self.entries.values():
+            for name, _where in entries:
+                self._lookup_known(name)
+
+    def _problem(self, text: str) -> None:
+        if text not in self.problems:
+            self.problems.append(text)
+
+    def _lookup_known(self, name: str) -> None:
+        if name not in self.lookups:
+            self._problem(f"the lookup {name} is used but not defined in the code")
+        elif self.lookups[name]["count"] > 1:
+            self._problem(f"the lookup {name} is defined more than once")
+
+    # ---- reading
+    def _read(self, text: str, home: str | None) -> None:
+        self.text, self.tokens = text, _fea_tokens(text)
+        end = self._block(0, home, None, {"script": None, "language": None})
+        if end < len(self.tokens):
+            self._problem(f"the code of {self._home(home)} has a closing bracket too many")
+            while end < len(self.tokens):          # go on after it: nothing is passed over
+                end = self._block(end + 1, home, None, {"script": None, "language": None})
+
+    @staticmethod
+    def _home(home: str | None) -> str:
+        return "the shared code" if home is None else f"the feature {home}"
+
+    def _word(self, i: int) -> str:
+        return self.tokens[i][0] if i < len(self.tokens) else ""
+
+    def _statement_end(self, i: int) -> int:
+        """The index of the ";" that ends the statement at i, or of a "{" or "}" met first, or the end."""
+        while i < len(self.tokens) and self.tokens[i][0] not in (";", "{", "}"):
+            i += 1
+        return i
+
+    def _skip_braces(self, i: int) -> int:
+        """The index after the "}" that closes the "{" at i."""
+        depth = 0
+        while i < len(self.tokens):
+            depth += {"{": 1, "}": -1}.get(self.tokens[i][0], 0)
+            i += 1
+            if depth == 0:
+                return i
+        self._problem("a block of the code is not closed")
+        return i
+
+    def _after_name(self, i: int) -> int:
+        """The index after the "name ;" that follows a closed block."""
+        if self._word(i) not in ("", ";", "}", "{") and self._word(i + 1) == ";":
+            return i + 2
+        return i + 1 if self._word(i) == ";" else i
+
+    def _block(self, i: int, tag: str | None, lookup: str | None, place: dict) -> int:
+        """Read statements from i to the "}" that closes the block (its index is given back) or to the end of the text."""
+        while i < len(self.tokens):
+            word = self._word(i)
+            if word == "}":
+                return i
+            if word == ";":
+                i += 1
+                continue
+            end = self._statement_end(i)
+            closing = self._word(end)
+            words = [t[0] for t in self.tokens[i:end]]
+            if closing == "{":
+                if word == "lookup" and len(words) in (2, 3):
+                    i = self._lookup_block(i, end, words[1], tag, place)
+                elif word == "feature" and len(words) in (2, 3):
+                    self.entries.setdefault(words[1], [])
+                    i = self._block(end + 1, words[1], None, {"script": None, "language": None})
+                    i = self._after_name(self._closed(i))
+                else:
+                    if word in ("variation", "conditionset") or not words:
+                        self._problem(f"a {word or 'nameless'} block in {self._home(tag)} is not followed")
+                    i = self._after_name(self._skip_braces(end))
+                continue
+            if closing != ";":
+                self._problem(f"a statement in {self._home(tag)} does not end: {' '.join(words)[:60]}")
+            self._statement(i, end, words, tag, lookup, place)
+            i = end + 1 if closing == ";" else end
+        return i
+
+    def _closed(self, i: int) -> int:
+        if i >= len(self.tokens):
+            self._problem("a block of the code is not closed")
+        return i + 1
+
+    def _lookup_block(self, i: int, brace: int, name: str, tag: str | None, place: dict) -> int:
+        entry = self.lookups.setdefault(name, {"rules": [], "calls": [], "text": "", "home": tag, "count": 0})
+        entry["count"] += 1
+        close = self._block(brace + 1, tag, name, dict(place))
+        after = self._after_name(self._closed(close))
+        entry["text"] = self.text[self.tokens[i][1]:self.tokens[min(after, len(self.tokens)) - 1][2]]
+        if tag is not None:
+            self.entries.setdefault(tag, []).append((name, self._where(place)))
+        return after
+
+    @staticmethod
+    def _where(place: dict) -> str:
+        """The script and language a rule stands under, as the code writes them; "" before any script statement."""
+        script, language = place["script"], place["language"]
+        if language in (None, "dflt"):
+            return script or ""
+        return f"{script or 'DFLT'}/{language}"
+
+    def _statement(self, i: int, end: int, words: list, tag: str | None, lookup: str | None, place: dict) -> None:
+        word = words[0]
+        if word == "script" and len(words) == 2:
+            place.update(script=words[1], language=None)
+        elif word == "language" and len(words) >= 2:
+            place["language"] = words[1]
+        elif word == "languagesystem" and len(words) == 3:
+            self.languages.append(f"{words[1]}/{words[2]}")
+        elif word[0] == "@" and words[1:2] == ["="]:
+            self.classes.setdefault(word[1:], []).append((tag, words[2:]))
+        elif word == "lookup" and len(words) == 2:
+            if tag is not None and lookup is None:
+                self.entries[tag].append((words[1], self._where(place)))
+        elif word == "feature" and len(words) == 2 and tag is not None:
+            self.gathers.setdefault(tag, []).append(words[1])
+        elif word == "include":
+            self._problem(f"{self._home(tag)} includes another file, which is not read")
+        else:
+            lead = words[1:] if word in ("ignore", "enum", "enumerate") else words
+            if lead and lead[0] in _FEA_SUB | _FEA_POS:
+                rule = {"kind": "sub" if lead[0] in _FEA_SUB else "pos", "ignore": word == "ignore", "tag": tag, "lookup": lookup,
+                        "where": self._where(place), "words": lead[1:],
+                        "calls": [b for a, b in zip(lead, lead[1:]) if a == "lookup"],
+                        "text": " ".join(re.sub(r"#[^\n]*", "", self.text[self.tokens[i][1]:self.tokens[end - 1][2]]).split())}
+                self.rules.append(rule)
+                if lookup is not None:
+                    self.lookups[lookup]["rules"].append(rule)
+                    self.lookups[lookup]["calls"] += rule["calls"]
+
+    # ---- classes
+    def members(self, name: str, inside: tuple = ()) -> list | None:
+        """The glyphs of a class in order, repeats kept; None when it cannot be told (undefined, two different definitions, a loop)."""
+        if name in self._resolved:
+            return self._resolved[name]
+        defined = self.classes.get(name, [])
+        lists = [self._glyph_list(words, inside + (name,)) for _home, words in defined] if name not in inside else []
+        result = lists[0] if lists and all(x == lists[0] for x in lists) else None
+        if result is None and name not in inside:
+            self._problem(f"the class @{name} is " + ("used but not defined in the code" if not defined else
+                                                      "defined more than once, differently" if len(defined) > 1 else "not readable"))
+        if not inside:
+            self._resolved[name] = result
+        return result
+
+    def _range(self, first: str, last: str) -> list | None:
+        """a - z, or one run of digits that differs (f_001 - f_009); None when it is neither."""
+        if len(first) != len(last) or first > last:
+            return None
+        at = 0
+        while at < len(first) and first[at] == last[at]:
+            at += 1
+        back = 0
+        while back < len(first) - at and first[len(first) - 1 - back] == last[len(last) - 1 - back]:
+            back += 1
+        head, tail = first[:at], first[len(first) - back:] if back else ""
+        a, b = first[at:len(first) - back], last[at:len(last) - back]
+        if len(a) == 1 and a.isascii() and b.isascii() and ((a.islower() and b.islower()) or (a.isupper() and b.isupper())):
+            return [head + chr(c) + tail for c in range(ord(a), ord(b) + 1)]
+        if a.isascii() and b.isascii() and a.isdigit() and b.isdigit() and len(a) <= 5:
+            return [head + str(n).zfill(len(a)) + tail for n in range(int(a), int(b) + 1)]
+        return [first] if first == last else None
+
+    def _glyph_list(self, words: list, inside: tuple = ()) -> list | None:
+        out: list = []
+        words = [w for w in words if w not in ("[", "]")]
+        i = 0
+        while i < len(words):
+            w = words[i]
+            if w[0] == "@":
+                more = self.members(w[1:], inside)
+            elif words[i + 1:i + 2] == ["-"] and i + 2 < len(words):
+                more = self._range(w, words[i + 2])
+                i += 2
+            elif "-" in w[1:-1] and w not in self.glyphs:
+                more = self._range(*w.split("-")) if w.count("-") == 1 else None
+            elif w[0] in "\"'<>(),=[]" or w == "-":
+                more = None
+            else:
+                more = [w]
+            if more is None:
+                return None
+            out += more
+            i += 1
+        return out
+
+    # ---- rules
+    def _elements(self, words: list) -> list:
+        """The places of one side of a rule: [{"glyphs": names or None, "marked", "text"}]. A called lookup's name is left out."""
+        out, i = [], 0
+        while i < len(words):
+            w = words[i]
+            if w == "lookup":
+                i += 2
+                continue
+            if w == "'":
+                if out:
+                    out[-1]["marked"] = True
+                i += 1
+                continue
+            if w == "<":                                    # a value or an anchor of a position rule
+                while i < len(words) and words[i] != ">":
+                    i += 1
+                i += 1
+                continue
+            stop = i + 1
+            if w == "[":
+                while stop < len(words) and words[stop] != "]":
+                    stop += 1
+                stop += 1
+            out.append({"glyphs": self._glyph_list(words[i:stop]), "marked": False, "text": " ".join(words[i:stop])})
+            i = stop
+        return out
+
+    def read_rule(self, rule: dict, glyph: str) -> dict | None:
+        """What one substitution does with a glyph: {"as", "gives", "made_from"}, or None when it does not name it."""
+        if rule["ignore"]:
+            roles = set()
+            part: list = []
+            for w in rule["words"] + [","]:
+                if w != ",":
+                    part.append(w)
+                    continue
+                places = self._elements(part)
+                part = []
+                marks = any(p["marked"] for p in places)
+                roles |= {"exception" if p["marked"] or not marks else "context" for p in places if glyph in (p["glyphs"] or ())}
+            return {"as": sorted(roles)} if roles else None
+        words, at = rule["words"], next((k for k, w in enumerate(rule["words"]) if w in ("by", "from")), None)
+        left = self._elements(words if at is None else words[:at])
+        right = [] if at is None else [e for e in self._elements(words[at + 1:]) if e["text"] != "NULL"]
+        marks = any(p["marked"] for p in left)
+        source = [p for p in left if p["marked"]] if marks else left
+        took, made = [k for k, p in enumerate(source) if glyph in (p["glyphs"] or ())], any(glyph in (p["glyphs"] or ()) for p in right)
+        roles = (["input"] if took else []) + (["output"] if made else [])
+        if marks and any(glyph in (p["glyphs"] or ()) for p in left if not p["marked"]):
+            roles.append("context")
+        if not roles:
+            return None
+        out: dict = {"as": roles}
+        if at is None:
+            return out
+        if len(source) == 1 and len(right) == 1 and words[at] == "by":
+            a, b = source[0]["glyphs"], right[0]["glyphs"]
+            if a is None or b is None or (len(b) != 1 and len(a) != len(b)):
+                out["pairs"] = "not determined"
+                self._problem(f"which glyph replaces which could not be told in: {rule['text'][:_FEATURE_RULE_CHARS]}")
+                return out
+            pairs = list(zip(a, b * len(a) if len(b) == 1 else b))
+            gives, made_from = [y for x, y in pairs if x == glyph], [x for x, y in pairs if y == glyph]
+        elif len(source) == 1 and words[at] == "from":
+            gives, made_from = (right[0]["glyphs"] or []) if right else [], source[0]["glyphs"] or []
+        else:                                               # a ligature, or one glyph replaced by several (or by none)
+            gives, made_from = [" ".join(e["text"] for e in right)] if right else [], [" ".join(e["text"] for e in source)]
+            if marks and len(right) == 1 and any(len(set(p["glyphs"] or ())) != 1 for p in source):
+                out["result_uncertain"] = True
+        if took:
+            out["gives"] = list(dict.fromkeys(gives))
+            if not right:
+                out["removed"] = True
+        if made:
+            out["made_from"] = list(dict.fromkeys(made_from))
+        return out
+
+    def names_unknown(self, rule: dict) -> bool:
+        """True when a class of the rule could not be read, so that the rule may name any glyph."""
+        words = rule["words"]
+        return any(p["glyphs"] is None for part in self._parts(words) for p in self._elements(part))
+
+    @staticmethod
+    def _parts(words: list) -> list:
+        parts: list = [[]]
+        for w in words:
+            if w in ("by", "from", ","):
+                parts.append([])
+            else:
+                parts[-1].append(w)
+        return parts
+
+    # ---- which feature reaches which lookup
+    def reached(self, tag: str) -> dict:
+        """{lookup name: (places, only through a contextual rule)} of one feature, in the order the code first uses them."""
+        found: dict = {}
+        queue = [(name, where, False) for name, where in self.entries.get(tag, [])]
+        queue += [(name, r["where"], True) for r in self.rules if r["tag"] == tag and r["lookup"] is None for name in r["calls"]]
+        while queue:
+            name, where, inner = queue.pop(0)
+            places, only_inner = found.get(name, ([], True))
+            new = where not in places or (only_inner and not inner)
+            if where not in places:
+                places = places + [where]
+            found[name] = (places, only_inner and inner)
+            if new and name in self.lookups:
+                queue += [(n, where, True) for n in self.lookups[name]["calls"]]
+        return found
+
+
+def _feature_code() -> tuple:
+    """(the shared code, [(tag, code), ...]) of the font in front, asked for piece by piece; pieces of different fonts are not combined."""
+    first = _call_listener("/font/features?part=prefix")
+    if not first.get("open"):
+        raise ToolError(NO_FONT)
+    tags, prefix = first.get("tags"), first.get("text")
+    bad = ToolError("The listener's feature code was malformed, so it was not trusted. Nothing was changed.")
+    if not isinstance(prefix, str) or not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        raise bad
+    rows: list = []
+    while len(rows) < len(tags):
+        data = _call_listener(f"/font/features?part=code&start={len(rows)}")
+        if not data.get("open"):
+            raise ToolError(NO_FONT)
+        got = data.get("rows")
+        fonts = list(_FONT_CALLS)
+        if data.get("tags") != tags or any(not _same_font((n, k), (fonts[0][0], fonts[0][1])) for n, k, _c in fonts[1:]):
+            raise ToolError("The font in front or its features changed while the code was being read, so the pieces were not combined. "
+                            "Nothing was changed: repeat the call.")
+        if (not isinstance(got, list) or not got or data.get("start") != len(rows)
+                or any(not isinstance(r, list) or len(r) != 2 or not isinstance(r[1], str) for r in got)
+                or [r[0] for r in got] != tags[len(rows):len(rows) + len(got)]):
+            raise bad
+        rows += [(r[0], r[1]) for r in got]
+    return prefix, rows
+
+
+def _feature_page(out: dict, items: list, first: int, size: int, key: str, cost: Any = len) -> None:
+    """One page of items: at most size of them and about _FEATURE_PAGE_CHARS characters, at least one."""
+    page, chars = [], 0
+    for item in items[first:first + size]:
+        chars += cost(item)
+        if page and chars > _FEATURE_PAGE_CHARS:
+            break
+        page.append(item)
+    out.update(start=first, **{key: page}, next_start=first + len(page) if page and first + len(page) < len(items) else None)
+
+
+def read_opentype_features(feature: Any = None, glyph: Any = None, class_name: Any = None, start: Any = None, limit: Any = None) -> dict:
+    """The overview (nothing named), one feature's code, the substitutions that name a glyph, or a class's glyphs."""
+    asked = {k: v for k, v in (("feature", feature), ("glyph", glyph), ("class_name", class_name)) if v is not None}
+    if len(asked) > 1:
+        raise ToolError("Give only one of feature, glyph and class_name. Nothing was read.")
+    for key, value in asked.items():
+        if not isinstance(value, str) or not value.strip():
+            raise ToolError(f"{key} must be one name. Nothing was read.")
+    first, size = _clean_page(start, limit, 1)
+    _require_listener(_FEATURE_MIN_LISTENER, "get_opentype_features")
+    prefix, features = _feature_code()
+    names: list = []
+    if asked:
+        listed = _call_listener("/font/glyphs")
+        names = listed.get("names") if listed.get("open") else None
+        if not isinstance(names, list):
+            raise ToolError("The font's glyph names could not be read. Nothing was changed.")
+    code = _FeatureCode(prefix, features, names)
+    tags = [t for t, _x in features]
+    if feature is not None:
+        out = _one_feature(code, dict(features), tags, feature.strip(), first, size)
+    elif glyph is not None:
+        out = _glyph_rules(code, glyph.strip(), names, tags, first, size)
+    elif class_name is not None:
+        out = _one_class(code, class_name.strip().lstrip("@"), first, size)
+    else:
+        shared = [n for n, e in code.lookups.items() if e["home"] is None]
+        own = [n for n, d in code.classes.items() if any(h is None for h, _w in d)]
+        out = {"feature_count": len(tags), "features": [[t, len(x.splitlines()), len(x)] for t, x in features],
+               "feature_columns": ["feature", "lines", "characters"], "languagesystems": list(dict.fromkeys(code.languages))[:_FEATURE_NAMES_SHOWN],
+               "shared_lookups": len(shared), "class_count": len(own), "class_columns": ["class", "glyphs"]}
+        rows = [[n, None if m is None else len(m)] for n, m in ((n, code.members(n)) for n in own)]
+        _feature_page(out, rows, first, size, "classes", lambda r: len(r[0]) + 8)
+        inner = len(code.classes) - len(own)
+        if inner:
+            out["classes_defined_inside_a_feature"] = inner
+        if not tags and not shared and not own:
+            out["empty_note"] = "This font has no OpenType features, shared lookups or classes yet."
+    if code.problems:
+        out["not_determined"] = code.problems[:_FEATURE_NAMES_SHOWN]
+        if len(code.problems) > _FEATURE_NAMES_SHOWN:
+            out["not_determined_count"] = len(code.problems)
+    return out
+
+
+def _one_feature(code: _FeatureCode, texts: dict, tags: list, tag: str, first: int, size: int) -> dict:
+    if tag not in texts:
+        raise ToolError(f"The font has no feature '{tag}'. Its features: {', '.join(tags) or 'none'}. Nothing was changed.")
+    lines, parts, words = texts[tag].splitlines(), [], [texts[tag]]
+    parts.append({"part": f"feature {tag}", "start": 0, "lines": len(lines)})
+    for name in code.reached(tag):
+        entry = code.lookups.get(name)
+        if entry is None or entry["home"] == tag:
+            continue
+        more = entry["text"].splitlines()
+        home = "shared code" if entry["home"] is None else f"feature {entry['home']}"
+        parts.append({"part": f"lookup {name} from the {home}", "start": len(lines), "lines": len(more)})
+        lines += more
+        words.append(entry["text"])
+    used = list(dict.fromkeys(t[0][1:] for text in words for t in _fea_tokens(text) if t[0][0] == "@"))
+    out = {"feature": tag, "line_count": len(lines), "parts": parts}
+    _feature_page(out, [ln if len(ln) <= _FEATURE_PAGE_CHARS else ln[:_FEATURE_PAGE_CHARS] + " ...[cut]" for ln in lines], first, size, "lines")
+    counts = [[n, None if m is None else len(m)] for n, m in ((n, code.members(n)) for n in used)]
+    out["classes_used"] = counts[:_FEATURE_NAMES_SHOWN]
+    if len(counts) > _FEATURE_NAMES_SHOWN:
+        out["classes_used_count"] = len(counts)
+    if tag in code.gathers:
+        out["gathers_features"] = code.gathers[tag]
+    return out
+
+
+def _glyph_rules(code: _FeatureCode, glyph: str, names: list, tags: list, first: int, size: int) -> dict:
+    if glyph not in names:
+        raise ToolError(f"The font has no glyph named '{glyph}'. Nothing was changed.")
+    reach = {t: code.reached(t) for t in tags}
+    rows, unclear = [], 0
+    for rule in code.rules:
+        if rule["kind"] != "sub":
+            continue
+        told = code.read_rule(rule, glyph)
+        if told is None:
+            unclear += code.names_unknown(rule)
+            continue
+        text = rule["text"]
+        row = {"rule": text if len(text) <= _FEATURE_RULE_CHARS else text[:_FEATURE_RULE_CHARS] + " ...[cut]", **told}
+        if rule["lookup"] is None:
+            row["features"] = [{"feature": rule["tag"], "under": [rule["where"]] if rule["where"] else []}] if rule["tag"] else []
+        else:
+            row["lookup"], row["features"] = rule["lookup"], []
+            for t in tags:
+                if rule["lookup"] in reach[t]:
+                    places, inner = reach[t][rule["lookup"]]
+                    row["features"].append({"feature": t, "under": [p for p in places if p], **({"only_in_context": True} if inner else {})})
+        if rule["calls"]:
+            row["calls_lookups"] = rule["calls"]
+        rows.append(row)
+    rows.sort(key=lambda r: r["as"] == ["context"])          # what replaces or makes the glyph before what only looks at it
+    known = len(code.problems)
+    positions = sum(1 for r in code.rules if r["kind"] == "pos"
+                    and any(glyph in (p["glyphs"] or ()) for part in code._parts(r["words"]) for p in code._elements(part)))
+    at_least = len(code.problems) > known                    # a class of a position rule says nothing about the substitutions
+    del code.problems[known:]
+    out: dict = {"glyph": glyph, "rule_count": len(rows)}
+    _feature_page(out, rows, first, size, "rules", lambda r: len(json.dumps(r)))
+    out["position_rules_not_listed"] = f"at least {positions}" if at_least else positions
+    named = {f["feature"] for r in rows for f in r["features"]}
+    gathered = {t: [g for g in dict.fromkeys(gs) if g in named] for t, gs in code.gathers.items()}
+    if any(gathered.values()):
+        out["also_gathered_by"] = {t: gs for t, gs in gathered.items() if gs}
+    if any("result_uncertain" in r for r in out["rules"]):
+        out["result_uncertain_note"] = _FEATURE_FOLDED_NOTE
+    if unclear:
+        out["rules_that_may_name_it"] = unclear
+    if not rows:
+        out["none_note"] = (f"It cannot be told whether a substitution names '{glyph}': see not_determined." if unclear or code.problems else
+                            f"No substitution in the font's feature code names '{glyph}': no feature replaces it, makes it or looks at it.")
+    return out
+
+
+def _one_class(code: _FeatureCode, name: str, first: int, size: int) -> dict:
+    if name not in code.classes:
+        near = [n for n in code.classes if n.lower() == name.lower()]
+        raise ToolError(f"The feature code has no class '@{name}'" + (f"; it has {', '.join('@' + n for n in near)}" if near else "")
+                        + ". A kerning group is not a class of the feature code: get_kerning_groups reads those. Nothing was changed.")
+    found = code.members(name)
+    out: dict = {"class": name, "defined_in": list(dict.fromkeys(code._home(h) for h, _w in code.classes[name])),
+                 "glyph_count": None if found is None else len(found)}
+    _feature_page(out, found or [], first, size, "glyphs", lambda g: len(g) + 3)
     return out
 
 
@@ -8770,6 +9282,33 @@ def get_anchors_and_guides(glyphs: list[str] | None = None, anchor: str | None =
     """
     _note_client(ctx)
     return _with_font_master(master, read_anchors_and_guides, glyphs, anchor, start, limit)
+
+
+@_tool()
+def get_opentype_features(feature: str | None = None, glyph: str | None = None, class_name: str | None = None, start: int | None = None,
+                          limit: int | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Read the OpenType features and classes of the font open in FontLab 8: ligatures, small caps, alternates, language forms. Reading
+    changes nothing.
+
+    With no parameter: an overview. features (tag, lines, characters), languagesystems, and the classes with their number of glyphs.
+    Otherwise give ONE of:
+      feature     a tag such as "liga": its code as FontLab writes it, then the shared lookups it uses (parts says where each begins)
+      glyph       a glyph name: every substitution that names it, also through a class or a shared lookup. The way to answer "how do I
+                  get a.alt?" and "what happens to a?"
+      class_name  a class of the feature code, with or without @: its glyphs in order. Kerning groups: get_kerning_groups
+    start and limit page the lines, rules, glyphs or classes (200 when limit is left out, at most 500; a page also ends after about 20,000
+    characters): when next_start is not null there are more; call again with start=next_start only if the task needs them.
+    For a glyph, each rule has as: input (it is replaced: gives says by what), output (made_from says from what), context (it only has to
+    stand beside), exception (an "ignore" rule). features says which features apply the rule and under which script/language the code puts it
+    ("latn/TRK" = Turkish; [] = no script named): never leave the language out when you report such a rule. only_in_context: the feature uses the rule only
+    inside a longer, contextual rule, so the surroundings decide. also_gathered_by: a feature such as aalt that offers the rules of the features it lists. No feature at all: nothing in the code uses that lookup.
+    Rules that only move glyphs (kerning, marks) are counted in position_rules_not_listed, not listed: use get_kerning.
+    not_determined names what could not be followed; say so instead of "none". This is what the code says: whether an app switches a feature on, and
+    what FontLab exports, is not read. A line still being typed in FontLab's Features panel is seen only once the person clicks outside it.
+    The code belongs to the whole font, so there is no master. Needs listener 0.309.
+    """
+    _note_client(ctx)
+    return _with_font(read_opentype_features, feature, glyph, class_name, start, limit)
 
 
 @_tool()

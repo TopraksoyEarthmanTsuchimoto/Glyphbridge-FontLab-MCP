@@ -68,7 +68,9 @@ The research behind this file (probes, test-by-test records, tests and mutation 
 
 **The object.** `font.features` of the legacy font is an `fgOTLayout` ("OpenType Layout representation"), `len` 29 (test 158, `/debug/fontdir`, names only). Its public names: `clear`, `get_feature`, `get_prefix`, `has_key`, `keys`, `remove`, `set_feature`, `set_prefix`. Their docstrings (230, nothing called): `list(string) keys()` "list of feature tags", `bool has_key(string / numeric tag)`, `string get_feature(string / numeric tag)` "get feature text", `string get_prefix()` "get common part of fea data". `clear`, `remove`, `set_feature` and `set_prefix` change the font and are never called ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md)).
 
-**What this means.** For Arial, reading the master's kerning table (`get_kerning`) gives the same values as the font's GPOS kerning for every pair compared, which agrees with K10's screen test. **Not known:** why the feature code has 47 more `pos` lines than the table has entries (scripts, lookups or pairs the table lacks); what FontLab's Features panel shows; whether FontLab exports the table or this code; any font other than Arial. No agent-facing read of the feature code exists or is planned (the user's decision is open).
+**What this means.** For Arial, reading the master's kerning table (`get_kerning`) gives the same values as the font's GPOS kerning for every pair compared, which agrees with K10's screen test. **Not known:** why the feature code has 47 more `pos` lines than the table has entries (scripts, lookups or pairs the table lacks); what FontLab's Features panel shows; whether FontLab exports the table or this code; any other font's kerning code. Agents read the feature code through `get_opentype_features` since listener 0.309 / server 0.158.
+
+The other features and the tool `get_opentype_features`: [opentype.md](opentype.md).
 
 *Moved to [archive/kerning-research.md](../archive/kerning-research.md) §11 (2026-11-26):* the reads 231–234 and the comparison with the kerning table (235).
 

@@ -4598,7 +4598,7 @@ class FTFeatures:
     def __getattribute__(self, n):
         if not n.startswith("__"):
             FT["touched"].append(n); FT["all_touched"].add(n)
-            if n in _FT_FORBIDDEN:
+            if n in _FT_FORBIDDEN and not (n == "get_prefix" and FT.get("prefix_ok")):
                 FT["forbidden"].append(n)
                 raise SystemExit("FORBIDDEN features member touched: " + n)
         return object.__getattribute__(self, n)
@@ -4625,7 +4625,10 @@ class FTFeatures:
     def remove(self, tag): FT["calls"].append("remove")
     def set_feature(self, tag, text): FT["calls"].append("set_feature")
     def set_prefix(self, text): FT["calls"].append("set_prefix")
-    def get_prefix(self): FT["calls"].append("get_prefix"); return ""
+    def get_prefix(self):
+        FT["calls"].append("get_prefix")
+        if FT.get("prefix") == "raise": raise RuntimeError("get_prefix boom")
+        return FT.get("prefix", "")
 class FTNative:
     """a native-like container: indexing or iterating it is a test failure"""
     def __getitem__(self, i): FT["forbidden"].append("native[]"); raise SystemExit("FORBIDDEN: native container indexed")
@@ -4717,6 +4720,29 @@ for tag, fnt, path in (("1463 font.features raises", FTNoFeatures, "stage=tags")
 ft_setup(); _ft_real = ns["debug_features"]
 def _ft_boom(stage, tag, go, contains=()): raise RuntimeError("probe boom")
 ns["debug_features"] = _ft_boom; ftc("1464 probe raises: HTTP 500      ", "/debug/features?stage=tags&go=yes"); ns["debug_features"] = _ft_real
+# v0.308: stage=prefix and stage=prefixlines, ONE get_prefix(); only here may it be touched
+FT_PREFIX = ("# Totals:\nlanguagesystem DFLT dflt;\n@up = [A B];\nlookup ss02_unic {\n  # GSUB lookup 33\n    sub @ss02_unic by @ss02_unic2;\n"
+             "} ss02_unic;\r\n\tlookup two useExtension {\n  sub a by b;\n} two;\nlookup two;\n# lookup no {\n")
+def ftp(tag, q, text=FT_PREFIX, **kw):
+    ft_setup(**kw); FT["prefix"] = text; FT["prefix_ok"] = True
+    out = ftc(tag, "/debug/features?" + q); FT["prefix_ok"] = False
+    return out
+ftp("3854 prefix without go            ", "stage=prefix"); ftp("3854b prefix with a tag           ", "stage=prefix&tag=kern&go=yes")
+ftp("3854c prefix with contains        ", "stage=prefix&contains=a&go=yes"); ftp("3854d prefixlines, no contains     ", "stage=prefixlines&go=yes")
+ftp("3854e prefixlines, four names      ", "stage=prefixlines&contains=a,b,c,d&go=yes")
+ftp("3855 prefix: counts and names     ", "stage=prefix&go=yes"); ftp("3855b prefixlines                 ", "stage=prefixlines&contains=ss02_unic,@ss02_unic,zz&go=yes")
+ftp("3856 get_prefix raises (counted)  ", "stage=prefix&go=yes", "raise"); print("      calls so far:", ns["_FEATURES"]["calls"])
+ftp("3856b an empty prefix             ", "stage=prefix&go=yes", ""); ftp("3856c None                        ", "stage=prefix&go=yes", None)
+ftp("3856d a native object             ", "stage=prefix&go=yes", FTNative())
+class FTBadPrefix:
+    class _F:
+        def keys(self): FT["calls"].append("keys"); return ["kern"]
+        get_prefix = "x"
+    features = _F()
+ft_setup(); fl.CurrentFont = lambda: FTBadPrefix(); ftc("3856e get_prefix not callable    ", "/debug/features?stage=prefix&go=yes")
+c, d = ftp("3857 long: names and lines cut    ", "stage=prefix&go=yes", "".join(f"lookup L{i} {{\n}} L{i};\n" for i in range(130)))
+print("      names", len(d["lookup_names"]), "| head", len(d["head"]))
+ftp("3858 request number 11 refused    ", "stage=prefix&go=yes", calls=10); ftp("3858b two fonts open               ", "stage=prefix&go=yes", count=2)
 print("1465 spy over all cases            : forbidden members touched:", FT["forbidden"], "| every member touched anywhere:", sorted(FT["all_touched"]))
 _ft_src = src[src.index("def debug_features("):src.index("# /debug/trypkgkern (v0.97)")]
 _ft_code = "\n".join(l.split("#")[0] for l in _re83.sub(r'"(?:[^"\\\n]|\\.)*"', '""', _ft_src).splitlines())
@@ -17380,6 +17406,29 @@ gt_setup(("Regular", "Bold")); gt_pin("I", [GTPin("top", 1.0, 2.0)], []); gt_pin
 ns["_REQUEST_TARGET"].update(sent=True, master="Bold"); print("3836 I on Bold:", ns["_anchor_row"](GT["glyphs"][2], GTFont())); ns["_forget_request_target"]()
 print("3836b I on the current master:", ns["_anchor_row"](GT["glyphs"][2], GTFont()), "| takes a master:", ("GET", "/glyph/anchors") in ns["_TARGET_ROUTES"], "| OUTPUT:", ns["_ACT_READS"]["/glyph/anchors"])
 GT["fonts"] = 0; an("3837 no font"); GT["fonts"] = 1
+# ================= v0.309: GET /font/features, the feature code as FontLab writes it =================
+print("\n==== v0.309 GET /font/features ====")
+class FFFeatures:
+    def __init__(s, tags, text="feature x {\n} x;\n", prefix="# p\n", has=True): s._t, s._x, s._p, s._h, s.calls = tags, text, prefix, has, []
+    def keys(s): s.calls.append("keys"); return s._t
+    def has_key(s, t): s.calls.append("has " + t); return s._h
+    def get_feature(s, t): s.calls.append("get " + t); return s._x
+    def get_prefix(s): s.calls.append("prefix"); return s._p
+    def __getattr__(s, a): raise SystemExit("FORBIDDEN features member touched: " + a)
+def ff(tag, q, f, fonts=1, target=None):
+    keep = ns["_open_font"]; ns["_open_font"] = lambda: types.SimpleNamespace(features=f) if fonts else None
+    try: st, d = mt_send("GET", "/font/features" + q, None, target)
+    finally: ns["_open_font"] = keep
+    print(tag, ":", st, {k: (v if k != "rows" else [[t, len(x)] for t, x in v]) for k, v in d.items()}, "| calls", f.calls[:7], len(f.calls))
+ff("3859 the shared code", "?part=prefix", FFFeatures(["liga"])); ff("3859b all features", "?part=code", FFFeatures(["liga", "smcp"])); ff("3859c from the second", "?part=code&start=1", FFFeatures(["liga", "smcp"]))
+ff("3859d past the end", "?part=code&start=5", FFFeatures(["liga"])); ff("3859e no features", "?part=code", FFFeatures([])); ff("3859f a tuple of tags", "?part=code", FFFeatures(("liga",)))
+ff("3860 long code: a portion ends", "?part=code", FFFeatures(["a", "b", "c"], "x" * 250000)); ff("3860b one feature longer than a portion", "?part=code&start=2", FFFeatures(["a", "b", "c", "d"], "x" * 900000))
+for _t, _q in (("no part", ""), ("another part", "?part=all"), ("start as text", "?part=code&start=x"), ("start below 0", "?part=code&start=-1")): ff("3861 " + _t, _q, FFFeatures(["liga"]))
+ff("3862 no font", "?part=prefix", FFFeatures([]), 0); ff("3862b tags in a native object", "?part=code", FFFeatures({"liga": 1})); ff("3862c a tag that is no text", "?part=prefix", FFFeatures([5]))
+ff("3862d code that is no text", "?part=code", FFFeatures(["liga"], None)); ff("3862e has_key False", "?part=code", FFFeatures(["liga"], has=False)); ff("3862f shared code that is no text", "?part=prefix", FFFeatures([], prefix=b"x"))
+_ff_keep = ns["_FEATURE_SECONDS"]; ns["_FEATURE_SECONDS"] = -1.0; ff("3863 out of time: one at a time", "?part=code", FFFeatures(["a", "b"])); ns["_FEATURE_SECONDS"] = _ff_keep
+ff("3863b a master named: refused", "?part=prefix", FFFeatures(["liga"]), target="Bold")
+print("3864 OUTPUT:", ns["_ACT_READS"]["/font/features"], "| takes a master:", ("GET", "/font/features") in ns["_TARGET_ROUTES"], "| in the route list:", "/font/features?part=prefix" in src[:src.index('"""', 10)])
 # ================= v0.306: /debug/tryfontguides, the guides of the whole font, one read per request =================
 print("\n==== v0.306 /debug/tryfontguides: hasGuides or guidelines, gated ====")
 class FGPackage:        # the spy: any member but these four raises and is logged

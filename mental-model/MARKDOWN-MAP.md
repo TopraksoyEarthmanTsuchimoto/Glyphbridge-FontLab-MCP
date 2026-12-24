@@ -44,6 +44,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [topics/names-unicode.md](topics/names-unicode.md) | glyph creation, names, Unicode |
 | [topics/geometry.md](topics/geometry.md) | width, sidebearings, polygons, curves, layer guard, v8 live record; research: [archive/geometry-research.md](archive/geometry-research.md) |
 | [topics/fonts-and-sync.md](topics/fonts-and-sync.md) | new fonts, unsynced layers, guard, auto sync, GUI refresh; research: [archive/fonts-and-sync-research.md](archive/fonts-and-sync-research.md) |
+| [topics/opentype.md](topics/opentype.md) | the OpenType feature code and classes: what FontLab gives, how `get_opentype_features` reads it |
 | [topics/kerning.md](topics/kerning.md) | how kerning is read and written; the research behind it is in [archive/kerning-research.md](archive/kerning-research.md) |
 | [topics/masters.md](topics/masters.md) | fonts with several masters: which layer the tools use, what a write changes, and where replies and checks fall short (MM, live) |
 | [topics/masters-all-at-once.md](topics/masters-all-at-once.md) | `all_masters`: one edit on every master in one call, what it refuses, what it does not know |
