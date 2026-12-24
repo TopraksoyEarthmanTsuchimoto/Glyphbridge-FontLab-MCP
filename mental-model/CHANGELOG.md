@@ -12,7 +12,7 @@ The user's choice after the probe of 0.314 (KE 3780–3793; [DECISIONS.md](DECIS
 - **Listener:** the reply names such groups in `groups_emptied`, only where the re-read shows them empty; when the group itself was emptied, the font is marked changed through a removed glyph, and the catch-up check expects that glyph to carry no group on that side (no check when another group holds every removed glyph). OUTPUT adds "now empty: …"; a refused `all_masters` call writes "no member" for an empty group.
 - **Server:** `groups_emptied` in the reply; the agent tells the person which groups are empty and asks whether to keep or remove them. Descriptions corrected.
 - **Still refused:** a move out of a Kerning both group for a left or right one; since the empty case is lifted, a both group with one member gets this reason too.
-- Tests: listener 3878–3879c (3272c, 3272d, 3278a changed, 3280a gone), create_unicode 68v–68v4 and 82k2; 19 of 19 mutations caught, after two runs in which one or two survived and tests were added. Run live as a script 3794–3801.
+- Tests: listener 3878–3879c (3272c, 3272d, 3278a changed, 3280a gone), create_unicode 68v–68v4 and 82k2; 19 of 19 mutations caught, after two runs in which one or two survived and tests were added. Run live as a script 3794–3801, through Claude Code 3802–3804.
 
 ## Listener v0.314 (2026-12-24; server unchanged at v0.165): `empty=yes` in `/debug/trykerngroupset` (research)
 
