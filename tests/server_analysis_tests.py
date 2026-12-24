@@ -830,6 +830,21 @@ CHARS.clear(); CHARS.update(_CH0)
 MARKS["pairs"] = [("neg", "neg"), ("zz", "neg")]
 r = srun(glyphs=["ha", "hb", "zz", "neg"])
 print("s10 marked pairs left out:", r["intended"], "| total", r["flags_total"], "| first", r["flags"][0]["left"] + ":" + r["flags"][0]["right"])
+print("s10c v0.165 the word on masters, one master:", "marks_cover" in r["intended"], "marks cover every master" in r["agent_instruction"])
+MARKS["pairs"] = [("lp", "dot"), ("neg", "neg"), ("ha", "hb"), ("nosuch", "neg")]
+r = srun(glyphs=["ha", "hb", "lp", "dot", "neg"])
+print("s10d a touch is overlap 0 and last; a marked pair that does not collide, or is not in the set, is not listed:", r["intended"])
+KERN[("neg", "neg")] = (-30, "glyph : glyph", {}); r = srun(glyphs=["zz", "neg"]); print("s10e the kerning counts:", r["intended"]["pairs"]); del KERN[("neg", "neg")]
+_rk = srv.read_kerning; srv.read_kerning = lambda *a, **k: dict(_rk(*a, **k), master="Bold", master_count=2)
+r = srun(glyphs=["ha", "neg"]); print("s10f two masters:", r["intended"], "| told:", "left out on this master too" in r["agent_instruction"])
+MARKS["pairs"] = [("ha", "hb")]; r = srun(glyphs=["ha", "neg"]); print("s10g two masters, no marked pair collides:", r["intended"], "| told:", "left out on this master too" in r["agent_instruction"], "| total", r["flags_total"])
+srv.read_kerning = _rk
+_m165 = srv._SCAN_MAX_FLAGS; srv._SCAN_MAX_FLAGS = 2
+MARKS["pairs"] = [("neg", "neg"), ("zz", "neg"), ("neg", "zz")]; r = srun(glyphs=["zz", "neg"]); print("s10h more than fit:", r["intended"])
+MARKS["pairs"] = MARKS["pairs"][:2]; r = srun(glyphs=["zz", "neg"]); print("s10h2 as many as fit:", r["intended"]); srv._SCAN_MAX_FLAGS = _m165
+print("s10i texts: overlap told:", "how deep the deepest is" in srv._SCAN_INSTRUCTION, "| the marking tool:", "out on every master" in srv._INTENDED_INSTRUCTION,
+      "| descriptions:", "the marks cover all of them" in srv.scan_kerning_collisions.__doc__, "the scan leaves the pair out on each" in srv.mark_intended_collisions.__doc__,
+      "| under 4096:", len(srv.scan_kerning_collisions.__doc__) < 4096, len(srv.mark_intended_collisions.__doc__) < 4096)
 MARKS["pairs"] = []; MARKS["version"] = "0.245"
 r = srun(glyphs=["ha", "neg"])
 print("s10a an older listener:", r["intended"], "| total", r["flags_total"])

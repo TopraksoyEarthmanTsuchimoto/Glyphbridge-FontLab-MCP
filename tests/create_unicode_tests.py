@@ -5228,12 +5228,18 @@ print("74l no package: the old names, said  ->", {k: v for k, v in srv._clean_fo
 # v0.163 (listener 0.311): the metrics of the font package
 _m74 = dict(_in74, package_names=_pk74, units_per_em=1000.0, ascender=800.0, descender=-300.0, cap_height=720.0, x_height=560.0, weight_class=400)
 def m74(tag, **kw):
-    r = srv._clean_font(dict(_m74, **kw)); print(tag, "->", {k: v for k, v in r.items() if k.startswith(("legacy_", "metrics_")) or k in ("ascender", "x_height")}, "| notes:", r.get("notes", [])[1:])
+    if kw.get("metrics_source") == "font package": kw.setdefault("weight_class_source", "font package")
+    r = srv._clean_font(dict(_m74, **kw)); print(tag, "->", {k: v for k, v in r.items() if k.startswith(("legacy_", "metrics_")) or k in ("ascender", "x_height", "weight_class", "weight_class_source")}, "| notes:", r.get("notes", [])[1:])
 m74("74n from the package, nothing differs", metrics_source="font package", metrics_master="Regular")
 m74("74n2 the older view lags             ", metrics_source="font package", metrics_master="Bold", legacy_ascender=750.0, legacy_descender=-250.0, legacy_cap_height=700.0, legacy_x_height=500.0)
 m74("74n3 one value from the older view   ", metrics_source="font package", metrics_master="Bold", metrics_from_older_view=["x_height"], metrics_errors=["x_height: xHeight_value gave <error>"])
 m74("74n4 all from the older view         ", metrics_source="older font view", metrics_fallback_reason="why")
 m74("74n5 an older listener               ")
+m74("74n8 v0.164 the weight class lags    ", metrics_source="font package", metrics_master="Regular", weight_class=700.0, legacy_weight_class=400)
+m74("74n8b listener 0.311: it is the older", metrics_source="font package", metrics_master="Regular", weight_class_source=None)
+m74("74n8c it could not be read           ", metrics_source="font package", metrics_master="Regular", weight_class_source=None, metrics_from_older_view=["weight_class"], metrics_errors=["weight_class: weight_value gave <error>"])
+m74("74n9 two masters                     ", metrics_source="font package", metrics_master="Bold", metrics_masters=["Regular", "Bold"])
+m74("74n9b one, and no list               ", metrics_source="font package", metrics_master="Bold", metrics_masters=["Bold"]); m74("74n9c a lag on one of three masters   ", metrics_source="font package", metrics_master="Bold", metrics_masters=["Light", "Regular", "Bold"], legacy_x_height=500.0)
 print("74n6 no metrics, no word of them     ->", srv._clean_font(dict(_in74, package_names=dict(_pk74, tfn="Unnamed2"))).get("notes"))
 _dc74 = srv.get_current_font.__doc__; print("74n7 description: current master:", "FontLab's current master, named in metrics_master" in _dc74, "| not a fault:", "not a fault of the font" in " ".join(_dc74.split()), "| under 4096:", len(_dc74) < 4096)
 _g74 = [{"font": "Unnamed2 Regular", "font_key": "fgId:9", "changed": 2, "first": "10:00:00", "last": "10:00:05"}, {"font": "Fn Renamed Regular", "font_key": "fgId:9", "changed": 1, "first": "10:01:00", "last": "10:01:00"},
@@ -5616,5 +5622,6 @@ t87("87m 61 names", _G87, ["a"] * 61); t87("87m2 none", _G87, []); t87("87m3 tex
 _i87 = {"units_per_em": 1000, "cap_height": 710.0, "x_height": 500, "ascender": 750, "descender": -250}
 t87("87p Font Info from the older view", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="older font view")); t87("87p2 an older listener", _G87, None, ("font_info_note",), info=_i87)
 t87("87p3 one value from the older view", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="font package", metrics_from_older_view=["x_height"]))
+t87("87p4 only the weight class: no word of it", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="font package", metrics_from_older_view=["weight_class"])); t87("87p5 a height and the weight class", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="font package", metrics_from_older_view=["x_height", "weight_class"]))
 for _k, _v in _keep87.items(): setattr(s63, _k, _v)
 _d87 = s63.get_design_measurements.__doc__; print("87n description under 4096:", len(_d87) < 4096, "| placeholder left:", "MASTER_SHORT" in _d87, "| limit:", s63._DM_GLYPHS_MAX, "| master from:", s63._TARGET_LATER["read_design_measurements"])

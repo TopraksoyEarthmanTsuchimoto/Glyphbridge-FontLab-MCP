@@ -17529,11 +17529,17 @@ class FMFont:
     def info(s):
         if FM["noinfo"]: raise RuntimeError("info boom")
         return FMInfo()
+class FMPkgInfo:
+    def __getattr__(s, a):
+        if a != "openTypeOS2WeightClass": raise AssertionError("package info: touched " + a)
+        FM["pkg"].append("info." + a); return _fm_value(FM, "pweight")
+    def __setattr__(s, a, v): raise AssertionError("package info: set " + a)
 class FMPackage:
     _plain = {"tfn": "Fm New", "tsn": "Regular", "ffn": "Fm New Regular", "path": "", "defaultMaster": "Regular"}
     def __getattr__(s, a):
         if a in s._plain: return s._plain[a]
         if a in ("isNull", "fgId", "masters"): return FM[a]
+        if a == "info": FM["pkg"].append(a); return FMPkgInfo() if FM["pinfo"] == "ok" else _fm_value(FM, "pinfo")
         if a == "master": return FM["master"][min(len(FM["pkg"]), 1)] if isinstance(FM["master"], list) else FM["master"]
         if a == "glyphsCount": return 3 + (1 if FM["grows"] and FM["pkg"] else 0)
         if a in _FM_NEW: FM["pkg"].append(a); return _fm_value(FM["new"], a)
@@ -17552,7 +17558,7 @@ for m in _fm3_mods:
     for a, v in _fm3_new.items(): setattr(m, a, v)
 def fm3(tag, q="field=all&go=yes", new=None, old=None, reset=True, **kw):
     if reset: ns["_TRYFONTMETRICS"]["reads"] = 0
-    FM.clear(); FM.update(dict(id=7, fgId=7, fonts=1, isNull=False, nopkg=False, noinfo=False, grows=False, master="Regular", masters=["Regular"],
+    FM.clear(); FM.update(dict(id=7, fgId=7, fonts=1, isNull=False, nopkg=False, noinfo=False, grows=False, pinfo="ok", pweight=400, master="Regular", masters=["Regular"],
                                new=dict(_FM_NEW, **(new or {})), old=dict(_FM_OLD, **(old or {})), pkg=[], info=[]), **kw)
     c, d = call("/debug/tryfontmetrics" + ("?" + q if q else ""))
     rows = d.pop("values", {})
@@ -17580,13 +17586,20 @@ fm3("3860 the second master is current", master="Bold", masters=["Regular", "Bol
 fm3("3861 the glyph count changed", grows=True); fm3("3861b the master changed", master=["Regular", "Bold"]); fm3("3861c the master is unknown", master=None)
 ns["_TRYFONTMETRICS"]["reads"] = 19; fm3("3862 the 20th request runs", "field=ascender&go=yes", reset=False); fm3("3862b the 21st does not", reset=False)
 ns["_TRYFONTMETRICS"]["reads"] = 0
+_IW = "field=info_weight_class&go=yes"
+fm3("3869 the package info's weight class: no go", "field=info_weight_class"); fm3("3869b both agree", _IW); fm3("3869c the older view lags", _IW, pweight=700)
+fm3("3869d the older value fails", _IW, old={"openTypeOS2WeightClass": "raise"}); fm3("3869e the package info's fails", _IW, pweight="raise")
+for _t, _v in (("None", None), ("a bool", True), ("text", "700"), ("a callable", lambda: 1 / 0)): fm3("3870 the value is " + _t, _IW, pweight=_v)
+for _t, _v in (("fails", "raise"), ("is None", None), ("is text", "info"), ("is a callable", len)): fm3("3870b flPackage.info " + _t, _IW, pinfo=_v)
+fm3("3871 another font's package", _IW, fonts=3, fgId=8); ns["_TRYFONTMETRICS"]["reads"] = 20; fm3("3871b the 21st request", _IW, reset=False)
+ns["_TRYFONTMETRICS"]["reads"] = 0
 # ================= v0.311: /font/current gives the font package's metrics =================
 print("\n==== v0.311 /font/current, metrics of the font package ====")
 def f311(tag, new=None, old=None, **kw):
-    FM.clear(); FM.update(dict(id=7, fgId=7, fonts=1, isNull=False, nopkg=False, noinfo=False, grows=False, master="Regular", masters=["Regular"],
+    FM.clear(); FM.update(dict(id=7, fgId=7, fonts=1, isNull=False, nopkg=False, noinfo=False, grows=False, pinfo="ok", pweight=400, master="Regular", masters=["Regular"],
                                new=dict(_FM_NEW, **(new or {})), old=dict(_FM_OLD, postscriptFontName="", postscriptFullName="", **(old or {})), pkg=[], info=[]), **kw)
     c, d = call("/font/current")
-    keep = ("units_per_em", "ascender", "descender", "cap_height", "x_height", "weight_class")
+    keep = ("units_per_em", "ascender", "descender", "cap_height", "x_height", "weight_class", "weight_class_source")
     print(tag, ":", c, {k: v for k, v in d.items() if k in keep or k.startswith(("legacy_", "metrics_")) or k == "errors"}, "| package reads", FM["pkg"])
 _FM_OLD.update(postscriptFontName="", postscriptFullName="")
 f311("3863 both views agree")
@@ -17600,6 +17613,10 @@ f311("3865 the older value fails, the package's holds", old={"xHeight": "raise",
 f311("3866 no current package", nopkg=True); f311("3866b a null package", isNull=True); f311("3866c the count is no number", fonts="1")
 f311("3867 several fonts, matched by id", fonts=3, new={"xHeight_value": 520.0}); f311("3867b another font's package", fonts=3, fgId=8, new={"xHeight_value": 520.0})
 f311("3867c several unsaved fonts, no id", fonts=2, id=None, new={"xHeight_value": 520.0}); f311("3868 the master is unreadable", master=None)
+f311("3872 v0.313 the weight class of 3768: the older view lags", new={"weight_value": 700.0}); f311("3872b one unit is a lag", new={"weight_value": 401.0})
+f311("3872c it cannot be read: the older one, named", new={"weight_value": "raise"}); f311("3872d the older one fails", new={"weight_value": 650.0}, old={"openTypeOS2WeightClass": "raise"})
+f311("3873 two masters are listed", master="Bold", masters=["Regular", "Bold"]); f311("3873b a tuple, #instance left out", masters=("Regular", "Bold", "#instance"))
+f311("3873c one master and #instance: no list", masters=["Regular", "#instance"]); f311("3873d the masters cannot be listed", masters=None); f311("3873e a master's name that is no text", masters=["Regular", 5])
 for _k in ("postscriptFontName", "postscriptFullName"): del _FM_OLD[_k]
 for m, a, v in _fm3_keep:
     if v is None:

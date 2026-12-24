@@ -737,3 +737,7 @@ From "2026-11-03: several open fonts" (matching by path alone; since listener 0.
 ### 2026-12-17: `get_current_font` counts glyphs from the font package with one font open (listener 0.251)
 
 - **`glyph_count` is `flPackage.glyphsCount` when exactly one font is open, otherwise the legacy count, and the reply names which.** *Reason:* agent's choice, autonomous mode, not yet reviewed: the live runs cover only one font open (3107–3115).
+
+### 2026-12-24: the agent's choices on Font Info's metrics, as they stood before the user's review (listener 0.311 / server 0.163)
+
+- **Agent's choices, autonomous mode, not yet reviewed:** `get_design_measurements` says when its Font Info values come from the older view; the weight class stays with the older view; the metrics of a master that is not current are not read, since that would switch FontLab's master.

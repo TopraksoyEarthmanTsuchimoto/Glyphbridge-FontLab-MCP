@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.311)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.313)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -407,7 +407,8 @@ Routes (GET unless marked POST):
                           read only, any number of fonts open, 10 per listener run (v0.266)
     /debug/tryfontmetrics field=F or field=all, go=yes: the metrics of the font package beside the older font.info's, with the current master;
                           F: units_per_em, ascender, descender, cap_height, x_height, weight_class; read only, any number of
-                          fonts open, 20 requests per listener run (v0.310)
+                          fonts open, 20 requests per listener run (v0.310); field=info_weight_class reads the weight class of
+                          flPackage.info beside font.info's, alone and never part of all (v0.312)
     /debug/trydialogtimeout  how=slot|python&seconds=3..50&go=yes: UI only, no font call: ONE test Yes/No dialog (default No)
                           with a single-shot QTimer owned by it, connected to the dialog's reject() slot (slot) or to a Python
                           function that calls reject() (python); elapsed time, result and clicked button; 10 per listener run (v0.201);
@@ -619,7 +620,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.311"
+VERSION = "0.313"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1199,9 +1200,10 @@ def _target_master_report():
 
 # v0.311 (goal 6, the font.info row): units per em and the vertical metrics as Font Info shows them, from the font package. The older font.info
 # kept the old ascender, descender, cap height and x-height after an edit in Font Info, and gave one set for every master (FM 3748-3761);
-# the package's values are those of FontLab's current master. weight_class stays with the older view: no lag of it was looked for.
+# the package's values are those of FontLab's current master. v0.313: the weight class too, from weight_value, which followed Font Info on two
+# masters while font.info and flPackage.info kept the old one (3767-3771); and the names of the masters, when there are several.
 _PACKAGE_METRICS = (("units_per_em", "upm"), ("ascender", "ascender_value"), ("descender", "descender_value"),
-                    ("cap_height", "capsHeight_value"), ("x_height", "xHeight_value"))
+                    ("cap_height", "capsHeight_value"), ("x_height", "xHeight_value"), ("weight_class", "weight_value"))
 
 
 def _metric_read(obj, attr):
@@ -1241,6 +1243,11 @@ def _package_metrics(font, count):
             return {}, dict(fallback, metrics_fallback_reason="the font package gave no metrics: " + "; ".join(errors))
         master, _err = _pkg_get(pkg, "master")
         report = {"metrics_source": "font package", "metrics_master": _plain_text(master) or None}
+        if "weight_class" in values:
+            report["weight_class_source"] = "font package"
+        masters = _pkg_masters(pkg)[0]
+        if isinstance(masters, (list, tuple)) and len(masters) > 1:
+            report["metrics_masters"] = [_plain_text(m) for m in masters]
         if errors:
             report.update(metrics_from_older_view=[name for name, _attr in _PACKAGE_METRICS if name not in values], metrics_errors=errors)
         return values, report
@@ -20101,6 +20108,9 @@ def debug_try_font_id(go):
 # never called. A value never read before is first read alone (field=F, one per request, FONTLAB-API-RULES §10), then all together.
 # The package must be shown to be this font's first: another font's values would look like a lag. weight_class is no metric; weight_value
 # is shown beside it for comparison only and never counted in all_metrics_equal.
+# v0.312: field=info_weight_class reads openTypeOS2WeightClass of flPackage.info ("FontInfo", the object that holds the Preferred names Font
+# Info shows, v0.143) beside the older font.info's: does it follow an edit in Font Info? A value of its own, so not part of field=all.
+_TRYFONTMETRICS_INFO = "info_weight_class"
 _TRYFONTMETRICS_MAX = 20
 _TRYFONTMETRICS = {"reads": 0}
 _TRYFONTMETRICS_FIELDS = (("units_per_em", "upm", "unitsPerEm"), ("ascender", "ascender_value", "ascender"),
@@ -20108,9 +20118,20 @@ _TRYFONTMETRICS_FIELDS = (("units_per_em", "upm", "unitsPerEm"), ("ascender", "a
                           ("x_height", "xHeight_value", "xHeight"), ("weight_class", "weight_value", "openTypeOS2WeightClass"))
 
 
+def _package_info(pkg):
+    """(flPackage.info, "") or (None, why): ONE getattr; a plain value or a callable is no info object. Never raises."""
+    try:
+        pinfo = getattr(pkg, "info")
+    except Exception as exc:
+        return None, f"flPackage.info could not be read ({type(exc).__name__}: {exc})"
+    if pinfo is None or isinstance(pinfo, (str, int, float, bool)) or callable(pinfo):
+        return None, f"flPackage.info is {type(pinfo).__name__}, not an info object"
+    return pinfo, ""
+
+
 def debug_try_font_metrics(field, go):
     """The font package's metrics beside the older view's, for one field or all. Changes nothing."""
-    names = [f for f, _p, _l in _TRYFONTMETRICS_FIELDS]
+    names = [f for f, _p, _l in _TRYFONTMETRICS_FIELDS] + [_TRYFONTMETRICS_INFO]
     result = {"field": field, "reads_so_far": _TRYFONTMETRICS["reads"], "max_reads": _TRYFONTMETRICS_MAX}
     if field != "all" and field not in names:
         return dict(result, error="field must be all or one of: " + ", ".join(names))
@@ -20153,6 +20174,12 @@ def debug_try_font_metrics(field, go):
         rows[name] = {"package": new_shown, "older_view": old_shown, "equal": same}
         if name != "weight_class":
             equal.append(same)
+    if field == _TRYFONTMETRICS_INFO:
+        pinfo, why = _package_info(pkg)
+        new_value, new_shown = (None, f"<error: {why}>") if pinfo is None else _metric_read(pinfo, "openTypeOS2WeightClass")
+        old_value, old_shown = _metric_read(info, "openTypeOS2WeightClass")
+        rows[field] = {"package": new_shown, "older_view": old_shown, "info_type": type(pinfo).__name__,
+                       "equal": None if new_value is None or old_value is None else abs(new_value - old_value) <= 1e-6}
     after = {a: _pkg_get(pkg, a)[0] for a in ("glyphsCount", "master")}
     if field == "all":
         result["all_metrics_equal"] = False if False in equal else (None if None in equal else True)

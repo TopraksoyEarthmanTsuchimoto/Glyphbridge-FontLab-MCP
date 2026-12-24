@@ -404,3 +404,6 @@ Moved unchanged except for the link path.
 Unchanged except for the link paths.
 
 - **Built and run live 2026-12-16: server 0.124 and 0.125** ([CHANGELOG.md](../CHANGELOG.md)): `get_kerning`'s reply no longer says other masters are not covered, and a read asks above 750 pairs. 3101a–d all behaved as predicted ([LIVE-TESTS.md](../LIVE-TESTS.md)); the 750-pair reply arrived complete, but Claude Code saved it to a file (79 KB). **Next: the user's choice.**
+
+- *The "Last verified" line as it stood until listener 0.313 (2026-12-24), unchanged:* Last verified: 2026-12-24 against commit `ba9e2c4` plus the uncommitted build (listener 0.311 / server 0.163 / installer 1.0.2; md5 match the table; five harnesses PASS; the deployed listener identical; `/version` answers 0.311; Claude Code's server read as 0.163; other AI apps not checked).
+- *From the server's row of the version table, moved with server 0.165 (2026-12-24), unchanged:* `measure_pair_spacing` tells a colliding suggestion since 0.118 (a script, 2888; Claude Desktop's chat, 2889); no Power Brush notice in chat since 0.107 (V107 2633–2637);

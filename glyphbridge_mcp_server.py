@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.163)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.165)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.163"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.165"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -973,8 +973,10 @@ _PACKAGE_FIELDS = ("package_names", "package_matched_by", "package_names_unavail
 _PS_FROM_PACKAGE = (("postscript_font_name", "psn"), ("postscript_full_name", "ffn"))
 _NAMES_FROM_PACKAGE = (("family_name", "tfn"), ("style_name", "tsn"))      # v0.134 (goal 6): the family and style name as well
 # v0.163 (listener 0.311, goal 6): units per em and the vertical metrics from the font package too, for FontLab's current master.
-_METRIC_KEYS = ("units_per_em", "ascender", "descender", "cap_height", "x_height")
-_METRIC_REASONS = ("metrics_fallback_reason", "metrics_errors")
+# v0.164 (listener 0.313): the weight class too, and a note when the font has other masters, whose values can differ.
+_METRIC_KEYS = ("units_per_em", "ascender", "descender", "cap_height", "x_height", "weight_class")
+_METRIC_REASONS = ("metrics_fallback_reason", "metrics_errors", "weight_class_source")
+_METRIC_WORDS = "Units per em, the vertical metrics and the weight class"
 _OLDER_METRICS = ("come from FontLab's older font-info view, which can lag behind an edit in Font Info and does not follow the master: say so "
                   "when a task rests on them")
 
@@ -987,17 +989,22 @@ def _metrics_notes(font: dict, data: dict) -> list:
     if source != "font package":
         reason = data.get("metrics_fallback_reason")
         why = (f" (the font package could not be used: {reason})" if isinstance(reason, str) and reason
-               else " (listener 0.311 or newer reads the font package)" if source is None else "")
-        return [f"Units per em and the vertical metrics {_OLDER_METRICS}{why}."]
+               else " (listener 0.313 or newer reads the font package)" if source is None else "")
+        return [f"{_METRIC_WORDS} {_OLDER_METRICS}{why}."]
     older = [f"{k} {font['legacy_' + k]}" for k in _METRIC_KEYS if font.get("legacy_" + k) is not None]
     if older:
-        notes.append("Units per em and the vertical metrics are what FontLab's Font Info shows; its older font-info view still reads "
-                     + ", ".join(older) + ".")
+        notes.append(f"{_METRIC_WORDS} are what FontLab's Font Info shows; its older font-info view still reads " + ", ".join(older) + ".")
     missing = data.get("metrics_from_older_view")
     if isinstance(missing, list) and missing:
         errors = data.get("metrics_errors")
         why = " (" + "; ".join(str(e) for e in errors) + ")" if isinstance(errors, list) and errors else ""
         notes.append(f"These values {_OLDER_METRICS}: " + ", ".join(str(m) for m in missing) + f"{why}.")
+    elif "weight_class" in data and data.get("weight_class_source") != "font package":
+        notes.append(f"This value {_OLDER_METRICS.replace('come from', 'comes from', 1).replace('rests on them', 'rests on it')}: weight_class (listener 0.313 or newer reads the font package).")
+    masters = data.get("metrics_masters")
+    if isinstance(masters, list) and len(masters) > 1:
+        notes.append(f"This font has {len(masters)} masters (metrics_masters). The vertical metrics and the weight class here are those of the current one alone "
+                     "(metrics_master); the others can have different ones, which this tool reads only once the person has selected that master in FontLab. Say whose they are.")
     return notes
 
 
@@ -8821,7 +8828,8 @@ _SCAN_INSTRUCTION = (
     "designed ligature-like pair can be the designer's intent. Do not call a flag an error or propose a value unless the person asks; "
     "collision_limit is the most negative kerning that still leaves a horizontal gap, a fact, not advice, and any write needs the "
     "person's permission. intended.left_out counts the pairs the person marked as intended (mark_intended_collisions), left out of "
-    "the flags: say how many. When the person says a clash is intended, offer to mark it with mark_intended_collisions; never mark one "
+    "the flags; intended.pairs gives each one's overlap now, deepest first: say how many there are and how deep the deepest is, since a "
+    "mark does not record how deep the clash was when it was accepted. When the person says a clash is intended, offer to mark it with mark_intended_collisions; never mark one "
     "on your own. A flag with "
     "status 'unverified' rests on an outline read that FontLab did not confirm (unverified_reasons). not_checked lists the glyphs that "
     "could not be measured and why: their pairs were NOT checked, which is not the same as no collision; say so when you report. The "
@@ -9107,7 +9115,12 @@ def scan_collisions(glyphs: Any = None, text: Any = None, first_flag: Any = None
     if marked is None:
         reply["intended"] = {"read": False, "why": marks_why}
     else:
-        reply["intended"] = {"read": True, "left_out": len(intended_out), "pairs": [f"{r[1]}:{r[2]}" for r in intended_out[:50]]}
+        # v0.165: each marked pair with its overlap on the master read, deepest first; the marks belong to the font, not to one master
+        intended_out.sort(key=lambda r: (r[0], names.index(r[1]), names.index(r[2])))
+        reply["intended"] = {"read": True, "left_out": len(intended_out),
+                             "pairs": [{"pair": f"{r[1]}:{r[2]}", "overlap": _mp_r(-r[0]) if r[0] < 0 else 0} for r in intended_out[:_SCAN_MAX_FLAGS]]}
+        if len(intended_out) > _SCAN_MAX_FLAGS:
+            reply["intended"]["pairs_note"] = f"only the {_SCAN_MAX_FLAGS} deepest of {len(intended_out)} are listed"
     if bad or kern_errors:
         reply["not_checked"] = {"glyphs": bad, "pairs_with_unread_kerning": kern_errors}
     if start + len(shown) - 1 < len(hits):
@@ -9117,6 +9130,11 @@ def scan_collisions(glyphs: Any = None, text: Any = None, first_flag: Any = None
     mc = kern.get("master_count")
     if isinstance(mc, int) and mc > 1:
         instruction += f" This font has {mc} masters: this scan read one (master names it): say which when you report."
+        if intended_out:
+            reply["intended"]["marks_cover"] = ("every master of the font: a clash the person accepted on one master is left out here too, and "
+                                                "which master they looked at then is not recorded")
+            instruction += (" The marks cover every master (intended.marks_cover): tell the person that these pairs were left out on this master too, "
+                            "with their overlaps, so that they can judge whether the clash is meant here as well.")
     if drawn and picture is not False:
         # the flagged pairs side by side, each placed by its own ink so that a swash cannot reach into the next pair; a new line
         # before the picture would grow wider than _SCAN_PICTURE_WIDTH
@@ -9148,7 +9166,8 @@ _INTENDED_INSTRUCTION = (
     "scan_kerning_collisions leaves these pairs out from now on and counts them in intended. Mark a pair only after the person said "
     "its clash is intended, and tell them which pairs were marked (added, already_marked) or unmarked (removed, not_marked). Whether "
     "the marks survive File > Save and reopening the font has NOT been tested yet: say so the first time you mark pairs in a "
-    "conversation. The marks belong to the font, not to one master.")
+    "conversation. The marks belong to the font, not to one master: with several masters, tell the person that the scan leaves these pairs "
+    "out on every master, and gives their overlap there.")
 
 
 def mark_intended(pairs: Any, remove: Any = None) -> dict:
@@ -9539,10 +9558,11 @@ def read_design_measurements(glyphs: Any = None) -> dict:
 
     out["heights"] = {"cap_height": height("H", "top", "cap_height"), "x_height": height("xz", "top", "x_height"),
                       "ascender": height("l", "top", "ascender"), "descender": height("p", "bottom", "descender")}
+    older = [k for k in info.get("metrics_from_older_view") or [] if k != "weight_class"]       # v0.164: the weight class is not shown here
     if other:
         out["font_info_note"] = "Font Info's values are left out: they were read for FontLab's current master, not for the one named."
-    elif info.get("metrics_source") != "font package" or info.get("metrics_from_older_view"):
-        out["font_info_note"] = (f"The font_info values {'of ' + ', '.join(info['metrics_from_older_view']) + ' ' if info.get('metrics_from_older_view') else ''}"
+    elif info.get("metrics_source") != "font package" or older:
+        out["font_info_note"] = (f"The font_info values {'of ' + ', '.join(older) + ' ' if older else ''}"
                                  "come from FontLab's older font-info view, which can lag behind what Font Info shows.")
     over = {}
     for label, big, flat in (("capitals", "O", "H"), ("small", "o", next((c for c in "xz" if c in got and got[c]["top"][1] in ("flat", "nearly flat")), "x"))):
@@ -9641,12 +9661,12 @@ def fontlab_status(ctx: Context | None = None) -> dict[str, Any]:
 def get_current_font(ctx: Context | None = None) -> dict[str, Any]:
     """Get live details about the font currently open in FontLab 8.
 
-    Returns family and style name, file path, glyph count, and vertical
+    Returns family and style name, file path, glyph count, weight class, and vertical
     metrics (units per em, ascender, descender, cap height, x-height).
-    The metrics are what Font Info shows for FontLab's current master, named in metrics_master; every master can have its own, so never
-    give them as another master's. legacy_* metrics appear when FontLab's older view still holds other values: a lag of that view, not
-    a fault of the font. metrics_source says where the metrics came from (listener 0.311 or newer; the font package, or the older view
-    with a note).
+    The metrics and the weight class are what Font Info shows for FontLab's current master, named in metrics_master; every master can have
+    its own (metrics_masters lists them when there are several), so never give them as another master's. legacy_* metrics appear when FontLab's older view still holds other values: a lag of that view, not
+    a fault of the font. metrics_source says where the metrics came from (listener 0.311 or newer, the weight class 0.313; the font package,
+    or the older view with a note).
     Fields that could not be read are returned as null and explained in 'notes'.
     The family, style and PostScript names are the ones FontLab's Font Info shows, read from the font package when it can be matched to
     this font (postscript_names_source says where they all came from; legacy_* fields appear when FontLab's older view differs). Whether a
@@ -10221,7 +10241,8 @@ def scan_kerning_collisions(glyphs: list[str] | None = None, text: str | None = 
     (status, unverified_reasons). not_checked lists the glyphs that could not be measured (a composite on FontLab's older read route,
     which returns no component ink; an empty glyph; a glyph that could not be read), with the reason: their pairs were not checked,
     which is not the same as no collision. A collision may be the designer's intent (a swash, a joining script): pairs the person
-    marked as intended (mark_intended_collisions, listener 0.246) are left out and counted in intended. Every read of one call must come from the same font and master, otherwise the
+    marked as intended (mark_intended_collisions, listener 0.246) are left out, counted in intended and listed there with their overlap;
+    with several masters the marks cover all of them, and the reply says so. Every read of one call must come from the same font and master, otherwise the
     call is refused. With several fonts open, an unsaved font in front needs listener 0.267.
 
     MASTER_PARAM
@@ -10240,7 +10261,7 @@ def mark_intended_collisions(pairs: list[list[str]], remove: bool | None = None,
     pairs: [[left, right], ...] glyph names, at most 200 per call; marking a pair already marked, or unmarking one that is not, changes
     nothing and is reported (already_marked, not_marked). A name that is not a glyph of the font is refused when marking. The reply
     gives added or removed, count (the marks now in the font) and verified (the read-back matches). On a font with several masters
-    (listener 0.272) the marks count for every master. Whether the marks survive File > Save and reopening has not been tested. Needs listener 0.246.
+    (listener 0.272) the marks count for every master: the scan leaves the pair out on each, with its overlap there. Whether the marks survive File > Save and reopening has not been tested. Needs listener 0.246.
     Like every Glyphbridge tool it never saves: call finish_changes ONCE when the whole task package is finished.
     """
     _note_client(ctx)
