@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.159)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.161)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.159"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.161"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -172,7 +172,7 @@ _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener who
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
-_TARGET_LATER = {"read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
+_TARGET_LATER = {"read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
                  "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
@@ -9166,6 +9166,395 @@ def _scan_reply(reply: dict) -> list:
     return [TextContent(type="text", text=json.dumps(reply, ensure_ascii=False, indent=2))]
 
 
+# ---- v0.160: get_design_measurements. Computed here from the outlines of get_glyph_outline and the codepoints of get_glyph_table; no
+# listener route of its own. The rules were tried on ten font files before the build (LIVE-TESTS.md, DM 3730-3741). Ink is what the
+# non-zero winding rule fills, so overlapping contours are one shape; heights are cut exactly, curves are not flattened. ----
+_DM_MIN_LISTENER = (0, 304)
+_DM_GLYPHS_MAX = 60
+_DM_CAPS, _DM_SMALL = "HIEFLTNDBPRKU", "nhmilrubdpqk"        # letters with straight stems
+_DM_OTHERS = "Ooxz"
+_DM_SLANT_LETTERS = "HIELnhil"                                 # enough for the slant when glyphs are named
+_DM_BAR_LETTERS = "HETef"
+_DM_SHARE = 0.7                # the slant must carry this share of all straight strokes
+_DM_DIFFER = 0.03              # a stem this much off the typical one is named (and at least 0.2 % of the em)
+
+
+def _dm_subs(pieces: list) -> list:
+    """The pieces cut where they turn in y: (piece, t0, t1, y0, y1, x-roots), the form _mp_sub_xs takes."""
+    subs = []
+    for pc in pieces:
+        xroots, cuts = _mp_axis_roots(pc, 0), [0.0] + _mp_axis_roots(pc, 1) + [1.0]
+        for t0, t1 in zip(cuts, cuts[1:]):
+            subs.append((pc, t0, t1, _mp_point(pc, t0)[1], _mp_point(pc, t1)[1], xroots))
+    return subs
+
+
+def _dm_runs(subs: list, y: float) -> list:
+    """The ink at the height y, left to right: (x from, x to, the index of its left edge, of its right edge)."""
+    hits = []
+    for i, s in enumerate(subs):
+        if (s[3] <= y) != (s[4] <= y):
+            xs = _mp_sub_xs(s, y)
+            if xs:
+                hits.append((xs[0], 1 if s[4] > s[3] else -1, i))
+    hits.sort()
+    out, wind, begin = [], 0, None
+    for x, d, i in hits:
+        before, wind = wind, wind + d
+        if before == 0:
+            begin = (x, i)
+        elif wind == 0 and x - begin[0] > 1e-6:
+            out.append((begin[0], x, begin[1], i))
+    return out
+
+
+def _dm_lean(sub) -> float:
+    """A straight edge's angle in degrees from the vertical, positive leaning right."""
+    (x0, y0), (x1, y1) = sub[0][1], sub[0][2]
+    return math.degrees(math.atan2(x1 - x0, y1 - y0) if y1 > y0 else math.atan2(x0 - x1, y0 - y1))
+
+
+def _dm_strokes(subs: list, upm: float) -> list:
+    """The straight strokes that run upwards: ink between two straight, nearly parallel edges, longer than wide. Parts of one stroke that a
+    bar or a node interrupts are one stroke. Each: width (horizontal, at the middle of its longest part), lean, y0, y1, length, mid."""
+    ys = [v for s in subs for v in s[3:5]]
+    step = upm / 400.0
+    y, top, live, found = min(ys) + 0.37 * step, max(ys), {}, []
+    while y < top:
+        now = {}
+        for _a, _b, i, j in _dm_runs(subs, y):
+            if subs[i][0][0] == "L" == subs[j][0][0]:
+                a, b = _dm_lean(subs[i]), _dm_lean(subs[j])
+                if abs(a - b) <= 3 and abs(a + b) <= 120:
+                    k = live.get((i, j))
+                    if k is None:
+                        k = len(found)
+                        found.append([i, j, y, y])
+                    found[k][3] = y
+                    now[(i, j)] = k
+        live = now
+        y += step
+    parts = []
+    for i, j, lo, hi in found:
+        lo, hi = (min([v for v in ys if abs(v - end) <= step] or [end], key=lambda v: abs(v - end)) for end in (lo, hi))
+        if hi - lo <= step:
+            continue
+        mid = (lo + hi) / 2
+
+        def x_at(sub, at):
+            (x0, y0), (x1, y1) = sub[0][1], sub[0][2]
+            return x0 + (at - y0) * (x1 - x0) / (y1 - y0)
+        left, right = x_at(subs[i], mid), x_at(subs[j], mid)
+        parts.append({"width": right - left, "lean": (_dm_lean(subs[i]) + _dm_lean(subs[j])) / 2, "y0": lo, "y1": hi, "length": hi - lo,
+                      "mid": (left + right) / 2, "at": mid, "best": hi - lo})
+    strokes: list = []
+    for p in parts:
+        for q in strokes:
+            off = p["mid"] - q["mid"] - (p["at"] - q["at"]) * math.tan(math.radians(q["lean"]))
+            if (abs(p["lean"] - q["lean"]) <= 1.5 and abs(off) <= 0.004 * upm and abs(p["width"] - q["width"]) <= max(1.0, 0.003 * upm)):
+                if p["best"] > q["best"]:
+                    q.update({k: p[k] for k in ("width", "lean", "mid", "at", "best")})
+                q["length"] += p["length"]
+                q["y0"], q["y1"] = min(q["y0"], p["y0"]), max(q["y1"], p["y1"])
+                break
+        else:
+            strokes.append(p)
+    return [s for s in strokes if s["length"] >= max(0.1 * upm, 1.5 * s["width"])]
+
+
+def _dm_turns(pieces: list, corners: bool = False) -> list:
+    """Where a contour turns back sideways in a smooth curve: ("min" or "max", x, y, the length of a straight
+    side there). With corners (v0.161) instead: where an upright curve
+    meets a straight line no steeper than 30 degrees, as the inside of e meets its bar; the height given lies just inside the curve."""
+    loops, cur = [], []
+    for pc in pieces:
+        if pc[1] != pc[-1] or pc[0] != "L":
+            cur.append(pc)
+        if cur and math.dist(pc[-1], cur[0][1]) < 1e-6:
+            loops.append(cur)
+            cur = []
+    out = []
+    for loop in loops:
+        mono = []
+        for pc in loop:
+            cuts = [0.0] + _mp_axis_roots(pc, 0) + [1.0]
+            mono += [(pc, a, b) for a, b in zip(cuts, cuts[1:])]
+        signs = []
+        for pc, a, b in mono:
+            dx = _mp_point(pc, b)[0] - _mp_point(pc, a)[0]
+            signs.append(0 if abs(dx) < 1e-6 else 1 if dx > 0 else -1)
+        moving = [i for i, s in enumerate(signs) if s]
+        for i, j in zip(moving, moving[1:] + moving[:1]):
+            if signs[i] == signs[j] or mono[i][0][0] == "L" == mono[j][0][0]:
+                continue
+            (pa, a0, a1), (pb, b0, b1) = mono[i], mono[j]
+            end, begin = _mp_point(pa, a1), _mp_point(pb, b0)
+            before, after = _mp_point(pa, a1 - (a1 - a0) * 1e-3), _mp_point(pb, b0 + (b1 - b0) * 1e-3)
+            d1, d2 = (end[0] - before[0], end[1] - before[1]), (after[0] - begin[0], after[1] - begin[1])
+            if corners:
+                for line, curve, d_line, d_curve, inward in ((pa, pb, d1, d2, 1), (pb, pa, d2, d1, -1)):
+                    if line[0] == "L" != curve[0] and abs(d_line[1]) <= 0.58 * abs(d_line[0]) and abs(d_curve[0]) <= 0.47 * abs(d_curve[1]):
+                        out.append(("min" if signs[i] < 0 else "max", end[0], end[1] + math.copysign(0.01, d_curve[1] * inward), 0.0))
+                continue
+            if d1[1] * d2[1] <= 0 or abs(d1[0]) > 0.47 * abs(d1[1]) or abs(d2[0]) > 0.47 * abs(d2[1]):      # 25 degrees
+                continue
+            out.append(("min" if signs[i] < 0 else "max", end[0], (end[1] + begin[1]) / 2, abs(end[1] - begin[1])))
+    return out
+
+
+def _dm_rounds(pieces: list, subs: list, upm: float) -> list:
+    """Round strokes at the sides of a bowl: [("min" or "max", thickness, y)], from the outline's outermost point to the counter's."""
+    near, turns, corners, out = 0.0005 * upm, _dm_turns(pieces), _dm_turns(pieces, True), []
+    for side in ("min", "max"):
+        sign, edge = (1, 0) if side == "min" else (-1, 1)
+        here = [(x, y) for s, x, y, _flat in turns if s == side]
+        for s_turn, x, y, flat in turns:
+            if s_turn != side:
+                continue
+            run = next((r for r in _dm_runs(subs, y) if abs(r[edge] - x) <= near), None)
+            if run is None:
+                continue
+            width = run[1] - run[0]
+
+            def ends(points: list, one_stroke: Any) -> list:
+                """The distances to the counter's end on this side, from the points where the ink of one stroke ends."""
+                found = []
+                for u, v in points:
+                    t = sign * (u - x)
+                    if near < t < 0.4 * upm and abs(v - y) <= 0.25 * upm:
+                        cut = next((r for r in _dm_runs(subs, v) if abs(r[1 - edge] - u) <= near), None)
+                        if cut and one_stroke(t, cut):
+                            found.append(t)
+                return found
+            inner = ends(here, lambda t, _cut: abs(t - width) <= 0.3 * width)
+            # v0.161: else the corner a bar makes there (e). The bar may cross at y, so the ink is compared at the corner. Only on a bowl:
+            # not on a stem's straight side, nor at the end of a stroke, where the outline is gone a little higher or lower
+            if not inner and flat < 0.1 * upm and all(any(abs(r[edge] - x) <= 0.06 * upm for r in _dm_runs(subs, y + d * upm)) for d in (-0.06, 0.06)):
+                inner = ends([(u, v) for s, u, v, _flat in corners if s == side], lambda t, cut: abs(cut[edge] - x) <= 0.3 * t)
+            if inner:
+                row = (side, min(inner), y)
+                if not any(o[0] == side and abs(o[1] - row[1]) < near and abs(o[2] - y) < 0.02 * upm for o in out):
+                    out.append(row)
+    return out
+
+
+def _dm_end(subs: list, turns: list, upm: float, top: bool) -> tuple:
+    """(the highest or lowest height of the ink, "flat", "nearly flat", "round" or "pointed"). turns: _dm_turns of the axes swapped."""
+    ys = [v for s in subs for v in s[3:5]]
+    v = max(ys) if top else min(ys)
+    flat = sum(abs(s[0][1][0] - s[0][2][0]) for s in subs if s[0][0] == "L" and abs(s[3] - v) < 0.01 and abs(s[4] - v) < 0.01)
+    if flat >= 0.02 * upm:
+        return v, "flat"
+    shallow, deep = (_dm_runs(subs, v + (-d if top else d) * upm) for d in (0.01, 0.04))
+    # as many strokes at both depths: below the thin top of a round letter its two sides can be as wide as the top itself
+    if shallow and len(shallow) == len(deep) and 0.85 <= sum(r[1] - r[0] for r in shallow) / sum(r[1] - r[0] for r in deep) <= 1.15:
+        return v, "nearly flat"
+    if any(t[0] == ("max" if top else "min") and abs(t[1] - v) < 0.01 for t in turns):
+        return v, "round"
+    return v, "pointed"
+
+
+def _dm_measure(name: str, upm: float) -> dict:
+    """Everything measured on one glyph, or {"error": why it was not measured}."""
+    try:
+        data, result = _read_glyph_outline_with_reply(name)
+        pieces, open_count, why = _mp_glyph_pieces(data, result)
+        if why:
+            return {"error": why}
+        status = (result.get("verification") or {}).get("status")
+        if status != "verified":
+            return {"error": f"its outline read is '{status}', not 'verified', so it was not measured"}
+        subs = _dm_subs(pieces)
+        turned = [(pc[0],) + tuple((p[1], p[0]) for p in pc[1:]) for pc in pieces]
+        subs_t = _dm_subs(turned)
+        turns_t = _dm_turns(turned)
+        left, right = _mp_fontlab_margins(result)
+        return {"top": _dm_end(subs, turns_t, upm, True), "bottom": _dm_end(subs, turns_t, upm, False), "strokes": _dm_strokes(subs, upm),
+                "bars": sorted((s for s in _dm_strokes(subs_t, upm) if abs(s["lean"]) <= 2), key=lambda s: s["mid"]),
+                "rounds": [({"min": "left", "max": "right"}[s], t) for s, t, _y in _dm_rounds(pieces, subs, upm)]
+                + [({"min": "bottom", "max": "top"}[s], t) for s, t, _y in _dm_rounds(turned, subs_t, upm)],
+                "side": [left, result.get("advance_width"), right], "open": open_count, "accents_out": bool(result.get("sidebearings_leave_out"))}
+    except ToolError as exc:
+        if str(exc) == NO_FONT:
+            raise
+        return {"error": f"its outline could not be read: {exc}"}
+    except (TypeError, ValueError, KeyError, IndexError, ZeroDivisionError) as exc:
+        return {"error": f"its outline could not be measured (malformed data: {type(exc).__name__})"}
+
+
+def _dm_r(v: Any) -> Any:
+    return _tidy_number(round(v, 1)) if _num(v) else None
+
+
+def _dm_slant(measured: list) -> tuple:
+    """(the lean most straight strokes share, its share of their length), or (None, share or None)."""
+    leans = [(s["lean"], s["length"]) for m in measured if "error" not in m for s in m["strokes"]]
+    if not leans:
+        return None, None
+    total = sum(n for _a, n in leans)
+    best = max(leans, key=lambda c: sum(n for a, n in leans if abs(a - c[0]) <= 1))[0]
+    near = [(a, n) for a, n in leans if abs(a - best) <= 1]
+    share = sum(n for _a, n in near) / total
+    return (sum(a * n for a, n in near) / sum(n for _a, n in near) if share >= _DM_SHARE else None), share
+
+
+def _dm_stems(m: dict, slant: float) -> list:
+    return [s for s in m["strokes"] if abs(s["lean"] - slant) <= 2]
+
+
+def _dm_group(letters: str, got: dict, slant: Any, upm: float) -> dict:
+    """The stems of one group of letters: the typical width, and the letters whose stems differ from it."""
+    there = [c for c in letters if c in got]
+    if slant is None or not there:
+        return {"typical": None, "why": "none of its letters could be measured" if not there else
+                "none of its letters has a straight stem" if not any(got[c]["strokes"] for c in there) else "the straight strokes share no one slant"}
+    stems = [(s["width"], c) for c in there for s in _dm_stems(got[c], slant)]
+    none = [c for c in there if not any(c == k for _w, k in stems)]
+    out: dict = {"typical": None, "letters_measured": len(there), "stems": len(stems)}
+    if 2 * (len(there) - len(none)) < len(there) or not stems:
+        out["why"] = "fewer than half of its letters have a straight stem"
+        out["stems_found"] = [[c, _dm_r(w)] for w, c in stems]
+    else:
+        widths = sorted(w for w, _c in stems)
+        mid = len(widths) // 2
+        typical = widths[mid] if len(widths) % 2 else (widths[mid - 1] + widths[mid]) / 2
+        out["typical"] = _dm_r(typical)
+        if abs(slant) >= 0.5:
+            out["typical_true_thickness"] = _dm_r(typical * math.cos(math.radians(slant)))
+        out["differ"] = [[c, _dm_r(w)] for w, c in stems if abs(w - typical) > max(0.002 * upm, _DM_DIFFER * typical)]
+    if none:
+        out["no_straight_stem"] = none
+    return out
+
+
+_DM_INSTRUCTION = (
+    "COMPUTED by Glyphbridge from FontLab's outlines; FontLab does not measure these itself: say 'computed', not 'FontLab says'. All in font "
+    "units. font_info is what Font Info states; a difference from the drawn value is a fact, not an error, and neither is the right one. "
+    "A stem that differs from the typical one is often meant (the thin strokes of N and U in a serif font): say how much it differs, never "
+    "that it is too thin or wrong. null is not measured, never 0: give its reason, and do not estimate a value in its place.")
+
+
+def read_design_measurements(glyphs: Any = None) -> dict:
+    """The font's proportions from reference letters (nothing named), or the measurements of the named glyphs."""
+    wanted = _clean_glyph_names(glyphs, _DM_GLYPHS_MAX)
+    order = None if wanted is None else list(dict.fromkeys(n.strip() for n in glyphs))
+    _require_listener(_DM_MIN_LISTENER, "get_design_measurements")
+    info = read_current_font()
+    upm = info.get("units_per_em")
+    if not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so nothing was measured. Nothing was changed.")
+    rows, count, at = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+    by_char: dict = {}
+    for r in rows:
+        for u in r["unicodes"] or []:
+            by_char.setdefault(u, r["name"])
+    cache: dict = {}
+
+    def measure(name: str) -> dict:
+        if name not in cache:
+            cache[name] = _dm_measure(name, float(upm))
+        return cache[name]
+
+    letters = _DM_SLANT_LETTERS if order is not None else _DM_CAPS + _DM_SMALL + _DM_OTHERS
+    refs = {c: measure(by_char[ord(c)]) for c in letters if ord(c) in by_char}
+    got = {c: m for c, m in refs.items() if "error" not in m}
+    slant, share = _dm_slant([m for c, m in got.items() if c not in _DM_OTHERS])
+    out: dict = {"units_per_em": upm, "slant": {"degrees": _dm_r(slant), "share_of_straight_strokes": None if share is None else round(share, 2)}}
+    if slant is None:
+        out["slant"]["why"] = ("no reference letter has a straight stem" if share is None else
+                               "the straight strokes of the reference letters lean in different ways")
+    if order is not None:
+        names, lean = {r["name"] for r in rows}, slant or 0.0
+        if slant is None:
+            out["slant"]["taken_as"] = 0
+        listed, failed = [], {}
+        for n in order:
+            if n not in names:
+                continue
+            m = measure(n)
+            if "error" in m:
+                failed[n] = m["error"]
+                continue
+            stems = _dm_stems(m, lean)
+
+            def view(s):
+                return [_dm_r(s["width"]), _dm_r(s["width"] * math.cos(math.radians(s["lean"]))), _dm_r(s["lean"]), _dm_r(s["y0"]), _dm_r(s["y1"])]
+            row = {"name": n, "top": [_dm_r(m["top"][0]), m["top"][1]], "bottom": [_dm_r(m["bottom"][0]), m["bottom"][1]],
+                   "sidebearings": [_dm_r(v) for v in m["side"]], "stems": [view(s) for s in stems],
+                   "diagonals": [view(s) for s in m["strokes"] if s not in stems],
+                   "bars": [[_dm_r(s["width"]), _dm_r(s["mid"] - s["width"] / 2), _dm_r(s["mid"] + s["width"] / 2)] for s in m["bars"]],
+                   "round_strokes": [[side, _dm_r(t)] for side, t in m["rounds"]]}
+            if m["open"]:
+                row["open_contours_left_out"] = m["open"]
+            if m["accents_out"]:
+                row["sidebearings_note"] = "FontLab leaves an accent of this glyph out of its sidebearings."
+            listed.append(row)
+        out["columns"] = {"stems, diagonals": ["horizontal width", "true thickness", "lean in degrees", "from y", "to y"],
+                          "bars": ["thickness", "from y", "to y"], "sidebearings": ["left", "advance width", "right"]}
+        out["glyphs"] = listed
+        if failed:
+            out["not_measured"] = failed
+        _note_missing_and_incomplete(out, rows, count, at, wanted)
+        out["agent_instruction"] = _DM_INSTRUCTION
+        return out
+
+    other = _TARGET["name"] is not None and any(c["master"] != _TARGET["name"] for c in _MASTER_CALLS)
+
+    def height(chars: str, end: str, key: str) -> dict:
+        """From the first of the letters whose end is flat, else from the first one there."""
+        have = [c for c in chars if c in got]
+        c = next((c for c in have if got[c][end][1] in ("flat", "nearly flat")), have[0] if have else None)
+        row = {"drawn": None, "why": f"no measured glyph for {' or '.join(chars)}"} if c is None else {
+            "drawn": _dm_r(got[c][end][0]), "letter": c, "shape": got[c][end][1]}
+        if not other:
+            row["font_info"] = _tidy_number(info.get(key))
+        return row
+
+    out["heights"] = {"cap_height": height("H", "top", "cap_height"), "x_height": height("xz", "top", "x_height"),
+                      "ascender": height("l", "top", "ascender"), "descender": height("p", "bottom", "descender")}
+    if other:
+        out["font_info_note"] = "Font Info's values are left out: they were read for FontLab's current master, not for the one named."
+    over = {}
+    for label, big, flat in (("capitals", "O", "H"), ("small", "o", next((c for c in "xz" if c in got and got[c]["top"][1] in ("flat", "nearly flat")), "x"))):
+        pair = [got.get(big), got.get(flat)]
+        if None in pair:
+            over[label] = {"top": None, "bottom": None, "why": f"{big} or {flat} was not measured"}
+        else:
+            ends = {}
+            for end, sign in (("top", 1), ("bottom", -1)):
+                ok = pair[0][end][1] == "round" and pair[1][end][1] in ("flat", "nearly flat")
+                ends[end] = _dm_r(sign * (pair[0][end][0] - pair[1][end][0])) if ok else None
+            over[label] = dict(ends, letters=[big, flat])
+            if None in ends.values():
+                over[label]["why"] = f"{big} is not round or {flat} not flat there"
+    out["overshoot"] = over
+    out["stems"] = {"capitals": _dm_group(_DM_CAPS, got, slant, float(upm)), "small": _dm_group(_DM_SMALL, got, slant, float(upm))}
+    out["round_strokes"] = {c: dict({side: None for side in ("left", "right", "top", "bottom")}, **{s: _dm_r(t) for s, t in got[c]["rounds"]})
+                            for c in "Oo" if c in got}
+    bars = {}
+    for c in _DM_BAR_LETTERS:
+        if c not in got and ord(c) in by_char and c not in refs:
+            refs[c] = measure(by_char[ord(c)])
+            if "error" not in refs[c]:
+                got[c] = refs[c]
+        if c in got:
+            bars[c] = [[_dm_r(s["width"]), _dm_r(s["mid"] - s["width"] / 2), _dm_r(s["mid"] + s["width"] / 2)] for s in got[c]["bars"]]
+    out["bars"] = bars
+    out["sidebearings"] = {c: [_dm_r(v) for v in got[c]["side"]] for c in "HnOo" if c in got}
+    out["columns"] = {"bars": ["thickness", "from y", "to y"], "sidebearings": ["left", "advance width", "right"], "differ": ["letter", "width"]}
+    failed = {c: m["error"] for c, m in refs.items() if "error" in m}
+    if failed:
+        out["not_measured"] = failed
+    absent = [c for c in dict.fromkeys(_DM_CAPS + _DM_SMALL + _DM_OTHERS + _DM_BAR_LETTERS) if ord(c) not in by_char]
+    if absent:
+        out["letters_not_in_the_font"] = "".join(absent)
+    if at is not None:
+        out["incomplete_note"] = (f"Reading the glyph list stopped after {len(rows)} of {count} glyphs: a letter named as not in the font may be "
+                                  "among the others. Tell the person.")
+    out["agent_instruction"] = _DM_INSTRUCTION
+    return out
+
+
 # --------------------------------------------------------------------------
 # MCP tools (thin wrappers)
 # --------------------------------------------------------------------------
@@ -9327,6 +9716,32 @@ def get_opentype_features(feature: str | None = None, glyph: str | None = None, 
     """
     _note_client(ctx)
     return _with_font(read_opentype_features, feature, glyph, class_name, start, limit)
+
+
+@_tool()
+def get_design_measurements(glyphs: list[str] | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Measure the design of the font open in FontLab 8: heights, overshoot, stems, bars, slant and sidebearings. Reading changes nothing.
+
+    Use it before drawing or judging a glyph that must fit the font, instead of working the proportions out from outlines yourself.
+    With no parameter the reply describes the font from about 30 Latin reference letters, and names the letter behind each number:
+      slant          the lean most straight strokes share, in degrees, positive to the right
+      heights        cap height (H), x-height (x, or z when x is not flat), ascender (l) and descender (p) as drawn, with the shape of
+                     that end (flat, nearly flat, round, pointed), beside the value Font Info states
+      overshoot      how far O reaches past H, and o past x, at the top and at the bottom
+      stems          for capitals and small letters the typical width, and differ: each stem more than 3 % off it
+      round_strokes  the thickness of O and o at the left, right, top and bottom
+      bars           horizontal strokes of H, E, T, e, f (the serifs of a slab serif font too)
+      sidebearings   of H, n (straight sides) and O, o (round sides)
+    glyphs: up to 60 glyph names; then each gets its own row, with its diagonals too, and only the slant is given for the font.
+    A stem has two straight, nearly parallel edges, is longer than wide and leans as the font does; one that leans otherwise is a
+    diagonal. Widths are horizontal; true thickness is measured across the stroke. Overlapping contours count as one shape. Curved
+    stems and the spine of S are not measured, and figures have no summary: name them in glyphs. An empty list, or a side
+    missing from round_strokes, means none was found, which does not prove that there is none; null could not be measured, with why or not_measured. To compare with other glyphs, measure those too. Needs listener 0.304.
+
+    MASTER_SHORT
+    """
+    _note_client(ctx)
+    return _with_font_master(master, read_design_measurements, glyphs)
 
 
 @_tool()

@@ -5531,3 +5531,76 @@ s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN = 40, 1
 t86("86i long pages end early", {"feature": "smcp"}); t86("86i2 a long line cut", {"feature": "liga"}); t86("86i3 one rule at a time", {"glyph": "a"}, ("rule_count", "next_start")); t86("86i4 the last class", {"start": 5}, ("classes", "next_start"))
 s63._call_listener, s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN = _keep86
 _d86 = s63.get_opentype_features.__doc__; print("86k description under 4096:", len(_d86) < 4096, "| limits:", s63._TABLE_LIMIT_MAX, s63._FEATURE_PAGE_CHARS, "| no master:", "master" not in s63.get_opentype_features.__annotations__)
+
+# ---- v0.160: get_design_measurements, over drawn shapes whose numbers are known
+print("\n==== 87. server 0.160: get_design_measurements ====")
+def _p87(pts): return [{"x": float(x), "y": float(y), "kind": "On"} for x, y in pts]
+def _box87(x0, y0, x1, y1, ccw=False): p = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]; return _p87(p[::-1] if ccw else p)
+def _oval87(cx, cy, rx, ry, ccw=False, quad=False):
+    k = 0.5523
+    if quad: p = [(cx, cy + ry, "On"), (cx + rx, cy + ry, "Off"), (cx + rx, cy, "On"), (cx + rx, cy - ry, "Off"), (cx, cy - ry, "On"), (cx - rx, cy - ry, "Off"), (cx - rx, cy, "On"), (cx - rx, cy + ry, "Off")]
+    else: p = [(cx, cy + ry, "On"), (cx + k * rx, cy + ry, "Curve"), (cx + rx, cy + k * ry, "Curve"), (cx + rx, cy, "On"), (cx + rx, cy - k * ry, "Curve"), (cx + k * rx, cy - ry, "Curve"), (cx, cy - ry, "On"),
+               (cx - k * rx, cy - ry, "Curve"), (cx - rx, cy - k * ry, "Curve"), (cx - rx, cy, "On"), (cx - rx, cy + k * ry, "Curve"), (cx - k * rx, cy + ry, "Curve")]
+    return [{"x": float(x), "y": float(y), "kind": n} for x, y, n in (p[::-1] if ccw else p)]
+def _lean87(contours, d): return [[dict(n, x=n["x"] + d * n["y"]) for n in c] for c in contours]
+_H87 = [_p87([(80, 0), (80, 700), (170, 700), (170, 390), (430, 390), (430, 700), (500, 700), (500, 0), (430, 0), (430, 320), (170, 320), (170, 0)])]
+_O87 = [_oval87(350, 350, 270, 360), _oval87(350, 350, 190, 300, ccw=True)]
+_G87 = {"H": (72, _H87, 580), "I": (73, [_box87(80, 0, 180, 700), _box87(150, 0, 250, 700)], 330), "l": (108, [_p87([(80, 0), (220, 700), (310, 700), (170, 0)])], 390), "O": (79, _O87, 700), "n": (110, None, 500)}
+_X87 = {}
+def _out87(name):
+    _X87.setdefault("read", []).append(name)
+    c, contours, adv = _X87["g"][name][:3]; status = (_X87["g"][name][3:] or ("verified",))[0]
+    if status == "gone": raise ToolError("the listener said no")
+    if contours is None: return {"component_count": 0}, {"empty": True, "source": "modern layer"}
+    xs = [n["x"] for k in contours for n in k if n["kind"] == "On"]
+    return {}, {"source": "modern layer", "verification": {"status": status}, "left": min(xs), "right": adv - max(xs), "advance_width": float(adv),
+                "contours": [{"index": i, "closed": True, "node_list": k} for i, k in enumerate(contours)]}
+_keep87 = {k: getattr(s63, k) for k in ("_read_glyph_outline_with_reply", "_require_listener", "read_current_font", "_read_font_portions")}
+s63._read_glyph_outline_with_reply = _out87; s63._require_listener = lambda least, what: _X87.update(asked=(least, what))
+s63.read_current_font = lambda: _X87.get("info", {"units_per_em": 1000, "cap_height": 710.0, "x_height": 500, "ascender": 750, "descender": -250})
+s63._read_font_portions = lambda *a: ([{"name": n, "unicodes": [v[0]] if v[0] else []} for n, v in _X87["g"].items()], len(_X87["g"]) + (5 if _X87.get("stop") else 0), _X87.get("stop"))
+def t87(tag, g, glyphs=None, keep=None, **x):
+    _X87.clear(); _X87.update(g=g, **x)
+    try: r = s63.read_design_measurements(glyphs)
+    except ToolError as e: print(tag, "-> refused:", e); return
+    r.pop("agent_instruction"); r.pop("columns")
+    for k in keep or r: print(tag, k, "->", r.get(k))
+t87("87a the font", _G87); print("87a2 listener asked:", _X87["asked"], "| each outline read once:", len(_X87["read"]) == len(set(_X87["read"])))
+t87("87b named", _G87, ["l", "I", " H", "O", "n", "zz", "l"])
+t87("87c x drawn", dict(_G87, x=(120, [_box87(60, 0, 160, 480)], 220)), None, ("heights", "stems", "letters_not_in_the_font"))
+_s87 = {n: (v[0], v[1] and _lean87(v[1], 0.2), v[2]) for n, v in _G87.items() if n != "l"}
+t87("87d all leaning 11.3 degrees", _s87, None, ("slant", "stems", "overshoot", "bars")); t87("87d2 named, leaning", _s87, ["H", "I"], ("slant", "glyphs"))
+t87("87e half lean, half do not", {"H": (72, _H87, 580), "I": (73, _lean87([_box87(80, 0, 180, 1260)], 0.3), 700)}, None, ("slant", "stems")); t87("87e2 named", {"H": (72, _H87, 580), "I": (73, _lean87([_box87(80, 0, 180, 1260)], 0.3), 700)}, ["H"], ("slant", "glyphs"))
+t87("87f no straight stem", {"H": (72, [_oval87(300, 350, 200, 350)], 600)}, None, ("slant", "stems", "heights", "overshoot"))
+_f87 = {c: (ord(c), [_oval87(300, 350, 200, 350)], 600) for c in "IEF"}
+t87("87g one stem in four letters", dict(_f87, H=(72, _H87, 580)), None, ("stems",)); t87("87g2 two in four", dict(_f87, H=(72, _H87, 580), I=(73, [_box87(80, 0, 170, 700)], 250)), None, ("stems",))
+t87("87h not verified, not readable", {"H": (72, _H87, 580, "calibrated"), "I": (73, _H87, 580, "gone"), "E": (69, _H87, 580)}, None, ("not_measured", "heights", "stems"))
+t87("87i shapes", {"S1": (None, _O87, 700), "quad": (None, [_oval87(350, 350, 270, 360, quad=True), _oval87(350, 350, 190, 300, True, True)], 700), "dot": (None, [_oval87(200, 200, 60, 60)], 400), "box": (None, [_box87(100, 0, 220, 120)], 320), "tall": (None, [_box87(100, 0, 170, 106)], 320),
+                   "short": (None, [_box87(100, 0, 150, 90)], 320), "taper": (None, [_p87([(100, 0), (140, 700), (200, 700), (240, 0)])], 340), "tip": (None, [_p87([(0, 0), (200, 700), (400, 0)])], 400),
+                   "hole": (None, [_box87(0, 0, 400, 700), _box87(100, 100, 300, 600, True)], 400), "same way": (None, [_box87(0, 0, 400, 700), _box87(100, 100, 300, 600)], 400),
+                   "bent": (None, [_p87([(120, 0), (80, 350), (120, 700), (200, 700), (160, 350), (200, 0)])], 300)}, ["bent", "S1", "quad", "dot", "box", "tall", "short", "taper", "tip", "hole", "same way"], ("glyphs",))
+_n87 = [_oval87(300, 250, 200, 250), _oval87(300, 250, 130, 224, True)]
+_c87 = _p87([(80, 6), (80, 694), (86, 700), (124, 697), (126, 697), (164, 700), (170, 694), (170, 6), (164, 0), (86, 0)])
+t87("87j ends", {"thin top": (None, _n87, 600), "soft corners": (None, [_c87], 250)}, ["thin top", "soft corners"], ("glyphs",))
+# v0.161: the inside of e turns in a corner where the bar meets it. The bar (y 220 to 290) crosses at the bowl's outermost point (y 250)
+def _moon87(l, r, y, h, down=False):
+    m, k, d = (l + r) / 2, 0.5523, -h if down else h; w = (r - l) / 2
+    p = [(l, y, "On"), (r, y, "On"), (r, y + k * d, "Curve"), (m + k * w, y + d, "Curve"), (m, y + d, "On"), (m - k * w, y + d, "Curve"), (l, y + k * d, "Curve")]
+    return [{"x": float(a), "y": float(b), "kind": n} for a, b, n in (p[::-1] if down else p)]
+def _pad87(x0, y0, x1, y1, r):      # a box with round corners
+    k = r * 0.4477; o = lambda x, y: (x, y, "On"); c = lambda x, y: (x, y, "Curve")
+    p = [o(x0, y0 + r), o(x0, y1 - r), c(x0, y1 - k), c(x0 + k, y1), o(x0 + r, y1), o(x1 - r, y1), c(x1 - k, y1), c(x1, y1 - k), o(x1, y1 - r), o(x1, y0 + r), c(x1, y0 + k), c(x1 - k, y0), o(x1 - r, y0), o(x0 + r, y0), c(x0 + k, y0), c(x0, y0 + k)]
+    return [{"x": float(a), "y": float(b), "kind": n} for a, b, n in p]
+t87("87o the inside of e", {"e": (None, [_oval87(300, 250, 200, 250), _moon87(180, 420, 290, 150), _moon87(180, 420, 220, 150, True)], 600), "e, one part lower": (None, [_oval87(300, 250, 200, 250), _moon87(180, 420, 290, 150), _moon87(170, 420, 220, 150, True)], 600),
+                           "straight side": (None, [_pad87(100, 0, 500, 500, 20), _moon87(180, 420, 290, 150)], 600), "end of a stroke": (None, [_pad87(100, 200, 500, 300, 50), _moon87(180, 420, 250, 30)], 600), "far off": (None, [_oval87(300, 250, 200, 250), _moon87(180, 420, 440, 20)], 600),
+                           "upper part alone": (None, [_oval87(300, 250, 200, 250), _moon87(180, 420, 290, 150)], 600), "too high": (None, [_oval87(300, 500, 200, 700), _moon87(180, 420, 800, 60)], 600),
+                           "bar at 20 degrees": (None, [_oval87(300, 250, 200, 250), [dict(n, y=n["y"] + (n["x"] - 180) * 0.364) if n["kind"] == "On" and n["y"] == 240 else n for n in _moon87(180, 420, 240, 210)]], 600),
+                           "bar at 45 degrees": (None, [_oval87(300, 250, 200, 250), [dict(n, y=n["y"] + (n["x"] - 180)) if n["kind"] == "On" and n["y"] == 150 else n for n in _moon87(180, 420, 150, 300)]], 600)},
+    ["e", "e, one part lower", "straight side", "end of a stroke", "far off", "upper part alone", "too high", "bar at 20 degrees", "bar at 45 degrees"], ("glyphs",))
+s63._MASTER_CALLS[:] = [{"master": "Regular", "count": 2}]; s63._TARGET["name"] = "Bold"
+t87("87k a master that is not current", _G87, None, ("heights", "font_info_note")); s63._MASTER_CALLS[:] = [{"master": "Bold", "count": 2}]; t87("87k2 the current one named", _G87, None, ("heights", "font_info_note"))
+s63._TARGET["name"] = None; s63._MASTER_CALLS.clear()
+t87("87l stopped early", _G87, None, ("incomplete_note",), stop=5); t87("87l2 named", _G87, ["H", "zz"], ("incomplete_note", "not_among_the_glyphs_read", "not_found"), stop=5)
+t87("87m 61 names", _G87, ["a"] * 61); t87("87m2 none", _G87, []); t87("87m3 text", _G87, "H"); t87("87m4 no units per em", _G87, info={"units_per_em": None}); t87("87m5 an unknown name alone", _G87, ["zz"]); t87("87m6 an empty font", {}, None)
+for _k, _v in _keep87.items(): setattr(s63, _k, _v)
+_d87 = s63.get_design_measurements.__doc__; print("87n description under 4096:", len(_d87) < 4096, "| placeholder left:", "MASTER_SHORT" in _d87, "| limit:", s63._DM_GLYPHS_MAX, "| master from:", s63._TARGET_LATER["read_design_measurements"])

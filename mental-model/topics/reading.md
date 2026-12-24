@@ -141,6 +141,18 @@ every use builds a wrapper (run live on macOS, 3017–3022). `release()` was del
 - **Its entries are plain `flObject`,** not the documented `flGuideLine`: the name reads, the position and angle do not. The documented constructor `flGuideLine(flObject)` raised a `TypeError` for each of them (3683, 3684). FontLab's documentation loops over `font.guidelines` and reads `angle` and `centerPoint`, which 8.9.5 does not allow here.
 - **A route not tried:** the legacy `fgFont.guides`, an `fgGuides` ("list of fgGuide objects", with `asList`); an `fgGuide` has `name`, `p0`, `p1`, `position`, `horizontal`, `vertical` (names only). Whether it follows a guide made in the GUI, and which master it shows, is unknown.
 
+## Design measurements (2026-12-24, server 0.160–0.161, DM 3730–3743, [LIVE-TESTS.md](../LIVE-TESTS.md))
+
+`get_design_measurements` computes everything in the server; FontLab measures none of it. Reference letters are found by codepoint, not by name.
+
+- **Ink** is what the non-zero winding rule fills, so overlapping contours are one shape. Only outlines read `verified` are measured.
+- **A straight stroke** has two straight edges within 3° of each other, a length of at least 10 % of the em and 1.5 times its width. Parts of one line that a bar or a node interrupts are one stroke. Bars are the same with the axes swapped, within 2° of the horizontal.
+- **The slant** is the lean that carries most of the reference letters' stroke length (within 1°), at least 70 % of it, else null. A stroke within 2° of it is a stem, any other a diagonal.
+- **Round strokes** run from a smooth sideways extreme to the counter's extreme on the same side; a dot has none. The spine of S is not measured. Since server 0.161, where no smooth extreme is found, the corner between the counter's upright curve and a straight line of at most 30° counts instead: the bar of `e` makes one (3742, 3743).
+- **The typical stem** is the median, given only when at least half of the letters have a stem. Named as different: more than 3 % (and 0.2 % of the em) off it.
+- **The shape of an end:** flat (a horizontal line), nearly flat (as wide 1 % of the em inside as 4 % inside, with as many strokes; Calibri's soft corners), round, or pointed. Overshoot needs a round and a flat or nearly flat end.
+- **Horizontal widths** on a slanted font are larger than the true thickness; both are given.
+
 ## Components: rotation (2026-11-10, tests 765–771, [LIVE-TESTS.md](../LIVE-TESTS.md); FontLab 8.9.5, one master, listener 0.136 / server 0.57)
 
 - **What FontLab stores:** the Transform panel's rotation, with its origin selector at the bottom-left dot, turned the component counterclockwise (y up) for a positive angle, about the bottom-left corner of the component's box: 90° gave m11 0, m12 1, m21 −1, m22 0 with offset (150, −50), a turn about (100, 50) (768); 30° gave 0.866, 0.5, −0.5, 0.866 with (38, −43), where an exact turn about that corner needs (38.397, −43.301): the offset was stored in whole units (769, [WATCH-POINTS.md](../WATCH-POINTS.md)); a source whose box starts at (0, 0) got no offset (770). The data changed at Apply: reads every 15 s showed the 30° matrix from the first one, within 15 s, and the canvas turned at once (769).

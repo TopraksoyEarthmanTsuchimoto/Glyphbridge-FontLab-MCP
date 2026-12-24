@@ -212,6 +212,13 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: measuring a font's design (server 0.160; DM 3730–3741)
+
+- **One read-only tool, `get_design_measurements`: the font from reference letters, or named glyphs one by one.** The user's approval of the design. *Reason:* an agent worked proportions out from coordinates, slowly and with errors.
+- **What has no clear answer is null with a reason, never a guess; a stem that differs is named, never called wrong; the drawn height stands beside Font Info's.** Part of the approved design.
+- **A round stroke is measured from the outer extreme to the counter's.** Part of the approved design. *Reason:* cut at one height, the sides of Times New Roman's `o` gave 189 and 190 where its points give 186.
+- **Agent's choices, shown to the user with the design:** the name, the reference letters, a difference from 3 % on, 60 glyphs at most. **Not yet reviewed:** only `verified` outlines are measured; Font Info's values are left out for a master that is not current.
+
 ### 2026-12-24: reading OpenType features and classes (listener 0.309 / server 0.158; OF 3688–3722)
 
 - **One read-only tool, `get_opentype_features`, apart from the kerning tools:** an overview; one feature's code with its shared lookups; the substitutions that name a glyph; a class's glyphs. The user's approval of the design.

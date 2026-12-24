@@ -4,6 +4,18 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.161 (2026-12-24; listener unchanged at v0.309): the left side of e
+
+- `get_design_measurements` missed the left side of `e` in seven of ten fonts (3742): the bar makes a corner of the counter's extreme, and only smooth ones counted. Where no smooth one is found, the corner of an upright curve and a straight line of at most 30° now counts, on a bowl only (not on a straight side, nor at the end of a stroke).
+- The description says that a side missing from `round_strokes` was not found, which does not prove that there is none.
+- Tests: create_unicode 87o; 10 mutations, all caught after three test shapes were added and one mutation was corrected. Off line, 71 glyphs of ten fonts before and after: nothing else changed, `e` and `é` gained their left side in seven, and in Comic Sans four letters more. Run live 3743 as a script.
+
+## Server v0.160 (2026-12-24; listener unchanged at v0.309): get_design_measurements
+
+- **New tool `get_design_measurements`** (47 tools), read only. With nothing named it describes the font from 31 reference letters: slant, heights as drawn beside Font Info's, overshoot, typical stems and the ones that differ, round strokes, bars, sidebearings. `glyphs` (up to 60): the measurements of each glyph. `master` as in the other reads. What cannot be measured is null with a reason.
+- Computed in the server from `/glyph/table`, `/font/current` and `/glyph/outline`; needs listener 0.304, no new route. The rules: [topics/reading.md](topics/reading.md), "Design measurements".
+- Tests: create_unicode 87; 21 mutations: 19 caught at once, the other two after two test shapes were added or changed. Tried off line on ten font files, run live 3730–3741 as a script, 3742 through Claude Code.
+
 ## Server v0.159 (2026-12-24; listener unchanged at v0.309): classes made by markClass
 
 - **A false statement corrected:** `get_opentype_features` called the classes of mark positioning "used but not defined in the code" when asked for a feature (66 classes for Arial's `mark`, 3725). They are defined, by `markClass` statements, which the reader passed over. It now reads them: their glyphs are counted, `class_name` answers for them (`mark_class`), the overview gives `mark_class_count`, and a glyph's `position_rules_not_listed` counts the rules that name it through one. A class that really is missing is still named, on every page.
