@@ -214,6 +214,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **The Font window's encoding of a GUI-made font: won't-fix for now** (agent-made fonts open with None). *Reason:* only FontLab's Qt widget can set it, fragile across versions ([topics/fonts-and-sync.md](topics/fonts-and-sync.md) §8k, E1).
 - **Names: with no name given, FontLab's own (`Unnamed`, `Unnamed1`, …); a name asked for is set as Font Info would set it. Whenever font names come up, the agent offers to explain the fields of Font Info's Names page.** *Reason:* the user's requirements; that page confuses new users.
 
+### 2026-12-24: the vertical metrics are the ones Font Info shows (goal 6; listener 0.311 / server 0.163; FM 3748–3764)
+
+- **Units per em, ascender, descender, cap height and x-height come from the font package, for FontLab's current master, which the reply names; the older view is the fallback, named as such, and shown beside a value only where it differs.** *Reason:* the user chose the work, and saw this design before autonomous mode began; the older view kept old values after an edit in Font Info and gave one set for all masters.
+- **Agent's choices, autonomous mode, not yet reviewed:** `get_design_measurements` says when its Font Info values come from the older view; the weight class stays with the older view; the metrics of a master that is not current are not read, since that would switch FontLab's master.
+
 ## Glyphs
 
 ### 2026-12-24: measuring a font's design (server 0.160; DM 3730–3741)

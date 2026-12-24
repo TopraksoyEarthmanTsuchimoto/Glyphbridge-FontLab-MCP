@@ -5225,6 +5225,17 @@ _in74 = {"open": True, "family_name": "Unnamed2", "style_name": "Regular", "post
 print("74j Font Info's family               ->", srv._clean_font(dict(_in74, package_names=_pk74)))
 print("74k an empty family in the package   ->", srv._clean_font(dict(_in74, package_names=dict(_pk74, tfn=""))).get("family_name"))
 print("74l no package: the old names, said  ->", {k: v for k, v in srv._clean_font(dict(_in74, package_names_unavailable="why")).items() if k in ("family_name", "notes")})
+# v0.163 (listener 0.311): the metrics of the font package
+_m74 = dict(_in74, package_names=_pk74, units_per_em=1000.0, ascender=800.0, descender=-300.0, cap_height=720.0, x_height=560.0, weight_class=400)
+def m74(tag, **kw):
+    r = srv._clean_font(dict(_m74, **kw)); print(tag, "->", {k: v for k, v in r.items() if k.startswith(("legacy_", "metrics_")) or k in ("ascender", "x_height")}, "| notes:", r.get("notes", [])[1:])
+m74("74n from the package, nothing differs", metrics_source="font package", metrics_master="Regular")
+m74("74n2 the older view lags             ", metrics_source="font package", metrics_master="Bold", legacy_ascender=750.0, legacy_descender=-250.0, legacy_cap_height=700.0, legacy_x_height=500.0)
+m74("74n3 one value from the older view   ", metrics_source="font package", metrics_master="Bold", metrics_from_older_view=["x_height"], metrics_errors=["x_height: xHeight_value gave <error>"])
+m74("74n4 all from the older view         ", metrics_source="older font view", metrics_fallback_reason="why")
+m74("74n5 an older listener               ")
+print("74n6 no metrics, no word of them     ->", srv._clean_font(dict(_in74, package_names=dict(_pk74, tfn="Unnamed2"))).get("notes"))
+_dc74 = srv.get_current_font.__doc__; print("74n7 description: current master:", "FontLab's current master, named in metrics_master" in _dc74, "| not a fault:", "not a fault of the font" in " ".join(_dc74.split()), "| under 4096:", len(_dc74) < 4096)
 _g74 = [{"font": "Unnamed2 Regular", "font_key": "fgId:9", "changed": 2, "first": "10:00:00", "last": "10:00:05"}, {"font": "Fn Renamed Regular", "font_key": "fgId:9", "changed": 1, "first": "10:01:00", "last": "10:01:00"},
         {"font": "Unnamed Regular", "font_key": "fgId:5", "changed": 1, "first": "10:00:00", "last": "10:00:00"}]
 print("74m renamed mid-package: one row     ->", srv._fonts_changed_rows(_g74, set(), None), "| any order:", srv._fonts_changed_rows(_g74[::-1], set(), None))
@@ -5557,7 +5568,7 @@ def _out87(name):
                 "contours": [{"index": i, "closed": True, "node_list": k} for i, k in enumerate(contours)]}
 _keep87 = {k: getattr(s63, k) for k in ("_read_glyph_outline_with_reply", "_require_listener", "read_current_font", "_read_font_portions")}
 s63._read_glyph_outline_with_reply = _out87; s63._require_listener = lambda least, what: _X87.update(asked=(least, what))
-s63.read_current_font = lambda: _X87.get("info", {"units_per_em": 1000, "cap_height": 710.0, "x_height": 500, "ascender": 750, "descender": -250})
+s63.read_current_font = lambda: _X87.get("info", {"units_per_em": 1000, "cap_height": 710.0, "x_height": 500, "ascender": 750, "descender": -250, "metrics_source": "font package"})
 s63._read_font_portions = lambda *a: ([{"name": n, "unicodes": [v[0]] if v[0] else []} for n, v in _X87["g"].items()], len(_X87["g"]) + (5 if _X87.get("stop") else 0), _X87.get("stop"))
 def t87(tag, g, glyphs=None, keep=None, **x):
     _X87.clear(); _X87.update(g=g, **x)
@@ -5602,5 +5613,8 @@ t87("87k a master that is not current", _G87, None, ("heights", "font_info_note"
 s63._TARGET["name"] = None; s63._MASTER_CALLS.clear()
 t87("87l stopped early", _G87, None, ("incomplete_note",), stop=5); t87("87l2 named", _G87, ["H", "zz"], ("incomplete_note", "not_among_the_glyphs_read", "not_found"), stop=5)
 t87("87m 61 names", _G87, ["a"] * 61); t87("87m2 none", _G87, []); t87("87m3 text", _G87, "H"); t87("87m4 no units per em", _G87, info={"units_per_em": None}); t87("87m5 an unknown name alone", _G87, ["zz"]); t87("87m6 an empty font", {}, None)
+_i87 = {"units_per_em": 1000, "cap_height": 710.0, "x_height": 500, "ascender": 750, "descender": -250}
+t87("87p Font Info from the older view", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="older font view")); t87("87p2 an older listener", _G87, None, ("font_info_note",), info=_i87)
+t87("87p3 one value from the older view", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="font package", metrics_from_older_view=["x_height"]))
 for _k, _v in _keep87.items(): setattr(s63, _k, _v)
 _d87 = s63.get_design_measurements.__doc__; print("87n description under 4096:", len(_d87) < 4096, "| placeholder left:", "MASTER_SHORT" in _d87, "| limit:", s63._DM_GLYPHS_MAX, "| master from:", s63._TARGET_LATER["read_design_measurements"])

@@ -4,10 +4,28 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.311 / server v0.163 (2026-12-24): the vertical metrics as Font Info shows them
+
+Goal 6, the `font.info` row ([DECISIONS.md](DECISIONS.md), 2026-12-24). Built in autonomous mode, after the research with 0.310.
+
+- **The fault:** after an edit in Font Info `get_current_font` kept the old ascender, descender, cap height and x-height, and gave one set for every master (3751–3759); `get_design_measurements` showed the same values as Font Info's.
+- **Listener:** `/font/current` takes units per em and these four from the font package. New: `metrics_source`, `metrics_master`, `legacy_<field>` where the older view differs, `metrics_from_older_view` and `metrics_errors` for a value the package did not give, `metrics_fallback_reason`. GET and POST `/kerning/pairs` take `units_per_em` from the package. `weight_class` is unchanged.
+- **Server:** notes for a lag and for a fallback, and with an older listener that the metrics may be old; `get_design_measurements` adds `font_info_note` then. The description of `get_current_font` says whose metrics they are.
+- Tests: listener 1172–1172f and 3863–3868, create_unicode 74n and 87p; 22 of 22 mutations caught, after a first run whose control failed (the copy lacked README.md) and one test added. Run live as a script 3762–3764, through Claude Code 3765–3766.
+
+## Listener v0.310 (2026-12-24; server unchanged at v0.162): `/debug/tryfontmetrics` (research)
+
+Goal 6, the `font.info` row ([FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) §10): units per em and the metrics. Built after the user's "Yes. Build v0.310 as described."
+
+- **`/debug/tryfontmetrics?field=F|all&go=yes`**, read only, any number of fonts open, 20 requests per listener run: `flPackage.upm`, `ascender_value`, `descender_value`, `capsHeight_value`, `xHeight_value` beside `font.info`'s values, with `equal` for each and the current, default and listed masters. `weight_value` stands beside `openTypeOS2WeightClass` for comparison only. One getattr per value, a callable is never called; `field=F` reads one value alone, for the first read of each.
+- The package must be shown to be the font's (the only font open, or by id or path); with differing ids nothing is read.
+- `get_current_font` and every tool are unchanged.
+- Tests: listener 3854–3862 of the v0.310 block; 20 of 20 mutations caught. Run live 3749–3761 on a new font and Arial ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Server v0.162 (2026-12-24; listener unchanged at v0.309): no question about the picture
 
 - `render_glyph_line`'s instruction no longer calls the tool a research build, nor asks the person whether the picture appeared in the chat. The sentence dated from 0.117; Antigravity passed it on to the user. `picture_note` is unchanged.
-- Tests: server r9c now checks that the question is gone. Not run live yet: the listener was not running at the build.
+- Tests: server r9c now checks that the question is gone. Not run live at the build: the listener was not running. Run live later that day as a script (3746) and through Claude Code (3747).
 
 ## Server v0.161 (2026-12-24; listener unchanged at v0.309): the left side of e
 

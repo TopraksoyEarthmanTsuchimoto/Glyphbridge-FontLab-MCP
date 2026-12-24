@@ -3353,6 +3353,10 @@ kp_setup(get_attr="not_callable"); kpc("1170 table get not callable      ", "/ke
 kp_setup(kerning_call="no_get"); kpc("1171 table has no get            ", "/kerning/pairs?pairs=A:V")
 for tag, fnt in (("1172 font.info unreadable", KPNoInfo), ("1172b unitsPerEm is True", KPBoolInfo), ("1172c unitsPerEm is a string", KPStrInfo)):
     kp_setup(font=fnt); kpc(tag.ljust(32), "/kerning/pairs?pairs=A:V")
+    kp_setup(font=fnt, upm=RuntimeError("upm boom")); kpc((tag[:5].strip() + " and no package upm").ljust(32), "/kerning/pairs?pairs=A:V")
+kp_setup(upm=RuntimeError("upm boom")); kpc("1172d the package's upm raises   ", "/kerning/pairs?pairs=A:V")
+kp_setup(upm=0); kpc("1172e the package's upm is 0      ", "/kerning/pairs?pairs=A:V")
+kp_setup(upm=2000.0); kpc("1172f the two differ: package's  ", "/kerning/pairs?pairs=A:V")
 kp_setup(count=0); kpc("1173 CountFonts 0: not open     ", "/kerning/pairs?pairs=A:V")
 print("1173b CurrentFont never asked      :", KP["cur_calls"] == 0)
 kp_setup(cur=None); kpc("1174 CurrentFont None          ", "/kerning/pairs?pairs=A:V")
@@ -17497,6 +17501,107 @@ for m, v in _fg_ws:
     else: m.flWorkspace = v
 ns["_TRYGLYPHTABLE"]["calls"] = 0; ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
 for m, a, v in _gt_keep:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
+
+# ================= v0.310: /debug/tryfontmetrics, the font package's metrics beside font.info's =================
+print("\n==== v0.310 /debug/tryfontmetrics ====")
+FM = {}
+_FM_NEW = {"upm": 1000.0, "ascender_value": 750.0, "descender_value": -250.0, "capsHeight_value": 700.0, "xHeight_value": 500.0, "weight_value": 400.0}
+_FM_OLD = {"unitsPerEm": 1000, "ascender": 750, "descender": -250, "capHeight": 700, "xHeight": 500, "openTypeOS2WeightClass": 400}
+def _fm_value(store, key):
+    v = store[key]
+    if v == "raise": raise RuntimeError(key + " boom")
+    return v
+class FMInfo:
+    def __getattr__(s, a):
+        if a == "familyName": return "Older Name"
+        if a == "styleName": return "Regular"
+        if a not in _FM_OLD: raise AssertionError("info: touched " + a)
+        FM["info"].append(a); return _fm_value(FM["old"], a)
+    def __setattr__(s, a, v): raise AssertionError("info: set " + a)
+class FMFont:
+    path = ""; glyphs = [0, 0, 0]
+    @property
+    def id(s): return FM["id"]
+    @property
+    def info(s):
+        if FM["noinfo"]: raise RuntimeError("info boom")
+        return FMInfo()
+class FMPackage:
+    _plain = {"tfn": "Fm New", "tsn": "Regular", "ffn": "Fm New Regular", "path": "", "defaultMaster": "Regular"}
+    def __getattr__(s, a):
+        if a in s._plain: return s._plain[a]
+        if a in ("isNull", "fgId", "masters"): return FM[a]
+        if a == "master": return FM["master"][min(len(FM["pkg"]), 1)] if isinstance(FM["master"], list) else FM["master"]
+        if a == "glyphsCount": return 3 + (1 if FM["grows"] and FM["pkg"] else 0)
+        if a in _FM_NEW: FM["pkg"].append(a); return _fm_value(FM["new"], a)
+        raise AssertionError("package: touched " + a)
+    def __setattr__(s, a, v): raise AssertionError("package: set " + a)
+class FMWorkspace:
+    @staticmethod
+    def instance(): return FMWorkspace()
+    def packages(s): return [0] * FM["fonts"]
+    @property
+    def currentPackage(s): return None if FM["nopkg"] else FMPackage()
+_fm3_new = {"flWorkspace": FMWorkspace, "CountFonts": lambda: FM["fonts"], "CurrentFont": lambda: FMFont()}
+_fm3_mods = [m for i, m in enumerate((sys.modules["fontlab"], ns["fl"])) if i == 0 or m is not sys.modules["fontlab"]]
+_fm3_keep = [(m, a, getattr(m, a, None)) for m in _fm3_mods for a in _fm3_new]
+for m in _fm3_mods:
+    for a, v in _fm3_new.items(): setattr(m, a, v)
+def fm3(tag, q="field=all&go=yes", new=None, old=None, reset=True, **kw):
+    if reset: ns["_TRYFONTMETRICS"]["reads"] = 0
+    FM.clear(); FM.update(dict(id=7, fgId=7, fonts=1, isNull=False, nopkg=False, noinfo=False, grows=False, master="Regular", masters=["Regular"],
+                               new=dict(_FM_NEW, **(new or {})), old=dict(_FM_OLD, **(old or {})), pkg=[], info=[]), **kw)
+    c, d = call("/debug/tryfontmetrics" + ("?" + q if q else ""))
+    rows = d.pop("values", {})
+    print(tag, ":", c, d)
+    for k, v in rows.items(): print("     ", k, v)
+    print("      package reads", FM["pkg"], "| older view", FM["info"])
+    return d
+fm3("3854 no go", "field=all"); fm3("3854b an unknown field", "field=line_gap&go=yes"); fm3("3854c no field means all, and no go", "")
+fm3("3855 no font open", fonts=0); fm3("3855b no current package", nopkg=True); fm3("3855c a null package", isNull=True)
+fm3("3855d the count is no number", fonts="1"); fm3("3855e font.info fails", noinfo=True)
+fm3("3856 both views agree")
+fm3("3856b the older x-height lags", new={"xHeight_value": 520.0})
+fm3("3856c a tiny rounding is no lag", new={"xHeight_value": 500.0000001}); fm3("3856d a small difference is one", new={"xHeight_value": 500.01})
+fm3("3856e only the weight differs", new={"weight_value": 90.0})
+for _fm_f in ("units_per_em", "ascender", "descender", "cap_height", "x_height", "weight_class"):
+    fm3("3857 alone: " + _fm_f, "field=" + _fm_f + "&go=yes")
+fm3("3858 a callable is not called", new={"ascender_value": lambda: 1 / 0}); fm3("3858b a read that fails", new={"ascender_value": "raise"}, old={"xHeight": "raise"})
+fm3("3858c a bool, not finite, None", new={"ascender_value": True, "descender_value": float("nan"), "capsHeight_value": float("inf"), "xHeight_value": None})
+fm3("3858d text and an object", new={"ascender_value": "750", "descender_value": object()})
+fm3("3858e a lag beside an unread value", new={"ascender_value": "750", "xHeight_value": 520.0})
+fm3("3859 several fonts, the ids agree", fonts=3); fm3("3859b several fonts, another font's package", fonts=3, fgId=8)
+fm3("3859c one font counted, another font's package", fgId=8); fm3("3859d no readable id, the only font", id=None)
+fm3("3859e no readable id, several unsaved fonts", id=None, fonts=2)
+fm3("3860 the second master is current", master="Bold", masters=["Regular", "Bold", "#instance"], fonts=2)
+fm3("3861 the glyph count changed", grows=True); fm3("3861b the master changed", master=["Regular", "Bold"]); fm3("3861c the master is unknown", master=None)
+ns["_TRYFONTMETRICS"]["reads"] = 19; fm3("3862 the 20th request runs", "field=ascender&go=yes", reset=False); fm3("3862b the 21st does not", reset=False)
+ns["_TRYFONTMETRICS"]["reads"] = 0
+# ================= v0.311: /font/current gives the font package's metrics =================
+print("\n==== v0.311 /font/current, metrics of the font package ====")
+def f311(tag, new=None, old=None, **kw):
+    FM.clear(); FM.update(dict(id=7, fgId=7, fonts=1, isNull=False, nopkg=False, noinfo=False, grows=False, master="Regular", masters=["Regular"],
+                               new=dict(_FM_NEW, **(new or {})), old=dict(_FM_OLD, postscriptFontName="", postscriptFullName="", **(old or {})), pkg=[], info=[]), **kw)
+    c, d = call("/font/current")
+    keep = ("units_per_em", "ascender", "descender", "cap_height", "x_height", "weight_class")
+    print(tag, ":", c, {k: v for k, v in d.items() if k in keep or k.startswith(("legacy_", "metrics_")) or k == "errors"}, "| package reads", FM["pkg"])
+_FM_OLD.update(postscriptFontName="", postscriptFullName="")
+f311("3863 both views agree")
+f311("3863b the edits of 3751-3758", new={"ascender_value": 800.0, "descender_value": -300.0, "capsHeight_value": 720.0, "xHeight_value": 560.0}, master="Bold", masters=["Regular", "Bold"])
+f311("3863c a tiny rounding is no lag", new={"xHeight_value": 500.0000001}); f311("3863c2 half a unit is one", new={"xHeight_value": 500.5}); f311("3863d only the weight differs", new={"weight_value": 90.0})
+f311("3864 one value unreadable: the older one, named", new={"xHeight_value": "raise", "ascender_value": 800.0})
+f311("3864b a callable, text, a bool, not finite", new={"ascender_value": lambda: 1 / 0, "descender_value": "-250", "capsHeight_value": True, "xHeight_value": float("nan")})
+f311("3864c units per em 0", new={"upm": 0.0}); f311("3864d a height of 0 is a value", new={"xHeight_value": 0.0})
+f311("3864e none of them", new={k: "raise" for k in _FM_NEW})
+f311("3865 the older value fails, the package's holds", old={"xHeight": "raise", "ascender": None}); f311("3865b both fail", new={"xHeight_value": "raise"}, old={"xHeight": "raise"})
+f311("3866 no current package", nopkg=True); f311("3866b a null package", isNull=True); f311("3866c the count is no number", fonts="1")
+f311("3867 several fonts, matched by id", fonts=3, new={"xHeight_value": 520.0}); f311("3867b another font's package", fonts=3, fgId=8, new={"xHeight_value": 520.0})
+f311("3867c several unsaved fonts, no id", fonts=2, id=None, new={"xHeight_value": 520.0}); f311("3868 the master is unreadable", master=None)
+for _k in ("postscriptFontName", "postscriptFullName"): del _FM_OLD[_k]
+for m, a, v in _fm3_keep:
     if v is None:
         if hasattr(m, a): delattr(m, a)
     else: setattr(m, a, v)

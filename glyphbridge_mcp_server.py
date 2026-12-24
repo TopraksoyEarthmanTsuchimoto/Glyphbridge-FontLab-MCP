@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.162)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.163)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.162"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.163"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -972,11 +972,38 @@ def _tidy_number(value: Any) -> Any:
 _PACKAGE_FIELDS = ("package_names", "package_matched_by", "package_names_unavailable", "package_name_errors")
 _PS_FROM_PACKAGE = (("postscript_font_name", "psn"), ("postscript_full_name", "ffn"))
 _NAMES_FROM_PACKAGE = (("family_name", "tfn"), ("style_name", "tsn"))      # v0.134 (goal 6): the family and style name as well
+# v0.163 (listener 0.311, goal 6): units per em and the vertical metrics from the font package too, for FontLab's current master.
+_METRIC_KEYS = ("units_per_em", "ascender", "descender", "cap_height", "x_height")
+_METRIC_REASONS = ("metrics_fallback_reason", "metrics_errors")
+_OLDER_METRICS = ("come from FontLab's older font-info view, which can lag behind an edit in Font Info and does not follow the master: say so "
+                  "when a task rests on them")
+
+
+def _metrics_notes(font: dict, data: dict) -> list:
+    """What the agent must know about the metrics of a /font/current reply: older values that differ, and those the package did not give."""
+    if not any(k in data for k in _METRIC_KEYS):
+        return []
+    notes, source = [], data.get("metrics_source")
+    if source != "font package":
+        reason = data.get("metrics_fallback_reason")
+        why = (f" (the font package could not be used: {reason})" if isinstance(reason, str) and reason
+               else " (listener 0.311 or newer reads the font package)" if source is None else "")
+        return [f"Units per em and the vertical metrics {_OLDER_METRICS}{why}."]
+    older = [f"{k} {font['legacy_' + k]}" for k in _METRIC_KEYS if font.get("legacy_" + k) is not None]
+    if older:
+        notes.append("Units per em and the vertical metrics are what FontLab's Font Info shows; its older font-info view still reads "
+                     + ", ".join(older) + ".")
+    missing = data.get("metrics_from_older_view")
+    if isinstance(missing, list) and missing:
+        errors = data.get("metrics_errors")
+        why = " (" + "; ".join(str(e) for e in errors) + ")" if isinstance(errors, list) and errors else ""
+        notes.append(f"These values {_OLDER_METRICS}: " + ", ".join(str(m) for m in missing) + f"{why}.")
+    return notes
 
 
 def _clean_font(data: dict) -> dict:
     """Normalise the listener's font info for the agent: the PostScript names as FontLab's Font Info shows them, with their source."""
-    font = {k: _tidy_number(v) for k, v in data.items() if k != "open" and k not in _PACKAGE_FIELDS}
+    font = {k: _tidy_number(v) for k, v in data.items() if k != "open" and k not in _PACKAGE_FIELDS + _METRIC_REASONS}
     notes = []
 
     package = data.get("package_names")
@@ -1004,6 +1031,7 @@ def _clean_font(data: dict) -> dict:
                      "Font Info shows" + (f" (the font package could not be used: {reason})." if isinstance(reason, str) and reason
                                           else " (this listener does not read the font package; listener 0.118 does)."))
 
+    notes.extend(_metrics_notes(font, data))
     if font.get("errors"):
         notes.append(
             "The listener could not read some fields: " + "; ".join(font.pop("errors"))
@@ -9513,6 +9541,9 @@ def read_design_measurements(glyphs: Any = None) -> dict:
                       "ascender": height("l", "top", "ascender"), "descender": height("p", "bottom", "descender")}
     if other:
         out["font_info_note"] = "Font Info's values are left out: they were read for FontLab's current master, not for the one named."
+    elif info.get("metrics_source") != "font package" or info.get("metrics_from_older_view"):
+        out["font_info_note"] = (f"The font_info values {'of ' + ', '.join(info['metrics_from_older_view']) + ' ' if info.get('metrics_from_older_view') else ''}"
+                                 "come from FontLab's older font-info view, which can lag behind what Font Info shows.")
     over = {}
     for label, big, flat in (("capitals", "O", "H"), ("small", "o", next((c for c in "xz" if c in got and got[c]["top"][1] in ("flat", "nearly flat")), "x"))):
         pair = [got.get(big), got.get(flat)]
@@ -9612,6 +9643,10 @@ def get_current_font(ctx: Context | None = None) -> dict[str, Any]:
 
     Returns family and style name, file path, glyph count, and vertical
     metrics (units per em, ascender, descender, cap height, x-height).
+    The metrics are what Font Info shows for FontLab's current master, named in metrics_master; every master can have its own, so never
+    give them as another master's. legacy_* metrics appear when FontLab's older view still holds other values: a lag of that view, not
+    a fault of the font. metrics_source says where the metrics came from (listener 0.311 or newer; the font package, or the older view
+    with a note).
     Fields that could not be read are returned as null and explained in 'notes'.
     The family, style and PostScript names are the ones FontLab's Font Info shows, read from the font package when it can be matched to
     this font (postscript_names_source says where they all came from; legacy_* fields appear when FontLab's older view differs). Whether a

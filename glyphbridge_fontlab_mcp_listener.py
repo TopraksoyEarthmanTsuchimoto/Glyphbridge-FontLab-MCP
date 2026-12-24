@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.309)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.311)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -192,7 +192,8 @@ Routes (GET unless marked POST):
     /health                     {"status": "ok", "started_by", "output_route"} (the last two since v0.244)
     /version                    {"version": VERSION}
     /font/current               live info about the current font; since v0.118 also the names FontLab keeps in the
-                                font package (package_names: psn ffn tfn tsn sgn), when the package is matched to the font
+                                font package (package_names: psn ffn tfn tsn sgn), when the package is matched to the font; since
+                                v0.311 units per em and the vertical metrics too (metrics_source, metrics_master)
     /font/glyphs                glyph names of the current font
     /font/nonempty              which glyphs hold outline data; layerless glyphs (an empty .notdef) are
                                 listed as unreadable here, while /font/notdef and /glyph/outline call
@@ -404,6 +405,9 @@ Routes (GET unless marked POST):
                           runs with two or more fonts open
     /debug/tryfontid      go=yes: ONE read of the legacy fgFont.id beside the current package's fgId, and both views' family and style;
                           read only, any number of fonts open, 10 per listener run (v0.266)
+    /debug/tryfontmetrics field=F or field=all, go=yes: the metrics of the font package beside the older font.info's, with the current master;
+                          F: units_per_em, ascender, descender, cap_height, x_height, weight_class; read only, any number of
+                          fonts open, 20 requests per listener run (v0.310)
     /debug/trydialogtimeout  how=slot|python&seconds=3..50&go=yes: UI only, no font call: ONE test Yes/No dialog (default No)
                           with a single-shot QTimer owned by it, connected to the dialog's reject() slot (slot) or to a Python
                           function that calls reject() (python); elapsed time, result and clicked button; 10 per listener run (v0.201);
@@ -615,7 +619,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.309"
+VERSION = "0.311"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1193,6 +1197,57 @@ def _target_master_report():
     return report
 
 
+# v0.311 (goal 6, the font.info row): units per em and the vertical metrics as Font Info shows them, from the font package. The older font.info
+# kept the old ascender, descender, cap height and x-height after an edit in Font Info, and gave one set for every master (FM 3748-3761);
+# the package's values are those of FontLab's current master. weight_class stays with the older view: no lag of it was looked for.
+_PACKAGE_METRICS = (("units_per_em", "upm"), ("ascender", "ascender_value"), ("descender", "descender_value"),
+                    ("cap_height", "capsHeight_value"), ("x_height", "xHeight_value"))
+
+
+def _metric_read(obj, attr):
+    """(number or None, what to show). ONE getattr; a callable is not called; only a finite plain number counts as one. Never raises."""
+    import math as _math
+    try:
+        value = getattr(obj, attr)
+    except Exception as exc:
+        return None, f"<error: {type(exc).__name__}: {exc}>"
+    if type(value) in (int, float):
+        return (value, value) if _math.isfinite(value) else (None, f"<not finite: {value}>")
+    if callable(value):
+        return None, "<callable, not called>"
+    return None, value if value is None or isinstance(value, bool) else (_plain_text(value) if isinstance(value, str) else f"<{type(value).__name__}>")
+
+
+def _package_metrics(font, count):
+    """({field: number}, report). The metrics of the font's package, matched to the font as its names are. A field the package gives no
+    usable number for is left to the older view and named in metrics_from_older_view. READ ONLY. Never raises."""
+    fallback = {"metrics_source": "older font view"}
+    try:
+        import sys as _sys
+        mod = _sys.modules.get("fontlab") or fl
+        if type(count) is not int or count < 1:
+            return {}, dict(fallback, metrics_fallback_reason="the number of open fonts is unknown, so the font's package cannot be matched")
+        pkg, why = _trysync_target(mod)[1:] if count == 1 else _package_of_font(mod, font)[::2]
+        if pkg is None:
+            return {}, dict(fallback, metrics_fallback_reason=f"the font's package could not be reached: {why}")
+        values, errors = {}, []
+        for name, attr in _PACKAGE_METRICS:
+            number, shown = _metric_read(pkg, attr)
+            if number is None or (name == "units_per_em" and not number > 0):
+                errors.append(f"{name}: {attr} gave {shown}")
+            else:
+                values[name] = number
+        if not values:
+            return {}, dict(fallback, metrics_fallback_reason="the font package gave no metrics: " + "; ".join(errors))
+        master, _err = _pkg_get(pkg, "master")
+        report = {"metrics_source": "font package", "metrics_master": _plain_text(master) or None}
+        if errors:
+            report.update(metrics_from_older_view=[name for name, _attr in _PACKAGE_METRICS if name not in values], metrics_errors=errors)
+        return values, report
+    except Exception as exc:
+        return {}, dict(fallback, metrics_fallback_reason=f"the font's package could not be read ({type(exc).__name__}: {exc})")
+
+
 def get_current_font_info():
     """Real info about the font open in FontLab (fgFont -> font.info)."""
     font = _open_font()
@@ -1209,12 +1264,20 @@ def get_current_font_info():
     result.update(_package_glyph_count(font, _REQUEST_FONT["count"], result["glyph_count"]))
 
     info = font.info
+    metrics, metrics_report = _package_metrics(font, _REQUEST_FONT["count"])
     for out_name, attr in _INFO_FIELDS.items():
+        if out_name in metrics:         # v0.311: the package's value; the older one only beside it, when it differs
+            result[out_name] = metrics[out_name]
+            old = _metric_read(info, attr)[0]
+            if old is not None and abs(old - metrics[out_name]) > 1e-6:
+                result["legacy_" + out_name] = old
+            continue
         try:
             result[out_name] = getattr(info, attr)
         except Exception as exc:
             result[out_name] = None
             result.setdefault("errors", []).append(f"{out_name} ({attr}): {exc}")
+    result.update(metrics_report)
 
     result.update(_package_names(font, _REQUEST_FONT["count"]))
     return result
@@ -12246,13 +12309,12 @@ def get_kerning_pairs(pairs=None, text=None):
             continue
         entry.update(_kern_effective(getter, by_name, pkg, groups, entry["left"], entry["right"]))
     len_after = _kern_len(kerning)
-    upm = None
-    try:
-        raw_upm = font.info.unitsPerEm
-        if isinstance(raw_upm, (int, float)) and not isinstance(raw_upm, bool):
-            upm = raw_upm
-    except Exception:
-        upm = None
+    upm = _metric_read(pkg, "upm")[0]       # v0.311: the package's, as the kerning write; font.info's only when it gives none
+    if upm is None or not upm > 0:
+        try:
+            upm = _metric_read(font.info, "unitsPerEm")[0]
+        except Exception:
+            upm = None
     family = _kern_family(font)
     return {"open": True, "mode": "text" if have_text else "pairs", "fonts_open": count, "matched_by": matched_by, "family_name": family,
             "master": master, "master_count": len(masters), "units_per_em": upm, "count": len(wanted), "errors": sum(1 for e in wanted if "error" in e), "table_size": len_before,
@@ -20033,6 +20095,77 @@ def debug_try_font_id(go):
     return result
 
 
+# /debug/tryfontmetrics (v0.310) - RESEARCH for goal 6, the font.info row: do flPackage.ascender_value and its siblings hold what Font Info
+# shows, at once after an edit and for FontLab's current master, and does the older font.info lag behind, as it did for the names (298,
+# 3260)? Names only (/debug/classdir, 2026-12-24): each is documented "double", upm "float". READ ONLY: one getattr per value; a callable is
+# never called. A value never read before is first read alone (field=F, one per request, FONTLAB-API-RULES §10), then all together.
+# The package must be shown to be this font's first: another font's values would look like a lag. weight_class is no metric; weight_value
+# is shown beside it for comparison only and never counted in all_metrics_equal.
+_TRYFONTMETRICS_MAX = 20
+_TRYFONTMETRICS = {"reads": 0}
+_TRYFONTMETRICS_FIELDS = (("units_per_em", "upm", "unitsPerEm"), ("ascender", "ascender_value", "ascender"),
+                          ("descender", "descender_value", "descender"), ("cap_height", "capsHeight_value", "capHeight"),
+                          ("x_height", "xHeight_value", "xHeight"), ("weight_class", "weight_value", "openTypeOS2WeightClass"))
+
+
+def debug_try_font_metrics(field, go):
+    """The font package's metrics beside the older view's, for one field or all. Changes nothing."""
+    names = [f for f, _p, _l in _TRYFONTMETRICS_FIELDS]
+    result = {"field": field, "reads_so_far": _TRYFONTMETRICS["reads"], "max_reads": _TRYFONTMETRICS_MAX}
+    if field != "all" and field not in names:
+        return dict(result, error="field must be all or one of: " + ", ".join(names))
+    if go != "yes":
+        return dict(result, error="this reads metrics of the font package never read before; add &go=yes to run it")
+    import sys as _sys
+    mod = _sys.modules.get("fontlab") or fl
+    font = _open_font()
+    if font is None:
+        return dict(result, open=False)
+    count = _REQUEST_FONT["count"]
+    if type(count) is not int:
+        return dict(result, refused=True, error="the number of open fonts is unknown")
+    if count == 1:
+        pkg, why = _trysync_target(mod)[1:]
+        matched_by = "only font"
+    else:
+        pkg, matched_by, why = _package_of_font(mod, font)
+    if pkg is None:
+        return dict(result, refused=True, error=f"this font's package could not be reached: {why}")
+    fid, (pid, _err) = _legacy_font_id(font), _package_fg_id(pkg, "the current package")
+    if fid is not None and pid is not None and fid != pid:
+        return dict(result, refused=True, font_id=fid, package_fgId=pid, error="the package belongs to another font; nothing was read")
+    try:
+        info = font.info
+    except Exception as exc:
+        return dict(result, refused=True, error=f"font.info could not be read ({type(exc).__name__}: {exc})")
+    if _TRYFONTMETRICS["reads"] >= _TRYFONTMETRICS_MAX:
+        return dict(result, refused=True, error="per-listener-run read limit reached")
+    before = {a: _pkg_get(pkg, a)[0] for a in ("glyphsCount", "master")}
+    _TRYFONTMETRICS["reads"] += 1  # counted before the reads under test
+    result["reads_so_far"] = _TRYFONTMETRICS["reads"]
+    rows, equal = {}, []
+    for name, attr, old in _TRYFONTMETRICS_FIELDS:
+        if field not in ("all", name):
+            continue
+        new_value, new_shown = _metric_read(pkg, attr)
+        old_value, old_shown = _metric_read(info, old)
+        same = None if new_value is None or old_value is None else abs(new_value - old_value) <= 1e-6
+        rows[name] = {"package": new_shown, "older_view": old_shown, "equal": same}
+        if name != "weight_class":
+            equal.append(same)
+    after = {a: _pkg_get(pkg, a)[0] for a in ("glyphsCount", "master")}
+    if field == "all":
+        result["all_metrics_equal"] = False if False in equal else (None if None in equal else True)
+    masters = _pkg_masters(pkg)[0]
+    result.update(open=True, fonts_open=count, matched_by=matched_by, font_id=fid, package_fgId=pid,
+                  family={"package": _font_text(pkg, "tfn"), "older_view": _font_text(info, "familyName")},
+                  master=_tryfont_plain(after["master"]), default_master=_tryfont_plain(_pkg_get(pkg, "defaultMaster")[0]),
+                  masters=[_plain_text(m) for m in masters] if type(masters) in (list, tuple) else None,
+                  values=rows, glyph_count=_tryfont_plain(after["glyphsCount"]),
+                  side_effect_detected=None if None in before.values() or None in after.values() else before != after)
+    return result
+
+
 _TRYADVANCEWIDTH_MAX = 10
 _TRYADVANCEWIDTH = {"calls": 0}
 
@@ -25499,6 +25632,12 @@ def _route(method, full_path, body=b""):
         if path == "/debug/tryfontid":      # v0.266: one read of fgFont.id (research, gated)
             try:
                 return _build_response(200, debug_try_font_id((query.get("go") or [""])[0]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/tryfontmetrics":      # v0.310: the font package's metrics beside font.info's (research, read only, gated)
+            try:
+                return _build_response(200, debug_try_font_metrics((query.get("field") or ["all"])[0], (query.get("go") or [""])[0]))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 

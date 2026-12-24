@@ -394,3 +394,13 @@ Moved unchanged except for the link path.
 ## Moved on 2026-12-24 (from "Resume here", for the word budget)
 
 - **Built and run live 2026-12-16: server 0.126** ([CHANGELOG.md](../CHANGELOG.md)): the kerning suggestion rests on the smallest gaps. The expected values held as a script (3104) and through Claude Code on Myriad Pro and Fenix (3105–3106). Still open: an italic, a font without kerning groups, another app; the new tool description in a new session or the Desktop chat. **Next: the user's choice** (the accent check and a pair list are proposed, not designed: [topics/kerning-research.md](../topics/kerning-research.md)).
+
+## Moved on 2026-12-24, after the check of server 0.162
+
+- **The "Last verified" line as it stood:** Last verified: 2026-12-24 against commit `4d7a5b9` (listener 0.309 / server 0.159 / installer 1.0.2; md5 and sizes match the table; five harnesses PASS; the deployed listener identical; `/version` answers 0.309; Claude Code's server read as 0.159; other AI apps not checked).
+
+## Moved on 2026-12-24, with listener 0.311 / server 0.163
+
+Unchanged except for the link paths.
+
+- **Built and run live 2026-12-16: server 0.124 and 0.125** ([CHANGELOG.md](../CHANGELOG.md)): `get_kerning`'s reply no longer says other masters are not covered, and a read asks above 750 pairs. 3101a–d all behaved as predicted ([LIVE-TESTS.md](../LIVE-TESTS.md)); the 750-pair reply arrived complete, but Claude Code saved it to a file (79 KB). **Next: the user's choice.**
