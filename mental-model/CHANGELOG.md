@@ -4,6 +4,11 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.162 (2026-12-24; listener unchanged at v0.309): no question about the picture
+
+- `render_glyph_line`'s instruction no longer calls the tool a research build, nor asks the person whether the picture appeared in the chat. The sentence dated from 0.117; Antigravity passed it on to the user. `picture_note` is unchanged.
+- Tests: server r9c now checks that the question is gone. Not run live yet: the listener was not running at the build.
+
 ## Server v0.161 (2026-12-24; listener unchanged at v0.309): the left side of e
 
 - `get_design_measurements` missed the left side of `e` in seven of ten fonts (3742): the bar makes a corner of the counter's extreme, and only smooth ones counted. Where no smooth one is found, the corner of an upright curve and a straight line of at most 30° now counts, on a bowl only (not on a straight side, nor at the end of a stroke).

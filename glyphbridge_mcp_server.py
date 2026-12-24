@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.161)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.162)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.161"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.162"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -8472,7 +8472,7 @@ def measure_pairs(pairs: Any = None, text: Any = None, references: Any = None, d
 
 
 # --------------------------------------------------------------------------
-# render_glyph_line (v0.117, a research build; DECISIONS.md 2026-12-12: a picture with every flag of the kerning scan)
+# render_glyph_line (v0.117; DECISIONS.md 2026-12-12: a picture with every flag of the kerning scan)
 # --------------------------------------------------------------------------
 # Draws a line of glyphs into a PNG from the replies the outline read, the width read and get_kerning already give: the listener is
 # unchanged and no new FontLab call is made. The rasteriser is R4's (2883-2884), Python's standard library only: curves flattened,
@@ -8498,8 +8498,7 @@ _PICTURE_NOTE = (
 _RENDER_INSTRUCTION = (
     "The picture is DRAWN by Glyphbridge from FontLab's outlines, advance widths and kerning (no hinting), not rendered by FontLab: say "
     "'drawn from FontLab's outlines', never 'FontLab shows'. Name every glyph in not_drawn (it left an "
-    "empty gap) and every glyph whose read is unverified. A 'what if' kerning was drawn only: nothing was written. This is a research "
-    "build: ask the person whether the picture appeared in the chat, and report their answer.")
+    "empty gap) and every glyph whose read is unverified. A 'what if' kerning was drawn only: nothing was written.")
 
 
 def _render_png(rows: list, height: int, upm: float) -> tuple:

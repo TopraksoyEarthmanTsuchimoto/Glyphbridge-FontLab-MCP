@@ -111,6 +111,10 @@ Condensed on 2026-11-11 from six entries and again on 2026-11-13; full text: [ar
 
 ## Talking to the person
 
+### 2026-12-24: no research question in a tool's reply (server 0.162)
+
+- **`render_glyph_line` no longer has the agent ask whether the picture appeared; no other question replaces it, and `picture_note` stays as it is.** *Reason:* the user found the question awkward in Antigravity's answer; it served our own testing, and the answer never reaches the project. Not chosen: rewording the question; rewording or removing `picture_note`, which keeps an agent from claiming a picture the person cannot see (2933).
+
 ### 2026-12-15: where the pictures are in ChatGPT Desktop (server 0.121; CG 2926–2935)
 
 - **Both picture tools share one sentence: show the picture in the answer; if the app keeps it only in the tool result, say so and tell the person to open it; never claim it is in the answer when it is not (server 0.121).** *Reason:* the user's "Yes. Build v0.121 as described." after ChatGPT kept the picture in a folded card and once said it was shown (2933, 2934).

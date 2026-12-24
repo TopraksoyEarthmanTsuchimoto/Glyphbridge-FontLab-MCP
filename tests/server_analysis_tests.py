@@ -652,7 +652,8 @@ print("r9b master default None:", _sig17.parameters["master"].default is None, "
       "| first statement _note_client:", "_note_client(ctx)" in _inspect.getsource(srv.render_glyph_line).split('"""')[2].strip().split("\n")[0],
       "| return annotation:", _sig17.return_annotation)
 print("r9c instruction: drawn not rendered:", "DRAWN by Glyphbridge" in json.loads(c[0].text)["agent_instruction"],
-      "| research question:", "ask the person whether the picture appeared in the chat" in json.loads(c[0].text)["agent_instruction"])
+      "| v0.162 no question to the person:", not any(w in json.loads(c[0].text)["agent_instruction"] for w in ("ask the person", "research build")),
+      "| ends:", json.loads(c[0].text)["agent_instruction"][-24:])
 print("r9e v0.122 picture_note: first key:", list(json.loads(c[0].text))[0], "| the note:", json.loads(c[0].text)["picture_note"] == srv._PICTURE_NOTE,
       "| not in the instruction:", "folded" not in json.loads(c[0].text)["agent_instruction"])
 print("r9d nothing written: only GET outline, GET width and POST /kerning/pairs:", all(p.startswith(("/glyph/outline", "/glyph/width")) or p == "/kerning/pairs" for _m, p, _h in LOG))
