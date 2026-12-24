@@ -1,6 +1,6 @@
 # OpenType features and classes
 
-How FontLab gives the font's feature code, and how `get_opentype_features` reads it. Kerning in that code: [kerning.md](kerning.md) §11. The runs: [LIVE-TESTS.md](../LIVE-TESTS.md), OF 3688–3728.
+How FontLab gives the font's feature code, and how `get_opentype_features` reads it. Kerning in that code: [kerning.md](kerning.md) §11. The runs: [LIVE-TESTS.md](../LIVE-TESTS.md), OF 3688–3729.
 
 ## What FontLab gives
 

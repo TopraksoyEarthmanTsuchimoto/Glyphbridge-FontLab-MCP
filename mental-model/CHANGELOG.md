@@ -8,7 +8,7 @@ Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listene
 
 - **A false statement corrected:** `get_opentype_features` called the classes of mark positioning "used but not defined in the code" when asked for a feature (66 classes for Arial's `mark`, 3725). They are defined, by `markClass` statements, which the reader passed over. It now reads them: their glyphs are counted, `class_name` answers for them (`mark_class`), the overview gives `mark_class_count`, and a glyph's `position_rules_not_listed` counts the rules that name it through one. A class that really is missing is still named, on every page.
 - `classes_used` comes with the first page of a feature only.
-- Tests: create_unicode 86j; 13 mutations caught, a copy without a fault passed. Run live 3728 as a script.
+- Tests: create_unicode 86j; 13 mutations caught, a copy without a fault passed. Run live 3728 as a script, 3729 through Claude Code.
 
 ## Listener v0.309 / server v0.158 (2026-12-24): get_opentype_features
 
