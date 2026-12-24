@@ -8,7 +8,7 @@ Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listene
 
 - `get_design_measurements` missed the left side of `e` in seven of ten fonts (3742): the bar makes a corner of the counter's extreme, and only smooth ones counted. Where no smooth one is found, the corner of an upright curve and a straight line of at most 30° now counts, on a bowl only (not on a straight side, nor at the end of a stroke).
 - The description says that a side missing from `round_strokes` was not found, which does not prove that there is none.
-- Tests: create_unicode 87o; 10 mutations, all caught after three test shapes were added and one mutation was corrected. Off line, 71 glyphs of ten fonts before and after: nothing else changed, `e` and `é` gained their left side in seven, and in Comic Sans four letters more. Run live 3743 as a script.
+- Tests: create_unicode 87o; 10 mutations, all caught after three test shapes were added and one mutation was corrected. Off line, 71 glyphs of ten fonts before and after: nothing else changed, `e` and `é` gained their left side in seven, and in Comic Sans four letters more. Run live 3743 as a script, 3744 through Claude Code.
 
 ## Server v0.160 (2026-12-24; listener unchanged at v0.309): get_design_measurements
 
