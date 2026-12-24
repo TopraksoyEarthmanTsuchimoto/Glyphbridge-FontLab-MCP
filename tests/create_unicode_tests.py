@@ -5517,6 +5517,16 @@ x86("a lookup defined twice", "lookup k;", prefix="lookup k { sub a by b; } k; l
 x86("the second class in another order", "sub [a b c] by [t q i];"); x86("include", "sub a by b; include(other.fea);"); x86("a variation block", "sub a by b;", prefix="variation rvrn heavy { sub a by z; } rvrn;"); x86("not closed", "lookup k { sub a by b; "); x86("a bracket too many", "} test; } sub a by c; sub a by d;")
 x86("no semicolon at the end", "sub a by b"); x86("a range of names", "sub [z.8 - z.11] by a; sub [aa - ad] by b;", "a"); x86("a class of a position rule undefined", "pos @gone a 5; sub a by b;"); x86("useExtension", "lookup k useExtension { sub a by b; } k;")
 x86("nothing under default", "script latn; language dflt; sub a by b; language ROM exclude_dflt; sub a by c;"); x86("a list among several replaced", "sub [a b]' c' d by i;"); x86("written over lines", "sub\n a # why\n by\n b\n;")
+# ---- v0.159: classes made by markClass statements (live 2026-12-24: 66 of Arial's were called undefined)
+_M86 = dict(prefix="@top = [acute grave];\nmarkClass [dotbelow] <anchor 0 0> @BOT;\n", glyphs=_G86 + ["acute", "grave", "ring", "dotbelow"], features=[["mark",
+    "feature mark {\n markClass acute <anchor -5 9> @TOP;\n markClass @top <anchor 0 9> @TOP;\n markClass ring <anchor NULL> @TOP;\n lookup m { pos base a <anchor 1 2> mark @TOP <anchor 3 4> mark @BOT; } m;\n sub b by d;\n} mark;"]])
+t86("86j the feature", {"feature": "mark"}, **_M86); t86("86j2 its second page has no class list", {"feature": "mark", "start": 6}, **_M86); t86("86j3 overview", None, ("class_count", "classes", "mark_class_count", "not_determined"), **_M86)
+for _c in ("TOP", "@BOT", "top", "Bot"): t86("86j4 class " + _c, {"class_name": _c}, **_M86)
+for _g in ("a", "ring", "acute", "b"): t86("86j5 glyph " + _g, {"glyph": _g}, **_M86)
+def m86(tag, code, k=None): t86("86j6 " + tag, k or {"feature": "mark"}, ("classes_used", "glyph_count", "not_determined"), prefix="", features=[["mark", "feature mark { " + code + " } mark;"]])
+m86("one defined, one missing", "markClass a <anchor 0 0> @T; pos base b <anchor 0 0> mark @T <anchor 0 0> mark @gone;"); m86("missing, on a later page too", "\n pos base b <anchor 0 0> mark @gone;\n", {"feature": "mark", "start": 1})
+m86("both ways", "@T = [a]; markClass a <anchor 0 0> @T;"); m86("a missing class inside", "markClass a <anchor 0 0> @T; markClass @gone <anchor 0 0> @T;"); m86("holds itself", "markClass @T <anchor 0 0> @T;"); m86("no anchor", "markClass a @T;"); m86("no class", "markClass a <anchor 0 0>;")
+x86("a mark class in a substitution", "markClass a <anchor 0 0> @T; markClass b <anchor 0 0> @T; sub @T by c;")
 s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN = 40, 1
 t86("86i long pages end early", {"feature": "smcp"}); t86("86i2 a long line cut", {"feature": "liga"}); t86("86i3 one rule at a time", {"glyph": "a"}, ("rule_count", "next_start")); t86("86i4 the last class", {"start": 5}, ("classes", "next_start"))
 s63._call_listener, s63._FEATURE_PAGE_CHARS, s63._FEATURE_NAMES_SHOWN = _keep86

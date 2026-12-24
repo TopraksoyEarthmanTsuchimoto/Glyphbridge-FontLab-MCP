@@ -4,6 +4,12 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.159 (2026-12-24; listener unchanged at v0.309): classes made by markClass
+
+- **A false statement corrected:** `get_opentype_features` called the classes of mark positioning "used but not defined in the code" when asked for a feature (66 classes for Arial's `mark`, 3725). They are defined, by `markClass` statements, which the reader passed over. It now reads them: their glyphs are counted, `class_name` answers for them (`mark_class`), the overview gives `mark_class_count`, and a glyph's `position_rules_not_listed` counts the rules that name it through one. A class that really is missing is still named, on every page.
+- `classes_used` comes with the first page of a feature only.
+- Tests: create_unicode 86j; 13 mutations caught, a copy without a fault passed. Run live 3728 as a script.
+
 ## Listener v0.309 / server v0.158 (2026-12-24): get_opentype_features
 
 - **New tool `get_opentype_features`** (46 tools), read only, for the whole font (no `master`): with nothing named an overview (features with their sizes, languagesystems, classes); `feature`: its code and the shared lookups it uses; `glyph`: every substitution that names it, also through classes and shared or called lookups, with the features and languages; `class_name`: its glyphs in order. Pages of 200, at most 500, and about 20,000 characters. Needs listener 0.309.

@@ -1,6 +1,6 @@
 # OpenType features and classes
 
-How FontLab gives the font's feature code, and how `get_opentype_features` reads it. Kerning in that code: [kerning.md](kerning.md) §11. The runs: [LIVE-TESTS.md](../LIVE-TESTS.md), OF 3688–3722.
+How FontLab gives the font's feature code, and how `get_opentype_features` reads it. Kerning in that code: [kerning.md](kerning.md) §11. The runs: [LIVE-TESTS.md](../LIVE-TESTS.md), OF 3688–3728.
 
 ## What FontLab gives
 
@@ -13,11 +13,12 @@ How FontLab gives the font's feature code, and how `get_opentype_features` reads
 - `flPackage.featuresContainer()` is documented to return a plain `flObject` (names only, 3698).
 - **For a finished font the code is FontLab's own rewriting of the font's tables, and one kind of rule loses its detail** (3716, 3717): a contextual rule that replaces several glyphs, a list among them, names one result where the file has one for each glyph of the list.
 
-## The tool (listener 0.309, server 0.158)
+## The tool (listener 0.309, server 0.158; mark classes since 0.159)
 
 - **The listener** (`GET /font/features?part=prefix`, `part=code&start=I`) gives the text of the font in front whole, in portions of at most 400,000 characters or 1 s, and nothing else. The calls: `keys()`, `has_key(tag)`, `get_feature(tag)`, `get_prefix()`.
 - **The server** reads the code statement by statement and answers four questions: the overview; one feature's code with the shared lookups it uses; the substitutions that name a glyph; a class's glyphs. The agent gets FontLab's own statements, in pages of 200 (at most 500) and about 20,000 characters.
 - **Classes come from the code alone,** the panel's OpenType classes included, so FontLab's class list is not needed.
+- **Mark classes** are made by `markClass` statements, each adding glyphs, and not by `@name = [...]`. Server 0.158 passed them over and called them undefined (3725); since 0.159 they are read. In Arial (70 names) and Calibri (139) every one holds the same glyphs as a mark class of the font file. Three classes of each file are missing from the code, because no feature uses their lookups.
 - **A lookup is followed to its features,** also when only a contextual rule calls it (`only_in_context`). Script and language are given as the code writes them.
 - **Never "none" when something could not be followed:** an undefined class or lookup, one defined twice, an included file, a variation block and code that does not close are named in `not_determined`.
 - **Left out:** position rules (kerning, marks) are counted, not listed; what an app switches on and what FontLab exports are not read.

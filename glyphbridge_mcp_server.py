@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.158)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.159)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.158"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.159"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -1855,6 +1855,7 @@ class _FeatureCode:
         self.glyphs = frozenset(glyphs)
         self.lookups: dict = {}         # name -> {"rules", "calls", "text", "home", "count"}
         self.classes: dict = {}         # name -> [(home, tokens), ...]
+        self.marks: dict = {}           # v0.159: the same for markClass statements, each of which adds glyphs to its class
         self.entries: dict = {}         # tag -> [(lookup name, where), ...] in the order of the code
         self.rules: list = []           # every substitution and position rule
         self.gathers: dict = {}         # tag -> the features named inside it (aalt)
@@ -1984,6 +1985,12 @@ class _FeatureCode:
             self.languages.append(f"{words[1]}/{words[2]}")
         elif word[0] == "@" and words[1:2] == ["="]:
             self.classes.setdefault(word[1:], []).append((tag, words[2:]))
+        elif word == "markClass":
+            glyphs = words[1:words.index("<")] if "<" in words else []
+            if glyphs and words[-1][0] == "@":
+                self.marks.setdefault(words[-1][1:], []).append((tag, glyphs))
+            else:
+                self._problem(f"a markClass statement in {self._home(tag)} could not be read: {' '.join(words)[:60]}")
         elif word == "lookup" and len(words) == 2:
             if tag is not None and lookup is None:
                 self.entries[tag].append((words[1], self._where(place)))
@@ -2005,14 +2012,19 @@ class _FeatureCode:
 
     # ---- classes
     def members(self, name: str, inside: tuple = ()) -> list | None:
-        """The glyphs of a class in order, repeats kept; None when it cannot be told (undefined, two different definitions, a loop)."""
+        """The glyphs of a class in order, repeats kept; None when it cannot be told (undefined, two different definitions, a loop).
+        A mark class holds the glyphs of all its markClass statements, each once."""
         if name in self._resolved:
             return self._resolved[name]
-        defined = self.classes.get(name, [])
-        lists = [self._glyph_list(words, inside + (name,)) for _home, words in defined] if name not in inside else []
-        result = lists[0] if lists and all(x == lists[0] for x in lists) else None
+        defined, marks = self.classes.get(name, []), self.marks.get(name, [])
+        lists = [self._glyph_list(words, inside + (name,)) for _home, words in defined + marks] if name not in inside else []
+        if marks and not defined:
+            result = None if not lists or None in lists else list(dict.fromkeys(g for x in lists for g in x))
+        else:
+            result = lists[0] if lists and not marks and all(x == lists[0] for x in lists) else None
         if result is None and name not in inside:
-            self._problem(f"the class @{name} is " + ("used but not defined in the code" if not defined else
+            self._problem(f"the class @{name} is " + ("used but not defined in the code" if not defined and not marks else
+                                                      "defined both as a class and by markClass" if defined and marks else
                                                       "defined more than once, differently" if len(defined) > 1 else "not readable"))
         if not inside:
             self._resolved[name] = result
@@ -2244,6 +2256,8 @@ def read_opentype_features(feature: Any = None, glyph: Any = None, class_name: A
         inner = len(code.classes) - len(own)
         if inner:
             out["classes_defined_inside_a_feature"] = inner
+        if code.marks:
+            out["mark_class_count"] = len(code.marks)
         if not tags and not shared and not own:
             out["empty_note"] = "This font has no OpenType features, shared lookups or classes yet."
     if code.problems:
@@ -2270,10 +2284,11 @@ def _one_feature(code: _FeatureCode, texts: dict, tags: list, tag: str, first: i
     used = list(dict.fromkeys(t[0][1:] for text in words for t in _fea_tokens(text) if t[0][0] == "@"))
     out = {"feature": tag, "line_count": len(lines), "parts": parts}
     _feature_page(out, [ln if len(ln) <= _FEATURE_PAGE_CHARS else ln[:_FEATURE_PAGE_CHARS] + " ...[cut]" for ln in lines], first, size, "lines")
-    counts = [[n, None if m is None else len(m)] for n, m in ((n, code.members(n)) for n in used)]
-    out["classes_used"] = counts[:_FEATURE_NAMES_SHOWN]
-    if len(counts) > _FEATURE_NAMES_SHOWN:
-        out["classes_used_count"] = len(counts)
+    counts = [[n, None if m is None else len(m)] for n, m in ((n, code.members(n)) for n in used)]      # every page: it finds the problems
+    if first == 0:                                          # v0.159: the list goes with the first page alone
+        out["classes_used"] = counts[:_FEATURE_NAMES_SHOWN]
+        if len(counts) > _FEATURE_NAMES_SHOWN:
+            out["classes_used_count"] = len(counts)
     if tag in code.gathers:
         out["gathers_features"] = code.gathers[tag]
     return out
@@ -2328,13 +2343,15 @@ def _glyph_rules(code: _FeatureCode, glyph: str, names: list, tags: list, first:
 
 
 def _one_class(code: _FeatureCode, name: str, first: int, size: int) -> dict:
-    if name not in code.classes:
-        near = [n for n in code.classes if n.lower() == name.lower()]
+    if name not in code.classes and name not in code.marks:
+        near = [n for n in {**code.classes, **code.marks} if n.lower() == name.lower()]
         raise ToolError(f"The feature code has no class '@{name}'" + (f"; it has {', '.join('@' + n for n in near)}" if near else "")
                         + ". A kerning group is not a class of the feature code: get_kerning_groups reads those. Nothing was changed.")
     found = code.members(name)
-    out: dict = {"class": name, "defined_in": list(dict.fromkeys(code._home(h) for h, _w in code.classes[name])),
+    out: dict = {"class": name, "defined_in": list(dict.fromkeys(code._home(h) for h, _w in code.classes.get(name, []) + code.marks.get(name, []))),
                  "glyph_count": None if found is None else len(found)}
+    if name in code.marks:
+        out["mark_class"] = True
     _feature_page(out, found or [], first, size, "glyphs", lambda g: len(g) + 3)
     return out
 
@@ -9292,10 +9309,11 @@ def get_opentype_features(feature: str | None = None, glyph: str | None = None, 
 
     With no parameter: an overview. features (tag, lines, characters), languagesystems, and the classes with their number of glyphs.
     Otherwise give ONE of:
-      feature     a tag such as "liga": its code as FontLab writes it, then the shared lookups it uses (parts says where each begins)
+      feature     a tag such as "liga": its code as FontLab writes it, then the shared lookups it uses (parts says where each begins;
+              classes_used comes with the first page)
       glyph       a glyph name: every substitution that names it, also through a class or a shared lookup. The way to answer "how do I
                   get a.alt?" and "what happens to a?"
-      class_name  a class of the feature code, with or without @: its glyphs in order. Kerning groups: get_kerning_groups
+      class_name  a class of the feature code, with or without @: its glyphs in order (mark_class: made by markClass statements). Kerning groups: get_kerning_groups
     start and limit page the lines, rules, glyphs or classes (200 when limit is left out, at most 500; a page also ends after about 20,000
     characters): when next_start is not null there are more; call again with start=next_start only if the task needs them.
     For a glyph, each rule has as: input (it is replaced: gives says by what), output (made_from says from what), context (it only has to
