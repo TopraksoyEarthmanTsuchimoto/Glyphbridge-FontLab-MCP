@@ -5418,3 +5418,46 @@ _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": "0.304"}, {})
 _O.replies[("GET", "/glyph/table")] = ({"open": True, "glyph_count": 1, "start": 0, "columns": _C84, "rows": [_R84[2]], "next_start": None, "master_requested": "Bold", "current_master": "Regular"}, {})
 _r84 = s63.get_glyph_table(master="Bold"); print("84l master named ->", _r84["rows"], "| master", _r84.get("master"), "| sent", _O.reqs, "| left over", s63._TARGET["name"])
 print("84m description under 4096:", len(s63.get_glyph_table.__doc__) < 4096, "| every kind named:", all(k in s63.get_glyph_table.__doc__ for k in s63._TABLE_KINDS), "| placeholder left:", "MASTER_SHORT" in s63.get_glyph_table.__doc__)
+# ---- v0.156: get_anchors_and_guides (listener 0.305)
+print("\n==== 85. server 0.156: get_anchors_and_guides ====")
+_C85 = list(s63._ANCHOR_COLUMNS)
+_top = lambda x, y, ex="", ey="": ["top", x, y, ex, ey]
+_R85 = [[".notdef", "no layer", None, None, None, None], ["space", "empty", [], [], [], None], ["A", "outline", [], [_top(660.0, 1556.0), ["bottom", 670.25004, -120.0, "", ""]], [["", 100.0, 0.0, -1.5707963267948966, None], ["slant", 0.0, 10.0, 1.361625060050236, "h/2"]], None],
+        ["I", "outline", [], [_top(290.0, 1556.0, "w/2")], [], None], ["Aacute", "outline", ["A", "acute"], [], [], None], ["Itop", "outline", [], [["Top", 1.0, 2.0, "", ""], _top(3.0, 4.0), _top(5.0, 6.0)], [], None],
+        ["bad", "unreadable", None, None, None, "layer: boom"], ["half", "outline", [], None, [["", 1.0, 2.0, 0.0, None]], "anchors: boom"], ["last", "outline", [], [], [], None]]
+def _call85(path):
+    if path == "/version": return {"version": _L84["version"]}
+    assert path.startswith("/glyph/anchors?start="), path
+    at = int(path.split("start=")[1]); _L84["asked"].append(at); s63._FONT_CALLS.append(("F", "k", 1)); s63._MASTER_CALLS.append({"master": "Regular", "count": 1})
+    rows = _L84["rows"][at:at + 4]; end = at + len(rows)
+    return {"open": True, "glyph_count": len(_L84["rows"]), "start": at, "columns": _C85, "rows": rows, "next_start": end if end < len(_L84["rows"]) else None}
+_keep85 = (s63._call_listener, s63._TABLE_SECONDS, s63._ANCHOR_NAMES_SHOWN, s63._GUIDE_GLYPHS_SHOWN); s63._call_listener = _call85
+def t85(tag, a=(), rows=None, version="0.305"):
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); _L84.clear(); _L84.update(version=version, asked=[], rows=_R85 if rows is None else rows)
+    try: r = s63.read_anchors_and_guides(*a)
+    except ToolError as e: r = "refused: " + str(e)
+    if isinstance(r, dict) and r.get("font_guides_note") == "Guides that belong to the whole font are not read by this tool.": r.pop("font_guides_note")
+    print(tag, "->", r, "| asked", _L84["asked"])
+t85("85a the overview"); t85("85b names", (["A", "Aacute", ".notdef", "zz"],)); t85("85b2 a name that cannot be read", (["bad", "I"],))
+t85("85c an anchor", (None, "top")); t85("85c2 its spelling counts", (None, "Top")); t85("85c3 names and an anchor", (["A", "Aacute"], "top")); t85("85c4 none has it", (None, "ogonek"))
+t85("85d a page", (None, "top", 1, 1)); t85("85d2 the last page", (None, "top", 2, 1))
+for _t, _a in (("names empty", ([],)), ("276 names", (["a"] * 276,)), ("anchor empty", (None, " ")), ("anchor a list", (None, ["top"])), ("a page of the overview", (None, None, 0)), ("limit of the overview", (None, None, None, 5)),
+               ("limit 0", (None, "top", 0, 0)), ("limit 501", (None, "top", 0, 501)), ("start -1", (None, "top", -1))):
+    t85("85e " + _t, _a)
+t85("85f an old listener", version="0.304")
+_R85m = [["g%d" % i, "outline", [], [_top(1.0, 2.0)], [], None] for i in range(300)]; _N85 = [r[0] for r in _R85m]
+def p85(tag, *a):
+    _L84.clear(); _L84.update(version="0.305", asked=[], rows=_R85m); r = s63.read_anchors_and_guides(*a)
+    print(tag, "->", {k: r[k] for k in ("matched", "rows_given", "next_start")}, "| last", r["rows"][-1][0])
+p85("85m 275 names on one page", _N85[:275]); p85("85m2 with an anchor", _N85[:275], "top"); p85("85m3 a limit counts", _N85[:275], None, None, 50); p85("85m4 few names", _N85[:3]); p85("85m5 an anchor alone", None, "top")
+for _t, _r in (("no reason for a missing list", ["a", "outline", [], None, [], None]), ("no reason for missing components", ["a", "outline", None, [], [], None]), ("a short anchor", ["a", "outline", [], [["top", 1.0, 2.0]], [], None]), ("a position as text", ["a", "outline", [], [["top", "1", 2.0, "", ""]], [], None]),
+               ("infinity", ["a", "outline", [], [["top", float("inf"), 2.0, "", ""]], [], None]), ("an angle missing", ["a", "outline", [], [], [["", 1.0, 2.0, None, None]], None]), ("no layer with anchors", ["a", "no layer", None, [], None, None]), ("unreadable, no reason", ["a", "unreadable", [], [], [], None])):
+    t85("85g malformed, " + _t, rows=[_r])
+s63._ANCHOR_NAMES_SHOWN, s63._GUIDE_GLYPHS_SHOWN = 1, 1; t85("85h long lists cut, the counts kept")
+s63._TABLE_SECONDS = -1.0; t85("85i out of time", (["A", "last"],))
+s63._call_listener, s63._TABLE_SECONDS, s63._ANCHOR_NAMES_SHOWN, s63._GUIDE_GLYPHS_SHOWN = _keep85
+s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": "0.305"}, {})
+_O.replies[("GET", "/glyph/anchors")] = ({"open": True, "glyph_count": 1, "start": 0, "columns": _C85, "rows": [_R85[3]], "next_start": None}, {})
+_r85 = s63.get_anchors_and_guides(glyphs=["I"], master="Bold"); print("85j master named ->", _r85["rows"], "| sent", _O.reqs[-1], "| note there:", "font_guides_note" in _r85)
+_d85 = s63.get_anchors_and_guides.__doc__; print("85l angles as the panel's:", [(d, s63._guide_view(["", 0.0, 0.0, math.radians(d), None])[3]) for d in (90, -90, 0, 180, 78.015, 110.02, 270, 45, 0.02, 179.98)])
+print("85k description under 4096:", len(_d85) < 4096, "| placeholder left:", "MASTER_SHORT" in _d85, "| shared limits:", s63._TABLE_LIMIT_MAX, s63._ANCHOR_GLYPHS_MAX)

@@ -17353,6 +17353,99 @@ GT["fonts"] = 0; gl("3832 no font"); GT["fonts"] = 1
 print("3833 takes a master:", ("GET", "/glyph/table") in ns["_TARGET_ROUTES"], "| OUTPUT:", ns["_ACT_READS"]["/glyph/table"], "| refused on #instance by its path:", "/glyph/table".startswith("/glyph/"))
 gt_setup(("Regular", "Bold")); ns["_REQUEST_TARGET"].update(sent=True, master="Bold"); print("3834 I on Bold:", ns["_table_row"](GT["glyphs"][2], GTFont())); ns["_forget_request_target"]()
 print("3834b I on the current master:", ns["_table_row"](GT["glyphs"][2], GTFont()))
+# v0.305: GET /glyph/anchors, each glyph's own anchors and guides, over the same stand-ins
+class GTPoint:
+    def __init__(s, x, y): s._x, s._y = x, y
+    def x(s): return s._x
+    def y(s): return s._y
+class GTPin:       # flPinPoint and flGuideLine in one: what _pin_row reads
+    def __init__(s, name, x, y, ex="", ey="", angle=0.0, expression=None, bad=None):
+        s.name, s.point, s.centerPoint, s.vectorPoint = name, GTPoint(x, y), GTPoint(x, y), GTPoint(1.0, 0.0)
+        s.expressionX, s.expressionY, s.anchor, s.style, s.angle, s.snapFlags, s.expression, s.hasColor = ex, ey, True, "st", angle, 0, expression, False
+        if bad: setattr(s, bad, object())
+def gt_pin(glyph, anchors, guides, master="Regular"):
+    l = GT["layers"][glyph][master]; l.anchors = lambda: anchors; l.guidelines = lambda: guides
+def an(tag, q="", target=None):
+    GT["touched"].clear(); GT["lists"] = 0
+    st, d = mt_send("GET", "/glyph/anchors" + q, None, target)
+    print(tag, ":", st, {k: v for k, v in d.items() if k != "rows"})
+    for r in d.get("rows", []): print("     ", r)
+gt_setup()
+for _g in ("space", "Iacute", "mixed", "badcount"): gt_pin(_g, [], [])
+gt_pin("I", [GTPin("top", 285.0, 700.0), GTPin("bottom", 285.5, 0.0, ex="w/2")], [GTPin("", 100.0, 0.0, angle=-1.5707963267948966), GTPin("x", 0.0, 10.0, angle=1.36, expression="h")])
+gt_pin("brush", [GTPin("top", 1.0, 2.0, bad="expressionX")], [GTPin("", 5.0, 6.0, bad="hasColor")]); gt_pin("badsource", (), []); gt_pin(".notdef", [GTPin("a", float("inf"), 0.0)], [GTPin(None, 1.0, 1.0)])
+an("3835 every state"); print("      legacy reads:", GT["touched"])
+an("3835b from 9", "?start=9"); an("3835c text", "?start=x")
+gt_setup(("Regular", "Bold")); gt_pin("I", [GTPin("top", 1.0, 2.0)], []); gt_pin("I", [GTPin("top", 3.0, 4.0)], [], "Bold")
+ns["_REQUEST_TARGET"].update(sent=True, master="Bold"); print("3836 I on Bold:", ns["_anchor_row"](GT["glyphs"][2], GTFont())); ns["_forget_request_target"]()
+print("3836b I on the current master:", ns["_anchor_row"](GT["glyphs"][2], GTFont()), "| takes a master:", ("GET", "/glyph/anchors") in ns["_TARGET_ROUTES"], "| OUTPUT:", ns["_ACT_READS"]["/glyph/anchors"])
+GT["fonts"] = 0; an("3837 no font"); GT["fonts"] = 1
+# ================= v0.306: /debug/tryfontguides, the guides of the whole font, one read per request =================
+print("\n==== v0.306 /debug/tryfontguides: hasGuides or guidelines, gated ====")
+class FGPackage:        # the spy: any member but these four raises and is logged
+    def __getattribute__(s, a):
+        GT["pkg"].append(a)
+        if a in ("isNull", "hasGuides"): return lambda: {"isNull": False, "hasGuides": GT["has"]}[a]
+        if a == "guidelines":
+            if GT["guides"] == "raise": raise RuntimeError("guides boom")
+            return GT["guides"]
+        raise AssertionError("touched " + a)
+class FGOpaque:         # a native container: anything done with it raises
+    def __len__(s): raise AssertionError("len")
+    def __iter__(s): raise AssertionError("iter")
+    def __getitem__(s, i): raise AssertionError("[]")
+class FGWorkspace:
+    @staticmethod
+    def instance(): return FGWorkspace()
+    def packages(s): return [0] * GT.get("fonts", 1)
+    def currentPackage(s): return FGPackage()
+_fg_ws = [(m, getattr(m, "flWorkspace", None)) for m in _tf_mods]
+for m in _tf_mods: m.flWorkspace = FGWorkspace
+gt_setup(); GT.update(pkg=[], has=False, guides=[])
+def fg(tag, q):
+    GT["pkg"].clear(); GT["lists"] = 0
+    c, d = call("/debug/tryfontguides?" + q)
+    print(tag, ":", c, {k: v for k, v in d.items() if k not in ("rows", "seconds_call", "max_calls")}, "| seconds", type(d.get("seconds_call")) is float)
+    for r in d.get("rows", [])[:3]: print("     ", r)
+    print("      package reads", GT["pkg"], "| rows", len(d.get("rows", [])))
+fg("3838 no go", "stage=list"); fg("3838b stage", "stage=all&go=yes"); fg("3838c no stage", "go=yes")
+GT["fonts"] = 2; fg("3839 two fonts", "stage=list&go=yes"); GT["fonts"] = 0; fg("3839b no font", "stage=list&go=yes"); GT["fonts"] = 1
+fg("3840 has: no", "stage=has&go=yes"); GT["has"] = True; fg("3840b has: yes", "stage=has&go=yes"); GT["has"] = 1; fg("3840c has: a number", "stage=has&go=yes")
+fg("3841 none", "stage=list&go=yes")
+GT["guides"] = [GTPin("", 400.0, 0.0, angle=-1.5707963267948966), GTPin("x", 0.0, 10.0, angle=1.36, expression="h"), GTPin("bad", 1.0, 2.0, bad="angle")]
+fg("3842 three, one with an unreadable angle", "stage=list&go=yes")
+GT["guides"] = [GTPin("", float(i), 0.0) for i in range(51)]; fg("3843 51 guides, 50 rows", "stage=list&go=yes")
+GT["guides"] = FGOpaque(); fg("3844 a native container", "stage=list&go=yes"); GT["guides"] = (1,); fg("3844b a tuple", "stage=list&go=yes")
+GT["guides"] = "raise"; fg("3845 the read fails", "stage=list&go=yes")
+GT["guides"] = []; GT["grows"] = True; fg("3846 the glyph count changed", "stage=list&go=yes"); GT["grows"] = False
+ns["_TRYFONTGUIDES"]["calls"] = ns["_TRYFONTGUIDES_MAX"]; fg("3847 the cap", "stage=list&go=yes"); ns["_TRYFONTGUIDES"]["calls"] = 0
+# v0.307: stage=convert, one entry through flGuideLine(<flObject>)
+class FGEntry:          # flObject: a name, and nothing else may be touched
+    def __init__(s, name, guide): s.__dict__.update(name=name, _guide=guide)
+    def __getattr__(s, a): raise AssertionError("touched " + a)
+class flGuideLine(GTPin):
+    def __new__(cls, entry):
+        GT["made"].append(entry.name)
+        if entry._guide == "raise": raise RuntimeError("no guide")
+        return object.__new__(cls) if entry._guide != "other" else object()
+    def __init__(s, entry): GTPin.__init__(s, entry.name, *entry._guide[:2], angle=entry._guide[2]); s.isNull = lambda: GT["null"]
+_fg_gl = [(m, getattr(m, "flGuideLine", None)) for m in _tf_mods]
+for m in _tf_mods: m.flGuideLine = flGuideLine
+GT.update(made=[], null=False, guides=[FGEntry("baseline", (0.0, 0.0, 0.0)), FGEntry("", (400.0, 0.0, -1.5707963267948966)), FGEntry("r", "raise"), FGEntry("o", "other")])
+def fc(tag, q):
+    GT["made"].clear(); fg(tag, q); d = call("/debug/tryfontguides?stage=has")[1]
+    print("      made", GT["made"], "| calls", d["calls_so_far"])
+fc("3848 no index", "stage=convert&go=yes"); fc("3848b text", "stage=convert&index=x&go=yes"); fc("3848c list with an index", "stage=list&index=0&go=yes"); fc("3848d no go", "stage=convert&index=0")
+fc("3849 the first", "stage=convert&index=0&go=yes"); fc("3849b the second", "stage=convert&index=1&go=yes"); fc("3850 past the end", "stage=convert&index=4&go=yes")
+fc("3851 the constructor raises", "stage=convert&index=2&go=yes"); fc("3851b another type", "stage=convert&index=3&go=yes")
+GT["null"] = True; fc("3852 a null guide", "stage=convert&index=0&go=yes"); GT["null"] = None; fc("3852b isNull unknown", "stage=convert&index=0&go=yes")
+GT["guides"] = FGOpaque(); fc("3853 a native container", "stage=convert&index=0&go=yes"); ns["_TRYFONTGUIDES"]["calls"] = 0
+for m, v in _fg_gl:
+    if v is None: delattr(m, "flGuideLine")
+    else: m.flGuideLine = v
+for m, v in _fg_ws:
+    if v is None: delattr(m, "flWorkspace")
+    else: m.flWorkspace = v
 ns["_TRYGLYPHTABLE"]["calls"] = 0; ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
 for m, a, v in _gt_keep:
     if v is None:

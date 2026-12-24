@@ -4,6 +4,36 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.157 (2026-12-24; listener unchanged at v0.307): up to 275 names
+
+- `get_anchors_and_guides` takes up to 275 glyph names in one call, 200 before (the user's choice). Without `limit`, all the named glyphs come on one page.
+- Tests: create_unicode 85m; 3 mutations, all caught. Not run live.
+
+## Listener v0.307 (2026-12-24; server unchanged at v0.156): the probe tries the conversion
+
+Built and run after the user's "Try it". No tool changed.
+
+- **`/debug/tryfontguides?stage=convert&index=I&go=yes`**: entry I of `flPackage.guidelines` through ONE `flGuideLine(<flObject>)`, read only when it is an `flGuideLine` and `isNull` is false. At most 80 calls per listener run, 30 before.
+- Tests: listener 3848–3853; 8 mutations, all caught. Run live 3683–3684: every conversion failed.
+
+## Listener v0.306 (2026-12-24; server unchanged at v0.156): a research probe for font guides
+
+Built and run after the user's "Add probe and run". No tool changed.
+
+- **`/debug/tryfontguides?stage=has|list&go=yes`**, read only, one font open, at most 30 calls per listener run: ONE `flPackage.hasGuides()` or ONE read of `flPackage.guidelines`, looked into only when it is a real list, at most 50 entries shown. `allGuidelines` and `guidelinesHost` are never touched.
+- Tests: listener 3838–3847; 13 mutations, all caught. Run live 3676–3682.
+
+## Listener v0.305 / server v0.156 (2026-12-24): `get_anchors_and_guides`
+
+Built after the user's "Build stage 1", in autonomous mode.
+
+- **New tool `get_anchors_and_guides`** (45 tools, 33 take `master`), read only. With nothing named: every anchor name with its number of glyphs, and the glyphs with guides. `glyphs`: the anchors and guides of up to 200 glyphs, a composite with its component names. `anchor`: every glyph that has that anchor, with its position, in pages.
+- **Listener route `/glyph/anchors?start=I`**, in portions as `/glyph/table`; both share one reader now, on each side. The FontLab reads are those `add_component` has used since 0.283. A list that cannot be read is null with its reason, never empty.
+- **Angles as FontLab's guide panel shows them,** degrees from the vertical: the API gives radians from the horizontal (3663). The first draft passed them on as they came; corrected before the release was finished.
+- Not read: pins, and the guides of the whole font.
+- `get_glyph_table`: one word of an error text changed.
+- Tests: listener 3835–3837, create_unicode 85a–85l; 29 mutations, all caught. Run live as a script, 3663–3672, and through Claude Code, 3673–3675.
+
 ## Listener v0.304 / server v0.155 (2026-12-24): `get_glyph_table`, a table of the whole font
 
 Built after the user's "Build the table", in autonomous mode, on the research GT2 3642–3651.

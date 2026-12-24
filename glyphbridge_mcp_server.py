@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.155)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.157)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.155"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.157"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -164,6 +164,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.146 (listener 0.290)
                             # v0.147 (listener 0.292)
                             ("GET", "/glyph/table"),      # v0.155 (listener 0.304)
+                            ("GET", "/glyph/anchors"),      # v0.156 (listener 0.305)
                             ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
                             ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
                             ("POST", "/kerning/group/members")})
@@ -171,7 +172,7 @@ _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener who
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
-_TARGET_LATER = {"read_glyph_table": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
+_TARGET_LATER = {"read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
                  "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
@@ -1636,54 +1637,89 @@ _TABLE_NAMES_MAX = 500
 _TABLE_SECONDS = 30.0           # a call stops asking for more glyphs after this, well under the AI apps' 60 s
 
 
-def _table_rows(data: dict, start: int) -> list:
-    """The rows of one listener reply as dicts, or ToolError: a malformed row is never guessed at."""
-    rows, count, after = data.get("rows"), data.get("glyph_count"), data.get("next_start")
-    ok = (data.get("columns") == list(_TABLE_COLUMNS) and isinstance(rows, list) and type(count) is int and data.get("start") == start
-          and all(isinstance(r, list) and len(r) == len(_TABLE_COLUMNS) for r in rows)
-          and (start + len(rows) == count if after is None else after == start + len(rows) and rows != [] and after < count))
-    out = [dict(zip(_TABLE_COLUMNS, r)) for r in rows] if ok else []
-    if not ok or not all((r["state"] in _TABLE_STATES) and (isinstance(r["name"], str) or r["error"]) and
-                         (isinstance(r["unicodes"], list) or r["error"]) and (r["state"] != "unreadable" or r["error"]) for r in out):
-        raise ToolError("The listener's glyph table was malformed, so it was not trusted. Nothing was changed.")
-    return out
-
-
-def read_glyph_table(glyphs: Any = None, kind: Any = None, uses: Any = None, start: Any = None, limit: Any = None) -> dict:
-    """Every glyph's row from the listener, then the filters (all must fit), the totals of the whole font and one page."""
-    if glyphs is not None and (not isinstance(glyphs, list) or not glyphs or not all(isinstance(n, str) and n.strip() for n in glyphs)):
+def _clean_glyph_names(glyphs: Any, most: int) -> set | None:
+    """v0.156, shared by the two whole-font reads: the glyph names asked for, or None when none is named."""
+    if glyphs is None:
+        return None
+    if not isinstance(glyphs, list) or not glyphs or not all(isinstance(n, str) and n.strip() for n in glyphs):
         raise ToolError("glyphs must be a list of glyph names, such as [\"A\", \"Aacute\"]. Nothing was read.")
-    if glyphs is not None and len(glyphs) > _TABLE_NAMES_MAX:
-        raise ToolError(f"At most {_TABLE_NAMES_MAX} glyph names in one call ({len(glyphs)} given). Nothing was read.")
-    if kind is not None and (not isinstance(kind, str) or kind not in _TABLE_KINDS):
-        raise ToolError(f"kind must be one of {', '.join(_TABLE_KINDS)}. Nothing was read.")
-    if uses is not None and (not isinstance(uses, str) or not uses.strip()):
-        raise ToolError("uses must be the name of one glyph, such as \"acute\". Nothing was read.")
+    if len(glyphs) > most:
+        raise ToolError(f"At most {most} glyph names in one call ({len(glyphs)} given). Nothing was read.")
+    return {n.strip() for n in glyphs}
+
+
+def _clean_page(start: Any, limit: Any, least: int = 0) -> tuple:
     first = 0 if start is None else start
     size = _TABLE_LIMIT if limit is None else limit
     if type(first) is not int or first < 0:
         raise ToolError("start must be a whole number, 0 or more. Nothing was read.")
-    if type(size) is not int or not 0 <= size <= _TABLE_LIMIT_MAX:
-        raise ToolError(f"limit must be a whole number from 0 to {_TABLE_LIMIT_MAX} (0 gives the totals alone). Nothing was read.")
-    _require_listener(_TABLE_MIN_LISTENER, "get_glyph_table")
+    if type(size) is not int or not least <= size <= _TABLE_LIMIT_MAX:
+        raise ToolError(f"limit must be a whole number from {least} to {_TABLE_LIMIT_MAX}{' (0 gives the totals alone)' if least == 0 else ''}. "
+                        "Nothing was read.")
+    return first, size
 
+
+def _portion_rows(data: dict, start: int, columns: tuple, row_ok: Any, what: str) -> list:
+    """The rows of one listener reply as dicts, or ToolError: a malformed row is never guessed at."""
+    rows, count, after = data.get("rows"), data.get("glyph_count"), data.get("next_start")
+    ok = (data.get("columns") == list(columns) and isinstance(rows, list) and type(count) is int and data.get("start") == start
+          and all(isinstance(r, list) and len(r) == len(columns) for r in rows)
+          and (start + len(rows) == count if after is None else after == start + len(rows) and rows != [] and after < count))
+    out = [dict(zip(columns, r)) for r in rows] if ok else []
+    if not ok or not all(r["state"] in _TABLE_STATES and row_ok(r) for r in out):
+        raise ToolError(f"The listener's {what} was malformed, so it was not trusted. Nothing was changed.")
+    return out
+
+
+def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str) -> tuple:
+    """(rows, the font's glyph count, None or the index where reading stopped): every glyph's row, asked for portion by portion. Refuses to
+    combine portions of different fonts, glyph counts or masters."""
     rows: list = []
     t0, at, count = time.monotonic(), 0, None
     while at is not None and (not rows or time.monotonic() - t0 < _TABLE_SECONDS):
-        data = _call_listener(f"/glyph/table?start={at}")
+        data = _call_listener(f"{path}?start={at}")
         if not data.get("open"):
             raise ToolError(NO_FONT)
-        got = _table_rows(data, at)
+        got = _portion_rows(data, at, columns, row_ok, what)
         fonts = list(_FONT_CALLS)
         if (count not in (None, data["glyph_count"]) or any(not _same_font((n, k), (fonts[0][0], fonts[0][1])) for n, k, _c in fonts[1:])
                 or len({(c["master"], c["count"]) for c in _MASTER_CALLS}) > 1):
-            raise ToolError("The font in front, its number of glyphs or FontLab's current master changed while the table was being read, so "
+            raise ToolError(f"The font in front, its number of glyphs or FontLab's current master changed while the {what} was being read, so "
                             "the readings were not combined. Nothing was changed: repeat the call.")
         count = data["glyph_count"]
         rows += got
         at = data["next_start"]
+    return rows, count, at
 
-    names = None if glyphs is None else {n.strip() for n in glyphs}
+
+def _note_missing_and_incomplete(out: dict, rows: list, count: int, at: Any, names: set | None) -> None:
+    absent = [] if names is None else sorted(names - {r["name"] for r in rows})
+    if at is not None:
+        out["checked"] = len(rows)
+        out["incomplete_note"] = (f"Reading stopped after {_TABLE_SECONDS:g} s: only the first {len(rows)} of {count} glyphs were read. The totals "
+                                  "and matches cover those alone; tell the person, and do not call them totals of the whole font.")
+        if absent:
+            out["not_among_the_glyphs_read"] = absent
+    elif absent:
+        out["not_found"] = absent
+
+
+def _table_row_ok(r: dict) -> bool:
+    return bool((isinstance(r["name"], str) or r["error"]) and (isinstance(r["unicodes"], list) or r["error"])
+                and (r["state"] != "unreadable" or r["error"]))
+
+
+def read_glyph_table(glyphs: Any = None, kind: Any = None, uses: Any = None, start: Any = None, limit: Any = None) -> dict:
+    """Every glyph's row from the listener, then the filters (all must fit), the totals of the whole font and one page."""
+    names = _clean_glyph_names(glyphs, _TABLE_NAMES_MAX)
+    if kind is not None and (not isinstance(kind, str) or kind not in _TABLE_KINDS):
+        raise ToolError(f"kind must be one of {', '.join(_TABLE_KINDS)}. Nothing was read.")
+    if uses is not None and (not isinstance(uses, str) or not uses.strip()):
+        raise ToolError("uses must be the name of one glyph, such as \"acute\". Nothing was read.")
+    first, size = _clean_page(start, limit)
+    _require_listener(_TABLE_MIN_LISTENER, "get_glyph_table")
+    rows, count, at = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+
     source = None if uses is None else uses.strip()
     matched = [r for r in rows if (names is None or r["name"] in names) and (kind is None or _TABLE_KINDS[kind](r))
                and (source is None or source in (r["components"] or []))]
@@ -1700,18 +1736,94 @@ def read_glyph_table(glyphs: Any = None, kind: Any = None, uses: Any = None, sta
     unread = {str(r["name"]): r["error"] for r in page if r["error"]}
     if unread:
         out["unreadable"] = unread
-    known = {r["name"] for r in rows}
-    absent = [] if names is None else sorted(names - known)
-    if at is not None:
-        out["checked"] = len(rows)
-        out["incomplete_note"] = (f"Reading stopped after {_TABLE_SECONDS:g} s: only the first {len(rows)} of {count} glyphs were read. The totals "
-                                  "and matches cover those alone; tell the person, and do not call them totals of the whole font.")
-        if absent:
-            out["not_among_the_glyphs_read"] = absent
-    elif absent:
-        out["not_found"] = absent
-    if source is not None and at is None and source not in known:
+    _note_missing_and_incomplete(out, rows, count, at, names)
+    if source is not None and at is None and source not in {r["name"] for r in rows}:
         out["uses_note"] = f"The font has no glyph named '{source}'."
+    return out
+
+
+# v0.156 (listener 0.305): get_anchors_and_guides, over the same portions as get_glyph_table.
+_ANCHOR_MIN_LISTENER = (0, 305)
+_ANCHOR_COLUMNS = ("name", "state", "components", "anchors", "guides", "error")
+_ANCHOR_GLYPHS_MAX = 275      # the user's choice (v0.157; 200 before)
+_ANCHOR_NAMES_SHOWN = 200
+_GUIDE_GLYPHS_SHOWN = 50
+
+
+def _anchor_row_ok(r: dict) -> bool:
+    """A listener row that can be trusted: five values per anchor and guide, and a list that is missing says why."""
+    def full(rows: Any, numbers: int) -> bool:
+        return isinstance(rows, list) and all(
+            isinstance(v, list) and len(v) == 5 and isinstance(v[0], str)
+            and all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) for n in v[1:1 + numbers])
+            and all(e is None or isinstance(e, str) for e in v[1 + numbers:]) for v in rows)
+    if r["state"] == "no layer":
+        return isinstance(r["name"], str) and r["anchors"] is None and r["guides"] is None
+    return ((isinstance(r["name"], str) or bool(r["error"])) and (r["state"] != "unreadable" or bool(r["error"]))
+            and all(full(r[k], n) or (r[k] is None and bool(r["error"])) for k, n in (("anchors", 2), ("guides", 3)))
+            and (isinstance(r["components"], list) or bool(r["error"])))
+
+
+def _anchor_view(values: list, numbers: int) -> list:
+    """[name, numbers..., expressions...] without the expressions when there is none."""
+    head = [values[0]] + [_tidy_number(round(float(n), 3)) for n in values[1:1 + numbers]]
+    tail = [e or "" for e in values[1 + numbers:]]
+    return head + (tail if any(tail) else [])
+
+
+def _guide_view(values: list) -> list:
+    """A guide with its angle as FontLab's guide panel shows it: degrees from the vertical, positive leaning to the right, above -90 to 90
+    (0 = vertical, 90 = horizontal). FontLab's API gives radians from the horizontal (3663: 12, -20 and 90 typed read 78, 110 and 0 degrees)."""
+    angle = round((90.0 - math.degrees(values[3])) % 180.0, 1)
+    return _anchor_view(values[:3] + [angle - 180.0 if angle > 90.0 else angle] + values[4:], 3)
+
+
+def read_anchors_and_guides(glyphs: Any = None, anchor: Any = None, start: Any = None, limit: Any = None) -> dict:
+    """The overview of the font (nothing named), or one page of glyphs with their anchors and guides."""
+    names = _clean_glyph_names(glyphs, _ANCHOR_GLYPHS_MAX)
+    if anchor is not None and (not isinstance(anchor, str) or not anchor.strip()):
+        raise ToolError("anchor must be the name of one anchor, such as \"top\". Nothing was read.")
+    first, size = _clean_page(start, limit, 1)
+    if limit is None and names is not None:
+        size = max(size, len(names))        # v0.157: glyphs named fit on one page
+    if names is None and anchor is None and (start is not None or limit is not None):
+        raise ToolError("start and limit go with glyphs or anchor; without them the reply is an overview of the font. Nothing was read.")
+    _require_listener(_ANCHOR_MIN_LISTENER, "get_anchors_and_guides")
+    rows, count, at = _read_font_portions("/glyph/anchors", _ANCHOR_COLUMNS, _anchor_row_ok, "anchor list")
+
+    out: dict = {"glyph_count": count}
+    if names is None and anchor is None:
+        uses: dict = {}
+        for r in rows:
+            for n in {a[0] for a in r["anchors"] or []}:
+                uses[n] = uses.get(n, 0) + 1
+        guided = [r["name"] for r in rows if r["guides"]]
+        ranked = sorted(uses.items(), key=lambda kv: (-kv[1], kv[0]))
+        out.update(glyphs_with_anchors=sum(1 for r in rows if r["anchors"]), anchor_names=[[n, c] for n, c in ranked[:_ANCHOR_NAMES_SHOWN]],
+                   glyphs_with_guides=len(guided))
+        if len(ranked) > _ANCHOR_NAMES_SHOWN:
+            out["anchor_names_left_out"] = len(ranked) - _ANCHOR_NAMES_SHOWN
+        if guided:
+            out["guides_in"] = guided[:_GUIDE_GLYPHS_SHOWN]
+    else:
+        want = None if anchor is None else anchor.strip()
+        matched = [r for r in rows if (names is None or r["name"] in names) and (want is None or any(a[0] == want for a in r["anchors"] or []))]
+        shown = matched[first:first + size]
+        out.update(matched=len(matched), start=first, rows_given=len(shown),
+                   next_start=first + len(shown) if shown and first + len(shown) < len(matched) else None)
+        if want is None:
+            out["columns"] = ["name", "state", "anchors", "guides", "components"]
+            out["rows"] = [[r["name"], r["state"], None if r["anchors"] is None else [_anchor_view(a, 2) for a in r["anchors"]],
+                            None if r["guides"] is None else [_guide_view(g) for g in r["guides"]], r["components"]] for r in shown]
+        else:
+            out["columns"] = ["name", "anchors"]
+            out["rows"] = [[r["name"], [_anchor_view(a, 2) for a in r["anchors"] if a[0] == want]] for r in shown]
+    unread = {str(r["name"]): r["error"] for r in rows if r["error"] and (names is None or r["name"] in names)}
+    if unread:
+        out["unreadable_count"] = len(unread)
+        out["unreadable"] = dict(list(unread.items())[:_GUIDE_GLYPHS_SHOWN])
+    _note_missing_and_incomplete(out, rows, count, at, names)
+    out["font_guides_note"] = "Guides that belong to the whole font are not read by this tool."
     return out
 
 
@@ -8631,6 +8743,33 @@ def get_glyph_table(glyphs: list[str] | None = None, kind: str | None = None, us
     """
     _note_client(ctx)
     return _with_font_master(master, read_glyph_table, glyphs, kind, uses, start, limit)
+
+
+@_tool()
+def get_anchors_and_guides(glyphs: list[str] | None = None, anchor: str | None = None, start: int | None = None, limit: int | None = None,
+                           master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Read the anchors and guides of glyphs in the font open in FontLab 8. Reading changes nothing.
+
+    Anchors are named points that show where accents and other marks attach; guides are the person's own drawing aids.
+    With no parameter the reply is an overview of the whole font: anchor_names, each anchor name with the number of glyphs that have it
+    (a rare spelling beside a common one may be a slip: ask, do not assume), and glyphs_with_guides, the first 50 named in guides_in. For a
+    finished font (TTF, OTF) FontLab makes anchors from the mark positions stored in it and names them itself (seen with Arial:
+    "t.uni0302", "_t.uni0302" on the mark): such names say nothing about the designer's naming.
+      glyphs  up to 275 glyph names: their anchors and guides (names the font lacks come back in not_found)
+      anchor  one anchor name, exactly as spelled: every glyph that has it, with its position; guides are left out then
+    Both together: only those of the named glyphs that have the anchor. start and limit page the rows (when limit is left out: all glyphs named, else 200; at most 500):
+    when next_start is not null, more glyphs match; call again with start=next_start only if the task needs them.
+    Rows follow columns. An anchor is [name, x, y], a guide [name, x, y, angle] with x, y a point it runs through and angle as FontLab's guide
+    panel shows it: degrees from the vertical, 0 vertical, 90 horizontal, positive leaning right (tenths). Positions are in font units; when FontLab computes a position from an expression, the expression follows (for an anchor two texts, x and
+    y). [] means none. null means there is no layer (state "no layer") or it could not be read: unreadable then gives the reason.
+    Only the glyph's OWN anchors are listed. A composite's row names its components; their anchors are read from those glyphs. Pins and guides
+    of the whole font are not read. Whether an accent will sit right is not judged here. If incomplete_note is there, follow it.
+    Needs listener 0.305.
+
+    MASTER_SHORT
+    """
+    _note_client(ctx)
+    return _with_font_master(master, read_anchors_and_guides, glyphs, anchor, start, limit)
 
 
 @_tool()

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.304)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.307)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -234,6 +234,8 @@ Routes (GET unless marked POST):
     /glyph/sidebearings?name=X  modern lsb, rsb, advance and ink width
     /glyph/table?start=I        one compact row per glyph from the I-th on (codepoints, width, state, contours, components), at most
                                 1,000 rows or about 1 s per request; next_start says where to go on (v0.304)
+    /glyph/anchors?start=I      the same for each glyph's own anchors (name, x, y, expressions) and guides (name, x, y, angle,
+                                expression), with its state and component sources (v0.305)
     /glyph/unicode?name=X       raw primary codepoint (no standard checks here: the server does that)
     /glyph/nodes?name=X[&attrs=a,b][&calls=c,d]
                                 older bulk node read, superseded by /glyph/outline
@@ -390,6 +392,8 @@ Routes (GET unless marked POST):
     /debug/tryadvancewidth   names-only check, then one gated flGlyph.advanceWidth read (glyph names starting with "tri")
     /debug/tryglyphtable  stage=codepoints&which=primary|list or stage=columns[&master=M], names=a,b or start=I&count=N, go=yes: read-only
                           rows of many glyphs with the seconds they took, for a table of the whole font (v0.303)
+    /debug/tryfontguides  stage=has or stage=list, go=yes: read-only, ONE flPackage.hasGuides() or flPackage.guidelines (v0.306);
+                          stage=convert&index=I: entry I of guidelines through ONE flGuideLine(<flObject>) (v0.307)
     /debug/tryfindname    name=fn1...&go=yes: ONE flPackage.findName(name); the result's type and isNull, then name and
                           advanceWidth only when it is an flGlyph and isNull is false; the legacy glyph and
                           its bridge wrapper are read AFTER the call, as a control (v0.250). v0.265: reads=outline also reads
@@ -607,7 +611,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.304"
+VERSION = "0.307"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1017,7 +1021,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/component"),      # v0.288
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.290
                             # v0.292, run live 3498-3507
-                            ("GET", "/glyph/table"),      # v0.304
+                            ("GET", "/glyph/table"), ("GET", "/glyph/anchors"),      # v0.304, v0.305
                             ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
                             ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
                             ("POST", "/kerning/group/members")})
@@ -20127,7 +20131,53 @@ def _table_row(glyph, font):
 
 
 def get_glyph_table(start):
-    """{"open", "glyph_count", "start", "columns", "rows", "next_start"} (next_start None at the end of the font). READ ONLY."""
+    """The rows of /glyph/table from start= on, as _font_portion gives them. READ ONLY."""
+    return _font_portion(start, _TABLE_COLUMNS, _table_row)
+
+
+# GET /glyph/anchors (v0.305, the tool get_anchors_and_guides): each glyph's own anchors and guides on the layer of the master in use, in the
+# font's order, in portions as /glyph/table. The FontLab reads are those of _pin_row and _gt_columns (3397-3434, 3652-3661). Font-wide
+# guides are not on a layer (3397) and are not read. A list that cannot be read in full is None and named in the row's error, never [].
+_ANCHOR_COLUMNS = ("name", "state", "components", "anchors", "guides", "error")
+_ANCHOR_FIELDS = {"anchors": ("name", "x", "y", "expressionX", "expressionY"), "guidelines": ("name", "center_x", "center_y", "angle", "expression")}
+
+
+def _anchor_list(layer, key):
+    """([one list of values per anchor or guide, in the order of _ANCHOR_FIELDS], None) or (None, reason). Read only. Never raises."""
+    items, err = _tl_call(lambda: _pin_list(layer, key))
+    if err is not None:
+        return None, f"{key}: {err}"
+    out = []
+    for i, obj in enumerate(items):
+        row = _pin_row(key, obj)
+        values = [row[f] for f in _ANCHOR_FIELDS[key]]
+        bad = next((f"{f} {v}" for f, v in zip(_ANCHOR_FIELDS[key], values) if (isinstance(v, str) and v.startswith("<error"))
+                    or (isinstance(v, float) and not abs(v) < 1e9)), None)      # an infinite or absurd position too
+        if bad is not None:
+            return None, f"{key} {i}: {bad}"
+        out.append(values)
+    return out, None
+
+
+def _anchor_row(glyph, font):
+    """One row, in the order of _ANCHOR_COLUMNS. Read only. Never raises."""
+    name, err = _tl_call(lambda: str(glyph.name))
+    if err is not None:
+        return [None, "unreadable", None, None, None, f"name: {err}"]
+    cols = _gt_columns(glyph, font, None)
+    if cols["state"] == "no layer":
+        return [name, "no layer", None, None, None, None]
+    layer, err = _tl_call(lambda: _glyph_layer(_modern_wrapper(glyph, font)[0]))
+    if err is not None or layer is None:
+        return [name, "unreadable", None, None, None, cols.get("error") or f"layer: {err or 'none'}"]
+    anchors, why_a = _anchor_list(layer, "anchors")
+    guides, why_g = _anchor_list(layer, "guidelines")
+    return [name, cols["state"], cols.get("components"), anchors, guides, "; ".join(e for e in (cols.get("error"), why_a, why_g) if e) or None]
+
+
+def _font_portion(start, columns, row):
+    """v0.305, one portion of a whole-font read, shared by /glyph/table and /glyph/anchors: {"open", "glyph_count", "start", "columns",
+    "rows", "next_start"} (next_start None at the end of the font). READ ONLY."""
     import time as _time
     font = _open_font()
     if font is None:
@@ -20135,9 +20185,9 @@ def get_glyph_table(start):
     glyphs = list(font.glyphs)
     rows, i, t0 = [], start, _time.perf_counter()
     while i < len(glyphs) and len(rows) < _TABLE_ROWS and (not rows or _time.perf_counter() - t0 < _TABLE_SECONDS):
-        rows.append(_table_row(glyphs[i], font))
+        rows.append(row(glyphs[i], font))
         i += 1
-    return {"open": True, "glyph_count": len(glyphs), "start": start, "columns": list(_TABLE_COLUMNS), "rows": rows,
+    return {"open": True, "glyph_count": len(glyphs), "start": start, "columns": list(columns), "rows": rows,
             "next_start": i if i < len(glyphs) else None}
 
 
@@ -20275,6 +20325,85 @@ def debug_try_glyph_table(stage, which, names, start, count, master, go):
     after, err = _tl_call(lambda: len(font.glyphs))
     result.update(rows=rows, rows_read=len(rows), stopped_before_index=next_start, glyph_count_after=after if err is None else None,
                   side_effect_detected=None if err is not None else after != total)
+    return result
+
+
+# /debug/tryfontguides (v0.306) - RESEARCH, READ ONLY, gated by go=yes: can the guides that belong to the whole font be read, and are they
+# the font's or each master's? stage=has makes ONE flPackage.hasGuides(); stage=list reads flPackage.guidelines ONCE (documented
+# "list(flGuideLine)", 3662) and looks into it only when it is a real Python list; each entry through _pin_row, as a layer's own guides
+# (3397-3434, 3663-3672). The entries are flObject without a position (3676), so stage=convert&index=I (v0.307) makes ONE
+# flGuideLine(<entry I>), a documented constructor, and reads it only when it is an flGuideLine and isNull is false. allGuidelines (a QList) and guidelinesHost are never touched: native containers. One font open.
+_TRYFONTGUIDES_MAX = 80
+_TRYFONTGUIDES = {"calls": 0}
+_TRYFONTGUIDES_ROWS = 50
+
+
+def _font_guide_converted(mod, entries, index):
+    """Entry `index` through ONE flGuideLine(<flObject>): {"count", "index", "entry_name", "is_null", "row"} or an error. Never raises."""
+    out = {"count": len(entries), "index": index}
+    if index >= len(entries):
+        return dict(out, error=f"the list has {len(entries)} entries")
+    out["entry_name"], err = _tl_call(lambda: str(_call0(entries[index], "name")))
+    if err is not None:
+        return dict(out, error=f"name: {err}")
+    out["convert_call"] = "flGuideLine(<flObject>)"
+    guide, err = _tl_call(lambda: mod.flGuideLine(entries[index]))
+    if err is not None or type(guide).__name__ != "flGuideLine":
+        return dict(out, error=f"flGuideLine: {err or 'gave ' + type(guide).__name__}")
+    null, err = _tl_call(lambda: _call0(guide, "isNull"))
+    if err is not None or null is not False:
+        return dict(out, is_null=null, error=f"isNull: {err or null}; the guide was not read")
+    return dict(out, is_null=False, row=_pin_row("guidelines", guide))
+
+
+def debug_try_font_guides(stage, go, index=None):
+    """Research for the guides of the whole font: one flPackage call per request, with the seconds it took. READ ONLY."""
+    import sys as _sys
+    import time as _time
+
+    result = {"stage": stage, "calls_so_far": _TRYFONTGUIDES["calls"], "max_calls": _TRYFONTGUIDES_MAX}
+    if stage not in ("has", "list", "convert"):
+        return dict(result, refused=True, error="stage must be has, list or convert")
+    if (stage == "convert") != (type(index) is int and index >= 0):
+        return dict(result, refused=True, error="stage=convert needs index=0 or more; the other stages take no index")
+    if go != "yes":
+        return dict(result, refused=True, error="this probe reads a member of the font that has not been read before; add &go=yes to run it")
+    font = _open_font()
+    if font is None:
+        return dict(result, refused=True, open=False, error="no font open")
+    mod = _sys.modules.get("fontlab") or fl
+    _ws, pkg, why = _trysync_target(mod)
+    if why is not None:
+        return dict(result, refused=True, open=True, error=why)
+    if _TRYFONTGUIDES["calls"] >= _TRYFONTGUIDES_MAX:
+        return dict(result, refused=True, open=True, error="per-listener-run call limit reached")
+    before, err = _tl_call(lambda: len(font.glyphs))
+    if err is not None:
+        return dict(result, open=True, error=f"font.glyphs: {err}")
+    _TRYFONTGUIDES["calls"] += 1            # counted before the call
+    attr = "hasGuides" if stage == "has" else "guidelines"
+    result.update(open=True, calls_so_far=_TRYFONTGUIDES["calls"], call=f"flPackage.{attr}", glyph_count_before=before)
+    t0 = _time.perf_counter()
+    value, err = _pkg_get(pkg, attr)
+    result["seconds_call"] = round(_time.perf_counter() - t0, 4)
+    if err is not None:
+        result["error"] = err
+    else:
+        result["value_type"] = type(value).__name__
+        if stage == "has":
+            if type(value) is bool:
+                result["has_guides"] = value
+            else:
+                result["error"] = "hasGuides did not answer True or False"
+        elif type(value) is not list:
+            result["error"] = "guidelines is not a plain list; it was not looked into"
+        elif stage == "convert":
+            result.update(_font_guide_converted(mod, value, index))
+        else:
+            result.update(count=len(value), entry_types=sorted({type(o).__name__ for o in value}),
+                          rows=[_pin_row("guidelines", o) for o in value[:_TRYFONTGUIDES_ROWS]])
+    after, err = _tl_call(lambda: len(font.glyphs))
+    result.update(glyph_count_after=after, side_effect_detected=None if err is not None else after != before)
     return result
 
 
@@ -25326,6 +25455,13 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/debug/tryfontguides":      # v0.306: the guides of the whole font (research, read only, gated)
+            try:
+                stage, go, index = ((query.get(k) or [""])[0].strip() for k in ("stage", "go", "index"))
+                return _build_response(200, debug_try_font_guides(stage, go, None if not index else int(index) if index.isdigit() else -1))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/debug/trydialogtimeout":     # v0.201: a dialog that closes itself (research, UI only, gated)
             try:
                 return _build_response(200, debug_try_dialog_timeout((query.get("how") or [""])[0], (query.get("seconds") or [""])[0],
@@ -25717,12 +25853,13 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": str(exc)})
 
-        if path == "/glyph/table":      # v0.304
+        if path in ("/glyph/table", "/glyph/anchors"):      # v0.304, v0.305
             raw = (query.get("start") or ["0"])[0].strip()
             if not (raw.isascii() and raw.isdigit()):
                 return _build_response(400, {"error": '"start" must be a whole number, 0 or more'})
             try:
-                return _build_response(200, get_glyph_table(int(raw)))
+                return _build_response(200, get_glyph_table(int(raw)) if path == "/glyph/table" else
+                                       _font_portion(int(raw), _ANCHOR_COLUMNS, _anchor_row))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -26394,7 +26531,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
-_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/nodes": "nodes", "/glyph/width": "width",
+_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",

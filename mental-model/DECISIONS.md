@@ -212,10 +212,18 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: reading anchors and guides (listener 0.305 / server 0.156; AN4 3662–3675)
+
+- **A tool of its own, `get_anchors_and_guides`, in two stages: the glyphs' own first, the guides of the whole font later, after research.** The user's approval. *Reason:* the first needs no new FontLab call; `get_glyph_outline` is long enough without them.
+- **A guide's angle as FontLab's panel shows it**, not as the API gives it (the person sees the panel). The agent's choice, approved by the user on 2026-12-24.
+- **At most 275 glyph names in one call** (the user, 2026-12-24; the agent had chosen 200), all on one page (agent's choice, not yet reviewed).
+- **Pins left out for now, and the description says so; to be done later** (the user, 2026-12-24): [ROADMAP.md](ROADMAP.md), P1 item 8.
+- **Font guides stay unread; stage 2 is parked** (the user, 2026-12-24, after AN5 3676–3684). *Reason:* FontLab 8.9.5 gives their names but not their positions. `get_anchors_and_guides` stays as it is.
+
 ### 2026-12-24: a table of the whole font (listener 0.304 / server 0.155; GT2 3642–3658)
 
 - **A new tool, `get_glyph_table`, with totals, filters and pages; `list_glyphs` stays a plain list of names.** The user's approval of the design. *Reason:* an agent could not learn which glyphs are empty, have no codepoint or use a component without reading them one by one.
-- **Agent's choices, autonomous mode, not yet reviewed:** three kinds more than designed (`no_layer`, `power_brush`, `unreadable`) and `limit=0` for the totals alone; the listener reads every glyph in each call, so that the totals always cover the font (0.5 s for Arial); no approval question for a large read, since a page holds at most 500 rows.
+- **Agent's choices, approved by the user on 2026-12-24:** three kinds more than designed (`no_layer`, `power_brush`, `unreadable`) and `limit=0` for the totals alone; the listener reads every glyph in each call, so that the totals always cover the font (0.5 s for Arial); no approval question for a large read, since a page holds at most 500 rows.
 
 ### 2026-12-23: a glyph whose accent sticks out can be `verified` (server 0.153; OV 3614–3626)
 
