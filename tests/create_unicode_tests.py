@@ -5368,3 +5368,53 @@ c74("82o a group with a master too", "rename_kerning_group", ("gS", "gS2"), _GRN
 c74("82p not read back", "rename_kerning_group", ("gS", "gS2"), _GRN, dict(_go74("renamed"), renamed=False, masters_verified=False, changed="unknown", stopped_at="Regular", not_reached=["Bold", "Light"], reason="not read back", per_master={"Regular": {"changed": "unknown"}}, before={"Regular": "left: a"}), all_masters=True)
 print("83 the six tools:", all("all_masters (optional)" in getattr(srv, t).__doc__ for t in srv._ALL_MORE_TOOLS), "| under 4096:", all(len(getattr(srv, t).__doc__) < 4096 for t in srv._ALL_MORE_TOOLS))
 _O63.open = _open66
+# ---- v0.155: get_glyph_table (listener 0.304): filters, totals and pages over the listener's rows
+print("\n==== 84. server 0.155: get_glyph_table ====")
+_C84 = list(s63._TABLE_COLUMNS)
+_R84 = [[".notdef", [], None, "no layer", None, None, None, None, None], ["space", [32, 160], 569.0, "empty", 0, 0, [], False, None],
+        ["I", [73], 569.0, "outline", 1, 0, [], False, None], ["acute", [180], 682.5, "outline", 1, 0, [], False, None],
+        ["Iacute", [205], 569.0, "outline", 0, 2, ["I", "acute"], False, None], ["I.alt", [], 500.0, "outline", 1, 0, [], True, None],
+        ["bad", None, None, "unreadable", None, None, None, None, "unicodes: boom; shapes: boom"], ["codes", None, 10.0, "outline", 1, 0, [], False, "unicodes: boom"],
+        ["aacute", [0x1F600], 600.0, "outline", 0, 3, ["a", "acute"], False, None]]
+_L84 = {}
+def _call84(path):
+    if path == "/version": return {"version": _L84["version"]}
+    at = int(path.split("start=")[1]); _L84["asked"].append(at); n = len(_L84["asked"])
+    s63._FONT_CALLS.append(_L84["fonts"][min(n, len(_L84["fonts"])) - 1]); s63._MASTER_CALLS.append({"master": _L84["masters"][min(n, len(_L84["masters"])) - 1], "count": 2})
+    if _L84.get("closed"): return {"open": False}
+    rows = _R84[at:at + _L84["size"]]; end = at + len(rows)
+    return dict({"open": True, "glyph_count": 9 + (n - 1 if _L84.get("grows") else 0), "start": at, "columns": _C84, "rows": rows, "next_start": end if end < 9 else None}, **(_L84.get("extra") or {}))
+_keep84 = (s63._call_listener, s63._TABLE_SECONDS)
+s63._call_listener = _call84
+def t84(tag, a=(), keep=None, **set_):
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+    _L84.clear(); _L84.update({"version": "0.304", "asked": [], "size": 4, "fonts": [("F", "k", 1)], "masters": ["Regular"]}, **set_)
+    try: r = s63.read_glyph_table(*a)
+    except ToolError as e: r = "refused: " + str(e)
+    if keep and isinstance(r, dict): r = {k: r.get(k) for k in keep if k in r}
+    print(tag, "->", r, "| asked", _L84["asked"])
+_n84 = lambda *a: [r for r in a]
+_K84 = ("matched", "rows_given", "next_start", "rows", "not_found", "uses_note")
+t84("84a everything, three portions")
+for _k in s63._TABLE_KINDS: t84("84b kind " + _k, (None, _k), ("matched", "rows", "totals"))
+t84("84c uses acute", (None, None, "acute"), _K84); t84("84c2 uses a glyph the font lacks", (None, None, "nope"), _K84)
+t84("84c3 uses and kind", (None, "no_unicode", "acute"), _K84)
+t84("84d names", (["I", " Iacute ", "I", "zz"],), _K84); t84("84d2 names and kind", (["I", "Iacute"], "composite"), _K84)
+t84("84e a page", (None, None, None, 2, 3), _K84); t84("84e2 the last page", (None, None, None, 6, 3), _K84); t84("84e3 past the end", (None, None, None, 50), _K84)
+t84("84e4 totals alone", (None, None, None, None, 0), ("totals", "matched", "rows", "rows_given", "next_start"))
+for _t, _a in (("names empty", ([],)), ("names text", ("I",)), ("a name not text", ([5],)), ("501 names", (["a"] * 501,)), ("kind", (None, "nope")), ("kind a list", (None, ["empty"])), ("uses empty", (None, None, " ")),
+               ("start -1", (None, None, None, -1)), ("start true", (None, None, None, True)), ("limit 501", (None, None, None, 0, 501)), ("limit -1", (None, None, None, 0, -1)), ("limit 1.5", (None, None, None, 0, 1.5))):
+    t84("84f " + _t, _a)
+t84("84g an old listener", version="0.303"); t84("84h no font", closed=True)
+t84("84i the glyph count changed", grows=True); t84("84i2 another font", fonts=[("F", "k", 1), ("G", "m", 1)]); t84("84i3 another master", masters=["Regular", "Bold"])
+for _t, _x in (("columns", {"columns": _C84[:-1]}), ("a short row", {"rows": [["a"]] * 4}), ("next_start stuck", {"next_start": 0}), ("next_start skips", {"next_start": 5}), ("ends early", {"next_start": None}),
+               ("start", {"start": 1}), ("a state", {"rows": [["a", [], 1.0, "odd", 0, 0, [], False, None]] * 4}), ("unread codes, no reason", {"rows": [["a", None, 1.0, "empty", 0, 0, [], False, None]] * 4}),
+               ("unreadable, no reason", {"rows": [["a", [], None, "unreadable", None, None, None, None, None]] * 4})):
+    t84("84j malformed, " + _t, extra=_x)
+s63._TABLE_SECONDS = -1.0; t84("84k out of time", (["I", "codes", "zz"],), ("matched", "checked", "incomplete_note", "not_among_the_glyphs_read", "not_found", "totals")); t84("84k2 uses, out of time", (None, None, "aacute"), ("matched", "uses_note"))
+s63._call_listener, s63._TABLE_SECONDS = _keep84
+s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+_O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": "0.304"}, {})
+_O.replies[("GET", "/glyph/table")] = ({"open": True, "glyph_count": 1, "start": 0, "columns": _C84, "rows": [_R84[2]], "next_start": None, "master_requested": "Bold", "current_master": "Regular"}, {})
+_r84 = s63.get_glyph_table(master="Bold"); print("84l master named ->", _r84["rows"], "| master", _r84.get("master"), "| sent", _O.reqs, "| left over", s63._TARGET["name"])
+print("84m description under 4096:", len(s63.get_glyph_table.__doc__) < 4096, "| every kind named:", all(k in s63.get_glyph_table.__doc__ for k in s63._TABLE_KINDS), "| placeholder left:", "MASTER_SHORT" in s63.get_glyph_table.__doc__)

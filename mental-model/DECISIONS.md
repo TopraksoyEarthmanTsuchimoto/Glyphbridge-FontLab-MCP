@@ -212,6 +212,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: a table of the whole font (listener 0.304 / server 0.155; GT2 3642–3658)
+
+- **A new tool, `get_glyph_table`, with totals, filters and pages; `list_glyphs` stays a plain list of names.** The user's approval of the design. *Reason:* an agent could not learn which glyphs are empty, have no codepoint or use a component without reading them one by one.
+- **Agent's choices, autonomous mode, not yet reviewed:** three kinds more than designed (`no_layer`, `power_brush`, `unreadable`) and `limit=0` for the totals alone; the listener reads every glyph in each call, so that the totals always cover the font (0.5 s for Arial); no approval question for a large read, since a page holds at most 500 rows.
+
 ### 2026-12-23: a glyph whose accent sticks out can be `verified` (server 0.153; OV 3614–3626)
 
 - **FontLab's ink box confirms the outline and the sidebearings must be explained exactly by the other elements; `left`, `right` and `ink_width` stay FontLab's values, and `sidebearings_leave_out` names the accent.** *Reason:* agent's choice, autonomous mode, not yet reviewed: every number of FontLab's is still reproduced, as [PROJECT.md](PROJECT.md) asks of `verified`, and the person sees the values FontLab shows. Not chosen: sidebearings computed from the whole ink.

@@ -4,6 +4,20 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.304 / server v0.155 (2026-12-24): `get_glyph_table`, a table of the whole font
+
+Built after the user's "Build the table", in autonomous mode, on the research GT2 3642–3651.
+
+- **New tool `get_glyph_table`** (44 tools, 32 take `master`), read only: a short row per glyph (codepoints, width, state, own and component contours, direct component sources), always with totals of the whole font. Filters that combine: `glyphs`, `kind` (`empty`, `no_layer`, `composite`, `power_brush`, `no_unicode`, `several_unicodes`, `unreadable`), `uses` (a component's name). Pages of 200 rows, at most 500; `limit=0` gives the totals alone.
+- **Listener route `/glyph/table?start=I`:** at most 1,000 rows or about 1 s per request, then `next_start`; refused while `#instance` is the current master, as every `/glyph/` read. The server asks on, makes the filters, totals and page, and refuses to combine portions when the font, its glyph count or the current master changed. After 30 s it stops and says that the totals cover only what was read.
+- A value that could not be read is null with its reason under `unreadable`, never none, empty or 0. No FontLab call beyond those of 0.303.
+- Tests: listener 3828–3834b, create_unicode 84a–84m; 19 mutations, all caught. Run live as a script, 3652–3658.
+
+## Listener v0.303 (2026-12-24; server unchanged at v0.154): a research probe for a table of the whole font
+
+- **`/debug/tryglyphtable`**, read only, gated by `go=yes`, one font open, 30 calls per listener run: rows of up to 20 named glyphs or 500 in a row, with the seconds they took. `stage=codepoints` reads only `glyph.unicode` (`which=primary`) or only `glyph.unicodes` (`which=list`); `stage=columns` reads width, node and contour counts and component sources from the modern layer, of the current master or `master=`. A call stops after 3 s and says where. An unreadable value is an error entry, never empty or none.
+- No tool changed. `glyph.unicodes` is the only FontLab read new to the listener. Tests: listener 3815–3827; 12 mutations, all caught. Run live 3643–3651: safe for an armed Power Brush glyph, 500 glyphs in 0.01 s.
+
 ## Server v0.154 (2026-12-24; listener unchanged at v0.302): sidebearings of a master that is not current
 
 - **The same glyph on the same master gave two answers, and neither tool said why** (ACC 3630–3632). On a master that is not current the values come from the layer's own ink box, which holds an accent that sticks out; FontLab's own sidebearings leave it out. `get_glyph_sidebearings` called both "FontLab's exact values".

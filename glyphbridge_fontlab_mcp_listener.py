@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.302)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.304)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -232,6 +232,8 @@ Routes (GET unless marked POST):
     /glyph/width?name=X         advance width: modern advanceWidth (source "modern"), the legacy glyph.width as
                                 legacy_width; the legacy width only when the modern side cannot be reached (v0.198)
     /glyph/sidebearings?name=X  modern lsb, rsb, advance and ink width
+    /glyph/table?start=I        one compact row per glyph from the I-th on (codepoints, width, state, contours, components), at most
+                                1,000 rows or about 1 s per request; next_start says where to go on (v0.304)
     /glyph/unicode?name=X       raw primary codepoint (no standard checks here: the server does that)
     /glyph/nodes?name=X[&attrs=a,b][&calls=c,d]
                                 older bulk node read, superseded by /glyph/outline
@@ -386,6 +388,8 @@ Routes (GET unless marked POST):
     /debug/trymetrics     width and sidebearing experiments (glyph names starting with "tri"); v0.240: guides=yes passes True as
                           setSB's third argument (move_guidelines), with one font open and a cap per run
     /debug/tryadvancewidth   names-only check, then one gated flGlyph.advanceWidth read (glyph names starting with "tri")
+    /debug/tryglyphtable  stage=codepoints&which=primary|list or stage=columns[&master=M], names=a,b or start=I&count=N, go=yes: read-only
+                          rows of many glyphs with the seconds they took, for a table of the whole font (v0.303)
     /debug/tryfindname    name=fn1...&go=yes: ONE flPackage.findName(name); the result's type and isNull, then name and
                           advanceWidth only when it is an flGlyph and isNull is false; the legacy glyph and
                           its bridge wrapper are read AFTER the call, as a control (v0.250). v0.265: reads=outline also reads
@@ -603,7 +607,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.302"
+VERSION = "0.304"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1013,6 +1017,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/component"),      # v0.288
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.290
                             # v0.292, run live 3498-3507
+                            ("GET", "/glyph/table"),      # v0.304
                             ("GET", "/kerning/groups"), ("POST", "/kerning/groups"), ("POST", "/kerning/remove"),
                             ("POST", "/kerning/group/rename"), ("POST", "/kerning/group/remove"), ("POST", "/kerning/group/create"),
                             ("POST", "/kerning/group/members")})
@@ -20102,6 +20107,177 @@ def debug_try_advance_width(name, stage, go):
     return result
 
 
+# GET /glyph/table (v0.304, the tool get_glyph_table; research GT2 3642-3651): one compact row per glyph, in the font's order, from start= on.
+# Codepoints come from the legacy glyph.unicodes (the modern glyph has none; the read left an armed Power Brush glyph intact, 3644), the
+# rest from the layer of the master in use, through the cached wrapper. A request reads at most _TABLE_ROWS rows for about
+# _TABLE_SECONDS and says where to go on (next_start), so FontLab is never held for long; the server asks again. A value that cannot
+# be read is None and named in the row's error, never "none", "empty" or 0.
+_TABLE_ROWS = 1000
+_TABLE_SECONDS = 1.0
+_TABLE_COLUMNS = ("name", "unicodes", "width", "state", "contours", "component_contours", "components", "brush", "error")
+
+
+def _table_row(glyph, font):
+    """One row, in the order of _TABLE_COLUMNS. Read only. Never raises."""
+    name, name_err = _tl_call(lambda: str(glyph.name))
+    codes = _gt_codepoints(glyph, "list")
+    cols = _gt_columns(glyph, font, None) if name_err is None else {"state": "unreadable", "error": f"name: {name_err}"}
+    errors = [e for e in (codes.get("error"), cols.get("error")) if e]
+    return [name, codes.get("unicodes")] + [cols.get(k) for k in _TABLE_COLUMNS[2:8]] + ["; ".join(errors) or None]
+
+
+def get_glyph_table(start):
+    """{"open", "glyph_count", "start", "columns", "rows", "next_start"} (next_start None at the end of the font). READ ONLY."""
+    import time as _time
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    glyphs = list(font.glyphs)
+    rows, i, t0 = [], start, _time.perf_counter()
+    while i < len(glyphs) and len(rows) < _TABLE_ROWS and (not rows or _time.perf_counter() - t0 < _TABLE_SECONDS):
+        rows.append(_table_row(glyphs[i], font))
+        i += 1
+    return {"open": True, "glyph_count": len(glyphs), "start": start, "columns": list(_TABLE_COLUMNS), "rows": rows,
+            "next_start": i if i < len(glyphs) else None}
+
+
+# /debug/tryglyphtable (v0.303) - RESEARCH, READ ONLY, gated by go=yes: which values of every glyph can be read quickly and safely for a
+# table of the whole font? Its two readers serve /glyph/table since v0.304. stage=codepoints reads only the legacy glyph's codepoints, which=primary
+# (glyph.unicode) or which=list (glyph.unicodes, documented "([ int ]) unicode's list", 3642), one of them per call: 2423 left open
+# whether reading every glyph's codepoint flattens an armed Power Brush glyph. stage=columns reads, through one cached wrapper per
+# glyph, the layer's advanceWidth, nodesCount and shapes, and per shape isComponent, isComposite, contoursCount and componentGlyph.
+# No legacy layer is touched (that arms F1) and no codepoint is read there. names=a,b (at most 20) or start=I&count=N (at most 500);
+# master= reads that master's layer by findLayer. A call stops after _TRYGLYPHTABLE_SECONDS and says where to go on. One font open.
+_TRYGLYPHTABLE_MAX = 30
+_TRYGLYPHTABLE = {"calls": 0}
+_TRYGLYPHTABLE_COUNT_MAX = 500
+_TRYGLYPHTABLE_NAMES_MAX = 20
+_TRYGLYPHTABLE_SECONDS = 3.0
+
+
+def _gt_codepoints(glyph, which):
+    """{"unicode": ...} or {"unicodes": [...]}: ONE read of the legacy property. Only a real list or tuple of whole numbers is looked into.
+    Anything else is an error entry, never "none". Never raises."""
+    if which == "primary":
+        v, err = _tl_call(lambda: glyph.unicode)
+        if err is not None or not (v is None or type(v) is int):
+            return {"error": f"unicode: {err or type(v).__name__}"}
+        return {"unicode": v}
+    v, err = _tl_call(lambda: glyph.unicodes)
+    if err is not None or type(v) not in (list, tuple):
+        return {"error": f"unicodes: {err or type(v).__name__}"}
+    if not all(type(u) is int for u in v):
+        return {"error": "unicodes: an entry is not a whole number"}
+    return {"unicodes": list(v)}
+
+
+def _gt_columns(glyph, font, master):
+    """One glyph's row from its modern layer: state ("outline", "empty", "no layer" or "unreadable" with the reason), width, nodes, own and
+    component contours, component sources, brush. Read only. Never raises: a value that cannot be read makes the row "unreadable"."""
+    def bad(why):
+        return {"state": "unreadable", "error": why}
+    pair, err = _tl_call(lambda: _modern_wrapper(glyph, font))
+    if err is not None:
+        return bad(f"modern glyph: {err}")
+    w, how = pair
+    if master is None:
+        layer, err = _tl_call(lambda: _glyph_layer(w))
+    else:
+        mi, err = _tl_call(lambda: _glyph_masters(w))
+        if err is not None or master not in (mi.get("masters") or []):
+            return bad(f"master {master!r}: {err or mi.get('error') or 'the font has no such master'}")
+        layer, err = _tl_call(lambda: w.findLayer(master))
+    if err is not None:
+        return bad(f"layer: {err}")
+    if layer is None:
+        return {"state": "no layer", "wrapper": how}
+    width, err = _tl_call(lambda: _num(_call0(layer, "advanceWidth")))
+    if err is not None or width is None:
+        return bad(f"advanceWidth: {err or 'not a number'}")
+    nodes, err = _tl_call(lambda: _call0(layer, "nodesCount"))
+    if err is not None or type(nodes) is not int:
+        return bad(f"nodesCount: {err or type(nodes).__name__}")
+    shapes, err = _tl_call(lambda: layer.shapes)
+    if err is not None or type(shapes) is not list:
+        return bad(f"shapes: {err or type(shapes).__name__}")
+    own, from_components, components, brush = 0, 0, [], False
+    for i, sh in enumerate(shapes):
+        got = {}
+        for attr, kind in (("isComponent", bool), ("isComposite", bool), ("contoursCount", int)):
+            v, err = _tl_call(lambda a=attr: _call0(sh, a))
+            if err is not None or type(v) is not kind:
+                return bad(f"shape {i} {attr}: {err or type(v).__name__}")
+            got[attr] = v
+        if got["isComponent"]:
+            source, err = _tl_call(lambda: _call0(sh.shapeData, "componentGlyph"))
+            if err is not None or not isinstance(source, str) or not source:
+                return bad(f"shape {i} componentGlyph: {err or 'no name'}")
+            components.append(source)
+            from_components += got["contoursCount"]
+        else:
+            own += got["contoursCount"]
+            brush = brush or got["isComposite"]
+    return {"state": "outline" if nodes > 0 else "empty", "wrapper": how, "width": width, "nodes": nodes, "shapes": len(shapes),
+            "contours": own, "component_contours": from_components, "components": components, "brush": brush}
+
+
+def debug_try_glyph_table(stage, which, names, start, count, master, go):
+    """Research for the whole-font table: rows of some glyphs with the seconds they took. READ ONLY."""
+    import time as _time
+
+    result = {"stage": stage, "calls_so_far": _TRYGLYPHTABLE["calls"], "max_calls": _TRYGLYPHTABLE_MAX}
+    if stage not in ("codepoints", "columns"):
+        return dict(result, refused=True, error="stage must be codepoints or columns")
+    if stage == "codepoints" and which not in ("primary", "list"):
+        return dict(result, refused=True, error="stage=codepoints needs which=primary or which=list")
+    if names and (start is not None or count is not None):
+        return dict(result, refused=True, error="give names, or start and count, not both")
+    if len(names) > _TRYGLYPHTABLE_NAMES_MAX:
+        return dict(result, refused=True, error=f"at most {_TRYGLYPHTABLE_NAMES_MAX} names")
+    if not names and (type(start) is not int or start < 0 or type(count) is not int or not 1 <= count <= _TRYGLYPHTABLE_COUNT_MAX):
+        return dict(result, refused=True, error=f"start must be 0 or more and count 1 to {_TRYGLYPHTABLE_COUNT_MAX}")
+    if go != "yes":
+        return dict(result, refused=True, error="this probe reads values of many glyphs; add &go=yes to run it")
+    font = _open_font()
+    if font is None:
+        return dict(result, refused=True, open=False, error="no font open")
+    if type(_REQUEST_FONT.get("count")) is not int or _REQUEST_FONT["count"] != 1:
+        return dict(result, refused=True, open=True, font_count=_REQUEST_FONT.get("count"), error="requires exactly one font open")
+    if _TRYGLYPHTABLE["calls"] >= _TRYGLYPHTABLE_MAX:
+        return dict(result, refused=True, open=True, error="per-listener-run call limit reached")
+    _TRYGLYPHTABLE["calls"] += 1            # counted before the first read
+    result.update(open=True, calls_so_far=_TRYGLYPHTABLE["calls"])
+    t0 = _time.perf_counter()
+    glyphs, err = _tl_call(lambda: list(font.glyphs))
+    if err is not None:
+        return dict(result, error=f"font.glyphs: {err}")
+    total = len(glyphs)
+    listed, err = _tl_call(lambda: [str(g.name) for g in glyphs])
+    if err is not None:
+        return dict(result, error=f"glyph names: {err}")
+    result.update(glyph_count_before=total, seconds_names=round(_time.perf_counter() - t0, 4))
+    if names:
+        missing = [n for n in names if n not in listed]
+        if missing:
+            return dict(result, error=f"no glyph named {', '.join(repr(n) for n in missing)}")
+        picked = [listed.index(n) for n in names]
+    else:
+        picked = list(range(start, min(start + count, total)))
+    rows, next_start = [], None
+    t1 = _time.perf_counter()
+    for i in picked:
+        if _time.perf_counter() - t1 > _TRYGLYPHTABLE_SECONDS:
+            next_start = i
+            break
+        row = _gt_codepoints(glyphs[i], which) if stage == "codepoints" else _gt_columns(glyphs[i], font, master)
+        rows.append(dict({"index": i, "name": listed[i]}, **row))
+    result["seconds_rows"] = round(_time.perf_counter() - t1, 4)
+    after, err = _tl_call(lambda: len(font.glyphs))
+    result.update(rows=rows, rows_read=len(rows), stopped_before_index=next_start, glyph_count_after=after if err is None else None,
+                  side_effect_detected=None if err is not None else after != total)
+    return result
+
+
 # /debug/trydialogtimeout (v0.201) - RESEARCH, UI ONLY: can a dialog of this listener close itself after N seconds while its
 # exec_() waits? Option C of the client time-limit research (TO 1577-1582, TO2 1583-1587): a dialog that outlives an AI app's
 # time limit is answered later without anyone being told. No FontLab font call at all. how=slot connects a single-shot QTimer
@@ -25137,6 +25313,19 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/debug/tryglyphtable":      # v0.303: rows of many glyphs (research, read only, gated)
+            def _qgt(key):
+                return (query.get(key) or [""])[0].strip()
+            try:
+                start, count = (int(_qgt(k)) if _qgt(k) else None for k in ("start", "count"))
+            except ValueError:
+                return _build_response(400, {"error": '"start" and "count" must be whole numbers'})
+            try:
+                return _build_response(200, debug_try_glyph_table(_qgt("stage"), _qgt("which"), [n.strip() for n in _qgt("names").split(",") if n.strip()],
+                                                                  start, count, _qgt("master") or None, _qgt("go")))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/debug/trydialogtimeout":     # v0.201: a dialog that closes itself (research, UI only, gated)
             try:
                 return _build_response(200, debug_try_dialog_timeout((query.get("how") or [""])[0], (query.get("seconds") or [""])[0],
@@ -25527,6 +25716,15 @@ def _route(method, full_path, body=b""):
                 return _build_response(200, get_glyph_width(names[0].strip()))
             except Exception as exc:
                 return _build_response(500, {"error": str(exc)})
+
+        if path == "/glyph/table":      # v0.304
+            raw = (query.get("start") or ["0"])[0].strip()
+            if not (raw.isascii() and raw.isdigit()):
+                return _build_response(400, {"error": '"start" must be a whole number, 0 or more'})
+            try:
+                return _build_response(200, get_glyph_table(int(raw)))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
         if path == "/glyph/sidebearings":
             names = query.get("name")
@@ -26196,7 +26394,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
-_ACT_READS = {"/glyph/outline": "outline", "/glyph/nodes": "nodes", "/glyph/width": "width",
+_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",

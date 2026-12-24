@@ -17252,3 +17252,109 @@ print("3814b bad shapes:", mt_send("POST", "/glyph/expand", {"glyphs": [{"name":
 _ap_setup()
 print("3814c several masters, preview with shapes:", mt_send("POST", "/glyph/expand", {"glyphs": [{"name": "ex", "shapes": _S}], "preview": True, "all_masters": True}, None)[1].get("reason"))
 ns.update(_ap_keep); NT(None)
+
+# ================= v0.303: /debug/tryglyphtable, read-only rows of many glyphs for a table of the whole font =================
+print("\n==== v0.303 /debug/tryglyphtable: codepoints alone, columns alone, both gated ====")
+GT = {}
+class GTShape:
+    def __init__(s, n, source="", brush=False, bad=None): s.n = n; s.source = source; s.brush = brush; s.bad = bad
+    def isComponent(s): return bool(s.source)
+    def isComposite(s): return s.brush
+    def contoursCount(s): return "x" if s.bad == "count" else s.n
+    @property
+    def shapeData(s): return s
+    def componentGlyph(s): return "" if s.bad == "source" else s.source
+class GTLayer:
+    def __init__(s, width, nodes, shapes): s.advanceWidth = width; s.nodesCount = nodes; s._shapes = shapes
+    @property
+    def shapes(s):
+        if s._shapes == "raise": raise RuntimeError("shapes boom")
+        return s._shapes
+class GTPackage:
+    @property
+    def masters(s): return GT["masters"]
+    master = "Regular"
+class GTGlyph:      # the legacy glyph: every property read is logged
+    def __init__(s, i, name, unicode=None, unicodes=()): s.__dict__.update(id=i, name=name, _u=unicode, _us=unicodes)
+    def __getattr__(s, a):
+        GT["touched"].append((s.__dict__["name"], a))
+        if a in ("unicode", "unicodes"):
+            v = s.__dict__["_u" if a == "unicode" else "_us"]
+            if v == "raise": raise RuntimeError(a + " boom")
+            return list(v) if type(v) is tuple else v
+        raise AttributeError(a)
+class GTModern:
+    def __init__(s, glyph, font): s.name = glyph.name; s.fgGlyphId = glyph.id; s.package = GTPackage(); GT["built"] += 1
+    def isValid(s): return True
+    @property
+    def activeLayer(s): return GT["layers"][s.name].get("Regular")
+    def findLayer(s, m): return GT["layers"][s.name].get(m)
+class GTFont:
+    path = "gt"
+    @property
+    def glyphs(s):
+        GT["lists"] += 1
+        return GT["glyphs"] + ([GT["glyphs"][0]] if GT.get("grows") and GT["lists"] > 1 else [])
+def gt_setup(masters=("Regular",)):
+    A, B = GTShape(1), GTShape(2)
+    GT.clear(); GT.update(touched=[], built=0, lists=0, masters=list(masters))
+    GT["glyphs"] = [GTGlyph(1, ".notdef"), GTGlyph(2, "space", 32, (32, 160)), GTGlyph(3, "I", 73, (73,)), GTGlyph(4, "Iacute", 205, (205,)),
+                    GTGlyph(5, "brush"), GTGlyph(6, "nolayer"), GTGlyph(7, "badlayer", "raise", "raise"), GTGlyph(8, "badcount", 1.5, {65: 1}),
+                    GTGlyph(9, "badsource", None, (65.0,)), GTGlyph(10, "mixed")]
+    GT["layers"] = {".notdef": {"Regular": GTLayer(1536, 8, [B])}, "space": {"Regular": GTLayer(569, 0, [])},
+                    "I": {"Regular": GTLayer(300, 4, [A]), "Bold": GTLayer(400, 4, [A])},
+                    "Iacute": {"Regular": GTLayer(569, 8, [GTShape(1, "I"), GTShape(1, "acute")])}, "brush": {"Regular": GTLayer(500, 33, [GTShape(1, brush=True)])},
+                    "nolayer": {}, "badlayer": {"Regular": GTLayer(1, 1, "raise")}, "badcount": {"Regular": GTLayer(1, 1, [GTShape(1, bad="count")])},
+                    "badsource": {"Regular": GTLayer(1, 1, [GTShape(1, "I", bad="source")])}, "mixed": {"Regular": GTLayer(700, 12, [B, GTShape(1, "I")])}}
+    ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None; ns["_TRYGLYPHTABLE"]["calls"] = 0
+_gt_keep = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("CountFonts", "CurrentFont", "flGlyph")]
+_gt_secs = ns["_TRYGLYPHTABLE_SECONDS"]
+for m in _tf_mods: m.CountFonts = lambda: GT.get("fonts", 1); m.CurrentFont = lambda: GTFont(); m.flGlyph = GTModern
+def gt(tag, q, rows=True):
+    GT["touched"].clear(); GT["lists"] = 0
+    c, d = call("/debug/tryglyphtable?" + q)
+    print(tag, ":", c, {k: v for k, v in d.items() if k not in ("rows", "seconds_names", "seconds_rows", "max_calls")}, "| seconds", all(type(d.get(k)) is float for k in ("seconds_names", "seconds_rows")))
+    if rows:
+        for r in d.get("rows", []): print("     ", r)
+    print("      legacy reads", GT["touched"], "| built", GT["built"])
+gt_setup()
+gt("3815 no go", "stage=columns&start=0&count=3")
+for t, q in (("a stage", "stage=x&start=0&count=1"), ("b which", "stage=codepoints&start=0&count=1"), ("c both", "stage=columns&names=I&start=0&count=1"),
+             ("d count 501", "stage=columns&start=0&count=501"), ("e start -1", "stage=columns&start=-1&count=1"), ("f nothing", "stage=columns"),
+             ("g 21 names", "stage=columns&names=" + ",".join(["I"] * 21)), ("h text", "stage=columns&start=x&count=1")):
+    gt("3816" + t, q + "&go=yes")
+GT["fonts"] = 2; gt("3817 two fonts", "stage=columns&names=I&go=yes")
+GT["fonts"] = 0; gt("3817b no font", "stage=columns&names=I&go=yes"); GT["fonts"] = 1
+gt("3818 primary only", "stage=codepoints&which=primary&start=0&count=500&go=yes")
+gt("3819 list only", "stage=codepoints&which=list&start=0&count=500&go=yes")
+gt("3820 columns", "stage=columns&start=0&count=500&go=yes")
+gt("3821 again, cached", "stage=columns&names=Iacute,I&go=yes")
+gt("3822 unknown name", "stage=columns&names=I,nope&go=yes")
+gt("3823 a page", "stage=columns&start=8&count=5&go=yes")
+ns["_TRYGLYPHTABLE_SECONDS"] = -1.0; gt("3824 out of time", "stage=codepoints&which=list&start=2&count=3&go=yes"); ns["_TRYGLYPHTABLE_SECONDS"] = _gt_secs
+GT["grows"] = True; gt("3825 the count changed", "stage=codepoints&which=list&names=I&go=yes"); GT["grows"] = False
+gt_setup(("Regular", "Bold"))
+gt("3826 current master", "stage=columns&names=I&go=yes"); gt("3826b Bold", "stage=columns&names=I,space&master=Bold&go=yes")
+gt("3826c no such master", "stage=columns&names=I&master=Light&go=yes")
+ns["_TRYGLYPHTABLE"]["calls"] = ns["_TRYGLYPHTABLE_MAX"]; gt("3827 the cap", "stage=columns&names=I&go=yes")
+# v0.304: GET /glyph/table, the product route of get_glyph_table, over the same stand-ins
+def gl(tag, q="", method="GET", target=None):
+    GT["touched"].clear(); GT["lists"] = 0
+    st, d = mt_send(method, "/glyph/table" + q, None, target)
+    print(tag, ":", st, {k: v for k, v in d.items() if k != "rows"})
+    for r in d.get("rows", []): print("     ", r)
+    return d
+_gt_tab = {k: ns[k] for k in ("_TABLE_ROWS", "_TABLE_SECONDS")}
+gt_setup(); gl("3828 the whole font"); print("      legacy reads other than unicodes:", sorted({a for _n, a in GT["touched"]} - {"unicodes"}), "| probe calls", ns["_TRYGLYPHTABLE"]["calls"])
+gl("3829 from 8", "?start=8"); gl("3829b past the end", "?start=99"); gl("3829c text", "?start=x"); gl("3829d negative", "?start=-1")
+ns["_TABLE_ROWS"] = 3; gl("3830 three rows", "?start=6"); gl("3830b ends exactly", "?start=7"); ns["_TABLE_ROWS"] = _gt_tab["_TABLE_ROWS"]
+ns["_TABLE_SECONDS"] = -1.0; gl("3831 out of time: one row, never none", "?start=1"); ns["_TABLE_SECONDS"] = _gt_tab["_TABLE_SECONDS"]
+GT["fonts"] = 0; gl("3832 no font"); GT["fonts"] = 1
+print("3833 takes a master:", ("GET", "/glyph/table") in ns["_TARGET_ROUTES"], "| OUTPUT:", ns["_ACT_READS"]["/glyph/table"], "| refused on #instance by its path:", "/glyph/table".startswith("/glyph/"))
+gt_setup(("Regular", "Bold")); ns["_REQUEST_TARGET"].update(sent=True, master="Bold"); print("3834 I on Bold:", ns["_table_row"](GT["glyphs"][2], GTFont())); ns["_forget_request_target"]()
+print("3834b I on the current master:", ns["_table_row"](GT["glyphs"][2], GTFont()))
+ns["_TRYGLYPHTABLE"]["calls"] = 0; ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
+for m, a, v in _gt_keep:
+    if v is None:
+        if hasattr(m, a): delattr(m, a)
+    else: setattr(m, a, v)
