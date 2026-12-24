@@ -5635,3 +5635,120 @@ t87("87p3 one value from the older view", _G87, None, ("font_info_note",), info=
 t87("87p4 only the weight class: no word of it", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="font package", metrics_from_older_view=["weight_class"])); t87("87p5 a height and the weight class", _G87, None, ("font_info_note",), info=dict(_i87, metrics_source="font package", metrics_from_older_view=["x_height", "weight_class"]))
 for _k, _v in _keep87.items(): setattr(s63, _k, _v)
 _d87 = s63.get_design_measurements.__doc__; print("87n description under 4096:", len(_d87) < 4096, "| placeholder left:", "MASTER_SHORT" in _d87, "| limit:", s63._DM_GLYPHS_MAX, "| master from:", s63._TARGET_LATER["read_design_measurements"])
+
+# ---- v0.167: get_compact_outlines, over faked listener replies in the listener's real form (Iacute: Arial's own numbers)
+print("\n==== 88. server 0.167: get_compact_outlines ====")
+_L88 = {}
+def _c88(pts, closed=True):      # (x, y[, marks]): c cubic control point, q quadratic off-curve point, s smooth
+    p = [(q + ("",))[:3] for q in pts]
+    return {"closed": closed, "clockwise": False, "nodes": [{"x": float(x), "y": float(y), "isOn": "c" not in m and "q" not in m, "isOff": "q" in m, "isCurve": "c" in m, "smooth": "s" in m} for x, y, m in p]}
+def _q88(x0, y0, x1, y1, ccw=False): p = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]; return _c88(p[::-1] if ccw else p)
+_U88 = {"m11": 1.0, "m12": 0.0, "m21": 0.0, "m22": 1.0, "dx": 0.0, "dy": 0.0}
+def _rect88(x0, y0, x1, y1): return {"type": "QRectF", "left": x0, "right": x1, "top": y0, "bottom": y1, "width": x1 - x0, "height": y1 - y0}
+def _g88(contours, box, adv, shapes=None, sides=None, **over):      # shapes: (contours, source or None, matrix, its box)
+    contours = [dict(c, index=i) for i, c in enumerate(contours)]; nn = sum(len(c["nodes"]) for c in contours); l, r = sides or (box[0], adv - box[2])
+    shapes = shapes or [(len(contours), None, {}, box)]
+    r = {"open": True, "found": True, "source": "modern", "layer_route": "body", "layer_name": "Regular", "node_count": nn, "contour_count": len(contours), "layer_count": 1,
+         "modern_outline": {"available": True, "contours": contours, "node_count": nn, "margins": {"lsb": float(l), "rsb": float(r), "advance": float(adv)}},
+         "elements": {"available": True, "shapes": [{"shape_type": "ShapeContours", "contours": n, "is_component": s is not None, "is_composite": s is not None, "matrix": dict(_U88, **m), "ink_box": _rect88(*b),
+                                                     **({"component_glyph": s, "component_layer": "Regular", "source_nodes": {"same": True}} if s else {})} for n, s, m, b in shapes]},
+         "component_count": sum(1 for x in shapes if x[1]), "shape_count": len(shapes), "fontlab_ink_box": _rect88(*box)}
+    r.update(over); return r
+def _old88(contours, box, adv, comp=0, off=0.0, **over):      # the older route: Move / On / Curve / Off, the box of FontLab's view
+    k = {"": "On", "s": "On", "c": "Curve", "cs": "Curve", "q": "Off"}
+    cs = [{"nodes": [{"index": i, "x": float(p[0]), "y": float(p[1]), "kind": "Move" if i == 0 else k[(p + ("",))[2]], "smooth": "s" in (p + ("",))[2]} for i, p in enumerate(c)]} for c in contours]
+    r = {"open": True, "found": True, "contours": cs, "node_count": sum(len(c["nodes"]) for c in cs), "contour_count_reported": len(cs), "contour_count_grouped": len(cs), "shape_count": 1, "component_count": comp, "layer_count": 1,
+         "fontlab_bbox": {"left": box[0] + off, "right": box[2] + off, "bottom": box[1], "top": box[3]},
+         "margins": {"left": float(box[0] + off), "right": float(adv - box[2] - off), "width": float(adv)}}
+    r.update(over); return r
+_I88 = _g88([_q88(191, 0, 385, 1466), _c88([(222, 1194), (355, 1474), (591, 1474), (371, 1194)])], (141, 0, 510, 1836), 569, [(1, "I", {}, (191, 0, 385, 1466)), (1, "acute", {"dx": -81.0, "dy": 362.0}, (141, 1556, 510, 1836))], (191, 184))
+_G88 = {"H": _g88([_q88(100, 0, 500, 700), _q88(200, 100, 400, 600, True)], (100, 0, 500, 700), 600), "Iacute": _I88,
+        "cubic": _g88([_c88([(300, 0, "s"), (100, 0, "c"), (100, 400, "cs"), (300, 400)])], (150, 0, 300, 400), 400), "quad": _g88([_c88([(0, 0, "s"), (0, 200, "q"), (200, 200, "s"), (200, 0)])], (0, 0, 200, 200), 250),
+        "open": _g88([_c88([(10, 0), (10, 300), (90, 300)], False)], (10, 0, 90, 300), 100), "brush": _g88([_q88(10.123456, 0.0004, 60.98765, 99.5)], (10.123456, 0.0004, 60.98765, 99.5), 80.25),
+        "moved": _g88([_q88(0, 0, 100, 100)], (0, 0, 200, 100), 220, [(1, None, {"m11": 2.0}, (0, 0, 200, 100))]), "off": _g88([_q88(100, 0, 500, 700)], (100, 0, 500, 700), 600, sides=(120, 80)),
+        "Alpha": _g88([_q88(100, 0, 500, 700)], (100, 0, 500, 700), 600, [(1, "H", {}, (100, 0, 500, 700))]), "listless": _g88([_q88(0, 0, 100, 100)], (0, 0, 100, 100), 100, elements={"available": False, "error": "boom"}),
+        "old": _old88([[(0, 0), (0, 700, "s"), (50, 800, "c"), (150, 800, "c"), (200, 700, "s"), (200, 0)]], (0, 0, 200, 775), 250), "old with component": _old88([[(0, 0), (0, 700), (100, 700), (100, 0)]], (0, 0, 100, 700), 130, 1),
+        "old shifted": _old88([[(0, 0), (0, 700), (100, 700), (100, 0)]], (0, 0, 100, 700), 130, 0, 40.0), "old, off": _old88([[(0, 0), (0, 700), (100, 700), (100, 0)]], (0, 0, 100, 700), 130, margins={"left": 7.0, "right": 3.0, "width": 130.0}), "old components only": _old88([], (0, 0, 0, 0), 130, 2),
+        "space": _old88([], (0, 0, 0, 0), 250), "undrawn": _old88([], (0, 0, 0, 0), 250, layer_count=0), "undrawn here": _old88([], (0, 0, 0, 0), 250, master_layer_missing=True),
+        "locked": {"open": True, "found": True, "error": "no layer", "layer_unreachable": True, "layer_count": 1}, "renumbered": _g88([_q88(0, 0, 1, 1)], (0, 0, 1, 1), 1), "odd": _g88([_q88(0, 0, 1, 1)], (0, 0, 1, 1), 1, modern_outline={"available": True, "contours": [{}]})}
+_G88["renumbered"]["modern_outline"]["contours"][0]["index"] = 3
+def _call88(path):
+    if path == "/version":
+        if _L88.get("gone"): raise ToolError("the listener does not answer")
+        return {"version": "0.315"}
+    name = s63.unquote(path.split("name=")[1].split("&")[0]); _L88["asked"].append(name); n = len(_L88["asked"])
+    if n == _L88.get("fails"): raise ToolError("timed out")
+    s63._FONT_CALLS.append(("Arial Regular", "aaaaaaaaaaaa" if n != _L88.get("font at") else "bbbbbbbbbbbb", 2)); s63._MASTER_CALLS.append({"master": "Regular" if n != _L88.get("master at") else "Bold", "count": 2})
+    if _L88.get("closed"): return {"open": False}
+    return dict(json.loads(json.dumps(_G88[name])), name=name) if name in _G88 else {"open": True, "found": False}
+_keep88 = (s63._call_listener, s63._CO_PAGE_CHARS, s63._TABLE_SECONDS, s63.time.monotonic); s63._call_listener = _call88
+def r88(glyphs, nodes=True, start=None, **x):
+    _L88.clear(); _L88.update(asked=[], **x); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+    try: return s63.read_compact_outlines(glyphs, nodes, start)
+    except ToolError as e: return "refused: " + str(e)
+def t88(tag, *a, keep=None, **x):
+    r = r88(*a, **x)
+    if isinstance(r, str): print(tag, "->", r, "| asked:", len(_L88["asked"])); return
+    for k, v in r.items():
+        if keep is None or k in keep:
+            if k == "rows": [print(tag, "row", json.dumps(q)) for q in v]
+            else: print(tag, k, "->", json.dumps(v))
+t88("88a shapes", ["H", "Iacute", "cubic", "quad", "open", "brush", "moved", "Alpha"]); t88("88b no nodes", ["Iacute", "H", " H "], False)
+t88("88c not checked", ["off", "listless", "old", "old with component", "old shifted", "old, off", "old components only"]); t88("88d no outline", ["space", "undrawn", "undrawn here", "zz", "locked", "renumbered", "odd", "H"])
+_all88 = ["H", "Iacute", "cubic", "quad", "open", "brush", "moved", "off", "listless", "old", "old shifted"]; _dec88 = {"": ("On", False), "s": ("On", True), "c": ("Curve", False), "cs": ("Curve", True), "q": ("Off", False)}
+def _same88(name):      # every node read back from the text against get_glyph_outline's own reply
+    row = r88([name])["rows"][0]; full = s63.read_glyph_outline(name); got = []
+    for text in row[5]:
+        body = text.split(": ")[1].split(" "); parts = [re.fullmatch(r"(-?[\d.]+),(-?[\d.]+)([a-z]*)", t) for t in body]; got.append([(float(m[1]), float(m[2])) + _dec88[m[3]] for m in parts])
+    want = [[(round(n["x"], 3), round(n["y"], 3), "On" if n["kind"] == "Move" else n["kind"], bool(n.get("smooth"))) for n in c.get("node_list", c.get("nodes"))] for c in full["contours"]]
+    return got == want and row[1] == full["verification"]["status"] and row[4] == full["node_count"]
+print("88e every node, status and count as in get_glyph_outline ->", {n: _same88(n) for n in _all88})
+t88("88f the first fails", ["H", "I"], fails=1); t88("88f2 a later one", ["H", "quad", "cubic"], False, fails=2); t88("88f3 the listener gone", ["H", "quad", "cubic"], False, fails=2, gone=True); t88("88f4 no font", ["H"], closed=True)
+t88("88g the font changed", ["H", "quad", "cubic"], **{"font at": 3}); t88("88g2 the master changed", ["H", "quad", "cubic"], **{"master at": 2})
+_one88 = r88(_all88 + ["space", "zz"]); s63._CO_PAGE_CHARS = 260; _pages88, _at88 = [], 0
+while _at88 is not None: _pages88.append(r88(_all88 + ["space", "zz"], True, _at88)); _at88 = _pages88[-1]["next_start"]
+print("88h pages:", [(p["start"], len(p["rows"]), p["next_start"]) for p in _pages88], "| together the same rows:", [q for p in _pages88 for q in p["rows"]] == _one88["rows"],
+      "| and notes:", {k: v for p in _pages88 for k, v in p.get("not_checked", {}).items()} == _one88["not_checked"], [p.get("empty") for p in _pages88 if "empty" in p], [p.get("not_found") for p in _pages88 if "not_found" in p])
+s63._CO_PAGE_CHARS = 1; t88("88h2 a row longer than a page", ["H", "Iacute"], keep=("rows", "next_start", "elements", "ink_beyond_sidebearings")); s63._CO_PAGE_CHARS = _keep88[1]
+_clock88 = iter(range(0, 10000, 12)); s63.time.monotonic = lambda: next(_clock88); t88("88h3 time runs out", ["H", "quad", "cubic", "open", "brush"], False, keep=("rows", "next_start")); s63.time.monotonic = _keep88[3]
+for _t, _a in (("no list", (None,)), ("text", ("H",)), ("empty list", ([],)), ("501 names", (["a"] * 501,)), ("nodes as text", (["H"], "no")), ("nodes 1", (["H"], 1)), ("start past the end", (["H", "H"], True, 1)), ("start -1", (["H"], True, -1)), ("start true", (["H", "quad"], True, True))): t88("88i " + _t, *_a)
+t88("88i2 500 names", ["H"] * 500, False, keep=("glyphs_named",))
+s63._call_listener, s63._CO_PAGE_CHARS, s63._TABLE_SECONDS = _keep88[:3]; s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+_d88 = s63.get_compact_outlines.__doc__; print("88j description under 4096:", len(_d88) < 4096, "| placeholder left:", "MASTER_SHORT" in _d88, "| limits:", s63._CO_GLYPHS_MAX, s63._CO_PAGE_CHARS, "| master from:", s63._TARGET_LATER["read_compact_outlines"])
+
+# ---- v0.168: compare_masters, over the listener's rows
+print("\n==== 89. server 0.168: compare_masters ====")
+_C89 = list(s63._CM_COLUMNS); _M89 = ["Light", "Regular", "Bold", "Black"]; _L89 = {}
+_D89 = lambda *oc: dict({"state": "different"}, open_closed=list(oc))
+def _r89(name, found=(), layers=None, nodes=None, comps=(), state="outline", error=None): return [name, state, layers or {}, [list(p) for p in found], nodes, list(comps), error]
+def _odd89(m, got, masters=_M89): return [(a, b, got) for i, a in enumerate(masters) for b in masters[i + 1:] if m in (a, b)]
+_R89 = [_r89("same"), _r89("node more", _odd89("Bold", _D89()), nodes={"Light": [4, 4], "Regular": [4, 4], "Bold": [5, 4], "Black": [4, 4]}), _r89("turned", _odd89("Regular", {"state": "match", "direction": [1]})),
+        _r89("start", _odd89("Black", {"state": "match", "start": [0, 1]})), _r89("order", _odd89("Light", {"state": "match", "order": [[0, 2]]})), _r89("curve", _odd89("Light", {"state": "line_against_curve", "contours": [0]})),
+        _r89("hole", layers={"Black": "empty"}), _r89("three", layers={"Black": "no layer"}), _r89("alone", layers={"Light": "no layer", "Bold": "no layer", "Black": "no layer"}), _r89("alone, holes", layers={"Light": "empty", "Bold": "no layer", "Black": "no layer"}),
+        _r89("space", layers=dict.fromkeys(_M89, "empty"), state="empty"), _r89(".notdef", layers=dict.fromkeys(_M89, "no layer"), state="no layer"), _r89("node more.acute", _odd89("Bold", _D89()), nodes=dict.fromkeys(_M89, [9]), comps=["node more", "same", "gone"]),
+        _r89("brush", layers={"Regular": "not read: a Power Brush"}), _r89("no answer", [("Light", "Regular", {"state": "unknown", "reason": "no answer"})]), _r89("bad", state="unreadable", error="boom"),
+        _r89("zigzag", [(a, b, {"state": "match", "start": [0]}) for a, b in (("Light", "Regular"), ("Light", "Black"), ("Regular", "Bold"))]), _r89("start and order", [("Light", "Regular", {"state": "match", "start": [2], "order": [[0, 1]]})], layers={"Bold": "no layer", "Black": "no layer"}),
+        _r89("unsure", [("Light", "Regular", _D89()), ("Regular", "Bold", _D89()), ("Light", "Bold", {"state": "unknown", "reason": "no answer"})], layers={"Black": "no layer"}, nodes={"Light": [3], "Regular": [4], "Bold": [3]}),
+        _r89("chain", [("Light", "Black", {"state": "match", "start": [2]})]), _r89("two and two", [(a, b, _D89(3)) for a in ("Light", "Black") for b in ("Regular", "Bold")], nodes={"Light": [3], "Regular": [6], "Bold": [6], "Black": [3]}),
+        _r89("both", [("Light", "Regular", _D89()), ("Light", "Bold", _D89()), ("Light", "Black", _D89()), ("Regular", "Bold", {"state": "match", "direction": [0], "start": [1]}), ("Bold", "Black", {"state": "line_against_curve", "direction": [0], "start": [1]})], nodes={"Light": [3], "Regular": [4], "Bold": [4], "Black": [4]})]
+def _call89(path):
+    if path == "/version": return {"version": _L89["version"]}
+    at = int(path.split("start=")[1]); _L89["asked"].append(at); rows = _L89["rows"][at:at + _L89["size"]]; end = at + len(rows); s63._FONT_CALLS.append(("KE Regular", None, 1)); s63._MASTER_CALLS.append({"master": "Bold", "count": 4})
+    return dict({"open": True, "glyph_count": len(_L89["rows"]), "start": at, "columns": _C89, "rows": rows, "next_start": end if end < len(_L89["rows"]) else None, "masters": _L89["masters"] if at or not _L89.get("late") else []}, **_L89.get("over", {}))
+_keep89 = (s63._call_listener, s63._CM_PAGE, s63._CM_NAMES_SHOWN, s63._TABLE_SECONDS); s63._call_listener = _call89
+def t89(tag, *a, keep=None, rows=None, **kw):
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); _L89.clear(); _L89.update(dict(version="0.317", asked=[], rows=_R89 if rows is None else rows, size=500, masters=_M89), **kw)
+    try: r = s63.read_master_comparison(*a)
+    except ToolError as e: print(tag, "-> refused:", e, "| asked", _L89["asked"]); return
+    for k, v in r.items():
+        if keep is None or k in keep:
+            if k in s63._CM_LEVELS: print(tag, k); [print("     ", e) for e in v]
+            else: print(tag, k, "->", v)
+t89("89a the font"); t89("89b named", ["node more.acute", "same", "alone", "zz", " same "]); t89("89c portions, the masters named late", keep=("totals", "masters"), size=5, late=True)
+s63._CM_PAGE = 3; t89("89d page 1", None, 0, keep=("findings", "start", "next_start") + s63._CM_LEVELS); t89("89d2 the last page", None, 13, keep=("findings", "start", "next_start") + s63._CM_LEVELS); t89("89d3 past it", None, 50, keep=("findings", "next_start") + s63._CM_LEVELS); s63._CM_PAGE = _keep89[1]
+s63._CM_NAMES_SHOWN = 2; t89("89e many names", keep=("drawn_on_one_master_only", "line_against_curve", "glyphs_without_a_layer"), rows=[_r89("g%d" % i, layers={"Light": "no layer", "Bold": "no layer", "Black": "no layer"}) for i in range(3)] + [_r89("h", layers={"Regular": "no layer"})]); s63._CM_NAMES_SHOWN = _keep89[2]
+t89("89f one master", masters=["Regular"], rows=[_r89("same")]); t89("89f2 no masters", masters=None); t89("89f3 masters malformed", masters=["Regular", 5]); t89("89f4 nothing found", rows=[_r89("same"), _r89("same2")]); t89("89f5 no font", over={"open": False})
+t89("89g an old listener", version="0.316"); t89("89g2 a pair malformed", rows=[_r89("x", [("Light", "Bold", "no")])]); t89("89g3 a pair of two", rows=[_r89("x", [("Light", "Bold")])]); t89("89g4 unreadable with no reason", rows=[_r89("x", state="unreadable")]); t89("89g5 other columns", over={"columns": ["name"]})
+t89("89h names empty", []); t89("89h2 start -1", None, -1); t89("89h3 501 names", ["a"] * 501)
+s63._TABLE_SECONDS = 0; t89("89i reading stops", ["same", "zz", "both"], keep=("totals", "checked", "incomplete_note", "not_among_the_glyphs_read"), size=5); s63._call_listener, s63._TABLE_SECONDS = _keep89[0], _keep89[3]; s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+_d89 = s63.compare_masters.__doc__; print("89j description under 4096:", len(_d89) < 4096, "| limits:", s63._CM_PAGE, s63._CM_NAMES_SHOWN, s63._TABLE_NAMES_MAX, "| no master:", "master" not in s63.compare_masters.__annotations__, "| the listener's columns:", _C89)

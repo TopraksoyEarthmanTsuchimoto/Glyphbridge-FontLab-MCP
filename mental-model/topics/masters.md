@@ -183,3 +183,16 @@ From CO 3519–3531 and MA 3532–3547 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one 
 - **Both miss three cases that FontLab's interpolation destroys:** a reversed contour (half way a thin line), another start point (a dot, 3530), two contours that changed places (3543). "Sort contours and start nodes while auto-matching masters" repaired neither of the first two (3531).
 - **The warning (listener 0.294 / server 0.148):** `masters_match` and `masters_note` ([CHANGELOG.md](../CHANGELOG.md)); the code: `_MATCH_ROUTES`. Direction comes from the signed area. Start and order are likely cases: flagged when another start, or a swap, brings the mean squared distance under a quarter of what it is, above 0.04 of the box. On the masters of nine variable fonts (measured outside FontLab): 1 false start in 18,365 contour pairs, 99.9 % of moved starts found; 10 false orders in 6,264 glyph pairs, 90 % of swapped neighbours found. A start moved a little on a contour of many nodes is missed.
 - **`#instance` as a master:** FontLab came to list it among `flPackage.masters` after the steps of 3530, and gives it as the current master while it is selected (3545); the tools leave it out and refuse then (0.295, 0.296).
+- **Over a whole font (MF 3816–3822, listener 0.316, Bahnschrift: 961 glyphs, 12 masters, 173,934 nodes):** every glyph's current master against the other eleven in 1.1–1.2 s, every pair (63,426) in 1.6–1.7 s, requests included, the slowest glyph 9 ms. Reading the nodes takes 0.7 s of it, once per master.
+- **A master need not have a layer in every glyph.** Six of Bahnschrift's twelve have none in 913 glyphs: they stand for corrections a few glyphs need, and the font file holds as many regions as FontLab shows other masters in 958 glyphs. `not_drawn` does not tell this apart from an empty layer, nor from a glyph empty on every master (`space`, `co4`); a tool has to.
+- **It found a mistake in a finished font:** in `uni20A9.var01`, both bars start at another corner on `BoldCondensed`; the font file holds the same, and half way to `Bold` they become tilted diamonds. No other glyph was flagged. Whether this is the one "false start" counted above was not checked.
+
+## 22. The tool compare_masters (listener 0.317 / server 0.168; CM 3823–3827, [LIVE-TESTS.md](../LIVE-TESTS.md))
+
+It asks §21's question for every glyph and every pair of the masters the glyph is drawn on.
+
+- **Groups:** masters joined by pairs without the finding form a group. The largest comes first; the last is usually the odd one, but the tool does not know which master is right. When all masters hang together although some pairs differ, `pairs` names those.
+- **Will not interpolate:** FontLab's own check says no, or a layer exists and holds nothing while other masters are drawn. **Will distort:** a contour runs the other way, certain from its area. **Probably wrong:** another start point or two contours that changed places, with the limits of §21.
+- **Components:** a composite takes over its source's difference; `look_at_component` names a source with a finding of its own.
+- **Not compared:** widths, kerning, anchors, two different component glyphs with the same nodes, Power Brush shapes (named in `not_compared`).
+- **Cost:** always reads the whole font, named glyphs included: 1.5 s for Bahnschrift, 961 glyphs and 12 masters.

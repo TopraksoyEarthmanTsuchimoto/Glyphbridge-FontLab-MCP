@@ -141,6 +141,15 @@ every use builds a wrapper (run live on macOS, 3017–3022). `release()` was del
 - **Its entries are plain `flObject`,** not the documented `flGuideLine`: the name reads, the position and angle do not. The documented constructor `flGuideLine(flObject)` raised a `TypeError` for each of them (3683, 3684). FontLab's documentation loops over `font.guidelines` and reads `angle` and `centerPoint`, which 8.9.5 does not allow here.
 - **A route not tried:** the legacy `fgFont.guides`, an `fgGuides` ("list of fgGuide objects", with `asList`); an `fgGuide` has `name`, `p0`, `p1`, `position`, `horizontal`, `vertical` (names only). Whether it follows a guide made in the GUI, and which master it shows, is unknown.
 
+## Outlines of several glyphs in short (2026-12-24, server 0.167, CO 3805–3815, [LIVE-TESTS.md](../LIVE-TESTS.md))
+
+`get_compact_outlines` reads each glyph as `get_glyph_outline` does and writes one row: name, status, sidebearings with the advance width, lowest and highest ink, number of nodes, contours.
+
+- **Why:** about 40 % of the old replies for a to z were node lists, most of the rest notes and check details repeated for every glyph (3805).
+- **A contour is one text:** `cw: 68,531s 68,826q …`. First the direction as `get_glyph_outline` computes it (`cw`, `ccw`, `open`, `?` when it cannot tell, for example with two on-curve points), then `x,y` of each node, rounded to 0.001, with its mark: none on the curve, `c` cubic control point, `q` quadratic off-curve point, `s` smooth. About 11 characters a node instead of about 145.
+- **Positions count from 0,** the numbers the edit tools take (3812). The values are those FontLab draws; those inside a transformed element come from `get_glyph_outline`.
+- **Pages** end before 20,000 characters or after 30 s. Reading took 0.03 s a letter, 0.09 s on average over 470 glyphs of Arial, composites included.
+
 ## Design measurements (2026-12-24, server 0.160–0.161, DM 3730–3743, [LIVE-TESTS.md](../LIVE-TESTS.md))
 
 `get_design_measurements` computes everything in the server; FontLab measures none of it. Reference letters are found by codepoint, not by name.

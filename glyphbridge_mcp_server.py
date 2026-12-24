@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.166)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.168)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -48,7 +48,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.166"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.168"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -172,7 +172,7 @@ _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener who
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
-_TARGET_LATER = {"read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
+_TARGET_LATER = {"read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
                  "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
@@ -1706,9 +1706,9 @@ def _portion_rows(data: dict, start: int, columns: tuple, row_ok: Any, what: str
     return out
 
 
-def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str) -> tuple:
+def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str, keep: dict | None = None) -> tuple:
     """(rows, the font's glyph count, None or the index where reading stopped): every glyph's row, asked for portion by portion. Refuses to
-    combine portions of different fonts, glyph counts or masters."""
+    combine portions of different fonts, glyph counts or masters. keep: a dict whose empty entries are filled from the replies."""
     rows: list = []
     t0, at, count = time.monotonic(), 0, None
     while at is not None and (not rows or time.monotonic() - t0 < _TABLE_SECONDS):
@@ -1723,6 +1723,8 @@ def _read_font_portions(path: str, columns: tuple, row_ok: Any, what: str) -> tu
                             "the readings were not combined. Nothing was changed: repeat the call.")
         count = data["glyph_count"]
         rows += got
+        for k in keep or ():
+            keep[k] = keep[k] or data.get(k)
         at = data["next_start"]
     return rows, count, at
 
@@ -7835,9 +7837,14 @@ def _read_glyph_outline_with_reply(name: str) -> tuple:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
         raise ToolError("Glyph name must not be empty.")
-    modern_off = os.environ.get("GLYPHBRIDGE_MODERN", "1") == "0"
-    data = _call_listener(f"/glyph/outline?name={quote(clean)}" + ("&modern=no" if modern_off else ""))
+    data, modern_off = _outline_reply(clean)
     return data, _outline_from_reply(clean, data, modern_off)
+
+
+def _outline_reply(clean: str) -> tuple:
+    """(the listener's outline reply, whether GLYPHBRIDGE_MODERN=0 asked for the legacy route)."""
+    modern_off = os.environ.get("GLYPHBRIDGE_MODERN", "1") == "0"
+    return _call_listener(f"/glyph/outline?name={quote(clean)}" + ("&modern=no" if modern_off else "")), modern_off
 
 
 def _outline_from_reply(clean: str, data: dict, modern_off: bool) -> dict:
@@ -9623,6 +9630,244 @@ def read_design_measurements(glyphs: Any = None) -> dict:
 # MCP tools (thin wrappers)
 # --------------------------------------------------------------------------
 
+# ---- v0.167: get_compact_outlines. The outlines of several glyphs, read and checked exactly as get_glyph_outline does, one short row each:
+# for Arial's a to z about 7 % of the characters of 26 get_glyph_outline replies. No new listener route.
+_CO_GLYPHS_MAX = 500
+_CO_PAGE_CHARS = 20000            # a page ends before the row that would pass this; its first row always fits
+_CO_MARKS = {"move": "", "on": "", "curve": "c", "off": "q"}          # on-curve, cubic control point, quadratic off-curve point
+_CO_DIRECTIONS = {"clockwise": "cw", "counterclockwise": "ccw"}
+
+
+def _co_number(value: Any) -> Any:
+    return _tidy_number(round(float(value), 3))
+
+
+def _co_contour(index: int, c: dict) -> str:
+    """One contour as text: its direction (cw, ccw, open, ? when not known), then x,y of every node with its marks."""
+    if c.get("index") != index:
+        raise ValueError("the contours are not numbered in order")
+    kind = "open" if c.get("closed") is False else _CO_DIRECTIONS.get(c.get("direction_computed") or c.get("direction"), "?")
+    nodes = c["node_list"] if "node_list" in c else c["nodes"]
+    return kind + ": " + " ".join(f"{_co_number(n['x'])},{_co_number(n['y'])}{_CO_MARKS[str(n['kind']).lower()]}{'s' if n.get('smooth') else ''}"
+                                  for n in nodes)
+
+
+def _co_elements(elements: Any) -> list | None:
+    """[source glyph or "own shape", its number of contours, its transform when it has one] in FontLab's order; None for a glyph that is
+    only plain shapes without a transform."""
+    out, told = [], False
+    for e in elements or []:
+        part = e.get("is_component") is True
+        moved = not _is_identity([e["matrix"][k] for k in _MATRIX_KEYS])
+        told = told or part or moved
+        out.append([(e.get("component_glyph") or "component of an unknown glyph") if part else "own shape", e["contours"]]
+                   + ([e["description"]] if moved else []))
+    return out if told else None
+
+
+def _co_why(data: dict, result: dict) -> str | None:
+    """Why this glyph's row is not a checked, complete outline, or None."""
+    v = result.get("verification") or {}
+    if v.get("status") == "calibrated":
+        why = "FontLab's element transform was estimated from its box, not read"
+    elif v.get("status") != "verified":
+        why = v.get("reason") or "the check could not be completed; get_glyph_outline says more"
+    else:
+        why = None
+    missing = None
+    if result.get("source") != "modern layer":
+        if data.get("component_count"):
+            missing = "it holds components whose outlines are not in this row (FontLab's older view)"
+    elif result.get("elements") is None:
+        missing = "which contours belong to components could not be told"
+    return "; ".join(w for w in (why, missing) if w) or None
+
+
+def read_compact_outlines(glyphs: Any, nodes: Any = True, start: Any = None) -> dict:
+    """One page of short outline rows for the glyphs named, in the order given."""
+    if glyphs is None or _clean_glyph_names(glyphs, _CO_GLYPHS_MAX) is None:
+        raise ToolError("glyphs must be a list of glyph names, such as [\"A\", \"Aacute\"]. Nothing was read.")
+    if nodes is not True and nodes is not False:
+        raise ToolError("nodes must be true or false. Nothing was read.")
+    order = list(dict.fromkeys(n.strip() for n in glyphs))
+    first = 0 if start is None else start
+    if type(first) is not int or not 0 <= first < len(order):
+        raise ToolError(f"start must be a whole number from 0 to {len(order) - 1}, the last of the glyphs named. Nothing was read.")
+    rows, size, at, t0 = [], 0, first, time.monotonic()
+    more: dict = {k: {} for k in ("elements", "not_checked", "ink_beyond_sidebearings", "not_read")}
+    lists: dict = {k: [] for k in ("empty", "no_layer", "not_found")}
+    while at < len(order) and (at == first or time.monotonic() - t0 < _TABLE_SECONDS):
+        name = order[at]
+        try:
+            data, modern_off = _outline_reply(name)
+        except ToolError as exc:
+            if at == first:
+                raise ToolError(f"{exc} (The first glyph read was '{name}'.)") from None
+            _call_listener("/version")                        # the listener itself gone: that error ends the call, not one glyph's row
+            more["not_read"][name] = str(exc)
+            at += 1
+            continue
+        if not data.get("open"):
+            raise ToolError(NO_FONT)
+        try:
+            if not data.get("found"):
+                lists["not_found"].append(name)
+                at += 1
+                continue
+            result = _outline_from_reply(name, data, modern_off)
+            if result.get("empty"):
+                if data.get("component_count"):
+                    raise ToolError("it holds only components, whose outlines FontLab's older view does not give; it is not empty")
+                lists["no_layer" if data.get("layer_count") == 0 or data.get("master_layer_missing") is True else "empty"].append(name)
+                at += 1
+                continue
+            box, contours = result.get("ink_bbox"), result["contours"]
+            left, right = _mp_fontlab_margins(result)
+            row = [name, result["verification"]["status"], [None if v is None else _co_number(v) for v in (left, result.get("advance_width"), right)],
+                   None if not box else [_co_number(box["bottom"]), _co_number(box["top"])], result["node_count"],
+                   [_co_contour(i, c) for i, c in enumerate(contours)] if nodes else len(contours)]
+            elements, why = _co_elements(result.get("elements")), _co_why(data, result)
+        except ToolError as exc:
+            more["not_read"][name] = str(exc)
+            at += 1
+            continue
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            more["not_read"][name] = f"its outline reply was malformed ({type(exc).__name__})"
+            at += 1
+            continue
+        length = len(json.dumps([row, elements], ensure_ascii=False, separators=(",", ":")))
+        if rows and size + length > _CO_PAGE_CHARS:
+            break
+        rows.append(row)
+        size += length
+        at += 1
+        if elements:
+            more["elements"][name] = elements
+        if why:
+            more["not_checked"][name] = why
+        if result.get("sidebearings_leave_out") and box:
+            more["ink_beyond_sidebearings"][name] = [_co_number(box["left"]), _co_number(box["right"])]
+    fonts = list(_FONT_CALLS)
+    if (any(not _same_font((n, k), (fonts[0][0], fonts[0][1])) for n, k, _c in fonts[1:])
+            or len({(c["master"], c["count"]) for c in _MASTER_CALLS}) > 1):
+        raise ToolError("The font in front or FontLab's current master changed while the outlines were being read, so the readings were not "
+                        "combined. Nothing was changed: repeat the call.")
+    out: dict = {"glyphs_named": len(order), "start": first, "next_start": at if at < len(order) else None,
+                 "columns": ["name", "status", "left, advance width, right", "bottom, top", "nodes", "contours"], "rows": rows}
+    out.update({k: v for k, v in {**more, **lists}.items() if v})
+    return out
+
+
+# ---- v0.168 (listener 0.317): compare_masters. The listener compares every pair of the masters a glyph is drawn on; here the pairs become
+# groups of masters that go together, so that the odd one stands out, sorted by how certain the finding is.
+_CM_MIN_LISTENER = (0, 317)
+_CM_COLUMNS = ("name", "state", "layers", "found", "nodes", "components", "error")
+_CM_PAGE = 100                 # findings of one reply
+_CM_NAMES_SHOWN = 20
+_CM_LEVELS = ("will_not_interpolate", "will_distort", "probably_wrong")
+_CM_KINDS = (("direction", "will_distort", "contours run the other way"), ("start", "probably_wrong", "probably another start point"),
+             ("order", "probably_wrong", "two contours probably changed places"))
+
+
+def _cm_row_ok(r: dict) -> bool:
+    return bool((isinstance(r["name"], str) or r["error"]) and (r["state"] != "unreadable" or r["error"]) and isinstance(r["layers"], dict)
+                and isinstance(r["components"], list) and isinstance(r["found"], list)
+                and all(isinstance(p, list) and len(p) == 3 and isinstance(p[2], dict) and isinstance(p[2].get("state"), str) for p in r["found"]))
+
+
+def _cm_groups(masters: list, clean: set) -> list:
+    """The masters in groups joined by clean pairs, the largest group first, otherwise in the font's order."""
+    groups: list = []
+    for m in masters:
+        near = [g for g in groups if any(frozenset((m, x)) in clean for x in g)]
+        groups = [g for g in groups if g not in near] + [[x for g in near for x in g] + [m]]
+    return sorted((sorted(g, key=masters.index) for g in groups), key=lambda g: (-len(g), masters.index(g[0])))
+
+
+def _cm_findings(r: dict, masters: list) -> tuple:
+    """([(level, finding)], why it was not fully compared or None) of one listener row."""
+    drawn = [m for m in masters if m not in r["layers"]]
+    pairs = {frozenset((a, b)): got for a, b, got in r["found"]}
+    every = {frozenset((a, b)) for i, a in enumerate(drawn) for b in drawn[i + 1:]}
+    unknown = {p for p, got in pairs.items() if got["state"] == "unknown"}
+    differ = {p for p, got in pairs.items() if got["state"] == "different"}
+    out = []
+
+    def add(level: str, what: str, names: list, bad: set, among: set, **more: Any) -> None:
+        groups = _cm_groups(names, among - bad)
+        entry = {"glyph": r["name"], "finding": what, "masters": groups}
+        if len(groups) == 1:        # each goes with some other master, yet not all with each other
+            entry["pairs"] = [sorted(p, key=masters.index) for p in sorted(bad, key=lambda p: sorted(map(masters.index, p)))]
+        out.append((level, dict(entry, **{k: v for k, v in more.items() if v})))
+
+    if differ:
+        add(_CM_LEVELS[0], "different nodes or contours", drawn, differ, every - unknown,
+            open_against_closed=sorted({i for p in differ for i in pairs[p].get("open_closed") or []}))
+        out[-1][1]["nodes_per_contour"] = [(r["nodes"] or {}).get(g[0]) for g in out[-1][1]["masters"]]
+    empty = [m for m in masters if r["layers"].get(m) == "empty"]
+    if drawn and empty:
+        out.append((_CM_LEVELS[0], {"glyph": r["name"], "finding": "nothing drawn on a layer that exists", "masters": [drawn, empty]}))
+    for key, level, what in _CM_KINDS:
+        bad = {p for p, got in pairs.items() if got.get(key)}
+        if bad:
+            among = every - unknown - differ
+            found: list = []
+            for p in bad:
+                found += [c for c in pairs[p][key] if c not in found]
+            add(level, what, [m for m in drawn if any(m in p for p in among)], bad, among, contours=sorted(found))
+    why = [f"{m}: {v[len('not read: '):]}" for m, v in r["layers"].items() if v.startswith("not read: ")]
+    why += [f"{' and '.join(sorted(p, key=masters.index))}: {pairs[p].get('reason')}" for p in sorted(unknown, key=lambda p: sorted(map(masters.index, p)))]
+    return out, "; ".join(why) or None
+
+
+def read_master_comparison(glyphs: Any = None, start: Any = None) -> dict:
+    """Which glyphs do not go together on all their masters: totals, then one page of findings."""
+    names = _clean_glyph_names(glyphs, _TABLE_NAMES_MAX)
+    first = _clean_page(start, None)[0]
+    _require_listener(_CM_MIN_LISTENER, "compare_masters")
+    keep: dict = {"masters": None}
+    rows, count, at = _read_font_portions("/glyph/masters", _CM_COLUMNS, _cm_row_ok, "comparison of the masters", keep)
+    masters = keep["masters"]
+    if not isinstance(masters, list) or not masters or not all(isinstance(m, str) for m in masters):
+        raise ToolError("The font's masters could not be read, so nothing was compared. Nothing was changed.")
+    out: dict = {"glyph_count": count, "masters": masters}
+    if len(masters) == 1:
+        out["note"] = "This font has one master, so there is nothing to compare."
+        return out
+    told = {}
+    for r in rows:
+        if r["state"] == "outline":
+            told[r["name"]] = _cm_findings(r, masters)
+    chosen = [r for r in rows if names is None or r["name"] in names]
+    shapes = [r for r in chosen if r["state"] == "outline"]
+    alone = [r["name"] for r in shapes if len(masters) - len(r["layers"]) == 1 and "empty" not in r["layers"].values() and not told[r["name"]][1]]
+    curved = [r["name"] for r in shapes if any(p[2]["state"] == "line_against_curve" for p in r["found"])]
+    skipped = {r["name"]: told[r["name"]][1] for r in shapes if told[r["name"]][1]}
+    skipped.update({str(r["name"]): r["error"] for r in chosen if r["state"] == "unreadable"})
+    listed = [(level, e) for want in _CM_LEVELS for r in shapes for level, e in told[r["name"]][0] if level == want]
+    good = [r for r in shapes if not told[r["name"]][0] and not told[r["name"]][1] and r["name"] not in alone]
+    out["totals"] = {"glyphs": len(chosen), "all_masters_go_together": len(good),
+                     **{lv: len({e["glyph"] for level, e in listed if level == lv}) for lv in _CM_LEVELS},
+                     "drawn_on_one_master_only": len(alone), "no_outline_on_any_master": len(chosen) - len(shapes) - sum(r["state"] == "unreadable" for r in chosen),
+                     "not_fully_compared": len(skipped)}
+    page = listed[first:first + _CM_PAGE]
+    out.update(findings=len(listed), start=first, next_start=first + len(page) if page and first + len(page) < len(listed) else None)
+    parts = {r["name"]: r["components"] for r in shapes}
+    for level, e in page:
+        source = [p for p in parts[e["glyph"]] if told.get(p, ((), None))[0]]
+        out.setdefault(level, []).append(dict(e, look_at_component=source) if source else e)
+    for key, names_ in (("drawn_on_one_master_only", alone), ("line_against_curve", curved)):
+        if names_:
+            out[key] = names_[:_CM_NAMES_SHOWN] + ([f"and {len(names_) - _CM_NAMES_SHOWN} more"] if len(names_) > _CM_NAMES_SHOWN else [])
+    without = {m: [r["name"] for r in shapes if r["layers"].get(m) == "no layer"] for m in masters}
+    if any(without.values()):
+        out["glyphs_without_a_layer"] = {m: v if len(v) <= _CM_NAMES_SHOWN else len(v) for m, v in without.items() if v}
+    if skipped:
+        out["not_compared"] = dict(list(skipped.items())[:_GUIDE_GLYPHS_SHOWN])
+    _note_missing_and_incomplete(out, rows, count, at, names)
+    return out
+
+
 mcp = MCPServer("Glyphbridge FontLab")
 
 
@@ -9810,6 +10055,65 @@ def get_design_measurements(glyphs: list[str] | None = None, master: str | None 
     """
     _note_client(ctx)
     return _with_font_master(master, read_design_measurements, glyphs)
+
+
+@_tool()
+def compare_masters(glyphs: list[str] | None = None, start: int | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Find the glyphs whose masters do not go together, so that FontLab cannot interpolate between them or does it wrongly. For a font with
+    several masters open in FontLab 8. Reading only: nothing is changed or repaired.
+
+    With no parameter: the whole font, each glyph on every pair of the masters it is drawn on. glyphs: up to 500 glyph names instead.
+    The reply gives totals, then only the glyphs with a finding, the most certain kind first:
+      will_not_interpolate  different nodes or contours (nodes_per_contour, one list per group of masters), or nothing drawn on a layer
+                            that exists while other masters are drawn
+      will_distort          contours that run the other way: certain, from their area
+      probably_wrong        another start point, or two contours that changed places: LIKELY only. Say "probably", and look at the glyph on
+                            both masters (get_compact_outlines with master) before calling it a mistake
+    masters groups the masters that go together, the largest group first: a small group at the end is usually the odd one, but the tool does
+    not know which master is right. pairs is given when no such groups exist. contours counts from 0, as in get_glyph_outline.
+    look_at_component: the finding probably comes from that component's own glyph; start there.
+    At most 100 findings come at once: when next_start is not null, call again with start=next_start, only if the task needs them.
+    Facts, not faults: drawn_on_one_master_only; glyphs_without_a_layer, per master the glyphs that have no layer there (names, or their
+    number above 20): usual for a master that only some glyphs need, worth a word when only a few lack it; line_against_curve: a
+    straight segment on one master and a curve on another, which interpolates cleanly.
+    not_compared: glyphs that could not be read or hold a Power Brush shape, with the reason: never call these fine.
+    Widths, kerning, anchors and components of different glyphs with the same nodes are not compared. Change nothing unasked: tell the
+    person what was found and ask which master is right. If incomplete_note is there, follow it. Needs listener 0.317.
+    """
+    _note_client(ctx)
+    return _with_font(read_master_comparison, glyphs, start)
+
+
+@_tool()
+def get_compact_outlines(glyphs: list[str], nodes: bool = True, start: int | None = None, master: str | None = None,
+                         ctx: Context | None = None) -> dict[str, Any]:
+    """Read the outlines of several glyphs of the font open in FontLab 8 in one short reply. Reading changes nothing.
+
+    Use it to look at or compare more than one glyph: an alphabet takes about a tenth of the text of one get_glyph_outline call per
+    glyph. The outlines are read and checked in the same way. For one glyph in full (how it was checked, SVG paths, the values inside a
+    transformed element) use get_glyph_outline.
+      glyphs  up to 500 glyph names; the rows follow their order
+      nodes   false leaves the nodes out and gives the number of contours instead: the cheapest look at sizes and widths
+      start   a page ends after about 20,000 characters or 30 seconds: when next_start is not null, repeat the call with the same glyphs
+              and start=next_start, only if the task needs the rest
+    Each row follows columns: name; status; left sidebearing, advance width and right sidebearing as FontLab gives them; the lowest and
+    highest point of the ink; the number of nodes; the contours. Font units, y up, as drawn in FontLab.
+    A contour is a text such as "cw: 68,531s 68,826q 232,968s". First its direction: cw clockwise, ccw counterclockwise, open (no closing
+    segment, no fill), ? not known. Then its nodes in order, x,y and a mark: none = on the curve, c = cubic control point, q = quadratic
+    off-curve point; s after it = smooth. Contours and nodes count from 0 in this order, as in get_glyph_outline and the edit tools.
+    Beside the rows, only when there is something to say:
+      elements                 glyphs with components or a transform: per element its source glyph (or "own shape"), its number of
+                               contours, taken in order, and its transform. A component's contours belong to its source glyph
+      not_checked              glyphs whose row FontLab's own values did not confirm or that is incomplete, with the reason: do not use
+                               these numbers for exact work; get_glyph_outline says more
+      ink_beyond_sidebearings  accented glyphs whose accent FontLab leaves out of the sidebearings: the ink's real left and right
+      empty, no_layer          no outline there (a space, a glyph not drawn in this master): a fact, not a fault
+      not_found, not_read      names the font lacks; glyphs that could not be read, with the reason: never call these empty
+
+    MASTER_SHORT
+    """
+    _note_client(ctx)
+    return _with_font_master(master, read_compact_outlines, glyphs, nodes, start)
 
 
 @_tool()

@@ -222,6 +222,17 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-24: comparing the masters of a font (listener 0.317 / server 0.168; MF 3816–3822, CM 3823–3827)
+
+- **A read-only tool, `compare_masters`: the whole font or named glyphs, every pair of masters, only the glyphs with a finding, sorted by how certain it is; it repairs nothing.** The user's approval of the design ("Build it"), after timing it. *Reason:* only the edit tools said whether masters match, and only after an edit.
+- **A master without a layer in a glyph is counted, not reported as a fault; an empty layer beside drawn masters is.** Part of the approved design. *Reason:* six of Bahnschrift's twelve masters have no layer in 913 glyphs (3821).
+- **Agent's choices, autonomous mode, not yet reviewed:** 100 findings a page; names up to 20 glyphs, then their number; `look_at_component`; a line against a curve is listed as a fact, since it interpolates cleanly (3544).
+
+### 2026-12-24: outlines of several glyphs in short (server 0.167; CO 3805–3815)
+
+- **A read-only tool of its own, `get_compact_outlines`; `get_glyph_outline` stays unchanged, for one glyph in full.** The user's choice ("Build the new tool"). *Reason:* a to z of Arial took 93,782 characters, now 7,523; a mode would give one tool two kinds of reply.
+- **Agent's choices, autonomous mode, not yet reviewed:** the contour text begins with its direction; 500 names; pages of about 20,000 characters or 30 s; a glyph that cannot be read is named and the others go on, but a failure at the first glyph, or a listener that is gone, ends the call.
+
 ### 2026-12-24: measuring a font's design (server 0.160; DM 3730–3741)
 
 - **One read-only tool, `get_design_measurements`: the font from reference letters, or named glyphs one by one.** The user's approval of the design. *Reason:* an agent worked proportions out from coordinates, slowly and with errors.

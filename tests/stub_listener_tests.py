@@ -17332,6 +17332,68 @@ _ap_setup()
 print("3814c several masters, preview with shapes:", mt_send("POST", "/glyph/expand", {"glyphs": [{"name": "ex", "shapes": _S}], "preview": True, "all_masters": True}, None)[1].get("reason"))
 ns.update(_ap_keep); NT(None)
 
+# ================= v0.316: /debug/trymatchfont, the comparison of masters_match over a font (research, read only) =================
+print("\n==== v0.316 /debug/trymatchfont ====")
+MF = {}
+class MFW(XW):
+    activeLayer = property(lambda s: type("A", (), {"name": MF.get("active", "Regular")})())
+    @property
+    def layers(s): MF["reads"] = MF.get("reads", 0) + 1; return [0] * (3 + (MF["reads"] // 2 if MF.get("grows") else 0))
+class MFGlyph:
+    def __init__(s, name, **L): s.n, s.w = name, MFW(**L)
+    @property
+    def name(s):
+        if s.n == "boom": raise RuntimeError("no name")
+        return s.n
+class MFFont: glyphs = property(lambda s: MF["glyphs"])
+_mf_saved = {k: ns[k] for k in ("_open_font", "_modern_wrapper", "_glyph_masters")}; _mf_count = getattr(ns["fl"], "CountFonts", None); _mf_time = ns["time"].perf_counter
+ns["_open_font"] = lambda: MFFont() if MF.get("font", True) else None
+def _mf_wrap(g, f):
+    if g.n == "nowrap": raise RuntimeError("no wrapper")
+    return g.w, "built"
+ns["_modern_wrapper"] = _mf_wrap
+ns["_glyph_masters"] = lambda w: dict(MF["masters"])
+_MF3 = {"master": "Bold", "masters": ["Regular", "Bold", "Light"], "count": 3}
+def _mfl(*c): return XLayer(list(c))
+def mf316(tag, q="go=yes", glyphs=None, count=1, calls=0, **kw):
+    MF.clear(); MF.update(masters=_MF3, glyphs=[MFGlyph("same", Regular=_mfl(XS), Bold=_mfl(XS), Light=_mfl(XS)), MFGlyph("node more", Regular=_mfl(XS), Bold=_mfl(XS), Light=_mfl(XS + [(50, 200)])),
+                          MFGlyph("turned", Regular=_mfl([XS[0]] + XS[:0:-1]), Bold=_mfl(XS), Light=_mfl(XS)), MFGlyph("part", Regular=_mfl(XS, XI), Bold=_mfl(), Light=None)] if glyphs is None else glyphs); MF.update(kw)
+    ns["fl"].CountFonts = (lambda: count) if count != "raise" else (lambda: 1 / 0); ns["_MATCHFONT"]["calls"] = calls
+    c, d = call("/debug/trymatchfont?" + q)
+    times = [type(d.pop("total_ms", None)).__name__] + sorted({type(r.pop(k, None)).__name__ for r in d.get("rows", []) for k in ("read_ms", "compare_ms")})
+    print(tag, ":", c, {k: v for k, v in d.items() if k != "rows"}, "| times", times)
+    for r in d.get("rows", []): print("     ", r)
+mf316("3890 the current master against the others"); mf316("3890b every pair", "scope=all&go=yes"); mf316("3890c one glyph from 2", "start=2&count=1&go=yes"); mf316("3890d past the end", "start=9&go=yes")
+mf316("3891 not gated", "go=no"); mf316("3891b count 0", "count=0&go=yes"); mf316("3891c count 201", "count=201&go=yes"); mf316("3891d start -1", "start=-1&go=yes"); mf316("3891e scope", "scope=some&go=yes")
+mf316("3892 two fonts", count=2); mf316("3892b none", count=0); mf316("3892c unreadable", count="raise"); mf316("3892d no font", font=False); mf316("3892e the limit", calls=2000); mf316("3892f one before it", "count=1&go=yes", calls=1999)
+mf316("3893 one master", "count=1&go=yes", masters={"master": "Regular", "masters": ["Regular"], "count": 1}); mf316("3893b masters unreadable", "count=1&go=yes", masters={"error": "no masters"})
+mf316("3893c a name, a wrapper, a layer that fail", glyphs=[MFGlyph("boom"), MFGlyph("nowrap"), MFGlyph("after", Regular=XLayer([XS], unread=True), Bold=_mfl(XS), Light=_mfl(XS))])
+mf316("3894 a layer more afterwards", "count=1&go=yes", grows=True)
+_mfk = ns["_match_pair"]; ns["_match_pair"] = lambda a, b: 1 / 0; mf316("3894b the comparison raises", "count=1&go=yes"); ns["_match_pair"] = _mfk
+_mft = iter(range(0, 100000)); ns["time"].perf_counter = lambda: next(_mft) * 0.4; mf316("3895 time runs out", "count=200&go=yes"); ns["time"].perf_counter = _mf_time
+_s316 = src[src.index("# /debug/trymatchfont (v0.316)"):src.index("# GET /glyph/table (v0.304, the tool get_glyph_table;")]
+print("3896 never called:", [x for x in ("Update(", ".update(", ".save", "setActive(", "eval(", "applyTransform", "notify", "findLayerCreate") if x in _s316], "| documented:", "/debug/trymatchfont   start=" in src, "| dispatched once:", src.count('if path == "/debug/trymatchfont"') == 1,
+      "| limits:", ns["_MATCHFONT_MAX"], ns["_MATCHFONT_COUNT_MAX"], ns["_MATCHFONT_SECONDS"])
+# v0.317: GET /glyph/masters, over the same stand-ins
+def cm317(tag, glyphs=None, q="", **kw):
+    MF.clear(); MF.update(masters=_MF3, glyphs=glyphs or []); MF.update(kw); ns["fl"].CountFonts = lambda: 1
+    c, d = call("/glyph/masters" + q); print(tag, ":", c, {k: v for k, v in d.items() if k not in ("rows", "columns")})
+    for r in d.get("rows", []): print("     ", r)
+_xcomp = XLayer([XS]); _xcomp.sh = [XShape(True, 5.0, True), XShape(True, 5.0, True)]; _xcomp.sh[0].shapeData = type("SD", (), {"componentGlyph": "base", "componentLayer": "Bold", "referenceCount": 2})()
+_xcomp.sh += [XShape(False, 0.0, False), XShape(True, 0.0, True)]; _xcomp.sh[2].shapeData = type("SD", (), {"componentGlyph": "", "componentLayer": "", "referenceCount": 1})(); _xcomp.sh[3].shapeData = type("SD", (), {"componentGlyph": 5, "componentLayer": "", "referenceCount": 1})()
+_xbrush = XLayer([XS], composite=True)
+_G317 = [MFGlyph("same", Regular=_mfl(XS), Bold=_mfl(XS), Light=_mfl(XS)), MFGlyph("node more", Regular=_mfl(XS, XI), Bold=_mfl(XS, XI), Light=_mfl(XS + [(50, 200)], XI)),
+         MFGlyph("turned", Regular=_mfl(XS), Bold=_mfl([XS[0]] + XS[:0:-1]), Light=_mfl(XS)), MFGlyph("holes", Regular=_mfl(XS), Bold=_mfl(), Light=None), MFGlyph("empty", Regular=_mfl(), Bold=_mfl(), Light=None), MFGlyph("nowhere"),
+         MFGlyph("composite", Regular=_xcomp, Bold=_mfl(XS), Light=None), MFGlyph("brush", Regular=_xbrush, Bold=_mfl(XS), Light=_mfl(XS)), MFGlyph("brushes", Regular=_xbrush, Bold=_xbrush, Light=_xbrush), MFGlyph("curve", Regular=_mfl(XS), Bold=_mfl(XC), Light=None), MFGlyph("nowrap"), MFGlyph("boom")]
+cm317("3897 every case", _G317); cm317("3897b from 10 on: the masters from a later glyph", [MFGlyph("nowrap")] + _G317[:1]); cm317("3897c past the end", _G317, "?start=12"); cm317("3897d from 11", _G317, "?start=11")
+cm317("3898 one master", [MFGlyph("same", Regular=_mfl(XS))], masters={"master": "Regular", "masters": ["Regular"], "count": 1}); cm317("3898b masters unreadable", _G317[:1], masters={"error": "no masters"}); cm317("3898c no font", _G317, font=False); cm317("3898d a bad start", _G317, "?start=-1"); cm317("3898e an empty font")
+ns["_match_pair"] = lambda a, b: 1 / 0; cm317("3899 the comparison raises", _G317[:1]); ns["_match_pair"] = _mfk
+print("3899b columns:", list(ns["_COMPARE_COLUMNS"]), "| OUTPUT:", ns["_ACT_READS"]["/glyph/masters"], "| takes no master:", ("GET", "/glyph/masters") not in ns["_TARGET_ROUTES"], "| dispatched once:", src.count('if path == "/glyph/masters"') == 1)
+for _k, _v in _mf_saved.items(): ns[_k] = _v
+if _mf_count is None: del ns["fl"].CountFonts
+else: ns["fl"].CountFonts = _mf_count
+ns["_MATCHFONT"]["calls"] = 0
+
 # ================= v0.303: /debug/tryglyphtable, read-only rows of many glyphs for a table of the whole font =================
 print("\n==== v0.303 /debug/tryglyphtable: codepoints alone, columns alone, both gated ====")
 GT = {}

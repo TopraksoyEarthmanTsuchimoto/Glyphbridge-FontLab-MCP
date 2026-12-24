@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.315)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.317)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -142,6 +142,8 @@ v0.285: sidebearings of a glyph used as a component: the shift FontLab puts in t
 v0.286: the outline read compares a component's nodes with its source's nodes (source_nodes): both of FontLab's boxes can be old after an
 edit on a master that is not current (3441, 3445). /debug/tryfollow (research): which one call brings such composites up to date.
 v0.293: research probe only: /debug/trycompat, one flLayer.isCompatible between two masters of a test glyph.
+v0.317: GET /glyph/masters: every glyph's masters compared, for the tool compare_masters (_compare_row).
+v0.316: research probe only: /debug/trymatchfont, that comparison (v0.294) for every glyph of a font, timed, before a tool for it is designed.
 v0.294: on a font with several masters the reply of a tool that can change a glyph's structure carries masters_match: how the edited
 master compares with every other one, before and after the edit. Details at _MATCH_ROUTES. Nothing is refused or changed by it.
 v0.295: masters_match reads components (FontLab calls each of them composite too). FontLab can list its interpolation preview, #instance,
@@ -569,6 +571,9 @@ Routes (GET unless marked POST):
                           asideplace also &clean=remove|clear: the anchors the build brought from the source removed first
     /debug/trycompat      name=mx..&a=M1&b=M2&strong=0|1&go=yes: ONE flLayer.isCompatible(<layer of M2>, <strong>) on the layer of M1
                           (v0.293), read only: the answer, its time, and both layers before and after
+    /debug/trymatchfont   start=I&count=N&scope=current|all&go=yes: read only, any font with several masters: do the masters of each glyph
+                          match (v0.316)? _match_pair of masters_match, the current master against every other one or every pair, for at
+                          most 200 glyphs or 2 s; per glyph the time, the pairs that do not match, and whether its layers stayed as they were
     /debug/tryfollow      name=mx..&composite=mx..&master=M&how=H&go=yes: which ONE call makes a composite follow its source on the
                           layer of master M (v0.286): how=read (nothing called), source_update, composite_update, source_mark,
                           composite_mark, layer_shift0, shape_apply, relayer, shift_there_back. Glyphs named mx and a digit in a font
@@ -621,7 +626,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.315"
+VERSION = "0.317"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -20296,6 +20301,90 @@ def debug_try_advance_width(name, stage, go):
     return result
 
 
+# --------------------------------------------------------------------------
+# /debug/trymatchfont (v0.316) - RESEARCH, READ ONLY, for a tool that lists the glyphs whose masters do not match: how long does the comparison
+# of masters_match (_match_layer, _match_pair: 3519-3547, on test glyphs of a few nodes until now) take over a whole font, and what does it
+# say about real letters? Each master's layer is read once per glyph, by findLayer; then scope=current compares the current master with every
+# other one, scope=all every pair. No layer is made active and nothing is written. Each row says whether the glyph's active layer and its
+# number of layers are the same afterwards. Exactly one font open; a call stops after _MATCHFONT_COUNT_MAX glyphs or _MATCHFONT_SECONDS.
+# --------------------------------------------------------------------------
+
+_MATCHFONT = {"calls": 0}
+_MATCHFONT_MAX = 2000
+_MATCHFONT_COUNT_MAX = 200
+_MATCHFONT_SECONDS = 2.0
+
+
+def _matchfont_layers(w):
+    """(the active layer's name, the number of layers), to compare before and after. Read only. Never raises."""
+    active, err1 = _tl_call(lambda: _layer_name(w.activeLayer))
+    count, err2 = _tl_call(lambda: len(w.layers))
+    return [active if err1 is None else f"<error: {err1}>", count if err2 is None else f"<error: {err2}>"]
+
+
+def _matchfont_row(glyph, font, scope):
+    """One glyph's masters compared: {"name", "nodes", "pairs", "states", "found", "read_ms", "compare_ms", "layers_same"}, or {"name",
+    "error"}. found holds only pairs that are not a plain match. Read only. Never raises."""
+    name, err = _tl_call(lambda: str(glyph.name))
+    if err is not None:
+        return {"name": None, "error": f"name: {err}"}
+    pair, err = _tl_call(lambda: _modern_wrapper(glyph, font))
+    if err is not None:
+        return {"name": name, "error": err}
+    w = pair[0]
+    mi = _glyph_masters(w)
+    if not _several_masters(mi):
+        return {"name": name, "error": mi.get("error") or "one master"}
+    before = _matchfont_layers(w)
+    t0 = time.perf_counter()
+    sides = {m: _match_layer(w, m) for m in mi["masters"]}
+    t1 = time.perf_counter()
+    order = [mi["master"]] + [m for m in mi["masters"] if m != mi["master"]]
+    todo = [(a, b) for i, a in enumerate(order) for b in order[i + 1:]] if scope == "all" else [(order[0], b) for b in order[1:]]
+    states, found = {}, []
+    for a, b in todo:
+        got, err = _tl_call(lambda: _match_pair(sides[a], sides[b]))
+        if err is not None:
+            got = {"state": "unknown", "reason": err}
+        states[got["state"]] = states.get(got["state"], 0) + 1
+        if got != {"state": "match"}:
+            found.append([a, b, got])
+    t2 = time.perf_counter()
+    return {"name": name, "nodes": sum(len(c["nodes"]) for s in sides.values() for c in s.get("contours") or []), "pairs": len(todo), "states": states,
+            "found": found, "read_ms": round((t1 - t0) * 1000, 2), "compare_ms": round((t2 - t1) * 1000, 2), "layers_same": _matchfont_layers(w) == before}
+
+
+def debug_try_match_font(start, count, scope, go):
+    if not all(v.isascii() and v.isdigit() for v in (start, count)) or not 1 <= int(count) <= _MATCHFONT_COUNT_MAX:
+        return {"error": f"start: a whole number from 0; count: from 1 to {_MATCHFONT_COUNT_MAX}"}
+    if scope not in ("current", "all"):
+        return {"error": 'scope must be "current" (the current master against the others) or "all" (every pair)'}
+    if go != "yes":
+        return {"error": "reads every master of these glyphs and asks FontLab's isCompatible for each pair, on real glyphs for the first time. Add &go=yes to run it."}
+    fonts, err = _tl_call(lambda: fl.CountFonts())
+    if err is not None or type(fonts) is not int:
+        return {"error": f"the number of open fonts could not be read ({err or type(fonts).__name__}); nothing was read"}
+    if fonts == 0:
+        return {"open": False}
+    if fonts != 1:
+        return {"open": True, "error": f"{fonts} fonts are open; this probe runs with exactly one"}
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    if _MATCHFONT["calls"] >= _MATCHFONT_MAX:
+        return {"open": True, "error": f"the probe already ran {_MATCHFONT_MAX} times in this listener run; restart the listener to repeat it"}
+    _MATCHFONT["calls"] += 1          # counted before the reads
+    glyphs = list(font.glyphs)
+    i, rows, t0 = int(start), [], time.perf_counter()
+    while i < len(glyphs) and len(rows) < int(count) and (not rows or time.perf_counter() - t0 < _MATCHFONT_SECONDS):
+        rows.append(_matchfont_row(glyphs[i], font, scope))
+        i += 1
+    total = round((time.perf_counter() - t0) * 1000, 2)
+    after, err = _tl_call(lambda: len(font.glyphs))
+    return {"open": True, "scope": scope, "glyph_count": len(glyphs), "glyph_count_after": after if err is None else f"<error: {err}>", "start": int(start),
+            "rows": rows, "next_start": i if i < len(glyphs) else None, "total_ms": total, "calls_so_far": _MATCHFONT["calls"]}
+
+
 # GET /glyph/table (v0.304, the tool get_glyph_table; research GT2 3642-3651): one compact row per glyph, in the font's order, from start= on.
 # Codepoints come from the legacy glyph.unicodes (the modern glyph has none; the read left an armed Power Brush glyph intact, 3644), the
 # rest from the layer of the master in use, through the cached wrapper. A request reads at most _TABLE_ROWS rows for about
@@ -20318,6 +20407,49 @@ def _table_row(glyph, font):
 def get_glyph_table(start):
     """The rows of /glyph/table from start= on, as _font_portion gives them. READ ONLY."""
     return _font_portion(start, _TABLE_COLUMNS, _table_row)
+
+
+# GET /glyph/masters (v0.317, the tool compare_masters; research MF 3816-3822): how the masters of each glyph compare, in the font's order, in
+# portions as /glyph/table. The comparison is that of masters_match (_match_layer, _match_pair), every pair of the masters the glyph is drawn
+# on. layers names the masters it is not drawn on and why: "no layer" (usual for a master only some glyphs need, 3821), "empty", or what
+# could not be read. found holds the pairs that are not a plain match; nodes, only beside a pair with different structure, the nodes per
+# contour of each master. READ ONLY.
+_COMPARE_COLUMNS = ("name", "state", "layers", "found", "nodes", "components", "error")
+
+
+def _compare_row(glyph, font, masters):
+    """One row, in the order of _COMPARE_COLUMNS. masters, a list, gets the font's masters from the first glyph that names them. Read only.
+    Never raises."""
+    name, err = _tl_call(lambda: str(glyph.name))
+    pair, err = _tl_call(lambda: _modern_wrapper(glyph, font)) if err is None else (None, f"name: {err}")
+    names = _glyph_masters(pair[0]) if err is None else {}
+    if not names.get("masters"):
+        return [name, "unreadable", {}, [], None, [], err or names.get("error") or "the font's masters could not be read"]
+    names = list(names["masters"])
+    if not masters:
+        masters.extend(names)
+    sides = {m: _match_layer(pair[0], m) for m in names}
+    layers = {m: "not read: " + s["unknown"] if "unknown" in s else "no layer" if s["layer"] is None else "empty"
+              for m, s in sides.items() if "unknown" in s or not s["contours"]}
+    drawn = [m for m in names if m not in layers]
+    found, nodes = [], None
+    for i, a in enumerate(drawn):
+        for b in drawn[i + 1:]:
+            got, err = _tl_call(lambda: _match_pair(sides[a], sides[b]))
+            got = {"state": "unknown", "reason": err} if err is not None else {k: v for k, v in got.items() if k != "nodes"}
+            if got["state"] == "different":
+                nodes = {m: [len(c["nodes"]) for c in sides[m]["contours"]] for m in drawn}
+            if got != {"state": "match"}:
+                found.append([a, b, got])
+    parts = [e.get("component_glyph") for e in sides[drawn[0]]["elements"] if e.get("is_component") is True] if drawn else []
+    state = "outline" if drawn or any(v.startswith("not read") for v in layers.values()) else "empty" if "empty" in layers.values() else "no layer"
+    return [name, state, layers, found, nodes, sorted({p for p in parts if isinstance(p, str) and not p.startswith("<error")}), None]
+
+
+def get_master_comparison(start):
+    masters = []
+    out = _font_portion(start, _COMPARE_COLUMNS, lambda glyph, font: _compare_row(glyph, font, masters))
+    return dict(out, masters=masters) if out["open"] else out
 
 
 # GET /font/features (v0.309, the tool get_opentype_features; research OF 3688-3714): font.features of the font in front (fgOTLayout), with
@@ -25962,6 +26094,12 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/debug/trymatchfont":        # v0.316: several-masters research
+            try:
+                return _build_response(200, debug_try_match_font(*[(query.get(k) or [d])[0].strip() for k, d in (("start", "0"), ("count", "50"), ("scope", "current"), ("go", ""))]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/debug/tryfollow":        # v0.286: several-masters research
             try:
                 return _build_response(200, debug_try_follow(*[(query.get(k) or [""])[0] for k in ("name", "composite", "master", "how", "go")]))
@@ -26119,6 +26257,15 @@ def _route(method, full_path, body=b""):
             try:
                 return _build_response(200, get_glyph_table(int(raw)) if path == "/glyph/table" else
                                        _font_portion(int(raw), _ANCHOR_COLUMNS, _anchor_row))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/glyph/masters":      # v0.317
+            raw = (query.get("start") or ["0"])[0].strip()
+            if not (raw.isascii() and raw.isdigit()):
+                return _build_response(400, {"error": '"start" must be a whole number, 0 or more'})
+            try:
+                return _build_response(200, get_master_comparison(int(raw)))
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -26799,7 +26946,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
-_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/font/features": "feature code", "/glyph/nodes": "nodes", "/glyph/width": "width",
+_ACT_READS = {"/glyph/outline": "outline", "/glyph/table": "glyph table", "/glyph/anchors": "anchors and guides", "/glyph/masters": "masters compared", "/font/features": "feature code", "/glyph/nodes": "nodes", "/glyph/width": "width",
               "/glyph/sidebearings": "sidebearings", "/glyph/unicode": "unicode", "/font/glyphs": "glyph list",
               "/font/current": "font info", "/font/notdef": ".notdef check", "/font/notdef/warn": ".notdef check",
               "/font/nonempty": "empty-glyph scan", "/kerning/pairs": "kerning", "/kerning/groups": "kerning groups",

@@ -4,6 +4,25 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.317 / server v0.168 (2026-12-24): compare_masters
+
+- **New tool `compare_masters`** (49 tools), read only: which glyphs of the font, or of up to 500 named ones, do not go together on their masters, and why. Totals first, then the findings in three groups: `will_not_interpolate`, `will_distort`, `probably_wrong`; 100 a page. The masters that go together are grouped, so the odd one stands out; `look_at_component` names a component that has a finding of its own.
+- **Listener:** `GET /glyph/masters?start=I`, in portions as `/glyph/table`; the comparison is that of `masters_match` (0.294), every pair of the masters a glyph is drawn on. A master without a layer, an empty layer and one that cannot be read are told apart. OUTPUT: "masters compared".
+- **Facts, not faults:** glyphs drawn on one master only, masters without a layer in a glyph, a line against a curve.
+- Tests: listener 3897–3899b, create_unicode 89; 42 mutations, 36 caught at once, five more after cases were added; the last changes nothing in the reply. Run live as a script 3823–3827.
+
+## Listener v0.316 (2026-12-24; server unchanged at v0.167): a research probe that compares the masters of a whole font
+
+- **No tool changed.** `/debug/trymatchfont?start=I&count=N&scope=current|all&go=yes` runs the comparison of `masters_match` (0.294, unchanged) for up to 200 glyphs or 2 s a request: the current master against every other one, or every pair. Per glyph: the pairs that are not a plain match, the time, and whether its layers stayed as they were. Read only, one font open, 2,000 requests per listener run.
+- Tests: listener 3890–3896; 15 mutations, all caught. Run live 3816–3822.
+
+## Server v0.167 (2026-12-24; listener unchanged at v0.315): get_compact_outlines
+
+- **New tool `get_compact_outlines`** (48 tools), read only: the outlines of up to 500 named glyphs, one short row each, read and checked by the code of `get_glyph_outline`, which is unchanged. For Arial's a to z 7,523 characters in one call instead of 93,782 in 26. `nodes=false` leaves the nodes out, `start` asks for the next page, `master` as in the other reads.
+- What a row cannot say stands beside it: components and transforms, glyphs not confirmed by FontLab, accents outside the sidebearings, empty, missing and unreadable glyphs. The format: [topics/reading.md](topics/reading.md), "Outlines of several glyphs in short".
+- Computed in the server from `/glyph/outline`; no new route.
+- Tests: create_unicode 88; 44 mutations, all caught after two tests were added; a third survivor was a needless fallback, removed. Run live as a script 3805–3812, through Claude Code 3813–3815.
+
 ## Listener v0.315 / server v0.166 (2026-12-24): a kerning group may lose its last member
 
 The user's choice after the probe of 0.314 (KE 3780–3793; [DECISIONS.md](DECISIONS.md), 2026-12-15).
