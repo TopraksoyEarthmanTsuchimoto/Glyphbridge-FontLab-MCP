@@ -187,7 +187,7 @@ From CO 3519–3531 and MA 3532–3547 ([LIVE-TESTS.md](../LIVE-TESTS.md)), one 
 - **A master need not have a layer in every glyph.** Six of Bahnschrift's twelve have none in 913 glyphs: they stand for corrections a few glyphs need, and the font file holds as many regions as FontLab shows other masters in 958 glyphs. `not_drawn` does not tell this apart from an empty layer, nor from a glyph empty on every master (`space`, `co4`); a tool has to.
 - **It found a mistake in a finished font:** in `uni20A9.var01`, both bars start at another corner on `BoldCondensed`; the font file holds the same, and half way to `Bold` they become tilted diamonds. No other glyph was flagged. Whether this is the one "false start" counted above was not checked.
 
-## 22. The tool compare_masters (listener 0.318 / server 0.169; CM 3823–3839, [LIVE-TESTS.md](../LIVE-TESTS.md))
+## 22. The tool compare_masters (listener 0.318 / server 0.169; CM 3823–3843, [LIVE-TESTS.md](../LIVE-TESTS.md))
 
 It asks §21's question for every glyph and every pair of the masters the glyph is drawn on.
 
