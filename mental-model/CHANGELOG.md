@@ -12,7 +12,7 @@ The user's choice, from the review of the older choices made in autonomous mode 
 - **`intended.pairs`** now holds `{"pair", "overlap"}` for each marked pair that collides on the master read, deepest first (names alone before); `pairs_note` when more than 50 were left out. This holds with one master too.
 - **With several masters** and at least one pair left out, `intended.marks_cover` says that the marks cover every master, and the agent is told to tell the person, with the overlaps.
 - The descriptions of the scan and of `mark_intended_collisions` say so. What is marked, and how, is unchanged.
-- Tests: server s10–s10i; 10 of 10 mutations caught. Run live as a script 3775–3776.
+- Tests: server s10–s10i; 10 of 10 mutations caught. Run live as a script 3775–3776, through Claude Code 3778–3779.
 
 ## Listener v0.313 / server v0.164 (2026-12-24): the weight class as Font Info shows it, and a word on the other masters
 
@@ -21,7 +21,7 @@ Goal 6, the `font.info` row ([DECISIONS.md](DECISIONS.md), 2026-12-24). The user
 - **The fault:** `get_current_font` kept the old weight class after an edit in Font Info, one for all masters (3768, 3770), while `metrics_source` said "font package".
 - **Listener:** `/font/current` takes `weight_class` from `flPackage.weight_value`, for FontLab's current master, with `legacy_weight_class` where the older view differs and the same fallback as the metrics. New: `weight_class_source`, and `metrics_masters` when the font has several masters (`#instance` left out).
 - **Server:** `get_current_font` says that the values are the current master's alone when there are others; with listener 0.311 or 0.312 it says that the weight class is the older view's. `get_design_measurements` is unchanged: a weight class that could not be read adds no note there.
-- Tests: listener 3872–3873e, create_unicode 74n8–74n9c, 87p4 and 87p5; 21 of 21 mutations caught, after a first run in which two survived (`weight_class_source` was not shown by the listener test) and the test was corrected. Run live as a script 3772–3774.
+- Tests: listener 3872–3873e, create_unicode 74n8–74n9c, 87p4 and 87p5; 21 of 21 mutations caught, after a first run in which two survived (`weight_class_source` was not shown by the listener test) and the test was corrected. Run live as a script 3772–3774, through Claude Code 3777.
 
 ## Listener v0.312 (2026-12-24; server unchanged at v0.163): `info_weight_class` in `/debug/tryfontmetrics` (research)
 
