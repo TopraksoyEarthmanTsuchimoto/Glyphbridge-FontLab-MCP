@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.323)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.327)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -179,6 +179,10 @@ v0.322: research probe only: /debug/tryedit on contours with quadratic (TrueType
 v0.323: the seven newer edit tools take contours with quadratic points (QD 3923-3972); replace_contours describes them with "off" in a
 point; set_glyph_sidebearings works from the nodes on such a layer too, not through setSB, which measured the outline before the edit.
 
+v0.325: transform_glyph: POST /glyph/transform moves, scales, slants, rotates or mirrors a whole glyph or named contours.
+v0.326: research probe only: /debug/tryguideformula, the text of a guide's formula.
+v0.327: a guide's formula is read as its text wherever anchors and guides are read (get_anchors_and_guides, transform_glyph, add_component).
+
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
 
@@ -303,6 +307,10 @@ Routes (GET unless marked POST):
                                 (v0.262): each named contour gets the outline "points" (as /glyph/path; "closed" true when left out) in its
                                 place: contour.assign. The limits of /glyph/contours/reverse; closed stays closed, open stays open; a contour
                                 a request could not put back exactly is refused; undo_contours in the reply puts the old outlines back
+    POST /glyph/transform       {"name", "steps": [{"move"|"scale": {x, y}} | {"slant"|"rotate": degrees} | {"mirror": "horizontal"|"vertical"}],
+                                "contours" with "expected_contours" (as /glyph/contours/reverse; left out: the whole glyph), "about": {x, y},
+                                "repeat"} (v0.325): the steps in order, rounded once; on a whole glyph anchors follow, the width and the
+                                glyph's guides follow a scale; "all_masters": true on every master, which must match only with "contours"
     The seven routes of _ALL_TOOLS also take "all_masters": true (v0.297; nodes/insert, /remove, /convert, /smooth, contours/reverse, /start,
                                 /remove): the same edit on every master of a glyph whose masters match, checked on all of them before
                                 the first change; coordinates are those of the named master, or of FontLab's current one
@@ -478,6 +486,10 @@ Routes (GET unless marked POST):
     /debug/tryopen        stage=detached|draw&name=ocp...&kind=line|curve: ONE open contour (never closed), detached or drawn into an
                           empty glyph and read back; 6 per listener run (v0.125, P2.1 research)
     /debug/tryquad        how=types|<way>&go=yes: which documented call makes a quadratic point; loose objects only (v0.322)
+    /debug/tryanchor      how=point|translate|swap|guide&name=tg_...&index=I&x=X&y=Y[&master=M]&go=yes: ONE way to move an anchor, or to
+                          scale a glyph guide by X and Y percent; every layer read before and after; 30 per listener run (v0.324)
+    /debug/tryguideformula  how=aliases|noarg&name=tg_...&index=I[&master=M]&go=yes: ONE call that may give the text of a guide's
+                          formula; changes nothing; every layer read before and after; 10 per listener run (v0.326)
     /debug/tryedit        stage=movenode|addcontour|removecontour|removeshape|replace&name=edp...[&contour=C&node=N&dx=DX&dy=DY][&refresh=R]:
                           ONE edit of a plain drawn glyph (one shape, no component, no Power Brush), outline before and after; refresh=R
                           calls one member of a fixed list after the edit, sidebearings before and after it (v0.152); stage=addcontour
@@ -638,7 +650,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.323"
+VERSION = "0.327"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1046,6 +1058,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
                             ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
                             ("POST", "/glyph/component"),      # v0.288
+                            ("POST", "/glyph/transform"),      # v0.325
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.290
                             # v0.292, run live 3498-3507
                             ("GET", "/glyph/table"), ("GET", "/glyph/anchors"),      # v0.304, v0.305
@@ -1501,7 +1514,7 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
                 "kerning": "Glyphbridge kerning", "tryedit": "Glyphbridge edit", "move_nodes": "Glyphbridge move nodes", "add_contours": "Glyphbridge add contours",
                 "trycomponent": "Glyphbridge component", "trycomponent_light": "Glyphbridge component", "add_component": "Glyphbridge add component",
                 "remove_component": "Glyphbridge remove component", "kerning_group": "Glyphbridge kerning group",
-                "remove_contours": "Glyphbridge remove contours", "tryexpand": "Glyphbridge expand",
+                "remove_contours": "Glyphbridge remove contours", "tryexpand": "Glyphbridge expand", "tryanchor": "Glyphbridge anchor", "transform_glyph": "Glyphbridge transform glyph",
                 "reverse_contours": "Glyphbridge reverse contours", "set_start_point": "Glyphbridge set start point",
                 "insert_nodes": "Glyphbridge insert nodes", "remove_nodes": "Glyphbridge remove nodes",
                 "replace_contours": "Glyphbridge replace contours", "convert_segments": "Glyphbridge convert segments", "set_smooth": "Glyphbridge set smooth",
@@ -1735,7 +1748,7 @@ def _refresh_kerning_panel(pkg, results):
 
 # v0.287: the outline edits after which composites keep the old outline when the master written is not FontLab's current one
 _REFRESH_KINDS = ("draw_polygon", "draw_path", "move_nodes", "add_contours", "remove_contours", "replace_contours", "reverse_contours",
-                  "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth")
+                  "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "transform_glyph")
 
 
 def _refresh_composites(font, name):
@@ -1826,7 +1839,7 @@ def _guard_mark(font, name, how, result, no_mark=None):
 
 _GUARD_FULL_KINDS =("draw_polygon", "draw_path", "layer_created", "move_nodes", "add_component", "remove_component", "add_contours",
                     "remove_contours", "expand", "reverse_contours", "set_start_point", "insert_nodes", "remove_nodes",
-                    "convert_segments", "set_smooth", "replace_contours")   # v0.153: move_nodes keeps the node count, so the full check cannot see a lost move; v0.207: add_contours; v0.210: remove_contours
+                    "convert_segments", "set_smooth", "replace_contours", "transform_glyph")   # v0.153: move_nodes keeps the node count, so the full check cannot see a lost move; v0.207: add_contours; v0.210: remove_contours
 _GUARD_LIGHT_KINDS = ("width", "sidebearings", "trycomponent_light")   # v0.185: the templayer probe with sync=light (Power Brush research, F1)
 
 
@@ -3321,6 +3334,18 @@ _PIN_FIELDS = {"anchors": (("anchor", bool), ("expressionX", str), ("expressionY
 _PIN_POINTS = {"anchors": (("", "point"),), "guidelines": (("center_", "centerPoint"), ("vector_", "vectorPoint"))}
 
 
+def _guide_formula(obj):
+    """v0.327: the text of a guide's formula, or None when it has none. FontLab gives a formula as an flExpression object, whose
+    expression({}) is the text (4062). Raises when no text comes; an empty text is no formula and is not passed on as "none"."""
+    held = _call0(obj, "expression")
+    if type(held).__name__ != "flExpression":
+        return held
+    text, err = _tl_call(lambda: held.expression({}))
+    if err is not None or type(text) is not str or not text:
+        raise RuntimeError(f"flExpression gave no text ({err or ('an empty one' if text == '' else type(text).__name__)})")
+    return text
+
+
 def _pin_row(key, obj):
     """v0.280: one anchor or guide in full, as plain values; a value that cannot be read is "<error: ...>". Read only. Never raises."""
     def _val(fn, kinds):
@@ -3334,7 +3359,7 @@ def _pin_row(key, obj):
         row["angle"] = _val(lambda: float(_call0(obj, "angle")), float)
         row["snapFlags"] = _val(lambda: int(_call0(obj, "snapFlags")), int)
     for attr, kind in _PIN_FIELDS[key]:
-        row[attr] = _val(lambda a=attr: _call0(obj, a), kind)
+        row[attr] = _val((lambda: _guide_formula(obj)) if attr == "expression" else (lambda a=attr: _call0(obj, a)), kind)
     row["style"] = _val(lambda: str(_call0(obj, "style")), str)
     return row
 
@@ -3996,7 +4021,8 @@ def _ensure_modern_layer(font, glyph, w, name):
 # found; 6,264 glyph pairs, 10 false orders; 90 % of swapped neighbours found). Read only; a failure is "unknown" and never stops an edit.
 _MATCH_ROUTES = frozenset({"/glyph/polygon", "/glyph/path", "/glyph/contours/add", "/glyph/contours/remove", "/glyph/contours/reverse",
                            "/glyph/contours/start", "/glyph/contours/replace", "/glyph/nodes/insert", "/glyph/nodes/remove",
-                           "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/component", "/glyph/component/remove", "/glyph/expand"})
+                           "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/component", "/glyph/component/remove", "/glyph/expand",
+                           "/glyph/transform"})
 _REQUEST_MATCH = {"on": False, "glyphs": {}}
 _MATCH_COST = 0.04          # mean squared distance, in shares of the box, under which two contours count as lying alike
 _MATCH_BETTER = 0.25        # another start or order must bring that distance under this share of what it is
@@ -5528,6 +5554,9 @@ _EDIT_ACCEPTS = {
                          "shape_transform": False, "component_transform": False},
     "set_smooth": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
                    "shape_transform": False, "component_transform": False},
+    # v0.325: named contours; a whole glyph with a component, or of components only, is only moved (its own check in transform_glyph)
+    "transform_glyph": {"empty": False, "one_plain_shape": True, "several_shapes": True, "component": False, "composite": False,
+                        "shape_transform": False, "component_transform": False},
     "add_component": {"empty": True, "one_plain_shape": True, "several_shapes": True, "component": True, "composite": True, "shape_transform": True,
                       "component_transform": True},
     # Its own checks (v0.179): a glyph that holds the case's shapes PLUS the component to be removed.
@@ -5536,7 +5565,7 @@ _EDIT_ACCEPTS = {
 }
 _EDIT_DONE = {"move_nodes": "moved", "add_contours": "added", "remove_contours": "removed", "reverse_contours": "reversed",
               "set_start_point": "changed", "insert_nodes": "inserted", "remove_nodes": "removed",
-              "convert_segments": "converted", "set_smooth": "changed", "replace_contours": "replaced"}
+              "convert_segments": "converted", "set_smooth": "changed", "replace_contours": "replaced", "transform_glyph": "changed"}
 
 
 def _edit_case_refusal(tool, case, detail):
@@ -7517,7 +7546,8 @@ _ALL_TOOLS = {"/glyph/nodes/insert": ("insert_nodes", "nodes", "inserted"), "/gl
               "/glyph/nodes/convert": ("convert_segments", "nodes", "converted"), "/glyph/nodes/smooth": ("set_smooth", "nodes", "applied"),
               "/glyph/contours/reverse": ("reverse_contours", "contours", "reordered"),
               "/glyph/contours/start": ("set_start_point", "contours", "reordered"),
-              "/glyph/contours/remove": ("remove_contours", "contours", "removed")}
+              "/glyph/contours/remove": ("remove_contours", "contours", "removed"),
+              "/glyph/transform": ("transform_glyph", "contours", "transformed")}      # v0.325; "contours" left out: the whole glyph
 # "on": a request for every master is running; "check": the edit functions stop before their first change; "answer": the dialog's Yes
 _ALL_MASTERS = {"on": False, "check": False, "answer": None}
 
@@ -7529,6 +7559,8 @@ def _all_run(path, payload):
         return _edit_nodes_route(tool, body)
     if tool == "remove_contours":
         return _remove_contours_route(body)
+    if tool == "transform_glyph":
+        return _transform_route(body)
     return _reorder_route(tool, body)
 
 
@@ -7571,7 +7603,8 @@ def _all_prepare(path, payload, name, asked):
     source, masters = mi["master"], list(mi["masters"])
     _REQUEST_TARGET["current"] = current = mi.get("current_master") or source
     base["read_from"], base["masters"] = source, masters
-    pairs = _match_state(w, source, masters)
+    whole = tool == "transform_glyph" and key not in payload      # v0.325: names no contour or node, so the masters need not match
+    pairs = {} if whole else _match_state(w, source, masters)
     differ = {m: p for m, p in pairs.items() if p != {"state": "match"}}
     if differ:
         return None, (200, dict(base, masters_differ=differ, reason=("the masters of this glyph do not all match, so the same numbers may "
@@ -7583,7 +7616,7 @@ def _all_prepare(path, payload, name, asked):
         if "error" in snap:
             return None, (200, dict(base, master_refused=m, reason=f"master {m!r}: the outline could not be read ({snap['error']}): nothing was changed"))
         try:      # the request was checked on the source master first, so its numbers exist there, and on every master that matches it
-            bodies[m] = payload if m == source else dict(payload, **{key: _all_translate(payload[key], snap["contours"])})
+            bodies[m] = payload if m == source or whole else dict(payload, **{key: _all_translate(payload[key], snap["contours"])})
             _ALL_MASTERS["check"] = True
             status, reply = _all_run(path, bodies[m])
         except Exception as exc:
@@ -7688,6 +7721,459 @@ def _all_masters_asked(path, body):
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None                                 # the route itself says so
     return payload if isinstance(payload, dict) and "all_masters" in payload else None
+
+
+# --------------------------------------------------------------------------
+# v0.325: POST /glyph/transform - transform_glyph (ROADMAP P2.12 (b); the user's design of 2026-12-25, DECISIONS.md). Research: what
+# FontLab's own window does, TG 4023-4033; anchors and guides, TA 4034-4039. Each step maps the exact positions the step before left; the
+# result is rounded ONCE to whole units (a half up), as FontLab rounds. No new call for the outline: node.x / node.y (move_nodes), then
+# contour.reverse() on closed contours when the steps mirror (FontLab's flip keeps the directions too, 4027).
+#   whole glyph      steps go about 0,0, a mirror about the center of the outline; the advance width follows a horizontal scale about 0,0;
+#                    anchors follow every step (anchor.point, whole units; an axis with a formula is FontLab's: its sync puts it back,
+#                    4038); the glyph's guides follow scale steps only (guide.applyTransform; one with a formula is left alone)
+#   named contours   steps go about the center of these contours; width, anchors and guides stay
+#   "about"          a point for every step but a move; the width then stays
+# Components: a whole glyph that is only moved takes them along (shape.transform = a new offset); any other step on a glyph that holds
+# one is refused, named contours beside one are not. The same request again, on the outline it left, is refused without "repeat": a call
+# repeated after a lost answer would transform twice. Never called: layer.applyTransform (on a glyph used in a composite it leaves the
+# nodes, 3447), font.update(), save, setActive. No subscript or iteration of a native object.
+# --------------------------------------------------------------------------
+_TG_KEYS = ("move", "scale", "slant", "rotate", "mirror")
+_TG_MAX_STEPS = 10
+_TG_MAX_NODES = 5000
+_TG_FORMULA = "(a formula; its text cannot be read)"
+_TG_LAST = {}          # (glyph name, layer name) -> (the request, the outline it left)
+
+
+def _tg_affine(step, pivot):
+    """(m11, m12, m21, m22, dx, dy) of one step about `pivot`: x' = m11 x + m21 y + dx, y' = m12 x + m22 y + dy. FontLab's signs (1975)."""
+    import math as _math
+    kind, v = step
+    if kind == "move":
+        return (1.0, 0.0, 0.0, 1.0, v[0], v[1])
+    if kind == "scale":
+        a, b, c, d = v[0] / 100.0, 0.0, 0.0, v[1] / 100.0
+    elif kind == "slant":
+        a, b, c, d = 1.0, 0.0, _math.tan(_math.radians(v)), 1.0
+    elif kind == "rotate":
+        turn = v % 360.0
+        if turn % 90.0 == 0:                # exact quarter turns
+            a, b = ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))[int(turn // 90)]
+        else:
+            a, b = _math.cos(_math.radians(turn)), _math.sin(_math.radians(turn))
+        c, d = -b, a
+    else:
+        a, b, c, d = (-1.0, 0.0, 0.0, 1.0) if v == "horizontal" else (1.0, 0.0, 0.0, -1.0)
+    px, py = pivot
+    return (a, b, c, d, px - a * px - c * py, py - b * px - d * py)
+
+
+def _tg_apply(m, x, y):
+    return m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]
+
+
+def _tg_round(v):
+    """Rule B on a computed value: 3.4999999999999996 is a half."""
+    return _round_half_up(round(v, 6))
+
+
+def _tg_then(m, n):
+    """The affine map that does m first, then n."""
+    ox, oy = _tg_apply(n, m[4], m[5])
+    return (n[0] * m[0] + n[2] * m[1], n[1] * m[0] + n[3] * m[1], n[0] * m[2] + n[2] * m[3], n[1] * m[2] + n[3] * m[3], ox, oy)
+
+
+def _tg_center(contours):
+    """((x, y), None): the center of the exact box of the outline (curve extremes included), or (None, reason)."""
+    xs, why = _x_box(contours)
+    if xs is None:
+        return None, why
+    ys, why = _x_box([dict(c, nodes=[dict(n, x=n["y"]) for n in c["nodes"]]) for c in contours])
+    return (None, why) if ys is None else (((xs[0] + xs[1]) / 2, (ys[0] + ys[1]) / 2), None)
+
+
+def _tg_plan(contours, steps, about, whole):
+    """({"exact": contours mapped, not rounded, "map": all steps, "guides": the scale steps alone, "width": the factor of the advance
+    width}, None), or (None, reason). Pure."""
+    total = guides = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    width, now = 1.0, [dict(c, nodes=[dict(n) for n in c["nodes"]]) for c in contours]
+    for step in steps:
+        pivot = about or (0.0, 0.0)
+        if step[0] != "move" and about is None and (step[0] == "mirror" or not whole):
+            pivot, why = _tg_center(now)
+            if pivot is None:
+                return None, f"the center of the outline could not be computed ({why})"
+        m = _tg_affine(step, pivot)
+        for c in now:
+            for n in c["nodes"]:
+                n["x"], n["y"] = _tg_apply(m, n["x"], n["y"])
+        total = _tg_then(total, m)
+        if step[0] == "scale":
+            guides = _tg_then(guides, m)
+            if about is None:
+                width *= m[0]
+    return {"exact": now, "map": total, "guides": guides, "width": width}, None
+
+
+def _tg_guide_ok(before, after, m):
+    """True when the guide `after` lies where the map `m` puts the guide `before`, within one unit and with its direction."""
+    import math as _math
+    x, y = _tg_apply(m, before["center_x"], before["center_y"])
+    c, s = _math.cos(before["angle"]), _math.sin(before["angle"])
+    dx, dy = m[0] * c + m[2] * s, m[1] * c + m[3] * s
+    size = _math.hypot(dx, dy) or 1.0
+    turn = (dx * _math.sin(after["angle"]) - dy * _math.cos(after["angle"])) / size
+    off = (dx * (after["center_y"] - y) - dy * (after["center_x"] - x)) / size
+    return abs(turn) < 0.005 and abs(off) <= 1.0
+
+
+def _tg_pins(layer):
+    """_pins_read, but a guide whose formula gave no text (_guide_formula) has _TG_FORMULA there: it is a formula all the same, so FontLab
+    places the guide, and the glyph can still be transformed. Read only."""
+    pins = _pins_read(layer)
+    if type(pins["guidelines"]) is list:
+        pins["guidelines"] = [dict(g, expression=_TG_FORMULA) if "flExpression gave" in (g.get("expression") or "") else g for g in pins["guidelines"]]
+    return pins
+
+
+def _tg_pins_bad(pins, want_anchors, guides, m):
+    """Sentences for every anchor or guide of `pins` that is not where it should be. `guides`: (row before, should it follow)."""
+    if not _pins_ok(pins):
+        return ["the anchors or guides could not be read afterwards"]
+    bad = []
+    if len(pins["anchors"]) != len(want_anchors) or len(pins["guidelines"]) != len(guides):
+        return [f"{len(pins['anchors'])} anchor(s) and {len(pins['guidelines'])} guide(s) read, {len(want_anchors)} and {len(guides)} expected"]
+    for i, (row, want) in enumerate(zip(pins["anchors"], want_anchors)):
+        for axis, formula in (("x", "expressionX"), ("y", "expressionY")):
+            if not want[formula] and abs(row[axis] - want[axis]) > 0.001:
+                bad.append(f"anchor {i} ({row['name']!r}): {axis} reads {_mv_text(row[axis])}, {_mv_text(want[axis])} expected")
+        if any(row[k] != want[k] for k in ("name", "expressionX", "expressionY")):
+            bad.append(f"anchor {i}: its name or formula changed")
+    for i, (row, (old, follows)) in enumerate(zip(pins["guidelines"], guides)):
+        if old["expression"]:         # FontLab places it, by the new width for example
+            if row["expression"] != old["expression"]:
+                bad.append(f"guide {i}: its formula changed")
+            continue
+        if not (_tg_guide_ok(old, row, m) if follows else _pin_same(old, row)):
+            bad.append(f"guide {i} is not where it should be ({_mv_text(row['center_x'])}, {_mv_text(row['center_y'])})")
+    return bad
+
+
+def _tg_qtransform(m):
+    """A QTransform that reads exactly `m`. Raises when it cannot be built."""
+    t, src = _trymetrics_transform()
+    if t is None:
+        raise RuntimeError(src)
+    made = type(t)(*[float(v) for v in m])
+    got, why = _trycomp_matrix(made)
+    if got is None or any(abs(got[k] - v) > 1e-9 for k, v in zip(("m11", "m12", "m21", "m22", "dx", "dy"), m)):
+        raise RuntimeError(f"QTransform did not take the values ({why or got})")
+    return made
+
+
+def transform_glyph(name, steps, picks, expected_contours, about, repeat):
+    """`steps`: [(kind, value)], checked by the route; `picks`: None for the whole glyph, else dicts {index, node_count, start: (x, y)}.
+    Every check runs before the first change; see the section comment. Never saves."""
+    whole = picks is None
+    base = {"open": True, "name": name, "transformed": False, "changed": False, "route": "modern", "whole_glyph": whole}
+    ctx, refusal = _modern_edit_target(name, mm="ok")
+    if ctx is None:
+        out = _public_refusal(refusal)
+        out.pop("set", None)
+        out["transformed"] = False
+        return out
+    w, font = ctx["w"], ctx["font"]
+    state, layer = _tryshape_modern_state(w)
+    base["state_before"] = state
+    if layer is None:
+        return dict(base, reason="the glyph has no modern active layer: nothing was changed")
+    moving = all(s[0] == "move" for s in steps)
+    if whole and moving and _edit_case_of(layer, state)[0] == "component":     # a glyph of components only can be moved
+        info = {"case": "component"}
+    else:
+        info, refusal = _edit_case_check("transform_glyph", layer, state)
+        if info is None:
+            return dict(base, **refusal)
+    before = _move_snapshot(name)
+    if "error" in before:
+        return dict(base, reason=f"the outline could not be read ({before['error']}): nothing was changed")
+    old = before["contours"]
+    existing, err = _tl_call(lambda: layer.getContours())
+    if err is not None or type(existing) not in (list, tuple) or len(existing) != len(old):
+        return dict(base, reason="layer.getContours() disagrees with the outline just read: nothing was changed")
+    if whole:
+        plan = None
+        if info["case"] != "one_plain_shape":
+            plan, why = _edit_plan(layer, before)
+            if plan is None:
+                return dict(base, reason=f"{why}: nothing was changed", edit_case=info["case"])
+            held = sorted({str(e.get("component_glyph")) for e in plan["tel"] if e.get("is_component") is True})
+            if held and not moving:
+                return dict(base, edit_case=info["case"], components=held, reason=(
+                    f"the glyph holds components ({', '.join(held[:6])}); a glyph with components can only be moved as a whole. Transform the "
+                    "source glyph (every glyph that uses it follows), or name the glyph's own contours: nothing was changed"))
+        chosen = [ci for ci in range(len(old)) if plan is None or plan["tel"][plan["owner"][ci]].get("is_component") is not True]
+    else:
+        plan, why = _edit_named_plan(info, layer, before, [p["index"] for p in picks], "changed")
+        if why is not None:
+            return dict(base, **why)
+        problems = _remove_contours_problems(before, expected_contours, picks)
+        if problems:
+            return dict(base, problems=problems[:20], reason=("the request does not match the glyph as it is now, nothing was changed: "
+                                                              + " | ".join(problems[:6]) + _READ_AGAIN_HINT))
+        chosen = sorted(p["index"] for p in picks)
+    if plan is not None:
+        base["edit_case"] = info["case"]
+    base["contours_requested"] = chosen
+    key = (name, _layer_name(layer))
+    asked = json.dumps([steps, about, None if whole else sorted([p["index"], p["node_count"], list(p["start"])] for p in picks)])
+    if not repeat and _TG_LAST.get(key) == (asked, old):
+        return dict(base, same_again=True, reason=("this exact transformation was the last one made on this glyph, and the outline is still as "
+                                                   "it left it, so a second time was not made: nothing was changed"))
+    if sum(len(old[ci]["nodes"]) for ci in chosen) > _TG_MAX_NODES:
+        return dict(base, reason=f"more than {_TG_MAX_NODES} nodes to move: nothing was changed")
+    made, why = _tg_plan([old[ci] for ci in chosen], steps, about, whole)
+    if made is None:
+        return dict(base, reason=why + ": nothing was changed")
+    m = made["map"]
+    mirrored = m[0] * m[3] - m[1] * m[2] < 0
+    placed, want, worst, problems = {}, [dict(c, nodes=[dict(n) for n in c["nodes"]]) for c in old], 0.0, []
+    for ci, c in zip(chosen, made["exact"]):
+        cur = old[ci]
+        if cur["closed"] not in (True, False):
+            problems.append(f"contour {ci}: whether it is closed could not be read")
+            continue
+        if mirrored and cur["closed"] is True and cur["nodes"] and cur["nodes"][0].get("kind") != "On":
+            problems.append(f"contour {ci} starts with a point off the curve; give it an on-curve start with set_start_point before mirroring")
+            continue
+        rows = [dict(o, x=_tg_round(n["x"]), y=_tg_round(n["y"])) for o, n in zip(cur["nodes"], c["nodes"])]
+        for r, n in zip(rows, c["nodes"]):
+            worst = max(worst, ((r["x"] - n["x"]) ** 2 + (r["y"] - n["y"]) ** 2) ** 0.5)
+        if any(abs(r[k]) > 20000 for r in rows for k in ("x", "y")):
+            problems.append(f"contour {ci} would reach beyond 20000 units")
+            continue
+        least = 3 if cur["closed"] else 2
+        spots, was = [len({(r["x"], r["y"]) for r in part if r["kind"] == "On"}) for part in (rows, cur["nodes"])]
+        if spots < least <= was:
+            problems.append(f"contour {ci} would collapse: only {spots} different on-curve position(s) are left after rounding")
+        placed[ci] = rows
+        want[ci]["nodes"] = _reorder_want(rows, True) if mirrored and cur["closed"] else rows
+    pins, anchors, guides, width0, width1 = None, [], [], None, None
+    if whole:
+        pins = _tg_pins(layer)
+        if not _pins_ok(pins):
+            return dict(base, reason="the glyph's anchors or guides could not be read in full, so they could not follow: nothing was changed")
+        for row in pins["anchors"]:
+            x, y = _tg_apply(m, row["x"], row["y"])
+            anchors.append(dict(row, x=row["x"] if row["expressionX"] else _tg_round(x), y=row["y"] if row["expressionY"] else _tg_round(y)))
+        scaled = any(s[0] == "scale" for s in steps)
+        guides = [(row, scaled and not row["expression"]) for row in pins["guidelines"]]
+        holder = ctx["layer"] if ctx.get("targeted") is True else w
+        width0, err = _tl_call(lambda: _num(holder.advanceWidth))
+        if err is not None or width0 is None:
+            return dict(base, reason="the advance width could not be read: nothing was changed")
+        width1 = _tg_round(width0 * made["width"]) if abs(made["width"] - 1.0) > 1e-12 else width0
+    offsets = {}
+    if plan is not None and whole and moving:
+        for i, e in enumerate(plan["tel"]):
+            if e.get("is_component") is True:
+                offsets[i] = (_tg_round(e["matrix"]["dx"] + m[4]), _tg_round(e["matrix"]["dy"] + m[5]))
+    if problems:
+        return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + ": nothing was changed")
+    if (want == old and width1 == width0 and (pins is None or anchors == pins["anchors"]) and not any(f for _r, f in guides)
+            and all(offsets[i] == (plan["tel"][i]["matrix"]["dx"], plan["tel"][i]["matrix"]["dy"]) for i in offsets)):
+        return dict(base, reason="after rounding to whole units nothing would change: nothing was changed")
+    if _ALL_MASTERS["check"]:
+        return dict(base, check_passed=True)
+    touched, step = False, "reading the nodes"
+    try:
+        natives = {}
+        for ci in chosen:
+            natives[ci] = contour = _edit_native(plan, existing, ci)
+            if _call0(contour, "nodesCount") != len(placed[ci]):
+                raise RuntimeError(f"nodesCount of contour {ci} is not the count just read")
+        for ci in chosen:
+            for ni, r in enumerate(placed[ci]):
+                if (r["x"], r["y"]) == (old[ci]["nodes"][ni]["x"], old[ci]["nodes"][ni]["y"]):
+                    continue
+                step = f"contour {ci} node {ni}: node.x, node.y"
+                nd = natives[ci].getNodeAt(ni)
+                touched = True
+                nd.x = float(r["x"])
+                nd.y = float(r["y"])
+        if mirrored:
+            for ci in chosen:
+                if old[ci]["closed"] is True:
+                    step, touched = f"contour {ci}: contour.reverse()", True
+                    natives[ci].reverse()
+        for i, (ox, oy) in offsets.items():
+            step = f"component {i}: shape.transform"
+            t = _tg_qtransform((1.0, 0.0, 0.0, 1.0, ox, oy))
+            touched = True
+            plan["shapes"][i].transform = t
+        if whole:
+            if width1 != width0:
+                step, touched = "advanceWidth", True
+                holder.advanceWidth = float(width1)
+            objs = _pin_list(layer, "anchors")
+            for i, (row, new) in enumerate(zip(pins["anchors"], anchors)):
+                if (row["x"], row["y"]) != (new["x"], new["y"]):
+                    step, touched = f"anchor {i}: anchor.point", True
+                    objs[i].point = QtCore.QPointF(new["x"], new["y"])
+            objs = _pin_list(layer, "guidelines")
+            for i, (_row, follows) in enumerate(guides):
+                if follows:
+                    step = f"guide {i}: guide.applyTransform"
+                    t = _tg_qtransform(made["guides"])
+                    touched = True
+                    objs[i].applyTransform(t)
+    except Exception as exc:
+        base["error"] = f"{step} failed: {type(exc).__name__}: {exc}"
+    objs = None                          # no anchor or guide is held across the sync
+    result = dict(base)
+    if touched:
+        result["display_refreshed"] = _repaint_viewport()
+    after_state, _l = _tryshape_modern_state(w)
+    result["state_after"] = after_state
+    after = _move_snapshot(name)
+    bad = []
+    if whole:
+        bad = _tg_pins_bad(_tg_pins(layer), anchors, guides, made["guides"])
+        now, err = _tl_call(lambda: _num(holder.advanceWidth))
+        if err is not None or now is None or abs(now - width1) > 0.001:
+            bad.append(f"the advance width reads {now if err is None else err}, {_mv_text(width1)} expected")
+    if "error" in after:
+        result["changed"] = "unknown" if touched else False
+        result["mismatches"] = [f"the outline could not be read afterwards ({after['error']})"]
+    else:
+        result["after"] = after["contours"]
+        result["changed"] = touched              # width, anchors, guides and components change too, not only the nodes
+        result["mismatches"] = _move_compare(after["contours"], want)
+    if offsets:
+        expect, layout = _edit_expect(plan)
+        for i, (ox, oy) in offsets.items():
+            k = expect[i]["key"]
+            expect[i]["key"] = k[:-1] + (dict(k[-1], dx=ox, dy=oy),)
+            layout[i] = (layout[i][0], ox, oy)
+        _edit_apply_check(result, layer, plan, expect, layout)
+    else:
+        layout = _edit_check_shapes(result, layer, plan, after_state)
+    result["mismatches"].extend(bad)
+    if result["changed"] is not False:
+        _guard_mark(font, name, "transform_glyph", result, no_mark=None)
+        if whole:                    # FontLab's sync recomputes what has a formula (4038): read once more
+            pins_now = _tg_pins(layer)
+            result["mismatches"].extend(t for t in _tg_pins_bad(pins_now, anchors, guides, made["guides"]) if t not in result["mismatches"])
+            if _pins_ok(pins_now):
+                result["anchors_after"], result["guides_after"] = pins_now["anchors"], pins_now["guidelines"]
+    result["nodes_match"] = not result["mismatches"] and "error" not in result
+    result["transformed"] = bool(result["nodes_match"])
+    result.update({"mirrored": mirrored, "largest_rounding": round(worst, 3), "only_moved": moving})
+    if whole:
+        result.update({"width_before": width0, "width_after": width1, "anchors_before": pins["anchors"], "guides_before": pins["guidelines"],
+                       "guides_followed": [f for _r, f in guides]})
+    if result["transformed"]:
+        _TG_LAST[key] = (asked, after["contours"])
+        tilted = []
+        for ci in chosen:
+            nodes, closed = want[ci]["nodes"], want[ci]["closed"]
+            was = _move_smooth_bad(old[ci]["nodes"], closed)
+            back = _reorder_want(list(range(len(nodes))), True) if mirrored and closed else list(range(len(nodes)))
+            tilted += [{"contour": ci, "node": k, "x": nodes[k]["x"], "y": nodes[k]["y"]} for k in sorted(_move_smooth_bad(nodes, closed))
+                       if back[k] not in was]
+        result["tilted"], result["tilted_count"] = tilted[:20], len(tilted)
+        if not moving:               # the "contours" of the replace_contours call that puts the old outline back
+            undo, lost = [], []
+            for ci in chosen:
+                points, _why = _replace_points(old[ci]["nodes"], old[ci]["closed"])
+                if points is None:
+                    lost.append(ci)
+                    continue
+                first = want[ci]["nodes"][0]
+                undo.append(dict({"index": ci, "node_count": len(want[ci]["nodes"]), "start": {"x": first["x"], "y": first["y"]},
+                                  "points": _replace_request_points(points)}, **({} if old[ci]["closed"] else {"closed": False})))
+            result["undo_contours"], result["undo_missing"] = undo, lost
+    else:
+        result["before"] = _edit_view(old, plan["layout"] if plan is not None else None)
+        result["expected_after"] = _edit_view(want, layout)
+        why = result.get("error") or "the re-read glyph does not match the request"
+        result["reason"] = why + (": " + " | ".join(result["mismatches"][:6]) if result["mismatches"] else "")
+    margins = _edit_margins(ctx)
+    if margins is not None:
+        result["margins"] = margins
+    return result
+
+
+def _tg_number(v, lo, hi):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def _tg_step(e):
+    """((kind, value), None) of one step of a request, or (None, what is wrong)."""
+    if not isinstance(e, dict) or len(e) != 1 or next(iter(e)) not in _TG_KEYS:
+        return None, "an object with exactly one of " + ", ".join(f'"{k}"' for k in _TG_KEYS)
+    kind, v = next(iter(e.items()))
+    if kind in ("move", "scale"):
+        lo, hi = (-20000, 20000) if kind == "move" else (1, 1000)
+        if not isinstance(v, dict) or set(v) != {"x", "y"} or not all(_tg_number(v[k], lo, hi) for k in ("x", "y")):
+            return None, f'"{kind}" must be {{"x", "y"}}, numbers from {lo} to {hi}'
+        return (kind, [float(v["x"]), float(v["y"])]), None
+    if kind == "mirror":
+        return ((kind, v), None) if v in ("horizontal", "vertical") else (None, '"mirror" must be "horizontal" or "vertical"')
+    most = 60 if kind == "slant" else 360
+    return ((kind, float(v)), None) if _tg_number(v, -most, most) else (None, f'"{kind}" must be a number of degrees from -{most} to {most}')
+
+
+def _transform_route(body):
+    """(status, reply) of POST /glyph/transform."""
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, {"error": "request body was not valid JSON"}
+    if not isinstance(payload, dict) or not {"name", "steps"} <= set(payload) or set(payload) - {"name", "steps", "expected_contours", "contours",
+                                                                                               "about", "repeat"}:
+        return 400, {"error": 'the body must be an object with "name" and "steps", and optionally "expected_contours" with "contours", "about", "repeat"'}
+    name, entries, about = payload["name"], payload["steps"], payload.get("about")
+    if not isinstance(name, str) or not name.strip():
+        return 400, {"error": '"name" must be a non-empty string'}
+    if type(payload.get("repeat", False)) is not bool:
+        return 400, {"error": '"repeat" must be true or false'}
+    if not isinstance(entries, list) or not 1 <= len(entries) <= _TG_MAX_STEPS:
+        return 400, {"error": f'"steps" must be a list of 1 to {_TG_MAX_STEPS} steps'}
+    steps = []
+    for i, e in enumerate(entries):
+        step, why = _tg_step(e)
+        if step is None:
+            return 400, {"error": f"step {i}: {why}"}
+        steps.append(step)
+    if about is not None:
+        if not isinstance(about, dict) or set(about) != {"x", "y"} or not all(_tg_number(about[k], -20000, 20000) for k in ("x", "y")):
+            return 400, {"error": '"about" must be {"x", "y"}, numbers within 20000'}
+        about = (float(about["x"]), float(about["y"]))
+    picks, expect = None, payload.get("expected_contours")
+    if ("contours" in payload) != ("expected_contours" in payload):
+        return 400, {"error": '"contours" and "expected_contours" go together'}
+    if "contours" in payload:
+        many, picks = payload["contours"], []
+        if not _whole_in(expect, 1, _MOVE_INDEX_MAX) or not isinstance(many, list) or not 1 <= len(many) <= expect:
+            return 400, {"error": '"expected_contours" must be a whole number above 0 and "contours" a list of 1 to that many entries'}
+        for i, e in enumerate(many):
+            start = e.get("start") if isinstance(e, dict) else None
+            if (not isinstance(e, dict) or set(e) != {"index", "node_count", "start"} or not _whole_in(e["index"], 0, _MOVE_INDEX_MAX)
+                    or not _whole_in(e["node_count"], 1, _MOVE_INDEX_MAX + 1) or not isinstance(start, dict) or set(start) != {"x", "y"}
+                    or not all(_tg_number(start[k], -20000, 20000) for k in ("x", "y"))):
+                return 400, {"error": f'contours entry {i}: an object with exactly "index", "node_count" and "start" {{"x", "y"}}'}
+            picks.append({"index": e["index"], "node_count": e["node_count"], "start": (float(start["x"]), float(start["y"]))})
+        if len({p["index"] for p in picks}) != len(picks):
+            return 400, {"error": "a contour is named twice"}
+    try:
+        return 200, transform_glyph(name.strip(), steps, picks, expect, about, payload.get("repeat", False))
+    except Exception as exc:
+        return 500, {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _whole_in(v, lo, hi):
+    return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
 
 
 # --------------------------------------------------------------------------
@@ -11022,6 +11508,219 @@ def debug_try_edit(stage, name, go, contour=None, node=None, dx=None, dy=None, r
     result["state_after_sync"], _l2 = _tryshape_modern_state(w)     # v0.209: read AFTER the sync and the mark (ED6 1707-1712)
     result["synced_before_read"] = synced_before_read
     return result
+
+
+# --------------------------------------------------------------------------
+# /debug/tryanchor (v0.324) - RESEARCH for a transform tool (ROADMAP P2.12 (b)): which call moves an anchor, or scales a glyph guide,
+# that a layer already holds? Names only (2026-12-25, /debug/classdir): flPinPoint.point "QPointF"; translate(QPointF);
+# flGuideLine "void applyTransform(QTransform)". removeAnchor and addAnchor are proven (3398-3421). ONE way per request:
+#   how=point      anchor.point = QPointF(x, y)
+#   how=translate  anchor.translate(QPointF(x - its x, y - its y))
+#   how=swap       layer.removeAnchor(anchor), then layer.addAnchor(<a new flPinPoint with its values at x, y>), built and checked first
+#   how=guide      guide.applyTransform(<a scale by x and y percent about 0,0>)
+# index counts the layer's anchors (guides) from 0; master names one of the glyph's layers, else the active one. Only a glyph named tg_...
+# in the one open font, never saved. Every layer is read before, after, and after the sync and the mark: outline, width, anchors, guides.
+# Never called: font.update(), save, layer.applyTransform, setActive; no subscript or iteration of a native object.
+# --------------------------------------------------------------------------
+_TRYANCHOR_MAX = 30
+_TRYANCHOR = {"calls": 0}
+_TRYANCHOR_HOWS = {"point": "anchor.point = QPointF(x, y)", "translate": "anchor.translate(QPointF(dx, dy))",
+                   "swap": "layer.removeAnchor(anchor); layer.addAnchor(<new flPinPoint>)",
+                   "guide": "guide.applyTransform(<scale by x and y percent>)"}
+
+
+def _tryanchor_read(w, read=_pins_read):
+    """({layer name: {"outline", "width", "anchors", "guidelines"}}, None) of every layer of the glyph, or (None, reason). Read only."""
+    lays = _tl_layers(w)
+    if isinstance(lays, dict):
+        return None, lays["error"]
+    out = {}
+    for e in lays:
+        if e["name"] in out or e["name"].startswith("<error"):
+            return None, f"two layers share a name, or one cannot be read ({e['name']!r})"
+        pins, rows = read(e["layer"]), _tl_contours(e["layer"])
+        width, err = _tl_call(lambda l=e["layer"]: float(_call0(l, "advanceWidth")))
+        if not _pins_ok(pins) or isinstance(rows, dict) or err is not None:
+            return None, f"layer {e['name']!r} could not be read in full"
+        out[e["name"]] = dict(pins, outline=rows, width=width)
+    return out, None
+
+
+def _tryanchor_judge(before, now, home, key, idx):
+    """What differs between two readings of _tryanchor_read, apart from row `idx` of `key` on layer `home`."""
+    rows0, rows = before[home][key], (now.get(home) or {}).get(key) or []
+    missing, added = _pin_diff(rows0, rows)
+    rest = [r for i, r in enumerate(rows0) if i != idx]
+    out = {"rows": rows, "gone": [rows0[i] for i in missing], "new": added,
+           "others_kept": len(rows) == len(rows0) and not _pin_diff(rest, rows)[0]}
+    other = "guidelines" if key == "anchors" else "anchors"
+    a, b = before[home], now.get(home) or {}
+    out["rest_of_layer_kept"] = (a["outline"] == b.get("outline") and a["width"] == b.get("width") and len(a[other]) == len(b.get(other) or [])
+                                 and not _pin_diff(a[other], b.get(other) or [])[0])
+    out["other_layers_kept"] = {k: v for k, v in before.items() if k != home} == {k: v for k, v in now.items() if k != home}
+    return out
+
+
+def debug_try_anchor(name, how, index, x, y, master, go):
+    """v0.324: ONE way to move an anchor or to scale a guide; see the section comment."""
+    import sys as _sys
+    if how not in _TRYANCHOR_HOWS:
+        return {"error": "how must be one of: " + ", ".join(_TRYANCHOR_HOWS)}
+    if not name.startswith("tg_"):
+        return {"error": "name must start with tg_"}
+    idx, err = _tryedit_int(index, "index", 0, 50)
+    xy = []
+    for label, raw in (("x", x), ("y", y)):
+        try:
+            v = float(raw)
+        except (TypeError, ValueError):
+            v = None
+        if v is None or not abs(v) <= 5000 or (how == "guide" and not 1 <= v <= 1000):
+            err = err or f"{label} must be a number" + (" from 1 to 1000, a percentage" if how == "guide" else " within 5000")
+        xy.append(v)
+    if err is not None:
+        return {"error": err}
+    if go != "yes":
+        return {"error": f"how={how} makes this write on one layer of the glyph: {_TRYANCHOR_HOWS[how]}. Add &go=yes to run it."}
+    mod, qp = _sys.modules.get("fontlab") or fl, getattr(QtCore, "QPointF", None)
+    ws, _pkg, why = _trysync_target(mod)
+    if ws is None:
+        return {"how": how, "error": why}
+    ctx, refusal = _modern_edit_target(name, mm="read")
+    if ctx is None:
+        return {"how": how, "error": str(refusal.get("reason") or refusal)}
+    path, err = _tl_call(lambda: ctx["font"].path)
+    if err is not None or path not in (None, ""):
+        return {"how": how, "error": "only in a font that was never saved (no file path)"}
+    if _TRYANCHOR["calls"] >= _TRYANCHOR_MAX:
+        return {"how": how, "error": f"the probe already ran {_TRYANCHOR_MAX} times in this listener run; restart the listener to repeat it"}
+    _TRYANCHOR["calls"] += 1
+    w = ctx["w"]
+    base = {"name": name, "how": how, "call": _TRYANCHOR_HOWS[how], "index": idx, "x": xy[0], "y": xy[1],
+            "calls_so_far": _TRYANCHOR["calls"], "max_calls": _TRYANCHOR_MAX}
+    before, why = _tryanchor_read(w)
+    if before is None:
+        return dict(base, error=f"{why}: nothing was touched")
+    home, err = (master, None) if master else _tl_call(lambda: _call0(w.activeLayer, "name"))
+    if err is not None or home not in before:
+        return dict(base, layers=sorted(before), error=f"the glyph has no layer {home!r}: nothing was touched")
+    layer = next(e["layer"] for e in _tl_layers(w) if e["name"] == home)
+    key = "guidelines" if how == "guide" else "anchors"
+    base = dict(base, layer=home, before=before[home][key])
+    if idx >= len(before[home][key]):
+        return dict(base, error=f"the layer holds {len(before[home][key])} of them, counted from 0: nothing was touched")
+    row, touched, step = before[home][key][idx], False, "preparing the call"
+    base["wanted"] = {"x": xy[0], "y": xy[1]} if how != "guide" else {"center_x": row["center_x"] * xy[0] / 100, "center_y": row["center_y"] * xy[1] / 100}
+    try:
+        target = _pin_list(layer, key)[idx]
+        if how == "guide":
+            t, src = _trymetrics_transform()
+            if t is None:
+                raise RuntimeError(src)
+            ret = t.scale(xy[0] / 100, xy[1] / 100)
+            want = {"m11": xy[0] / 100, "m12": 0.0, "m21": 0.0, "m22": xy[1] / 100, "dx": 0.0, "dy": 0.0}
+            tx = next((c for c in (t, ret) for m in [_trycomp_matrix(c)[0]] if m is not None and all(abs(m[k] - v) < 1e-9 for k, v in want.items())), None)
+            if tx is None:
+                raise RuntimeError("QTransform.scale did not give a plain scale")
+            step, touched = "guide.applyTransform", True
+            target.applyTransform(tx)
+        elif how == "swap":
+            step = "a new anchor"
+            made = _pin_new(mod, key, dict(row, x=xy[0], y=xy[1]), _pins_enums(layer)[key][idx])
+            step, touched = "layer.removeAnchor", True
+            layer.removeAnchor(target)
+            step = "layer.addAnchor"
+            layer.addAnchor(made)
+        elif how == "translate":
+            step, touched = "anchor.translate", True
+            target.translate(qp(xy[0] - row["x"], xy[1] - row["y"]))
+        else:
+            step, touched = "anchor.point = QPointF", True
+            target.point = qp(xy[0], xy[1])
+    except Exception as exc:
+        base["error"] = f"{step} failed: {type(exc).__name__}: {exc}" + ("" if touched else ": nothing was touched")
+    if not touched:
+        return base
+    target = made = None      # no object of the layer is held across the sync
+    now, why = _tryanchor_read(w)
+    base["after"] = _tryanchor_judge(before, now, home, key, idx) if now is not None else {"error": why}
+    base["changed"] = "unknown" if now is None else now != before
+    if base["changed"] is not False:
+        _guard_mark(ctx["font"], name, "tryanchor", base, no_mark=None)
+        later, why = _tryanchor_read(w)
+        base["after_sync"] = "as after the call" if later is not None and later == now else (
+            {"error": why} if later is None else _tryanchor_judge(before, later, home, key, idx))
+    base["display_refreshed"] = _repaint_viewport()
+    return base
+
+
+# --------------------------------------------------------------------------
+# /debug/tryguideformula (v0.326) - RESEARCH for get_anchors_and_guides: what gives the TEXT of a guide's formula? guide.expression of
+# a guide with a formula is an flExpression object, not a text (live 2026-12-25). Names only (/debug/classdir, 2026-12-25):
+# "QString expression(QMap<QString, QString> aliases)". ONE way per request, called on that object:
+#   how=aliases   e.expression({})     how=noarg   e.expression()
+# Since v0.327 the readings before and after call expression({}) too (_guide_formula); it was proven here first (4062).
+# Changes nothing, so no sync and no mark. Only a glyph named tg_... in the one open font, never saved; every layer is read before and
+# after. An answer that is not a text is named by its type and not touched further. Never called: any other member of the object.
+# --------------------------------------------------------------------------
+_TRYGFORMULA_MAX = 10
+_TRYGFORMULA = {"calls": 0}
+_TRYGFORMULA_HOWS = {"aliases": "guide.expression.expression({})", "noarg": "guide.expression.expression()"}
+
+
+def debug_try_guide_formula(name, how, index, master, go):
+    """v0.326: ONE read of a guide's formula; see the section comment."""
+    import sys as _sys
+    if how not in _TRYGFORMULA_HOWS:
+        return {"error": "how must be one of: " + ", ".join(_TRYGFORMULA_HOWS)}
+    if not name.startswith("tg_"):
+        return {"error": "name must start with tg_"}
+    idx, err = _tryedit_int(index, "index", 0, 50)
+    if err is not None:
+        return {"error": err}
+    if go != "yes":
+        return {"error": f"how={how} makes this call on one guide of the glyph: {_TRYGFORMULA_HOWS[how]}. Add &go=yes to run it."}
+    ws, _pkg, why = _trysync_target(_sys.modules.get("fontlab") or fl)
+    if ws is None:
+        return {"how": how, "error": why}
+    ctx, refusal = _modern_edit_target(name, mm="read")
+    if ctx is None:
+        return {"how": how, "error": str(refusal.get("reason") or refusal)}
+    path, err = _tl_call(lambda: ctx["font"].path)
+    if err is not None or path not in (None, ""):
+        return {"how": how, "error": "only in a font that was never saved (no file path)"}
+    if _TRYGFORMULA["calls"] >= _TRYGFORMULA_MAX:
+        return {"how": how, "error": f"the probe already ran {_TRYGFORMULA_MAX} times in this listener run; restart the listener to repeat it"}
+    _TRYGFORMULA["calls"] += 1
+    w = ctx["w"]
+    base = {"name": name, "how": how, "call": _TRYGFORMULA_HOWS[how], "index": idx, "calls_so_far": _TRYGFORMULA["calls"],
+            "max_calls": _TRYGFORMULA_MAX}
+    before, why = _tryanchor_read(w, _tg_pins)
+    if before is None:
+        return dict(base, error=f"{why}: the call was not made")
+    home, err = (master, None) if master else _tl_call(lambda: _call0(w.activeLayer, "name"))
+    if err is not None or home not in before:
+        return dict(base, layers=sorted(before), error=f"the glyph has no layer {home!r}: the call was not made")
+    rows = before[home]["guidelines"]
+    base = dict(base, layer=home, guides=rows)
+    if idx >= len(rows):
+        return dict(base, error=f"the layer holds {len(rows)} guides, counted from 0: the call was not made")
+    layer = next(e["layer"] for e in _tl_layers(w) if e["name"] == home)
+    held, err = _tl_call(lambda: _call0(_pin_list(layer, "guidelines")[idx], "expression"))
+    base["object_type"] = type(held).__name__
+    if err is not None or type(held).__name__ != "flExpression":
+        return dict(base, error=(err or "this guide's expression is no flExpression object") + ": the call was not made")
+    value, err = _tl_call(lambda: held.expression({}) if how == "aliases" else held.expression())
+    held = None
+    if err is not None:
+        base["error"] = f"{_TRYGFORMULA_HOWS[how]} failed: {err}"
+    else:
+        base["answer_type"] = type(value).__name__
+        if type(value) is str:
+            base["text"] = value[:200]
+    now, why = _tryanchor_read(w, _tg_pins)
+    base["side_effect_detected"] = f"unknown: {why}" if now is None else now != before
+    return base
 
 
 # --------------------------------------------------------------------------
@@ -26850,6 +27549,18 @@ def _route(method, full_path, body=b""):
             except Exception as exc:
                 return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
 
+        if path == "/debug/tryguideformula":       # v0.326: the text of a guide's formula, research
+            try:
+                return _build_response(200, debug_try_guide_formula(*[(query.get(k) or [""])[0] for k in ("name", "how", "index", "master", "go")]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if path == "/debug/tryanchor":       # v0.324: anchors and guides under a transform, research
+            try:
+                return _build_response(200, debug_try_anchor(*[(query.get(k) or [""])[0] for k in ("name", "how", "index", "x", "y", "master", "go")]))
+            except Exception as exc:
+                return _build_response(500, {"error": f"{type(exc).__name__}: {exc}"})
+
         if path == "/debug/tryexpand":       # v0.218: expand-transformation research
             try:
                 return _build_response(200, debug_try_expand((query.get("name") or [""])[0], (query.get("shape") or [None])[0],
@@ -27495,6 +28206,9 @@ def _route(method, full_path, body=b""):
                 return _build_response(*all_masters_edit(path, asked_all))
             body = json.dumps({k: v for k, v in asked_all.items() if k != "all_masters"}).encode("utf-8")
 
+        if path == "/glyph/transform":     # v0.325
+            return _build_response(*_transform_route(body))
+
         if path == "/glyph/contours/replace":     # v0.262
             return _build_response(*_replace_route(body))
 
@@ -27767,6 +28481,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/move": "move", "/glyph/component": "component", "/glyph/component/remove": "remove component",
                "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand",
                "/glyph/contours/reverse": "reverse contours", "/glyph/contours/start": "set start", "/glyph/contours/replace": "replace contours",
+               "/glyph/transform": "transform",
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
@@ -27968,6 +28683,15 @@ def _act_describe_write(path, payload, code, reply):
         size = f"{len(many)} contour{'' if len(many) == 1 else 's'}" if isinstance(many, list) else "size unreadable"
         if reply.get("replaced" if kind == "replace contours" else "reordered") is True:
             return f"{head}: {size} (verified, node{'s match' if kind == 'replace contours' else ' order'}{sync})", not unsynced
+        changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
+        return f"NOT DONE {head} ({size}): {why}{changed}", False
+    if kind == "transform":     # v0.325
+        steps = payload.get("steps") if isinstance(payload, dict) else None
+        size = ", ".join(str(next(iter(s), "?")) for s in steps if isinstance(s, dict))[:60] if isinstance(steps, list) else "steps unreadable"
+        many = payload.get("contours") if isinstance(payload, dict) else None
+        size += f" of {len(many)} contour{'' if len(many) == 1 else 's'}" if isinstance(many, list) else " of the whole glyph"
+        if reply.get("transformed") is True:
+            return f"{head}: {size} (verified, nodes match{sync})", not unsynced
         changed = "; the glyph DID change" if reply.get("changed") not in (False, None) else ""
         return f"NOT DONE {head} ({size}): {why}{changed}", False
     if kind in ("insert nodes", "remove nodes", "convert segments", "set smooth"):     # v0.257, v0.260

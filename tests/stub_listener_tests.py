@@ -11150,6 +11150,14 @@ for tag, pl in (("one ", P7), ("list", L7)):
     pt(f"3707c {tag}, buildAuto returns False after bringing the anchor", pl, own=_none, mode={"build_false": 1}, legacy=3)
 pt("3707d guides only", P7, own=lambda: ([], [_pg("g", 100, 0, 200, 100)]), legacy=3); pt("3707e the source has none", P7, _two, mode={"b_source": 0}, masters=True)
 pt("3707f an expression is kept", P7, own=lambda: ([_pa("top", 1, 2, expressionX="w/2")], []), legacy=3)
+class flExpression:       # v0.327: a guide's formula as FontLab gives it: kept by the tool, never made anew
+    def __init__(s, text): s.t = text
+    def expression(s, aliases): return s.t
+def _pgf(text): g = _pg("f", 250, 0, 250, 100); g.expression = flExpression(text); return g
+_fown = lambda: ([], [_pgf("width/2")])
+pt("3707g a guide's formula, empty", P7, own=_fown, legacy=3); pt("3707h the same, beside, two masters", P7, _two, own=_fown, masters=True); pt("3707i the same, beside, one master", P7, _one, own=_fown)
+pt("3707j no text: refused", P7, _two, own=lambda: ([], [_pgf(5)]), masters=True)
+pt("3707k the build fails: the formula is back", P7, _two, own=_fown, mode={"build_false": 1}, masters=True)
 for tag, mode in (("3708a addAnchor raises", {"pin_raises": 1}), ("3708b addAnchor is ignored", {"pin_ignored": 1}), ("3708c appendGuidelines raises", {"guide_raises": 1}), ("3708d removeAnchor raises", {"rma_raises": 1}),
                   ("3708e the build leaves nothing", {"build_empty": 1}), ("3708f buildAuto returns False", {"build_false": 1}), ("3708g the temporary layer loses its anchors", {"b_temp": 1}), ("3708h dropping the layer loses the anchors", {"drop_loses_pins": 1}),
                   ("3708i another master loses its anchor", {"b_other": 1}), ("3708j addShape fails from the 4th on", {"add_fail_from": 4}), ("3708k the offset is ignored", {"tx_ignored": 1}), ("3708l unreadable", {"anchors_raise": 1})): pt(tag, P7, _two, mode=mode, masters=True)
@@ -11633,6 +11641,8 @@ GRID_CALLS = {"draw_polygon": ("/glyph/polygon", "drawn", lambda n, nc=1, case="
                                                                                                     "contours": [E(0, 4, 0, 0)]}),
               "reverse_contours": ("/glyph/contours/reverse", "reordered", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
                                                                                                      "contours": [E(0, 4, 0, 0)]}),
+              "transform_glyph": ("/glyph/transform", "transformed", lambda n, nc=1, case="": {"name": "cpp1", "steps": [{"move": {"x": 10, "y": 0}}], "expected_contours": max(nc, 1),
+                                                                                              "contours": [E(0, 4, 0, 0)]}),
               "set_start_point": ("/glyph/contours/start", "reordered", lambda n, nc=1, case="": {"name": "cpp1", "expected_contours": max(nc, 1),
                                                                                                   "contours": [dict(E(0, 4, 0, 0), node=2, at={"x": 400, "y": 300})]}),
               "insert_nodes": ("/glyph/nodes/insert", "inserted", lambda n, nc=1, case="": {"name": "cpp1", "nodes": [{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, "fraction": 0.5}]}),
@@ -17582,6 +17592,15 @@ gt_setup(("Regular", "Bold")); gt_pin("I", [GTPin("top", 1.0, 2.0)], []); gt_pin
 ns["_REQUEST_TARGET"].update(sent=True, master="Bold"); print("3836 I on Bold:", ns["_anchor_row"](GT["glyphs"][2], GTFont())); ns["_forget_request_target"]()
 print("3836b I on the current master:", ns["_anchor_row"](GT["glyphs"][2], GTFont()), "| takes a master:", ("GET", "/glyph/anchors") in ns["_TARGET_ROUTES"], "| OUTPUT:", ns["_ACT_READS"]["/glyph/anchors"])
 GT["fonts"] = 0; an("3837 no font"); GT["fonts"] = 1
+class flExpression:       # v0.327: a guide's formula as FontLab gives it
+    def __init__(s, text): s.__dict__["t"] = text
+    def expression(s, *a):
+        if a != ({},): raise SystemExit("FORBIDDEN call flExpression.expression" + repr(a))
+        if s.t == "raise": raise TypeError("expression boom")
+        return s.t
+    def __getattr__(s, a): raise SystemExit("FORBIDDEN flExpression member touched: " + a)
+for _t in ("width/2", "raise", "", 5, None):
+    gt_pin("I", [], [GTPin("", 100.0, 0.0), GTPin("f", 250.0, 0.0, expression=flExpression(_t))]); print("3838 a formula object giving", repr(_t), ":", ns["_anchor_row"](GT["glyphs"][2], GTFont()))
 # ================= v0.309: GET /font/features, the feature code as FontLab writes it =================
 print("\n==== v0.309 GET /font/features ====")
 class FFFeatures:
@@ -18077,3 +18096,224 @@ for _m, _a, _v in _qp_saved:
     if _v is None:
         if hasattr(_m, _a): delattr(_m, _a)
     else: setattr(_m, _a, _v)
+# ================= v0.324: /debug/tryanchor, ONE way to move an anchor or to scale a guide per request =================
+print("\n==== v0.324 /debug/tryanchor ====")
+TA = {}
+class TAPin(GTPin):
+    def __setattr__(s, a, v):
+        if a == "point" and "point" in s.__dict__:
+            TA["calls"].append("point =")
+            if TA["mode"] == "raises": raise RuntimeError("point boom")
+            if TA["mode"] == "ignored": return
+            if TA["mode"] == "rounds": v = GTPoint(float(round(v.x())), float(round(v.y())))
+            if TA["mode"] == "moves_node": TA["layers"]["Regular"].rows[0]["x"] += 1
+            if TA["mode"] == "moves_other": TA["layers"]["Regular"].pins[1].__dict__["point"] = GTPoint(9.0, 9.0)
+            if TA["mode"] == "other_master": TA["layers"]["Bold"].w += 5
+        s.__dict__[a] = v
+    def translate(s, p): TA["calls"].append("translate"); s.__dict__["point"] = GTPoint(s.point.x() + p.x(), s.point.y() + p.y())
+    def applyTransform(s, t): TA["calls"].append("applyTransform"); s.centerPoint = GTPoint(s.centerPoint.x() * t.m11, s.centerPoint.y() * t.m22)
+class TANew(TAPin):
+    def __init__(s, p, style): TAPin.__init__(s, "", p.x(), p.y()); s.style = style
+class TAQT:
+    def __init__(s): s.m11 = s.m22 = 1.0; s.m12 = s.m21 = s.dx = s.dy = 0.0
+    def scale(s, x, y): s.m11, s.m22 = (x, y) if TA["mode"] != "bad_scale" else (x, 1.0)
+class TALayer:
+    def __init__(s, name): s.name, s.w, s.rows = name, 500.0, [{"x": 0}]; s.pins = [TAPin("top", 250.0, 500.0), TAPin("low", 10.0, 0.0)]; s.guides = [TAPin("", 200.0, 0.0)]
+    def anchors(s): return list(s.pins) if TA["mode"] != "tuple" else tuple(s.pins)
+    def guidelines(s): return list(s.guides)
+    def advanceWidth(s): return s.w
+    def removeAnchor(s, a): TA["calls"].append("removeAnchor"); s.pins = [p for p in s.pins if p is not a]
+    def addAnchor(s, a): TA["calls"].append("addAnchor"); s.pins.append(a)
+    def __getattr__(s, a): raise SystemExit("FORBIDDEN layer member touched: " + a)
+_ta_keep = {k: ns[k] for k in ("_trysync_target", "_modern_edit_target", "_guard_mark", "_tl_contours", "_trymetrics_transform", "_repaint_viewport")}
+_ta_cls = [(m, getattr(m, "flPinPoint", None)) for m in _tf_mods]
+for m in _tf_mods: m.flPinPoint = TANew
+_ta_qp = getattr(qc, "QPointF", None); qc.QPointF = GTPoint
+def _ta_mark(font, name, how, result, no_mark=None):
+    TA["calls"].append("mark " + how)
+    if TA["mode"] == "sync_undoes": TA["layers"]["Regular"].pins[0].__dict__["point"] = GTPoint(250.0, 500.0)
+ns.update(_trysync_target=lambda mod: (None, None, "two fonts") if TA["mode"] == "fonts" else (1, 1, None), _guard_mark=_ta_mark, _repaint_viewport=lambda: True,
+          _tl_contours=lambda l: [dict(r) for r in l.rows], _trymetrics_transform=lambda: (TAQT(), "stub"),
+          _modern_edit_target=lambda name, mm=None: (None, {"reason": "no glyph"}) if TA["mode"] == "none" else
+          ({"w": types.SimpleNamespace(layers=list(TA["layers"].values()), activeLayer=TA["layers"]["Regular"]), "font": types.SimpleNamespace(path="C:/a.vfc" if TA["mode"] == "saved" else None)}, None))
+def ta(tag, q, mode=None):
+    TA.update(mode=mode, calls=[], layers={n: TALayer(n) for n in ("Regular", "Bold")})
+    c, d = call("/debug/tryanchor?" + q)
+    a = d.get("after") or {}
+    print(tag, ":", c, {k: d[k] for k in ("error", "layer", "layers", "wanted", "changed", "calls_so_far") if k in d}, "| calls", TA["calls"])
+    if "error" in a: print("      after:", a)
+    elif a: print("      new", [(r["name"], r.get("x", r.get("center_x")), r.get("y", r.get("center_y"))) for r in a["new"]], "| gone", [r["name"] for r in a["gone"]], "| kept: others, layer, layers", a["others_kept"], a["rest_of_layer_kept"], a["other_layers_kept"],
+                "| after sync", d["after_sync"] if isinstance(d.get("after_sync"), str) else d.get("after_sync") and [r["name"] for r in d["after_sync"]["new"]])
+_tg = "name=tg_a&index=0&x=271&y=400&go=yes&how="
+for _h in ("point", "translate", "swap"): ta("3940 " + _h, _tg + _h)
+ta("3940b a guide", "name=tg_a&index=0&x=80&y=80&go=yes&how=guide"); ta("3940c on Bold, by name", _tg + "point&master=Bold"); ta("3940d the second anchor", "name=tg_a&index=1&x=1.5&y=2&go=yes&how=point")
+for _m in ("raises", "ignored", "rounds", "moves_node", "moves_other", "other_master", "sync_undoes"): ta("3941 " + _m, _tg.replace("271", "270.6") + "point", _m)
+ta("3941b no plain scale", "name=tg_a&index=0&x=80&y=80&go=yes&how=guide", "bad_scale")
+for _t, _q, _m in (("no go", _tg.replace("go=yes&", "") + "point", None), ("how", _tg + "x", None), ("name", _tg.replace("tg_a", "A") + "point", None), ("x is text", _tg.replace("271", "a") + "point", None),
+                   ("x is nan", _tg.replace("271", "nan") + "point", None), ("percent 0", "name=tg_a&index=0&x=0&y=80&go=yes&how=guide", None), ("index 2 of 2", _tg.replace("index=0", "index=2") + "point", None), ("no index", "name=tg_a&x=1&y=1&go=yes&how=point", None),
+                   ("no such master", _tg + "point&master=Light", None), ("two fonts", _tg + "point", "fonts"), ("a saved font", _tg + "point", "saved"), ("no glyph", _tg + "point", "none"), ("a tuple", _tg + "point", "tuple")): ta("3942 " + _t, _q, _m)
+ns["_TRYANCHOR"]["calls"] = ns["_TRYANCHOR_MAX"]; ta("3943 the cap", _tg + "point"); ns["_TRYANCHOR"]["calls"] = 0
+print("3944 in the route list:", "/debug/tryanchor" in src[:src.index('"""', 10)], "| mark title:", ns["_MARK_TITLES"].get("tryanchor"), "| version", ns["VERSION"])
+# ================= v0.326: /debug/tryguideformula, ONE read of a guide's formula per request =================
+print("\n==== v0.326 /debug/tryguideformula ====")
+class flExpression:
+    def expression(s, *a):
+        TA["calls"].append("expression" + repr(a))
+        if TA["mode"] == "raises": raise TypeError("wrong arguments")
+        if TA["mode"] == "side": TA["layers"]["Bold"].w += 5
+        if TA["mode"] == "lost": TA["layers"]["Bold"].rows = {"error": "boom"}
+        return {"object": s, "long": "w" * 300, "empty": "", "nothing": None}.get(TA["mode"], "width/2")
+    def __getattr__(s, a): raise SystemExit("FORBIDDEN flExpression member touched: " + a)
+def tf(tag, q, mode=None):
+    TA.update(mode=mode, calls=[], layers={n: TALayer(n) for n in ("Regular", "Bold")})
+    for l in TA["layers"].values(): l.guides.append(TAPin("f", 250.0, 0.0)); l.guides[1].__dict__["expression"] = flExpression()
+    if mode == "bad_layer": TA["layers"]["Bold"].rows = {"error": "boom"}
+    TA["layers"]["Bold"].guides[1].__dict__["name"] = "g"
+    c, d = call("/debug/tryguideformula?" + q)
+    print(tag, ":", c, {k: v for k, v in d.items() if k not in ("guides", "text")}, "| text", repr(d.get("text"))[:40], len(d.get("text") or ""), "| guides", [(r["name"], r["expression"]) for r in d.get("guides") or []], "| calls", TA["calls"])
+_tq = "name=tg_a&index=1&go=yes&how="
+_tl_dict = ns["_tl_contours"]; ns["_tl_contours"] = lambda l: dict(l.rows) if isinstance(l.rows, dict) else _tl_dict(l)
+tf("3966 aliases", _tq + "aliases"); tf("3966b noarg", _tq + "noarg"); tf("3966c on Bold, by name", _tq + "aliases&master=Bold")
+for _m in ("raises", "side", "lost", "object", "long", "empty", "nothing"): tf("3967 " + _m, _tq + "aliases", _m)
+ns["_TRYGFORMULA"]["calls"] = 0
+for _t, _q, _m in (("no go", _tq.replace("go=yes&", "") + "aliases", None), ("how", _tq + "x", None), ("name", _tq.replace("tg_a", "A") + "aliases", None), ("no index", "name=tg_a&go=yes&how=aliases", None),
+                   ("a guide without a formula", _tq.replace("index=1", "index=0") + "aliases", None), ("index 2 of 2", _tq.replace("index=1", "index=2") + "aliases", None), ("no such master", _tq + "aliases&master=Light", None),
+                   ("two fonts", _tq + "aliases", "fonts"), ("a saved font", _tq + "aliases", "saved"), ("no glyph", _tq + "aliases", "none"), ("a layer not read", _tq + "aliases", "bad_layer")): tf("3968 " + _t, _q, _m)
+ns["_TRYGFORMULA"]["calls"] = ns["_TRYGFORMULA_MAX"]; tf("3969 the cap", _tq + "aliases"); ns["_TRYGFORMULA"]["calls"] = 0
+print("3969b in the route list:", "/debug/tryguideformula" in src[:src.index('"""', 10)], "| no mark title:", "tryguideformula" not in ns["_MARK_TITLES"])
+ns.update(_ta_keep); qc.QPointF = _ta_qp
+for m, v in _ta_cls:
+    if v is None: delattr(m, "flPinPoint")
+    else: m.flPinPoint = v
+# ================= v0.325: POST /glyph/transform (transform_glyph) =================
+print("\n==== v0.325 transform_glyph ====")
+TT = "/glyph/transform"; TX = {}
+class TXPin(GTPin):          # point set as FontLab does: whole units; applyTransform for a guide
+    def __setattr__(s, a, v):
+        if a == "point" and "point" in s.__dict__:
+            TE["calls"].append("point")
+            if TX["mode"].get("point_ignored"): return
+            if TX["mode"].get("point_raises"): raise RuntimeError("point boom")
+        s.__dict__[a] = v
+    def applyTransform(s, t):
+        TE["calls"].append("guide"); p = s.centerPoint; m = t._m
+        s.centerPoint = GTPoint(m[0] * p.x() + m[2] * p.y() + m[4], m[1] * p.x() + m[3] * p.y() + m[5])
+        c, d = _cs_math.cos(s.angle), _cs_math.sin(s.angle); s.angle = _cs_math.atan2(m[1] * c + m[3] * d, m[0] * c + m[2] * d)
+        if TX["mode"].get("guide_off"): s.centerPoint = GTPoint(s.centerPoint.x() + 3, s.centerPoint.y())
+class TXShape(SHShape):
+    @property
+    def transform(s): return s._tx
+    @transform.setter
+    def transform(s, t): TE["calls"].append("transform"); s._tx = SHQT(t._m if not TX["mode"].get("offset_wrong") else (1, 0, 0, 1, 7, 7))
+class TXLayer(TELayer):
+    def anchors(s): return TX["anchors"] if not TX["mode"].get("pins_native") else {}
+    def guidelines(s): return TX["guides"]
+_TA_OUT, _TA_IN = [(100, 0), (400, 0), (400, 300), (250, 500), (100, 500)], [(200, 100), (200, 250), (300, 250), (300, 100)]      # tg_a, live 4023
+_tx_keep = {k: ns[k] for k in ("_trymetrics_transform", "_guard_mark")}; _tx_qp = getattr(qc, "QPointF", None); qc.QPointF = GTPoint
+def _tx_mark(font, name, how, result, no_mark=None):      # the sync: a formula takes its axis back (4038)
+    TE["marks"].append(how)
+    for a in TX["anchors"]:
+        if a.expressionX == "width/2" and not TX["mode"].get("formula_lost"): a.__dict__["point"] = GTPoint(P72["widths"]["edptg"] / 2, a.point.y())
+    if TX["mode"].get("sync_moves_anchor"): TX["anchors"][0].__dict__["point"] = GTPoint(1.0, 1.0)
+ns.update(_trymetrics_transform=lambda: (TCQT(), "stub"), _guard_mark=_tx_mark)
+def tx_setup(shapes=None, mode=None, anchors=None, guides=None):
+    sh_setup(mode=dict({"reverse_keeps_start": 1}, **(mode or {}))); TX.update(mode=dict(mode or {})); qc.QPointF = GTPoint
+    TX["anchors"] = [TXPin("top", 250.0, 500.0)] if anchors is None else anchors; TX["guides"] = [TXPin("", 200.0, 0.0, angle=-_cs_math.pi / 2)] if guides is None else guides
+    TC["mode"] = {}; TS["edptg"] = TsGlyph("edptg", [TsLayer(2, 9)]); P72.setdefault("widths", {})["edptg"] = 500.0
+    P72["layers"]["edptg"] = TXLayer("test_font", shapes() if shapes else [TXShape([te_contour(_TA_OUT), te_contour(_TA_IN)])]); ns["_TG_LAST"].clear()
+def tx_show(d):
+    if d.get("after"): print("      after :", " | ".join(" ".join(f"{n['x']:g},{n['y']:g}" + ("s" if n["smooth"] else "") for n in c["nodes"]) for c in d["after"]))
+    if "anchors_after" in d: print("      width", d["width_before"], "->", d["width_after"], "| anchors", [(a["name"], a["x"], a["y"], a["expressionX"]) for a in d["anchors_after"]], "| guides", [(round(g["center_x"], 3), round(g["center_y"], 3), round(g["angle"], 4)) for g in d["guides_after"]], d["guides_followed"])
+def tx(tag, steps, setup=True, show=True, body=None, keys=(), **kw):
+    if setup: tx_setup(**kw)
+    code, d = sbpost(TT, dict({"name": "edptg", "steps": steps}, **(body or {})))
+    print(tag, ":", code, {k: d[k] for k in ("transformed", "changed", "reason", "error", "mirrored", "largest_rounding", "same_again", "tilted", "undo_missing") + tuple(keys) if k in d and d[k] not in (None, [])}, "| calls", {c if isinstance(c, str) else c[0]: sum(1 for k in TE["calls"] if (k if isinstance(k, str) else k[0]) == (c if isinstance(c, str) else c[0])) for c in TE["calls"]}, "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    if show: tx_show(d)
+    return d
+_sc = lambda v: {"scale": {"x": v, "y": v}}; _all2 = {"expected_contours": 2, "contours": [E(0, 5, 100, 0), E(1, 4, 200, 100)]}
+_txt = lambda d: " | ".join(" ".join(f"{n['x']:g},{n['y']:g}" for n in c["nodes"]) for c in d["after"])
+# FontLab's own results, read from FontLab 2026-12-25 (4025, 4027, 4029, 4033 and, about the panel's bottom left corner, 4023, 4026)
+for _t, _s, _b, _w in (("4029 Scale 80 %", [_sc(80)], None, "80,0 320,0 320,240 200,400 80,400 | 160,80 160,200 240,200 240,80"),
+                       ("4025, 4031 slant 10", [{"slant": 10}], None, "100,0 400,0 453,300 338,500 188,500 | 218,100 244,250 344,250 318,100"),
+                       ("4033 Rotate 15", [{"rotate": 15}], None, "97,26 386,104 309,393 112,548 -33,509 | 167,148 128,293 225,319 264,174"),
+                       ("4027 flip", [{"mirror": "horizontal"}], None, "400,0 400,500 250,500 100,300 100,0 | 300,100 200,100 200,250 300,250"),
+                       ("4023 panel 80 %", [_sc(80)], {"about": {"x": 100, "y": 0}}, "100,0 340,0 340,240 220,400 100,400 | 180,80 180,200 260,200 260,80"),
+                       ("4026 panel 15", [{"rotate": 15}], {"about": {"x": 100, "y": 0}}, "100,0 390,78 312,367 115,522 -29,483 | 171,122 132,267 228,293 267,148")):
+    _d = tx(f"3950 {_t:20s}", _s, body=_b, show=False); tx_show(dict(_d, after=None)); print("      equal to FontLab's:", _txt(_d) == _w)
+tx("3951 move                    ", [{"move": {"x": 20, "y": -5}}]); tx("3951b vertical mirror          ", [{"mirror": "vertical"}]); tx("3951c scale and slant, one rounding", [_sc(33), {"slant": 7}])
+tx("3951d a quarter turn is exact  ", [{"rotate": 90}], keys=("undo_contours",)); tx("3951e scaled up and down again ", [_sc(33), {"scale": {"x": 100 / .33, "y": 100 / .33}}])
+# named contours: about their own center; width, anchors and guides stay
+_one = {"expected_contours": 2, "contours": [E(1, 4, 200, 100)]}
+tx("3952 the counter alone, 50 %   ", [_sc(50)], body=_one); tx("3952b the counter mirrored     ", [{"mirror": "horizontal"}], body=_one); tx("3952c both, by name             ", [{"rotate": 15}], body=_all2, show=False)
+tx("3952d a stale start           ", [_sc(50)], body={"expected_contours": 2, "contours": [E(1, 4, 201, 100)]}, show=False); tx("3952e a stale count           ", [_sc(50)], body={"expected_contours": 3, "contours": [E(1, 4, 200, 100)]}, show=False)
+# anchors and guides
+_an = lambda: [TXPin("top", 250.0, 500.0, ex="width/2"), TXPin("low", 100.0, 0.0)]; _gd = lambda: [TXPin("", 200.0, 0.0, angle=1.0), TXPin("f", 50.0, 0.0, angle=1.0, expression="lsb")]
+tx("3953 a formula, a guide with one", [{"scale": {"x": 80, "y": 50}}], anchors=_an(), guides=_gd()); tx("3953b the formula keeps its x   ", [{"slant": 10}], anchors=_an(), guides=_gd())
+class flExpression:       # v0.327: a formula as FontLab gives it; expression({}) is its text
+    def __init__(s, text="width/2"): s.__dict__["t"] = text
+    def expression(s, *a):
+        if a != ({},): raise SystemExit("FORBIDDEN call flExpression.expression" + repr(a))
+        if s.t == "raise": raise TypeError("expression boom")
+        return s.t
+    def __getattr__(s, a): raise SystemExit("FORBIDDEN flExpression member touched: " + a)
+class _TXFG(TXPin): pass        # a guide whose formula follows the width, as FontLab's sync does
+_g2 = _TXFG("f", 250.0, 0.0, angle=1.0); _g2.expression = flExpression(); _txm = ns["_guard_mark"]
+def _tx_mark2(*a, **k): _txm(*a, **k); _g2.centerPoint = GTPoint(P72["widths"]["edptg"] / 2, 0.0)
+ns["_guard_mark"] = _tx_mark2; tx("3953c FontLab's formula object     ", [_sc(80)], guides=[TXPin("", 200.0, 0.0, angle=1.0), _g2])
+_tx_f = lambda d: print("      formulas:", [[g["expression"] for g in d.get(k) or []] for k in ("guides_before", "guides_after")])
+_g2.expression, _g2.centerPoint = flExpression("rsb"), GTPoint(250.0, 0.0); _tx_f(tx("3953e its text                     ", [_sc(80)], guides=[_g2], show=False))
+_g2.expression, _g2.centerPoint = flExpression(5), GTPoint(250.0, 0.0); _tx_f(tx("3953f no text: still transformed   ", [_sc(80)], guides=[_g2], show=False))
+_g2.expression, _g2.centerPoint = flExpression(), GTPoint(250.0, 0.0)
+_g2.expression = flExpression("raise"); _tx_f(tx("3953h the call fails: the same       ", [_sc(80)], guides=[_g2], show=False)); _g2.expression, _g2.centerPoint = flExpression(), GTPoint(250.0, 0.0)
+def _tx_mark4(*a, **k): _txm(*a, **k); _g2.expression = flExpression("width/3")
+ns["_guard_mark"] = _tx_mark4; _tx_f(tx("3953g another formula afterwards   ", [_sc(80)], guides=[_g2], show=False))
+def _tx_mark3(*a, **k): _txm(*a, **k); _g3.expression = None
+_g3 = _TXFG("f", 250.0, 0.0, angle=1.0); _g3.expression = flExpression(); ns["_guard_mark"] = _tx_mark3; tx("3953d the formula is gone          ", [_sc(80)], guides=[_g3], show=False); ns["_guard_mark"] = _txm
+for _m in ("point_ignored", "point_raises", "guide_off", "sync_moves_anchor"): tx("3954 " + _m, [_sc(80)], mode={_m: 1}, show=False)
+tx("3954b the formula is not kept    ", [_sc(80)], mode={"formula_lost": 1}, anchors=_an(), show=False); tx("3954c anchors in a native object", [_sc(80)], mode={"pins_native": 1}, show=False)
+tx("3954d the same, named contours   ", [_sc(80)], mode={"pins_native": 1}, body=_one, show=False)
+# the same call again
+tx("3955 rotate                     ", [{"rotate": 90}], show=False); tx("3955b once more: refused         ", [{"rotate": 90}], setup=False, show=False); tx("3955c another angle: done        ", [{"rotate": 180}], setup=False, show=False)
+tx("3955d repeat                     ", [{"rotate": 180}], setup=False, show=False, body={"repeat": True})
+P72["layers"]["edptg"]._shapes[0]._contours[0].rows[0]["x"] += 1; tx("3955e the glyph was edited since ", [{"rotate": 180}], setup=False, show=False)
+# components
+_cw = lambda m=(1, 0, 0, 1, 200, 0): [TXShape(component="edpssrc", shared=SH["src"]._contours, m=m), TXShape([te_contour(_TA_OUT)])]
+_co = lambda: [TXShape(component="edpssrc", shared=SH["src"]._contours, m=(1, 0, 0, 1, 200, 0))]
+_mv = [{"move": {"x": 20, "y": -5}}]
+_d = tx("3956 moved with a component      ", _mv, shapes=_cw, keys=("elements_after", "sources_unchanged", "other_shapes_unchanged")); _d = tx("3956b components only, moved      ", _mv, shapes=_co, keys=("elements_after",))
+tx("3956c its offset lands elsewhere  ", _mv, shapes=_cw, mode={"offset_wrong": 1}, show=False); tx("3956d scaled with a component     ", [_sc(80)], shapes=_cw, show=False); tx("3956e components only, scaled     ", [_sc(80)], shapes=_co, show=False)
+tx("3956f the own contour beside one  ", [_sc(80)], shapes=_cw, body={"expected_contours": 2, "contours": [E(1, 5, 100, 0)]}); tx("3956g the component's contour     ", [_sc(80)], shapes=_cw, body={"expected_contours": 2, "contours": [E(0, 4, 0, 0)]}, show=False)
+tx("3956h a scaled component, moved   ", _mv, shapes=lambda: _cw((2, 0, 0, 1, 200, 0)), show=False)
+# smooth nodes, open and quadratic contours, collapse, nothing to do
+_curvy = [(0, 0), (300, 0, True, True), (307, 0, False), (400, 93, False), (400, 200), (0, 200)]
+tx("3957 a short handle tilts         ", [{"rotate": 7}], shapes=lambda: [TXShape([nn_contour(_curvy)])]); tx("3957b and mirrored                ", [{"rotate": 7}, {"mirror": "vertical"}], shapes=lambda: [TXShape([nn_contour(_curvy)])])
+tx("3957c an open contour mirrored    ", [{"mirror": "horizontal"}], shapes=lambda: [TXShape([nn_contour(_curvy, False)])], keys=("undo_contours",))
+tx("3957d it would collapse           ", [_sc(1)], shapes=lambda: [TXShape([te_contour([(10, 0), (40, 0), (40, 30)])])], show=False); tx("3957e nothing would change        ", [{"rotate": 360}], show=False); tx("3957f a move under half a unit    ", [{"move": {"x": 0.4, "y": 0}}], show=False)
+tx("3957g too far                     ", [_sc(1000), _sc(1000)], show=False); tx("3957h only the width: an outline at 0", [{"scale": {"x": 80, "y": 100}}], shapes=lambda: [TXShape([te_contour([(0, 0), (0, 10), (0, 20)])])], show=False)
+for _m in ("reverse_noop", "reverse_raises", "reverse_moves"): tx("3958 " + _m, [{"mirror": "horizontal"}], mode={_m: 1}, show=False)
+_bent = [(0, 0), (300, 0, True, True), (307, 9, False), (400, 93, False), (400, 200), (0, 200)]
+tx("3957i off its line already         ", [{"rotate": 90}], shapes=lambda: [TXShape([nn_contour(_bent)])], show=False)
+class _TXWidths(dict):          # an advance width FontLab does not take
+    def __setitem__(s, k, v): pass
+_txw = P72["widths"]; tx_setup(); P72["widths"] = _TXWidths(P72["widths"]); tx("3957j the width is not taken       ", [_sc(80)], setup=False, show=False); P72["widths"] = _txw
+# the request
+for _t, _p in (("no steps", {"steps": []}), ("11 steps", {"steps": [{"slant": 1}] * 11}), ("two in one", {"steps": [{"slant": 1, "rotate": 1}]}), ("unknown", {"steps": [{"skew": 1}]}), ("scale 0", {"steps": [_sc(0)]}), ("scale -80", {"steps": [_sc(-80)]}),
+               ("slant 61", {"steps": [{"slant": 61}]}), ("rotate true", {"steps": [{"rotate": True}]}), ("rotate nan", {"steps": [{"rotate": float("nan")}]}), ("mirror x", {"steps": [{"mirror": "x"}]}), ("move no y", {"steps": [{"move": {"x": 1}}]}),
+               ("about text", {"about": {"x": "a", "y": 0}}), ("repeat 1", {"repeat": 1}), ("contours alone", {"contours": [E(0, 5, 100, 0)]}), ("a contour twice", {"expected_contours": 2, "contours": [E(0, 5, 100, 0)] * 2}), ("another key", {"x": 1}), ("no name", {"name": " "})):
+    tx_setup(); _c, _d = sbpost(TT, dict({"name": "edptg", "steps": [{"slant": 1}]}, **_p)); print(f"3959 {_t:16s}:", _c, _d, "| calls", len(TE["calls"]))
+for _g in ("edpbrush", "edpnone", "edpstx", "nosuch"): tx_setup(); print(f"3960 {_g:9s}:", {k: v for k, v in sbpost(TT, {"name": _g, "steps": [{"slant": 1}]})[1].items() if k in ("transformed", "changed", "reason", "found", "edit_case")})
+tx_setup(); ns["_ALL_MASTERS"]["check"] = True; _d = sbpost(TT, {"name": "edptg", "steps": [{"slant": 1}]})[1]; ns["_ALL_MASTERS"]["check"] = False; print("3961 check only:", {k: _d.get(k) for k in ("check_passed", "transformed", "changed")}, "| calls", TE["calls"])
+for _r in ({"open": True, "transformed": True}, {"open": True, "transformed": False, "changed": False, "reason": "no"}, {"open": True, "transformed": False, "changed": True, "reason": "no"}):
+    print("3962 log line:", ns["_act_describe_write"](TT, {"name": "a", "steps": [{"scale": 1}, {"slant": 1}]}, 200, _r), ns["_act_describe_write"](TT, {"name": "a", "steps": [{"scale": 1}], "contours": [1, 2]}, 200, _r)[0])
+print("3963 wired:", ("POST", TT) in ns["_TARGET_ROUTES"], TT in ns["_ALL_TOOLS"], TT in ns["_MATCH_ROUTES"], "transform_glyph" in ns["_REFRESH_KINDS"], "transform_glyph" in ns["_GUARD_FULL_KINDS"], ns["_MARK_TITLES"].get("transform_glyph"), TT in src[:src.index('"""', 10)], ns["VERSION"])
+_txs = "\n".join(l for l in src[src.index("def _tg_affine("):src.index("def _whole_in(")].split("\n") if not l.lstrip().startswith("#"))
+print("3964 static scan:", _re83.findall(r"layer\.applyTransform|font\.update|\.save\w*\(|setActive|setSB|holder\[|\.moveBy\(", _txs), "| checks before the first change:", _txs.index('_ALL_MASTERS["check"]') < _txs.index("nd.x = float"))
+ns.update(_tx_keep)
+# every master: no contour named, so masters that do not match are taken too; each about its own center
+_amt = lambda: {"Regular": [TXShape([te_contour([(0, 0), (400, 0), (0, 300)])])], "Bold": [TXShape([te_contour([(0, 0), (600, 0), (600, 300), (0, 300)])])]}
+_no = {"Bold": {"state": "differ"}}; TELayer.anchors = lambda s: []; TELayer.guidelines = lambda s: []; TX["mode"] = {}
+nn_setup(mode={"reverse_keeps_start": 1}); am("3965 all masters, whole, no match  ", TT, {"steps": [{"mirror": "horizontal"}]}, "edpD", _amt(), states=_no)
+nn_setup(mode={"reverse_keeps_start": 1}); am("3965b all masters, a named contour ", TT, {"steps": [{"slant": 10}], "expected_contours": 1, "contours": [E(0, 3, 0, 0)]}, "edpD", _amt(), states=_no, show=False)
+_amt2 = lambda: {m: [TXShape([te_contour([(5, 0), (w, 0), (w, 300)])])] for m, w in (("Regular", 400), ("Bold", 600))}
+nn_setup(mode={"reverse_keeps_start": 1}); am("3965c a named contour, they match  ", TT, {"steps": [_sc(50)], "expected_contours": 1, "contours": [E(0, 3, 5, 0)]}, "edpD", _amt2())
+del TELayer.anchors, TELayer.guidelines; qc.QPointF = _tx_qp

@@ -4,6 +4,31 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.327 / server v0.177 (2026-12-25): a guide's formula read as text
+
+- **`get_anchors_and_guides` gives a guide's formula beside its position.** Before, one such guide made all guides of its glyph unreadable. FontLab's `flExpression` is read by `expression({})`, in the one reader the tools share.
+- **`transform_glyph` names the formula** (`set_by_formula`) and checks that it is still the same one afterwards. When FontLab gives no text it still works, as in 0.325. Server: the reply lists the guides also when every one of them follows a formula; 0.176 left them out.
+- **`add_component` takes a glyph whose guide has a formula**: it is put back with its formula, and compared. Without a text the refusal stays where it was.
+- Tests: listener 3707g–k, 3838, 3953e–h, create_unicode 93n; 11 mutations, all caught. Run live 4063–4068 through Claude Code (server 0.176), 4069–4070 as a script and 4071 through Claude Code (server 0.177).
+
+## Listener v0.326 (2026-12-25; server unchanged at v0.176): a probe for a guide's formula
+
+- **Research only; no tool changed.** New `/debug/tryguideformula?name=tg_…&how=aliases|noarg&index=I[&master=M]&go=yes`: calls `expression({})` or `expression()` once on the `flExpression` of one guide and returns the text. Every layer is read before and after. Only a glyph named `tg_…` in the one open font, never saved; 10 per listener run.
+- Tests: listener 3966–3969b; 12 mutations, all caught. Run live 4062 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.325 / server v0.176 (2026-12-25): transform_glyph
+
+- **New tool `transform_glyph`** (54 tools): moves, scales, slants, rotates or mirrors a whole glyph or named contours; several steps in one call, rounded once. `master`, `all_masters`, `about` (a point of one's own) and `repeat`. What it does to width, anchors and guides: [DECISIONS.md](DECISIONS.md), 2026-12-25.
+- **Listener:** `POST /glyph/transform`. The outline goes through `node.x` / `node.y`, as in `move_nodes`, and `contour.reverse()` after a mirror. `all_masters` needs matching masters only when contours are named.
+- **The same request on the outline it left is refused** unless `repeat` is true, so a call repeated after a lost answer never transforms twice.
+- **In the reply:** `undo_contours` for `replace_contours`, the old and new places of anchors and guides, `tilted` (smooth nodes that rounding put more than 2 degrees off their line), `largest_rounding`.
+- Tests: listener 3950–3965c, create_unicode 93; 32 mutations, all caught; FontLab's own results of 4023–4033 are among the expected values. Run live as a script 4040–4056, through Claude Code 4057–4061.
+
+## Listener v0.324 (2026-12-25; server unchanged at v0.175): a probe for moving anchors
+
+- **Research only; no tool changed.** New `/debug/tryanchor?name=tg_…&how=point|translate|swap|guide&index=I&x=X&y=Y[&master=M]&go=yes`, for the transform tool ([ROADMAP.md](ROADMAP.md) P2.12 (b)): one way per request to move an anchor a layer already holds (`point` assigned, `translate`, or removed and added anew), or to scale a glyph guide by X and Y percent (`guide.applyTransform`). Every layer's outline, width, anchors and guides are compared before, after, and after the sync and the mark. Only a glyph named `tg_…` in the one open font, never saved; 30 per listener run.
+- Tests: listener 3940–3944; 10 mutations, all caught. Run live 4034–4039 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Listener v0.323 / server v0.175 (2026-12-24): the edit tools take TrueType curves
 
 - **`reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth` and `replace_contours` accept quadratic (TrueType) contours**, on every master too. What each does there: [topics/geometry.md](topics/geometry.md).

@@ -20,7 +20,7 @@
 1u  scan_unicode '66' (ignored)               -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
 1v  scan_unicode 1114112 (ignored)            -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
 1h  no font open                       -> (200, {'open': False})
-1i  /version                           -> {'version': '0.323'}
+1i  /version                           -> {'version': '0.327'}
 
 ==== 2. server create_glyph: fields and agent_instruction (faked listener replies) ====
 2a  'B' assigned 66 (matches)             -> {'unicode': 66, 'unicode_status': 'assigned', 'unicode_assigned_by_fontlab': True, 'unicode_matches_standard': True}
@@ -311,7 +311,7 @@
 9zc width, legacy reply (empty glyph) -> route: legacy_empty_glyph | display_note absent: True | font_modified: True
 9zd tool surface     -> set_glyph_sidebearings: True | get_glyph_sidebearings: True | NEVER saves in set docstring: True | outline moved explained: True | right defaults to left: True | width tool says advance only: True
 9ze signature        -> (name: str, left: float, right: float | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | (name: str, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.175
+9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.177
 9zg 437.5 rounded    -> sent [('/glyph/width', {'name': 'tri', 'width': 438})] | {'width_before': 437, 'width_after': 438, 'width_rounded': {'requested': 437.5, 'written': 438}, 'font_modified': True} | note: FontLab keeps advance widths in whole units, as its own widt | changes 1
 9zh 437.4 rounded    -> sent {'name': 'tri', 'width': 437} | {'requested': 437.4, 'written': 437} | font_modified False
 9zi whole number     -> sent {'name': 'tri', 'width': 700} | width_rounded absent: True | rounding_note absent: True
@@ -496,7 +496,7 @@
 16f instruction keeps the create text and the save reminder: True | True | tail ok True
 16g failed create still raises ToolError: Glyph 'g1' was NOT created: x
 16i a broken reply never raises, adds nothing: {'x': 1}
-16h version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+16h version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 17. server 0.28: stale legacy view answered from the modern layer when the listener (0.88) sends margins_agree false (faked listener replies) ====
 17a stale margins + modern_outline -> source modern layer | verified | legacy_view_was_stale True | stale_legacy_view None | extra sidebearing reads 0
@@ -517,7 +517,7 @@
 17p old listener (no margins_agree): v0.25 behaviour -> unverified | check mismatch | stale_legacy_view True | extra reads 1 | source None
 17q docs                  -> modern answer explained: True | v0.25 text kept: True
 17r no write, no save     -> posts sent: []
-17s version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+17s version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 18. server 0.29: fontlab_sync of listener 0.89 is forwarded, type-checked; the editor-tab advice only when the sync attempt failed (faked listener replies) ====
 18a synced set_glyph_width        : synced_with_fontlab True | fontlab_sync {'attempted': True, 'synced': True, 'verdict': 'synced'} | secret False | failed-sync sentence False | unsynced sentence False | editor advice False
@@ -536,7 +536,7 @@
 18h older listener                  : synced_with_fontlab False | fontlab_sync None | secret False | failed-sync sentence False | unsynced sentence True | editor advice True
 18i synced: no agent_instruction about sync: True | font_modified True
 18j a broken reply never raises  : {'x': 1}
-18k version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+18k version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 19. server 0.30 / 0.31: get_kerning reads selected pairs through POST /kerning/pairs; no upper limit, approval above 750 since 0.125 (faked listener replies) ====
 19a pairs, tidy numbers          : {'mode': 'pairs', 'fonts_open': None, 'matched_by': None, 'family_name': None, 'master': 'Regular', 'master_count': 1, 'units_per_em': 2048, 'table_size': 1370, 'count': 4, 'errors': 0} | instruction True
@@ -709,7 +709,7 @@
 19ck wrapper equals read_kerning (pairs): True
 19cl wrapper equals read_kerning (text) : True | both None -> ToolError: Give exactly one of pairs (a 
 19cl2 wrapper passes the approval flag : refused / 751
-19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.175
+19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.177
 19dn two fonts, matched by path   : {'fonts_open': 2, 'matched_by': 'path', 'family_name': 'Arial'} | names the font: True True | say which: True
 19do one font                     : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Arial'} | names the font: False False | say which: False
 19dp two fonts, no family name    : {'fonts_open': 2, 'matched_by': 'path', 'family_name': None} | names the font: True False | say which: True
@@ -737,7 +737,7 @@
 20c headers, UTF-8 name   -> {'X-Glyphbridge-Client': 'Test%20App%20%C3%A9', 'X-Glyphbridge-Server-Run': '<32 hex digits>'}
 20d sent with name 'claude-code' -> [('GET', '/font/current', 'claude-code', None), ('POST', '/glyph/width', 'claude-code', 'application/json')]
 20d sent with name None          -> [('GET', '/font/current', None, None), ('POST', '/glyph/width', None, 'application/json')]
-20e tools: 50 | every one takes ctx: Context | None = None: True | first statement _note_client(ctx): True
+20e tools: 51 | every one takes ctx: Context | None = None: True | first statement _note_client(ctx): True
 20f --check labels itself: True
 
 ==== 21. server 0.35: launcher names header ====
@@ -805,7 +805,7 @@
 22u same path, renamed: not changed : None
 22v a call outside a tool does not leak into the next tool: {}
 22q finish_changes makes no listener call: no font fields: []
-22r every tool returns through _with_font: 53 [] | through _with_font_master: 36 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
+22r every tool returns through _with_font: 54 [] | through _with_font_master: 37 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
 22r2 render_shape reads through _with_font_master only: 2 | read_glyph_shape named 2
 22s headers read inside _do_request    : True
 22w a refusal after a switch          : ToolError | refused. 2 fonts are open in FontLab; this call used Arial Regular, the font whose window is in front. Name it when you report. The font in front changed since the previous Glyphbridge call (was testfont Regular, now Arial Regular): make sure this is the font the person means before any further change. | args 1
@@ -819,11 +819,11 @@
 
 ==== 23. server 0.40: the save shortcut is read from the system the server runs on ====
 23a win32  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b win32  : tools 53 | descriptions naming it 28 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b win32  : tools 54 | descriptions naming it 29 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a darwin : SAVE_SHORTCUT Cmd+S | reminder: **You must save if you want to keep these changes: use the File menu or press Cmd+S in FontLab.**
-23b darwin : tools 53 | descriptions naming it 28 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b darwin : tools 54 | descriptions naming it 29 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a linux  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b linux  : tools 53 | descriptions naming it 28 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b linux  : tools 54 | descriptions naming it 29 | naming the other 0 | placeholder left 0 | save_note names it: True
 23c the shortcuts are written once each: 1 1 | every tool is registered through _tool(): True
 
 ==== 24. server 0.41: the PostScript names FontLab's Font Info shows (font package), with their source ====
@@ -860,7 +860,7 @@
 25t dx 10 on a square            -> modern layer | verified | y_extent_checked False | box {'box_left': 10, 'lsb': 10, 'box_width': 100, 'ink_width': 100, 'left_ok': True, 'width_ok': True} | reason  | requests ['/glyph/outline?name=A']
 25u GLYPHBRIDGE_MODERN=0        -> ['/glyph/outline?name=grd83a&modern=no'] | F1 note: ["GLYPHBRIDGE_MODERN=0: this outline was read through FontLab'"]
 25v an older listener (no source) -> verified | F1 note: False
-25w version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+25w version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 26. server 0.43: exact quadratic extents; the vertical extent checked against FontLab's ink box (listener 0.121, layer.inkBox()) ====
 26a testglyph3, quadratic (live 525/526) -> verified | y_extent_checked True | bbox {'left': 101.87, 'right': 383, 'bottom': 203.238, 'top': 414} exact True | vs FontLab {'box_bottom': 203.238, 'box_top': 414, 'fontlab_bottom': 203.238, 'fontlab_top': 414, 'y_ok': True} | reason  | y note 
@@ -898,7 +898,7 @@
 26z7 three cubic handles        -> None
 26z8 quad extremes              -> peak [(50.0, 50.0)] | monotonic [] | x only (y linear) [(50.0, 100.0)] | at an end (t=0) []
 26z9 docs                       -> quadratic extents: True | FontLab's ink box: True | old 'quadratic stays unverified' gone: True
-26zz version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+26zz version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 27. server 0.44: set_kerning (faked listener replies) ====
 27a one new pair                 : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
@@ -984,7 +984,7 @@
 27zq read refusal: stop added     : Kerning could not be read: 2 fonts are open; close the others.
 27zr read refusal: one stop only  : Kerning could not be read: the table is not reachable.
 27zs read refusal: question mark : Kerning could not be read: was another window brought to the front?
-27zz version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+27zz version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 28. server 0.46: open contours (live 581 / 583) ====
 28a open V (live 581)                -> verified | y_extent_checked True | bbox {'left': 24, 'right': 228, 'bottom': 69, 'top': 482} exact True | vs FontLab {'box_bottom': 69, 'box_top': 482, 'fontlab_bottom': 69, 'fontlab_top': 482, 'y_ok': True} | reason  | y note 
@@ -1029,7 +1029,7 @@
 28n parser, closed flag None       -> None
 28o svg, open / closed            -> M 0 0 L 10 0 | M 0 0 L 10 0 Z
 28p docs                           -> open contours: True | no direction: True
-28z version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+28z version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 29. server 0.47: draw_path with open contours (faked listener replies) ====
 29a open V                     -> {'drawn': True, 'verified': True, 'closed': [False], 'contours': 1, 'nodes': 3} | posts 1
@@ -1065,7 +1065,7 @@
 29ze FontLab closes it on attach -> ToolError: Glyph 'od': something was drawn, but the layer does not match the request: layer contour 0: closed reads True, an open contour was requested. The font HAS been modified by this, so it counts as a change: when your task package is finished, call finish_changes once so the person is reminded to save. | posts 1
 29zf  the change is counted     -> {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 29zg docs                       -> open contours: True | object form: True | listener 0.126: True | export drops them: True | old 'not been tested' gone: True | signature: (name: str, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-29zz version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+29zz version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 30. listener 0.127 / server 0.48: create_glyph gives the new glyph its layer (live 612-619 are the reason; stubs only) ====
 30a one master, layer made -> {'layer_created': 'Regular', 'layer_name_source': 'other glyphs', 'synced_with_fontlab': True} | calls: ['target(g30, create_layer=True)', 'guard(g30, layer_created)']
@@ -1121,7 +1121,7 @@
 31u element list unavailable -> verified | {} | notes: ["FontLab's element transforms could not be read (no list), so none was applied. Whether this glyph contains components is therefore unknown."]
 31v -0 in a description -> offset (0, 30) | offset (40, 0) | scale 200.00% horizontally, 100.00% vertically; offset (-100, 30)
 31w docs -> outline names is_component: True | names source: True | old claim only for legacy: True | draw_polygon corrected: True | still explains layer_created: True
-31z version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+31z version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 32. listener 0.130 / server 0.50: a box per component, an accent inside its base, a composite behind its source (live 633-650 are the reason; stubs only) ====
 32a two components -> [{'ink_box': (50.0, 650.0, 0.0, 700.0), 'source_ink_box': (50.0, 650.0, 0.0, 700.0)}, {'ink_box': (220.0, 480.0, 780.0, 880.0), 'source_ink_box': (70.0, 330.0, 780.0, 880.0)}] | inkBox [(0, ()), (1, ())] | source [('Regular', ()), ('Regular', ())] | forbidden []
@@ -1233,7 +1233,7 @@
 32ay a malformed margins_source -> {'name': 'Iacute', 'left': 60, 'right': 20, 'advance_width': 280, 'ink_width': 200, 'note': "Left, right and advance width are FontLab's exact values; ink_width = advance - left - right. FontLab's editor panel and font grid bar show sidebearings rounded DOWN to whole units (61.75 shows as 61, -38.25 as -39), so a value with a fraction looks lower on screen."}
 32az docs -> sidebearings names margins_source: True | outline names sidebearings_note: True
 32zq docs -> outline names source_in_step: True | element_boxes_checked: True | sidebearings warns: True True | names sidebearings_leave_out: True
-32zr listener / server versions: 0.323 0.175 | MIN_LISTENER_VERSION: (0, 82)
+32zr listener / server versions: 0.327 0.177 | MIN_LISTENER_VERSION: (0, 82)
 
 ==== 33. server 0.51: fontlab_changed_mark and save_question_note (stubs only) ====
 33a confirmed                    -> {'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}, 'font_modified': True}
@@ -1765,7 +1765,7 @@
 49j no font                    : ToolError: FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent ['/glyph/width?name=g1']
 49k a bool width is no number  : ToolError: The width of glyph 'g1' could not be read: the listener gave no width. This is not a width of 0. | sent ['/glyph/width?name=g1']
 49l docstring                   : []
-49m version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+49m version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 50. server 0.82: rename_kerning_group and remove_kerning_group (faked listener replies) ====
 --- rename
@@ -1922,7 +1922,7 @@
 -- the request ID goes with writes only
 51u (path, ID sent)             -> [('/glyph/create', True), ('/changes', False)] | none pending after: True
 51v descriptions                -> finish_changes: [] | fontlab_status: []
-51w versions                    -> 0.323 0.175 | change log needs (0, 204)
+51w versions                    -> 0.327 0.177 | change log needs (0, 204)
 51x _do_request notes the run   -> ['run51x']
 -- v0.217 / v0.96: rows of fonts with the same name (AG2 1931)
 51y listener: total fields      -> ['changed', 'first', 'font', 'font_key', 'last', 'unknown'] | current_font_key present: True
@@ -1973,7 +1973,7 @@
 52za a point without y       -> ToolError: contour 0 point 0 needs x and y. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zb an open contour, smooth end -> ToolError: contour 0 (open) point 0: an end point cannot be smooth, because it has only one neighbour. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zc docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], shape: int | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
-52zd versions                   -> 0.175 | needs listener (0, 207)
+52zd versions                   -> 0.177 | needs listener (0, 207)
 
 ==== 53. server 0.90: the shared refusal rule; the outline lag note ====
 53a tail                     -> Glyph 'g1': nothing was added: the glyph has 2 shapes
@@ -1991,7 +1991,7 @@
 53l only the vertical differs   -> unverified | top {'left': 100, 'right': -500, 'ink_width': 400} | computed {'bottom': 0, 'top': 200, 'fontlab_bottom': 0, 'fontlab_top': 300, 'source': "the nodes read here (exact curve extents); fontlab_bottom and fontlab_top are FontLab's ink box"} | note FontLab's own ink box for this glyph does not matc | instruction has lag: False
 53m margins unreadable          -> unverified | top {'left': None, 'right': None, 'ink_width': None} | computed None | note  | instruction has lag: False
 53n docs                        -> missing phrases: [] | add_contours reply names new_contour_sizes: True
-53o versions                    -> 0.175
+53o versions                    -> 0.177
 
 ==== 54. server 0.91: remove_contours (faked listener replies) ====
 54a the triangle, FontLab current -> {'removed': True, 'verified': True, 'nodes_match': True, 'contours_removed': [1], 'contours_now': 1, 'glyph_empty': False, 'left': 0, 'right': 100, 'advance_width': 500, 'ink_width': 400, 'fontlab_sidebearings_current': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2030,7 +2030,7 @@
 54zc start without y            -> ToolError: contours entry 0 start must be an object {"x": number, "y": number}. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 54zd docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[dict[str, typing.Any]], master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
 54ze add_contours no longer says no tool removes a contour: True | its texts: [True, True]
-54zf versions                   -> 0.175 | needs listener (0, 210)
+54zf versions                   -> 0.177 | needs listener (0, 210)
 54zg v0.93 a component beside a shape explained in: []
 
 ==== 55. server 0.94: several shapes (faked listener replies) ====
@@ -2054,7 +2054,7 @@
 55q2 a scaled component, in step   -> None | note: False
 55r a plain shape at an offset     -> None | note: False
 55s docs -> move: [] | add: [] | remove: [] | outline: True
-55t versions -> server 0.175 | several shapes need listener (0, 215)
+55t versions -> server 0.177 | several shapes need listener (0, 215)
 
 ==== 56. server 0.95: shape in every add_contours reply; a component's contour (faked listener replies) ====
 56a one plain shape, listener 0.216 sends shape 0 -> {'added': True, 'verified': True, 'new_contour_indices': [1], 'contours_now': 2, 'left': 0, 'right': 100, 'ink_width': 400, 'shape': 0} | posts 1 | shape sent: [(False, None)]
@@ -2110,7 +2110,7 @@
 57s xt6_a's parts (scale x, y, rotation, slant) -> (1.3, 1.4, 15.0, 5.0)
 57t notes                       -> [{'shape': 0, 'kind': 'scale, rotation or slant', 'transform': 'd0'}, {'shape': 3, 'kind': 'offset', 'transform': 'd3'}, {'shape': 4, 'kind': 'offset', 'transform': 'd4'}] | /font/current reads: 1 | instruction kept and added: True
 57u nothing small               -> False READ | no UPM read: 0
-57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.175
+57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.177
 
 ==== 58. server 0.99: the findings of XT5 ====
 58a three glyphs, one request  -> {'preview': False, 'expanded': True, 'stopped_at': None, 'largest_rounding_shift': 0.446, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2209,7 +2209,7 @@
 61c linux  : note: ''
 61d linux  : unanswered reply: X was NOT removed (not_answered_in_time): nobody answered in FontLab within 45 seconds, so the question closed by itself. Nothing was changed. Tell the person that the question closed unanswered and ask in the chat whether they want to try again; if they do, tell them FontLab will give them 45 seconds to click Yes. Do not try again on your own.
 61e apart from the note and the save shortcut, macOS and Windows descriptions are the same: True
-61z version / MIN_LISTENER_VERSION: 0.175 (0, 82)
+61z version / MIN_LISTENER_VERSION: 0.177 (0, 82)
 
 ==== 62. v0.104 (listener 0.232): the Power Brush risk notice in three descriptions; no per-reply warning (v0.103's removed) ====
 62a descriptions with the notice (none since v0.107): [] | placeholder left: 0 | the 0.103 warning left: 0 | per-reply warning gone: True
@@ -2220,7 +2220,7 @@
 62e an older listener (no reason)          -> (0, 1, 1, False, None, None)
 62f another reason      -> (0, 1, 1, False, 'other', None)
 62g not skipped         -> (0, 0, 1, False, 'power_brush_protection', None)
-62z version: 0.175
+62z version: 0.177
 
 ==== 63. v0.105 (listener 0.233): the master parameter of ten tools (design d, second build) ====
 63a the ten and the nine tools take master (default None): True | the note in all: True | placeholder left anywhere: 0
@@ -2312,7 +2312,7 @@
 64g over 250 groups, named Regular : Master Regular has 300 kerning groups, more than the 250-group thresho
 64g over 250 groups, named None : The current master has 300 kerning groups, more than the 250-group thr
 64h described: [(True, False, ['master', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['master', 'ctx'])] | set_kerning's class side: True
-63z versions: 0.175 (0, 239) | routes the same as the listener's: True
+63z versions: 0.177 (0, 239) | routes the same as the listener's: True
 
 ==== 64. v0.106: one tool call at a time (the MCP library runs each call in a thread of its own) ====
 64a requests in order: [('A', 'GET', '/version', None), ('A', 'POST', '/glyph/width', 'Regular'), ('B', 'POST', '/glyph/width', None)]
@@ -2325,13 +2325,13 @@
 64b lock held elsewhere, with a master -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b lock held elsewhere, a read -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b the refusal says nothing changed (so no second sentence is added): True
-64d every tool goes through _with_font or _with_font_master: 53 False | the lock is re-entrant: RLock
-64z versions: 0.175 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
+64d every tool goes through _with_font or _with_font_master: 54 False | the lock is re-entrant: RLock
+64z versions: 0.177 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
 
 ==== 65. v0.107: no Power Brush notice in any tool description; the root README tells the person alone ====
-65a tools: 53 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
-65b the refusal texts that name Power Brush shapes kept: ['add_component', 'add_contours', 'compare_masters', 'convert_segments', 'expand_transformation', 'insert_nodes', 'remove_component', 'remove_contours', 'remove_nodes', 'replace_contours', 'reverse_contours', 'set_glyph_sidebearings', 'set_smooth', 'set_start_point']
-65z version: 0.175
+65a tools: 54 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
+65b the refusal texts that name Power Brush shapes kept: ['add_component', 'add_contours', 'compare_masters', 'convert_segments', 'expand_transformation', 'insert_nodes', 'remove_component', 'remove_contours', 'remove_nodes', 'replace_contours', 'reverse_contours', 'set_glyph_sidebearings', 'set_smooth', 'set_start_point', 'transform_glyph']
+65z version: 0.177
 
 ==== 66. v0.108: a layer that is not the glyph's active one is checked against its own ink box and advance width ====
 66a no layer_metrics (control: the active layer's margins) -> unverified | left right adv ink [100, 239, 639, 300] | margins_source False | lag True 174.466
@@ -2351,7 +2351,7 @@
 66g master named Bold get | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66g master named Bold set | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66h both kerning replies go through the helper: 5
-66z version: 0.175
+66z version: 0.177
 
 ==== 67. v0.113 (listener 0.244): set_listener_starts_with_fontlab and the status fields (faked listener replies) ====
 67a turned on   -> {'listener_starts_with_fontlab': 'on', 'changed': True, 'state_before': 'off', 'path': 'C:/x/startupScript.py', 'backup': 'C:/x/startupScript.py.glyphbridge-backup', 'listener_started_by': 'scripting_panel'}
@@ -2374,8 +2374,8 @@
 67q 0.243         -> {'listener_started_by': 'unknown (needs listener v0.244 or newer)', 'listener_output_route': 'unknown (needs listener v0.244 or newer)', 'listener_starts_with_fontlab': 'unknown (needs listener v0.244 or newer)'}
 67r version unknown -> {'listener_started_by': "unknown (the listener's version could not be read)", 'listener_output_route': "unknown (the listener's version could not be read)", 'listener_starts_with_fontlab': "unknown (the listener's version could not be read)"}
 67s description: placeholder left: False | names the menu entry: True | asks before: True | needs 0.244: True | no finish_changes: True | fontlab_status describes the fields: True
-67t tools: 53 | the new one registered: True
-67z version: 0.175
+67t tools: 54 | the new one registered: True
+67z version: 0.177
 
 ==== 68. server 0.123: create_kerning_group and change_kerning_group_members (faked listener replies) ====
 --- create
@@ -2423,9 +2423,9 @@
 68v3 nothing emptied             : False False
 68v4 texts: no old claim         : False False | new: True
 68s listener refusal           : ToolError: The kerning group was NOT changed: this would leave 'kgcL' with no member; to remove the group, use remove_kerning_group; nothing was changed. | changes (0, 0) | sent [('/kerning/group/members', {'group': 'kgcL', 'remove': ['kgc1', 'kgc3']})]
-68t tools: 53 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
+68t tools: 54 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
 68u descriptions: no placeholder: True | never choose: True | needs 0.248: True | several masters, current one only: True | never saves: True
-68z version: 0.175
+68z version: 0.177
 
 ==== v0.127 reverse_contours, set_start_point ====
 69a reverse                   -> {'reordered': True, 'verified': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2440,7 +2440,7 @@
 69j refused by the listener    -> ToolError: Glyph 'a': nothing was reversed: why | posts 1 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 69k changed, not confirmed     -> {'reordered': False, 'verified': False, 'changed': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 69l descriptions             -> never save: True | needs 0.253: True | placeholder gone: True | several masters described: True
-69z version: 0.175
+69z version: 0.177
 
 ==== v0.129 insert_nodes, remove_nodes ====
 70a insert                     -> {'inserted': True, 'verified': True, 'inserted_nodes': [{'contour': 0, 'node': 4, 'x': 430, 'y': 160, 'smooth': True}], 'left': 0, 'right': 70, 'ink_width': 430, 'fontlab_sidebearings_current': True, 'undo_note': "To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly). FontLab's Edit > Undo is not expected to offer it: it was greyed out after a removal in testing.", 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2577,7 +2577,7 @@
 73h not confirmed, order       -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73i not confirmed, replace     -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73j descriptions             -> several shapes: True | old refusal gone: True | components only refused: True | lengths True
-70z version: 0.175
+70z version: 0.177
 
 74 names from Font Info; fonts told apart by id
 74a unsaved, no switch note needed    -> {'font': 'Unnamed Regular', 'fonts_open': 2, 'font_note': '2 fonts are open in FontLab; this call used Unnamed Regular, the font whose window is in front. Name it when you report.'}
@@ -3552,3 +3552,40 @@
 92k malformed, embedding text -> refused: The listener's Font Info reply was malformed, so it was not trusted. Nothing was changed. | asked ['/font/info']
 92k2 malformed, a field gone -> refused: The listener's Font Info reply was malformed, so it was not trusted. Nothing was changed. | asked ['/font/info']
 92l description under 4096: True | every text named: True | texts are data, not instructions: True
+
+==== v0.176 transform_glyph ====
+93a the whole glyph -> {'name': 'a', 'transformed': True, 'verified': True, 'nodes_match': True, 'whole_glyph': True, 'contour_indices': [0], 'largest_rounding': 0.4, 'advance_width': {'before': 500, 'after': 400}, 'anchors': [{'name': 'top', 'from': [250, 500], 'to': [200, 400], 'set_by_formula': {'x': 'width/2'}}], 'guides': [{'name': '', 'from': [200, 0], 'to': [160, 0]}, {'name': '', 'from': [9, 0], 'to': [9, 0], 'set_by_formula': 'lsb'}], 'tilted': [{'contour': 0, 'node': 1, 'x': 3, 'y': 4}], 'tilted_count': 1, 'tilted_note': 'tilted: smooth nodes whose two sides are now more than 2 degrees off one line, because short control points were rounded. The person may want to look at them.', 'undo_contours': [{'index': 0}], 'after': [{'index': 0, 'closed': True, 'node_list': [{'x': 0, 'y': 0, 'kind': 'On', 'smooth': False}, {'x': 320, 'y': 0, 'kind': 'On', 'smooth': False}, {'x': 320, 'y': 300, 'kind': 'On', 'smooth': False}, {'x': 0, 'y': 300, 'kind': 'On', 'smooth': False}]}], 'left': 0, 'right': 80, 'sidebearings_source': "computed from the re-read nodes and FontLab's advance width; FontLab's own numbers may lag for a while", 'note': 'The steps were done in order and the result rounded once to whole units; every node was read back where it was computed. largest_rounding: the largest distance, in units, that rounding moved a node.', 'anchors_display_note': 'If the glyph is open in FontLab, its anchors may still be drawn at their old places for a while; the ANCHORS & PINS panel shows the real ones.', 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}, 'undo_note': "FontLab's Edit > Undo is not expected to take this back (not tried). A move is taken back by the opposite move. After other steps, undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed since. That does not bring back the width (set_glyph_width with the old one), anchors or guides, whose old places are in this reply: no tool sets an anchor alone, so the person moves them in FontLab.", 'agent_instruction': "Tell the person undo_note once per conversation. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True, 'font': 'Unnamed Regular', 'fonts_open': 1, 'master': 'Regular', 'master_count': 3, 'master_note': "This font has 3 masters. Glyphbridge works on FontLab's current master, Regular: tell the person once which master the tools work on, and again whenever it changes."} | sent [('/glyph/transform', None)] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}]}
+93b contours, about, repeat -> {'whole_glyph': False, 'contour_indices': [0], 'left': 0, 'right': 80} | sent [('/glyph/transform', None)] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'rotate': 10}, {'mirror': 'vertical'}], 'expected_contours': 2, 'contours': [{'index': 0, 'node_count': 4, 'start': {'x': 0.0, 'y': 0.0}}], 'about': {'x': 5.0, 'y': 0.0}, 'repeat': True}
+93c a move by x alone -> {'undo_note': "FontLab's Edit > Undo is not expected to take this back (not tried). A move is taken back by the opposite move. After other steps, undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed since. That does not bring back the width (set_glyph_width with the old one), anchors or guides, whose old places are in this reply: no tool sets an anchor alone, so the person moves them in FontLab."} | sent [('/glyph/transform', None)] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'move': {'x': 20, 'y': 0}}]}
+93n a guide with a formula alone: [{'name': '', 'from': [110, 0], 'to': [310, 0], 'set_by_formula': 'width-90'}] | a guide that stays, no formula: None
+93d a named master -> {'transformed': True} | sent [('/glyph/transform', 'Bold')] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}]}
+93e an older listener -> refused: transform_glyph needs listener v0.325 or newer; the running listener is v0.324. Copy the current listener file into FontLab's Scripts folder and restart it. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+      sent: []
+93f refused -> refused: Glyph 'a': nothing was changed: why. This font has 3 masters. Glyphbridge works on FontLab's current master, Regular: tell the person once which master the tools work on, and again whenever it changes. | sent [('/glyph/transform', None)] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}]}
+93g the same again -> refused: Glyph 'a': nothing was changed: was the last one. If an earlier call seemed to fail, it did work: read the glyph. To do the same again on purpose, repeat the call with repeat=true. This font has 3 masters. Glyphbridge works on FontLab's current master, Regular: tell the person once which master the tools work on, and again whenever it changes. | sent [('/glyph/transform', None)] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}]}
+93h not confirmed -> {'transformed': False, 'verified': False, 'changed': True, 'reason': 'differs', 'mismatches': ['m'], 'advance_width_before': 500, 'anchors': [{'name': 'top', 'from': [250, 500], 'to': [200, 400], 'set_by_formula': {'x': 'width/2'}}], 'agent_instruction': "The re-read outline does NOT match the request, so the change is not confirmed, and the glyph may now be partly changed (see mismatches, before and after). Tell the person what happened. Do NOT try to repair it on your own: ask the person how to go on. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written."} | sent [('/glyph/transform', None)] [None] | told of the master: True | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}]}
+93i no steps -> refused: steps must be a list of 1 to 10 steps, each {"move": {"x": dx, "y": dy}}, {"scale": {"x": percent, "y": percent}}, {"slant": degrees}, {"rotate": degrees} or {"mirror": "horizontal" or "vertical"}. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i a step of two -> refused: step 0 must be an object with exactly one of these: {"move": {"x": dx, "y": dy}}, {"scale": {"x": percent, "y": percent}}, {"slant": degrees}, {"rotate": degrees} or {"mirror": "horizontal" or "vertical"}. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i scale -80 -> refused: step 0: scale needs x and y, numbers from 1 to 1000 (percent; to turn a glyph over use mirror). Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i scale z -> refused: step 0: scale needs x and y, numbers from 1 to 1000 (percent; to turn a glyph over use mirror). Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i slant 61 -> refused: step 0: slant must be a number of degrees from -60 to 60. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i rotate true -> refused: step 0: rotate must be a number of degrees from -360 to 360. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i mirror x -> refused: step 0: mirror must be "horizontal" (left and right change places) or "vertical". Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i contours alone -> refused: contours and expected_contours go together: give both to transform some contours, neither for the whole glyph. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93i a contour with more keys -> refused: contours entry 0 must be an object with exactly these keys: {"index": n, "node_count": n, "start": {"x": x, "y": y}}. | sent [] [] | told of the master: False | left over {'on': False} None
+93i about text -> refused: about x must be a number between -20000 and 20000. | sent [] [] | told of the master: False | left over {'on': False} None
+93i repeat 1 -> refused: repeat must be true or false. Nothing was changed. | sent [] [] | told of the master: False | left over {'on': False} None
+93j every master -> {'name': 'a', 'transformed': True, 'verified': True, 'all_masters': True, 'read_from': 'Regular', 'masters_changed': ['Regular', 'Bold', 'Light'], 'per_master': {'Regular': {'left': 0, 'right': 200, 'contour_indices': [0], 'largest_rounding': 0.4, 'advance_width': {'before': 500, 'after': 400}, 'anchors': [{'name': 'top', 'from': [250, 500], 'to': [200, 400], 'set_by_formula': {'x': 'width/2'}}], 'guides': [{'name': '', 'from': [200, 0], 'to': [160, 0]}, {'name': '', 'from': [9, 0], 'to': [9, 0], 'set_by_formula': 'lsb'}], 'tilted': [{'contour': 0, 'node': 1, 'x': 3, 'y': 4}], 'tilted_count': 1, 'tilted_note': 'tilted: smooth nodes whose two sides are now more than 2 degrees off one line, because short control points were rounded. The person may want to look at them.', 'undo_contours': [{'index': 0}]}, 'Bold': {'left': 0, 'right': 100, 'contour_indices': [0], 'largest_rounding': 0.4, 'advance_width': {'before': 500, 'after': 400}, 'anchors': [{'name': 'top', 'from': [250, 500], 'to': [200, 400], 'set_by_formula': {'x': 'width/2'}}], 'guides': [{'name': '', 'from': [200, 0], 'to': [160, 0]}, {'name': '', 'from': [9, 0], 'to': [9, 0], 'set_by_formula': 'lsb'}], 'tilted': [{'contour': 0, 'node': 1, 'x': 3, 'y': 4}], 'tilted_count': 1, 'tilted_note': 'tilted: smooth nodes whose two sides are now more than 2 degrees off one line, because short control points were rounded. The person may want to look at them.', 'undo_contours': [{'index': 0}]}, 'Light': {'left': 0, 'right': 300, 'contour_indices': [0], 'largest_rounding': 0.4, 'advance_width': {'before': 500, 'after': 400}, 'anchors': [{'name': 'top', 'from': [250, 500], 'to': [200, 400], 'set_by_formula': {'x': 'width/2'}}], 'guides': [{'name': '', 'from': [200, 0], 'to': [160, 0]}, {'name': '', 'from': [9, 0], 'to': [9, 0], 'set_by_formula': 'lsb'}], 'tilted': [{'contour': 0, 'node': 1, 'x': 3, 'y': 4}], 'tilted_count': 1, 'tilted_note': 'tilted: smooth nodes whose two sides are now more than 2 degrees off one line, because short control points were rounded. The person may want to look at them.', 'undo_contours': [{'index': 0}]}}, 'after': [{'index': 0, 'closed': True, 'node_list': [{'x': 0, 'y': 0, 'kind': 'On', 'smooth': False}, {'x': 200, 'y': 0, 'kind': 'On', 'smooth': False}, {'x': 200, 'y': 300, 'kind': 'On', 'smooth': False}, {'x': 0, 'y': 300, 'kind': 'On', 'smooth': False}]}], 'note': "The steps were done in order and the result rounded once to whole units; every node was read back where it was computed. largest_rounding: the largest distance, in units, that rounding moved a node. This was done on every master; per_master gives each master's own values. after is the outline of read_from.", 'current_master_unchanged': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}, 'font_modified': True, 'agent_instruction': "The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written. Tell the person undo_note once per conversation.", 'undo_note': "FontLab's Edit > Undo is not expected to take this back (not tried). A move is taken back by the opposite move. After other steps, undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed since. That does not bring back the width (set_glyph_width with the old one), anchors or guides, whose old places are in this reply: no tool sets an anchor alone, so the person moves them in FontLab.", 'font': 'Unnamed Regular', 'fonts_open': 1, 'master_count': 3, 'current_master': 'Regular'} | sent [('/glyph/transform', None)] [True] | told of the master: False | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}], 'all_masters': True}
+93k every master, refused -> refused: Glyph 'a': nothing was changed on any master: why | sent [('/glyph/transform', None)] [True] | told of the master: False | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}], 'all_masters': True}
+93l stopped at Bold -> {'transformed': False, 'masters_changed': ['Regular', 'Bold'], 'stopped_at': 'Bold', 'not_reached': ['Light'], 'mismatches': ['m']} | sent [('/glyph/transform', None)] [True] | told of the master: False | left over {'on': False} None
+      sent: {'name': 'a', 'steps': [{'scale': {'x': 80, 'y': 80}}], 'all_masters': True}
+93m description under 4096: True 3069 | placeholders left: []

@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.175)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.177)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -49,7 +49,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.175"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.177"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -85,6 +85,9 @@ ALL_MASTERS_NOTE = (       # v0.149, for the seven tools of _ALL_TOOLS; short: d
     "all_masters (optional): true makes this edit on every master in one call; the entries give one master's numbers (master, or FontLab's "
     "current one). Use it when the person wants all masters; if they did not say which, ask before the edit. Refused, with nothing changed, "
     "unless all masters match and can take it. Compare the places in per_master. Needs listener 0.297.")
+ALL_TRANSFORM_NOTE = (     # v0.176
+    "all_masters (optional): true does the same on every master, each about its own center where a center is used. Only if the person wants "
+    "all masters; ask if they did not say. With contours, all masters must match.")
 ALL_REMOVE_NOTE = (       # v0.151; short: descriptions stay under 4096 characters (WATCH-POINTS)
     "all_masters (optional): true removes these components from every master in one call; x and y are one master's (master, or FontLab's "
     "current one), the others' own offsets are read. Only if the person wants all masters; ask if they did not say. Refused unless every "
@@ -162,6 +165,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/contours/remove"), ("POST", "/glyph/contours/replace"), ("POST", "/glyph/nodes/insert"),
                             ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
                             ("POST", "/glyph/component"),      # v0.145 (listener 0.288)
+                            ("POST", "/glyph/transform"),      # v0.176 (listener 0.325)
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.146 (listener 0.290)
                             # v0.147 (listener 0.292)
                             ("GET", "/glyph/table"),      # v0.155 (listener 0.304)
@@ -175,7 +179,7 @@ _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "wri
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
 _TARGET_LATER = {"read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_drawing_problems": (0, 319), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
-                 "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
+                 "write_glyph_transform": (0, 325), "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
 _TARGET_REPLY_KEYS = ("current_master_unchanged", "current_master_note")      # v0.109 (listener 0.238): no switch, so no switch-back
@@ -189,7 +193,7 @@ _ALL_MIN_LISTENER = (0, 297)
 _ALL_MASTERS = {"on": False}                   # set by _with_all_masters for one tool call
 # v0.151 (listener 0.301): remove_component, expand_transformation and the four tools that write kerning groups take all_masters too
 _ALL_MORE_TOOLS = ("remove_component", "expand_transformation", "create_kerning_group", "change_kerning_group_members",
-                   "rename_kerning_group", "remove_kerning_group")
+                   "rename_kerning_group", "remove_kerning_group", "transform_glyph")      # the last one since v0.176, listener 0.325
 _ALL_MORE_MIN_LISTENER = (0, 301)
 
 
@@ -4828,6 +4832,168 @@ def write_glyph_reorder(tool: str, name: str, expected_contours: Any, contours: 
     return result
 
 
+# ---- v0.176: transform_glyph (listener 0.325; the user's design of 2026-12-25, research 4023-4039) ----
+_TRANSFORM_MIN_LISTENER = (0, 325)
+_TRANSFORM_STEPS_SHAPE = ('{"move": {"x": dx, "y": dy}}, {"scale": {"x": percent, "y": percent}}, {"slant": degrees}, {"rotate": degrees} or '
+                          '{"mirror": "horizontal" or "vertical"}')
+_TRANSFORM_NOTE = ("The steps were done in order and the result rounded once to whole units; every node was read back where it was computed. "
+                   "largest_rounding: the largest distance, in units, that rounding moved a node.")
+_ALL_TRANSFORM_SAYS = " This was done on every master; per_master gives each master's own values. after is the outline of read_from."
+_TRANSFORM_UNDO_NOTE = (
+    "FontLab's Edit > Undo is not expected to take this back (not tried). A move is taken back by the opposite move. After other steps, "
+    "undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed "
+    "since. That does not bring back the width (set_glyph_width with the old one), anchors or guides, whose old places are in this reply: "
+    "no tool sets an anchor alone, so the person moves them in FontLab.")
+_TRANSFORM_DISPLAY_NOTE = ("If the glyph is open in FontLab, its anchors may still be drawn at their old places for a while; the ANCHORS & PINS "
+                           "panel shows the real ones.")
+
+
+def _transform_pins(before: Any, after: Any, followed: Any = None) -> list:
+    """Anchors, or guides when `followed` is given, as short rows: name, from, to, and what a formula decides."""
+    rows = []
+    for i, (a, b) in enumerate(zip(before or [], after or [])):
+        x, y = ("x", "y") if followed is None else ("center_x", "center_y")
+        row = {"name": a.get("name"), "from": [_tidy_number(a.get(x)), _tidy_number(a.get(y))], "to": [_tidy_number(b.get(x)), _tidy_number(b.get(y))]}
+        if followed is None:
+            by = [axis for axis, k in (("x", "expressionX"), ("y", "expressionY")) if a.get(k)]
+            if by:
+                row["set_by_formula"] = {axis: a.get("expressionX" if axis == "x" else "expressionY") for axis in by}
+        elif a.get("expression"):
+            row["set_by_formula"] = a["expression"]
+        rows.append(row)
+    return rows
+
+
+def _transform_detail(data: dict) -> dict:
+    """What one master's transformation did, for the reply."""
+    out: dict = {"contour_indices": data.get("contours_requested") or [], "largest_rounding": data.get("largest_rounding")}
+    if data.get("whole_glyph") is True:
+        out["advance_width"] = {"before": _tidy_number(data.get("width_before")), "after": _tidy_number(data.get("width_after"))}
+        if data.get("anchors_before"):
+            out["anchors"] = _transform_pins(data["anchors_before"], data.get("anchors_after"))
+        if any(data.get("guides_followed") or []) or any(g.get("expression") for g in data.get("guides_before") or []):     # v0.177: a formula alone too
+            out["guides"] = _transform_pins(data.get("guides_before"), data.get("guides_after"), data["guides_followed"])
+    if data.get("tilted"):
+        out["tilted"] = [{"contour": r["contour"], "node": r["node"], "x": _tidy_number(r["x"]), "y": _tidy_number(r["y"])} for r in data["tilted"]]
+        out["tilted_count"] = data.get("tilted_count")
+        out["tilted_note"] = ("tilted: smooth nodes whose two sides are now more than 2 degrees off one line, because short control points were "
+                              "rounded. The person may want to look at them.")
+    if data.get("undo_contours"):
+        out["undo_contours"] = data["undo_contours"]
+    if data.get("undo_missing"):
+        out["undo_missing"] = data["undo_missing"]
+        out["undo_missing_note"] = "undo_missing: contours whose old outline replace_contours could not draw; keep the outline you read before."
+    return out
+
+
+def _check_transform_steps(steps: Any) -> list:
+    if not isinstance(steps, (list, tuple)) or not 1 <= len(steps) <= 10:
+        raise ToolError(f"steps must be a list of 1 to 10 steps, each {_TRANSFORM_STEPS_SHAPE}. Nothing was changed.")
+    number = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+    out = []
+    for i, e in enumerate(steps):
+        kind = next(iter(e), None) if isinstance(e, dict) and len(e) == 1 else None
+        if kind not in ("move", "scale", "slant", "rotate", "mirror"):
+            raise ToolError(f"step {i} must be an object with exactly one of these: {_TRANSFORM_STEPS_SHAPE}. Nothing was changed.")
+        v = e[kind]
+        if kind in ("move", "scale"):
+            if kind == "scale" and number(v, 1, 1000):       # one number: both directions
+                v = {"x": v, "y": v}
+            if isinstance(v, dict) and v and not set(v) - {"x", "y"}:
+                v = dict({"x": 0, "y": 0} if kind == "move" else {"x": 100, "y": 100}, **v)
+            lo, hi = (-20000, 20000) if kind == "move" else (1, 1000)
+            if not isinstance(v, dict) or set(v) != {"x", "y"} or not all(number(v[k], lo, hi) for k in ("x", "y")):
+                raise ToolError(f"step {i}: {kind} needs x and y, numbers from {lo} to {hi}" + (" (percent; to turn a glyph over use mirror)" if kind == "scale" else "")
+                                + ". Nothing was changed.")
+        elif kind == "mirror":
+            if v not in ("horizontal", "vertical"):
+                raise ToolError(f'step {i}: mirror must be "horizontal" (left and right change places) or "vertical". Nothing was changed.')
+        elif not number(v, *((-60, 60) if kind == "slant" else (-360, 360))):
+            raise ToolError(f"step {i}: {kind} must be a number of degrees from {'-60 to 60' if kind == 'slant' else '-360 to 360'}. Nothing was changed.")
+        out.append({kind: v})
+    return out
+
+
+def write_glyph_transform(name: str, steps: Any, expected_contours: Any, contours: Any, about: Any, repeat: Any) -> dict:
+    clean = name.strip() if isinstance(name, str) else ""
+    if not clean:
+        raise ToolError("Glyph name must not be empty.")
+    body: dict = {"name": clean, "steps": _check_transform_steps(steps)}
+    if (contours is None) != (expected_contours is None):
+        raise ToolError("contours and expected_contours go together: give both to transform some contours, neither for the whole glyph. Nothing was changed.")
+    if contours is not None:
+        if isinstance(expected_contours, bool) or not isinstance(expected_contours, int) or not (1 <= expected_contours <= _MOVE_INDEX_MAX):
+            raise ToolError(f"expected_contours must be a whole number from 1 to {_MOVE_INDEX_MAX}: the number of contours the glyph holds now.")
+        shape = '{"index": n, "node_count": n, "start": {"x": x, "y": y}}'
+        if not isinstance(contours, (list, tuple)) or not (1 <= len(contours) <= expected_contours):
+            raise ToolError(f"contours must be a list of 1 to expected_contours entries, one per contour: {shape}.")
+        for i, e in enumerate(contours):
+            if not isinstance(e, dict) or set(e) != {"index", "node_count", "start"}:
+                raise ToolError(f"contours entry {i} must be an object with exactly these keys: {shape}.")
+        body.update(expected_contours=expected_contours, contours=_check_removal_entries(list(contours), expected_contours))
+    if about is not None:
+        body["about"] = _check_path_xy(about, "about")
+    if repeat is not None and not isinstance(repeat, bool):
+        raise ToolError("repeat must be true or false. Nothing was changed.")
+    if repeat:
+        body["repeat"] = True
+    _require_listener(_TRANSFORM_MIN_LISTENER, "transform_glyph")
+
+    data = _write_post("/glyph/transform", _all_body(body))
+
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if data.get("found") is False:
+        raise ToolError(f"No glyph named '{clean}' was found.")
+    if data.get("all_masters") is True:
+        return _all_reply("transform_glyph", clean, data, "transformed", "changed")
+    changed = data.get("changed")
+    if not data.get("transformed"):
+        reason = data.get("reason") or "unknown reason"
+        if data.get("same_again") is True:
+            reason += (". If an earlier call seemed to fail, it did work: read the glyph. To do the same again on purpose, repeat the call with "
+                       "repeat=true")
+        if changed is not True and changed != "unknown":
+            raise _with_expand_offer(_refusal(clean, "nothing was changed", reason), data)
+        result = {"name": clean, "transformed": False, "verified": False, "nodes_match": False, "changed": changed, "reason": reason,
+                  "mismatches": [m for m in data.get("mismatches") or [] if isinstance(m, str)][:20],
+                  "before": _move_view(data.get("before")), "after": _move_view(data.get("after")),
+                  "agent_instruction": _REORDER_UNCONFIRMED_INSTRUCTION}
+        if data.get("whole_glyph") is True:
+            result["advance_width_before"] = _tidy_number(data.get("width_before"))
+            result["anchors"] = _transform_pins(data.get("anchors_before"), data.get("anchors_after"))
+        _add_several_shapes_fields(result, data)
+        _add_guard_fields(result, data)
+        if changed is True:
+            _mark_modified(result, True)
+        else:
+            _note_change(sure=False)
+            result["font_modified"] = "unknown"
+            result["agent_instruction"] += " " + _SAVE_INSTRUCTION
+        return result
+
+    result = {"name": clean, "transformed": True, "verified": data.get("nodes_match") is True, "nodes_match": data.get("nodes_match") is True,
+              "whole_glyph": data.get("whole_glyph") is True}
+    result.update(_transform_detail(data))
+    result["after"] = _move_view(data.get("after"))
+    box, why = _moved_extent(data.get("after"))
+    adv = _margin_number(data.get("margins"), "advance")
+    if box is None:
+        result["sidebearings_note"] = f"The sidebearings could not be computed: {why}."
+    else:
+        result["left"] = _tidy_number(round(box[0], 4))
+        result["right"] = _tidy_number(round(adv - box[1], 4)) if adv is not None else None
+        result["sidebearings_source"] = "computed from the re-read nodes and FontLab's advance width; FontLab's own numbers may lag for a while"
+    result["note"] = _TRANSFORM_NOTE
+    if any(r["from"] != r["to"] for r in result.get("anchors") or []):
+        result["anchors_display_note"] = _TRANSFORM_DISPLAY_NOTE
+    _add_several_shapes_fields(result, data)
+    _add_guard_fields(result, data)
+    _add_undo_note(result, _TRANSFORM_UNDO_NOTE)
+    _mark_modified(result, True)
+    return result
+
+
 # ---- v0.132: replace_contours (listener 0.262; the user's choices of 2026-12-23, research 3203-3210) ----
 _REPLACE_MIN_LISTENER = (0, 262)
 _QUADRATIC_MIN_LISTENER = (0, 323)      # v0.175: quadratic (TrueType) contours in the seven newer edit tools
@@ -5087,6 +5253,8 @@ def _all_reply(tool: str, clean: str, data: dict, flag: str, done: str, indices:
             if box is not None:
                 row["left"] = _tidy_number(round(box[0], 4))
                 row["right"] = _tidy_number(round(adv - box[1], 4)) if adv is not None else None
+        if tool == "transform_glyph":
+            row.update(_transform_detail(r))
         rows[m] = row
         if after is None or m == data.get("read_from"):
             after = (m, r.get("after"))
@@ -5105,7 +5273,8 @@ def _all_reply(tool: str, clean: str, data: dict, flag: str, done: str, indices:
         result["note"] = (notes or {"reverse_contours": "The named contours run the other way now; no node moved.",
                                     "set_start_point": "Only where the named contours begin changed; no node moved.",
                                     "remove_contours": "The contours were removed after the person's Yes in FontLab; the other contours are "
-                                                       "unchanged and renumbered from 0."}[tool]) + _ALL_NOTE
+                                                       "unchanged and renumbered from 0.",
+                                    "transform_glyph": _TRANSFORM_NOTE}[tool]) + (_ALL_TRANSFORM_SAYS if tool == "transform_glyph" else _ALL_NOTE)
     if isinstance(data.get("current_master_unchanged"), bool):
         result["current_master_unchanged"] = data["current_master_unchanged"]
         if data.get("current_master_note"):
@@ -5135,7 +5304,8 @@ def _all_reply(tool: str, clean: str, data: dict, flag: str, done: str, indices:
             result["undo_note"] = "The same tool with all_masters takes this back; Edit > Undo was not tried."
         else:
             _add_undo_note(result, {"insert_nodes": _INSERT_UNDO_NOTE, "remove_nodes": _REMOVE_UNDO_NOTE, "convert_segments": _CONVERT_UNDO_NOTE,
-                                    "set_smooth": _SMOOTH_UNDO_NOTE, "remove_contours": _RMC_UNDO_NOTE}[tool])
+                                    "set_smooth": _SMOOTH_UNDO_NOTE, "remove_contours": _RMC_UNDO_NOTE,
+                                    "transform_glyph": _TRANSFORM_UNDO_NOTE}[tool])
     return result
 
 
@@ -11041,6 +11211,7 @@ def _tool():
             fn.__doc__ = fn.__doc__.replace("MASTER_SHORT", MASTER_PARAM_SHORT)         # v0.141
             fn.__doc__ = fn.__doc__.replace("MASTER_KERN", MASTER_PARAM_KERN)           # v0.147
             fn.__doc__ = fn.__doc__.replace("ALL_MASTERS_PARAM", ALL_MASTERS_NOTE)      # v0.149
+            fn.__doc__ = fn.__doc__.replace("ALL_TRANSFORM_PARAM", ALL_TRANSFORM_NOTE)  # v0.176
             fn.__doc__ = fn.__doc__.replace("ALL_REMOVE_PARAM", ALL_REMOVE_NOTE)        # v0.151
             fn.__doc__ = fn.__doc__.replace("ALL_EXPAND_PARAM", ALL_EXPAND_NOTE)
             fn.__doc__ = fn.__doc__.replace("ALL_GROUP_PARAM", ALL_GROUP_NOTE)
@@ -12484,6 +12655,47 @@ def set_start_point(name: str, expected_contours: int, contours: list[dict[str, 
     """
     _note_client(ctx)
     return _with_all_masters(all_masters, master, write_glyph_reorder, "set_start_point", name, expected_contours, contours)
+
+
+@_tool()
+def transform_glyph(name: str, steps: list[dict[str, Any]], contours: list[dict[str, Any]] | None = None, expected_contours: int | None = None,
+                    about: dict[str, Any] | None = None, repeat: bool | None = None, master: str | None = None, all_masters: bool | None = None,
+                    ctx: Context | None = None) -> dict[str, Any]:
+    """Move, scale, slant, rotate or mirror a whole glyph, or some of its contours, in the font currently open in FontLab 8.
+
+    steps: 1 to 10 steps, done in order and rounded to whole units ONCE at the end, so put everything into one call. Each is one of
+      {"move": {"x": 20, "y": 0}}   units, y up
+      {"scale": {"x": 80, "y": 80}} percent, 1 to 1000; {"scale": 80} scales both
+      {"slant": 12}                 degrees, -60 to 60, positive leans right
+      {"rotate": 15}                degrees, positive counterclockwise
+      {"mirror": "horizontal"}      left and right change places; "vertical": top and bottom
+    WHOLE GLYPH (leave contours out): works as FontLab's Tools > Actions, about the point 0,0 on the baseline; a mirror goes about the
+    center of the outline. The advance width follows a horizontal scale. The glyph's anchors follow every step, its guides a scale only.
+    SOME CONTOURS: pass contours, one entry per contour: {"index", "node_count", "start": {"x", "y"} of its first node}, and
+    expected_contours = how many the glyph holds, all as get_glyph_outline reports them; a mismatch refuses the call. Steps go about the
+    center of these contours. Width, anchors and guides stay.
+    about (optional): {"x", "y"}, the point for every step but a move. On a whole glyph the width then stays.
+
+    An anchor or guide placed by a formula stays under it: set_by_formula in the reply. Mirroring keeps each contour's direction, so the fill
+    stays right; the node order turns round. Scaling changes stem weights and a slant is no true italic: say so when it matters.
+
+    Components: a whole glyph that holds any can only be moved; for other steps transform the source glyph (all glyphs that use it follow:
+    tell the person) or name the glyph's own contours. Refused, and nothing changes: an empty glyph; a scaled, rotated or mirrored component; a shape with an
+    element transform; a Power Brush shape; a contour that would collapse; steps that change nothing.
+    The same call again on an unchanged result is refused, so a retry never transforms twice; repeat=true does it on purpose.
+
+    transformed: true and verified: true mean that every node, the width, anchors and guides were read back where they should be. Tell the
+    person about tilted nodes. undo_note says how to take it back. Tell the person which glyphs use this one as a component if you know.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.325.
+
+    MASTER_SHORT
+
+    ALL_TRANSFORM_PARAM
+    """
+    _note_client(ctx)
+    return _with_all_masters(all_masters, master, write_glyph_transform, name, steps, expected_contours, contours, about, repeat,
+                             minimum=_TRANSFORM_MIN_LISTENER)
 
 
 @_tool()

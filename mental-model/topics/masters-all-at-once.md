@@ -6,6 +6,8 @@ What the tools with `all_masters=true` do on a font with several masters, and wh
 
 `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `reverse_contours`, `set_start_point`, `remove_contours`. Each names something that every matching master has, by contour and node number. A tool that needs coordinates of its own on each master (drawing, `add_contours`, `replace_contours`, `move_nodes`, `add_component`) is called once per master.
 
+`transform_glyph` (listener 0.325) takes `all_masters` too, each master about its own center; on a whole glyph the masters need not match (4049).
+
 ## 2. What a call does
 
 1. **One master's numbers.** The entries are those of the master named in `master`, or of FontLab's current one (`read_from` in the reply).

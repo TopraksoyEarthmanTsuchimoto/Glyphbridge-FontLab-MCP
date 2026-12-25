@@ -134,7 +134,7 @@ every use builds a wrapper (run live on macOS, 3017–3022). `release()` was del
 
 ## Anchors and guides (2026-12-24, AN4 3662–3675, [LIVE-TESTS.md](../LIVE-TESTS.md); FontLab 8.9.5)
 
-- **`flLayer.anchors()` and `guidelines()`** hold the layer's own anchors and guides only: no pins (points that attach elements to each other, as anchors do glyphs; FontLab 7 manual), no guides of the whole font. An anchor with an expression gives its present position and the text (`width/2`).
+- **`flLayer.anchors()` and `guidelines()`** hold the layer's own anchors and guides only: no pins (points that attach elements to each other, as anchors do glyphs; FontLab 7 manual), no guides of the whole font. An anchor with an expression gives its present position and the text (`width/2`), a guide too since listener 0.327 (4063–4065).
 - **A guide's `angle` is in radians from the horizontal;** FontLab's guide panel shows degrees from the vertical, positive leaning right: 90° minus the API's value, within half a turn (3663).
 - **FontLab makes anchors when it opens a finished font:** Arial's 1,977 glyphs with GPOS mark positions had an anchor at each of them, with names FontLab made (`t.uni0302`; `_t.uni0302` on the mark). One font tried.
 - **Font guides belong to a master** (AN5 3676–3684): `flPackage.guidelines` gives those of the current master. A new master started with a copy; a guide then copied to the font on `Bold` was neither listed nor drawn on `Regular` (3680). It is a real list that always begins with six metric lines (`m`, `x_height`, `caps_height`, `baseline`, `descender`, `ascender`), also in a new font and in Arial; `hasGuides()` leaves them out. A glyph's own guide is not in it (3677).

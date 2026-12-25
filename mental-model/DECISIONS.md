@@ -226,6 +226,14 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-25: transforming a whole glyph or chosen contours, `transform_glyph` (listener 0.325 / server 0.176; TG 4023–4033, TT 4040–4056, TC 4057–4061)
+
+- **On a whole glyph the tool works as FontLab's Tools > Actions: about 0,0; the width scales with the horizontal scale; the glyph's guides follow a scale only. Anchors follow every whole-glyph transform.** The user's choice ("use this design"). *Reason:* FontLab leaves anchors behind when it rotates or flips, and accents would then attach in the wrong place.
+- **Mirroring: about the center of the outline, the contours' directions kept.** Part of that design. *Reason:* as FontLab's flip (4027).
+- **On chosen contours the width, anchors and guides stay;** they turn about their own center, or a point the call gives. Part of that design. *Reason:* FontLab's TRANSFORM panel leaves all three alone too.
+- **From the proposal before the test, not singled out for a decision:** the steps of one call are rounded once; a repeated call is refused; the old outline is returned; small tilts of short handles are reported, not refused; components are refused at first except for a move; one master, a named one, or all.
+- **Agent's choices, autonomous mode, not yet reviewed:** a call with `about` leaves the width; the same request on the outline it left is refused unless `repeat` is true; an axis or a guide with a formula stays FontLab's and is named; the whole glyph on every master needs no matching masters; the limits (10 steps, scale 1–1000 %, slant 60°, 5,000 nodes); a contour that would collapse is refused.
+
 ### 2026-12-24: TrueType curves in the edit tools (listener 0.323 / server 0.175; QD 3923–3972, QE 3973–4000)
 
 - **All seven newer edit tools take quadratic contours, and `set_glyph_sidebearings` works from the nodes there.** The user's choice ("Build both"). *Reason:* most of them refused every finished TrueType font.

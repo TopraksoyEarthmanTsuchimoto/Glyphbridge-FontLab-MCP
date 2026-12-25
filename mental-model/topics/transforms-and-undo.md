@@ -1,4 +1,4 @@
-# Expanding element transforms, and FontLab's Undo
+# Expanding element transforms, FontLab's Undo, and transforms of a whole glyph
 
 What FontLab does when an element transform is expanded, through its GUI and through the API, and how its Edit > Undo relates to edits made through the API. Everything here comes from research probes (listener 0.218–0.220) and FontLab's GUI, one run each, on plain straight shapes in a font with one master, FontLab 8.9.5 in Demo mode. The tool built on it, `expand_transformation` (listener 0.221 / server 0.98), is in §4. The runs: XT, XT2, XT3 and XT4, 1952–1981 in [LIVE-TESTS.md](../LIVE-TESTS.md); the probes: [server-and-endpoints.md](server-and-endpoints.md) §3; the calls' review state: [FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md); what is still open: [WATCH-POINTS.md](../WATCH-POINTS.md).
 
@@ -39,3 +39,37 @@ One run each, one master, Demo mode; the design: [DECISIONS.md](../DECISIONS.md)
 - **What it leaves alone:** a component beside the expanded shape and its source glyph stay unchanged (2004, 2005).
 - **macOS, FontLab 8.4.2** (listener Mac fork 0.223 / server 0.99, 2026-11-30, 3045–3048, one run, one straight shape scaled 133 %, one master): the preview predicted the stored nodes, the expansion was `verified`, and Edit > Undo and Redo behaved as above; Undo again restored single-precision values.
 - **In FontLab's window** (3043 and the user's observation): the TRANSFORM panel at the right rewrites the nodes; the element bar under the glyph sets the element's transform, which can be expanded.
+
+## 5. What FontLab does to a whole glyph (TG 4023–4033)
+
+Research for a transform tool ([ROADMAP.md](../ROADMAP.md) P2.12 (b)), one run each on one straight glyph with one master, by FontLab's window; every step: [LIVE-TESTS.md](../LIVE-TESTS.md).
+- **Order and signs:** scale, then slant, then rotation (computed from the matrix of 1975); a positive slant leans right, a positive rotation turns counterclockwise.
+- **Rounding:** every node to the nearest whole unit, as a computed matrix with one rounding at the end gives.
+- **Two ways, two results:**
+
+| | TRANSFORM panel | Tools > Actions |
+|---|---|---|
+| turns or scales about | the reference point of the outline's box | with bottom left and Baseline: 0,0 |
+| advance width | stays | Scale with "Scale metrics": scaled; Slant, Rotate: stays |
+| anchors | stay | Scale (with "Scale metrics") and Slant (with "Slant anchors"): follow, rounded; Rotate: stay |
+| glyph guides | stay | Scale: follow; Slant, Rotate: stay |
+
+- **A flip in the panel keeps the contours' directions** (4027): the nodes are mirrored and their order reversed, the start node stays, as `contour.reverse()` leaves it (3116). It flips about the center of the box, whatever the reference point.
+- **Edit > Undo after an action** brought back the outline (after Scale the guide too) but not the width or the anchor (4030, 4032); the width had been set through the API, so whether FontLab always does so is open.
+
+## 6. Moving an anchor through the API (TA 4034–4039)
+
+By probe, one run each ([LIVE-TESTS.md](../LIVE-TESTS.md)); the calls: [FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md).
+- **`anchor.point = QPointF(x, y)` moves an anchor in place,** on a master that is not current too; nothing else on the glyph changes. The tool is to use it, with whole units (agent's choice): it keeps the anchor, its order and its formula, where removing and adding makes a new one.
+- **An axis with a formula cannot be moved:** FontLab's sync puts it back and keeps the formula, which goes on following the width. The tool is to leave that axis alone and name the anchor (agent's choice, not yet reviewed).
+- **A guide with a formula** gives an `flExpression` object; the tool leaves it to FontLab, which moved it with the new width (4054). Its `expression({})` gives the text (4062); the tools read it since listener 0.327 (4063–4070), and `add_component` keeps the guide and its formula (4067–4069).
+- **`guide.applyTransform` scales a glyph guide.**
+- **An open glyph's canvas can keep drawing the anchor at its old place;** the ANCHORS & PINS panel shows the new one.
+
+## 7. The tool, `transform_glyph` (listener 0.325 / server 0.176, TT 4040–4056, TC 4057–4061)
+
+The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS.md](../LIVE-TESTS.md). The listener maps the exact positions step by step and rounds once, so the nodes equal FontLab's own for scale, slant, rotation and flip (§5).
+- **Whole glyph:** about 0,0, a mirror about the center of the outline; the width follows a horizontal scale, anchors every step, guides a scale. **Named contours:** about their own center; the rest stays. **`about`:** any point; the width then stays.
+- **Components:** a whole glyph that holds one is only moved, the component's offset with it. Scaling the source changes every glyph that uses it.
+- **Taking it back:** `undo_contours` for the outline, `set_glyph_width` for the width; no tool sets an anchor alone.
+- **On every master** each uses its own center; masters that do not match are refused only when contours are named.
