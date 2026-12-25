@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.189 (2026-12-25): the same points moved in many letters, with a picture of all of them
+
+- **New tool `shift_points`** (60 tools): moves chosen points of up to 200 glyphs by the same amount, named by a zone ("below −20") or by number. A picture of all glyphs first; only what was shown is carried out, once; the reply holds the arguments that take it back. How it works: [topics/transforms-and-undo.md](topics/transforms-and-undo.md) §11.
+- **`edit_glyphs`** shows the same picture in its preview of `steps`.
+- No listener change: `POST /glyph/preview` checks, `move_nodes`' route writes.
+- Tests: create_unicode 107a–107z2; 36 mutations: 35 caught in the end; the one that draws a glyph of any width was stopped, since it never ended. Run live as a script 4351–4364.
+
 ## Listener v0.340 / server v0.188 (2026-12-25): safer clean-up of points
 
 - **Fixed, a curve flattened:** `remove_nodes` on one of two nodes in one place took the line without length between them for a side and could turn the curve beside it into a line (62 and 56 units off, 4324, 4325). Now only that node goes, as with FontLab's Backspace, on cubic and quadratic contours; the reply says `was_doubled`. Nodes within 0.01 units count as one place.

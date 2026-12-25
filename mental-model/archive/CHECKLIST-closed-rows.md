@@ -2,6 +2,12 @@
 
 Rows closed since the v11 matrix, moved from [CHECKLIST.md](../CHECKLIST.md) on 2026-11-06, newest first. Each row's scenario is in [scenarios-checklist-v11.md](scenarios-checklist-v11.md); the evidence is in the topic files and [LIVE-TESTS.md](../LIVE-TESTS.md). When a row is closed, add its date, number and tests here.
 
+Trimmed on 2026-12-25 (still open in [CHECKLIST.md](../CHECKLIST.md), cut there to its status, open items and a link to the evidence, approved by the user): row 89 as it stood, unchanged except for the link path.
+
+| # | Scenario | Status |
+|---|---|---|
+| 89 | Expand an element transform (FontLab's Element > Expand Transformation) | PARTLY: by probe (listener 0.218): `shape.applyTransform()` expands as the GUI does, plain straight shapes, one master; scale, offset, slant and rotation; nodes rounded to whole units in the API and the GUI alike (XT–XT4 1952–1981; [topics/transforms-and-undo.md](../topics/transforms-and-undo.md)). The tool (listener 0.221 / server 0.98) live XT5 1982–2024: scaled, rotated and slanted, and cubic shapes (control points rounded too), beside an offset component, a list of three, `verified`; components, Power Brush and a stale transform refused; a list of two expanded in one call, counted as one change (XT6 2032–2035). Open: expanding components (decompose?), several transformed shapes in one glyph, quadratic outlines; FontLab's save question after an expansion alone (not isolated, XT5) |
+
 Closed on 2026-12-24: rows 15, 40 and 51 (a real designed letter, read-only): Arial's a to z, `eacute` and 469 glyphs read `verified`, with nodes, node kinds and widths as in the font file (CO 3805–3807, [LIVE-TESTS.md](../LIVE-TESTS.md)). The row as it stood: "A real designed letter (Arial `O`, `S`, `g`, `eacute`), read-only; TODO (P1.5), under about 150 nodes each".
 
 Closed on 2026-12-15: row 44 (`set_glyph_width` with an existing but inactive layer; stub-only), by the user's choice: one live try did not reach the state (IL 1720–1725), since every tool write syncs; accepted as not worth more live effort, like row 36 ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md) §9). No live test.

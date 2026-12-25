@@ -56,13 +56,15 @@ Every case a tool refuses, or that no tool supports yet, in one table: which too
 
 **`set_glyph_unicode` (0.339 / 0.187)** sets the first value or, with 0, removes them all. No tool adds a second value or removes one of several; lifted by `addUnicode` and `killUnicode` (proven, 4272, 4276); by hand in FontLab's Rename Glyph. 0 is refused with a listener before 0.339, which would leave U+0000.
 
-**`preview_edit` (0.336 / 0.185)** refuses what the edit it shows would refuse, with the same reason, and also: `set_smooth` (lifted by a way to know beforehand how FontLab turns the control points), `insert_nodes`, `set_start_point` and `reverse_contours` (by design: the shape stays), `edit_glyphs`, `edit_anchors` and `expand_transformation` (previews of their own, in numbers; lifted by a picture of a list), `all_masters` (one picture a master).
+**`preview_edit` (0.336 / 0.185)** refuses what the edit it shows would refuse, with the same reason, and also: `set_smooth` (lifted by a way to know beforehand how FontLab turns the control points), `insert_nodes`, `set_start_point` and `reverse_contours` (by design: the shape stays), `edit_glyphs` and `shift_points` (previews of their own, with a picture), `edit_anchors` and `expand_transformation` (in numbers), `all_masters` (one picture a master).
 
 **`replace_contours` (0.262 / 0.132)** refuses the cases of the rows above for an existing outline, and also: an old contour that a request could not put back exactly (by design: `remove_contours` asks the person); an open outline for a closed contour (3206) and a closed one for an open contour (lifted by a probe of that case).
 
 **`convert_segments` and `set_smooth` (0.260 / 0.131)** refuse the same cases as `insert_nodes`, and also: a segment or node that already is as asked; a line too short for two handles; a closed contour of two nodes left without a curve; a corner between two lines made smooth (FontLab ignores it, 3184); an end of an open contour made smooth; a neighbouring point on top of the node, or both on one spot (no direction); a node whose quadratic curve has a single control point shared with another smooth node (0.323, live 3988, 3989; lifted by a design for turning both).
 
 **`draw_path`, `draw_polygon` and `add_contours`** draw no quadratic curves (not chosen: the user picked `off` for `replace_contours` only, 2026-12-24; the build of 0.323 would serve them).
+
+**`shift_points` (0.189, listener 0.336)** refuses, before any change: the cases of `move_nodes`; a kink in any glyph (it names edges of the zone that work); a glyph built only from others (shift those); more than 200 points in a glyph; anything but the plan last shown; more than about 40 s. All but the 200 points, the time and the Power Brush run live.
 
 **`remove_nodes`, two nodes in one place (0.340 / 0.188)** refuses: the start point of the pair with a curve beside it (it names the other node, 4334); on a quadratic contour, a pair with a curve without length between the nodes (`convert_segments` first, 4347; lifted by a probe of `removeNodesBetween` up to a control point there); with `all_masters`, a node that stands on its neighbour on some masters only (4345), or whose removal would leave a curve on one master and a line on another (4344), both by design: one master at a time.
 

@@ -250,3 +250,4 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
   *Lesson:* before a number counts as evidence, compute it on the control where the thing is present.
 - **"Every file is within its word budget" was said from a list of counts.** `topics/reading.md` had been over since before the first commit of that day's work, `topics/masters.md` since `4d87f4a`.
   *Lesson:* compare each count with its budget in [MARKDOWN-MAP.md](MARKDOWN-MAP.md) by script, `topics/` included, before each commit.
+- **A search for a quote found the search itself.** To prove that predictions stood in the saved transcript, a `grep` looked for their words; the command that held those words was saved too, so every count was 1, and a test record said something false (DN, corrected 2026-12-25). Read only the message texts, with their times, and look for them before the run (2026-12-25).

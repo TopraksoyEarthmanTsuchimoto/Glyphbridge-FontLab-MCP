@@ -226,6 +226,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-25: the same points moved in many glyphs, `shift_points` (server 0.189; SP 4351–4364)
+
+- **A zone, or points by number; control points go along; preview first; all or nothing; the person's yes above 30 glyphs; one master.** The user's choice, with a before-and-after picture of all letters ("Add the list picture"). *Reason:* "make all descenders 20 longer" took one hand-worked call per letter.
+- **Agent's choices, autonomous mode, not yet reviewed:** `edges_that_work` in a refusal; an even joint counts without a smooth mark; only the last preview can be carried out, once; `edit_glyphs` shows the picture for `steps` only.
+
 ### 2026-12-25: one of two nodes in one place, `remove_nodes` (listener 0.340 / server 0.188; DN 4324–4350)
 
 - **Only the node goes; the lines and curves beside it stay.** The user's choice of the work ("Start item 1"). *Reason:* FontLab's Backspace does the same (4327, 4328). The straight edge at a corner between a line and a curve (2026-12-23) stays for nodes that stand apart.

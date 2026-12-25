@@ -6061,6 +6061,7 @@ _PV94 = dict(_OK94, edited=False, changed=False, preview=True, check_passed=True
 _TR94 = lambda **k: dict(_OK94, kind="transform", rows=[_R94("E", a=(None, 450.0, None), largest_rounding=0.4, tilted=2), _R94("Eacute", "follows", a=None)], others=["Enest"], composites_kept=[], **k)
 def c94(tag, reply=None, version="0.328", keep=None, glyphs=("E", "Aauto"), sent=True, **kw):
     _O.reqs.clear(); _B66.clear(); s63._MASTER_SEEN.clear(); s63._EXPECT_SEEN.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", "/glyphs/edit")] = (dict(reply or _OK94), h59("Regular", 1)); _b = dict(s63._CHANGES)
+    s63._scan_reply = lambda reply: reply      # v0.189: the reply itself, not its text and picture
     try: r = s63.edit_glyphs(list(glyphs) if isinstance(glyphs, tuple) else glyphs, **kw)
     except ToolError as e: r = "refused: " + str(e)
     if isinstance(r, dict) and keep: r = {k: r.get(k) for k in keep if k in r}
@@ -6348,4 +6349,116 @@ _apart = font104(aacute=_of104(500, ("a", 0, 0), ("acute", 170, 0), codes=[0xE1]
 set104(_apart); ba("104u3 the font's accents do not agree", "ń"); set104(font104(i=_own104(200, (50, 600, 150, 700), (50, 0, 150, 500), codes=[0x69]))); ba("104u4 the dot comes first", "ı"); ba("     ", "ı", preview=False, keep=("built",)); print("      contours taken:", W104["sent"][-1][1]["glyphs"][0]["drawn"])
 set104(font104(), _top); ba("104v an anchor used, then moved", "ćń", quiet=True); W104["anchors"] = dict(_top, c={"top": (255, 510)}); ba("104v2 the letter that rests on it", "ć", preview=False); ba("104v3 one that does not", "ń", preview=False, keep=("built",)); W104["anchors"] = {}; ba("104v4 the anchors gone", "ć", preview=False); W104["anchors"] = dict(_top, c={"top": (255, 500), "low": (1, 1)}); ba("104v5 another anchor added", "ć", preview=False, keep=("built",))
 _nest = font104(brev=_own104(300, (50, 560, 250, 600)), brevecomb=_of104(0, ("brev", -300, 10), codes=[0x306])); set104(_nest); ba("", "ă", quiet=True); ba("104v6 an accent built from another glyph is compared too", "ă", preview=False, keep=("built",)); print("      sources:", sorted(W104["sent"][-1][1]["sources"]))
+_lsrc107 = open(find("glyphbridge_fontlab_mcp_listener.py"), encoding="utf-8").read(); _lns107 = {"_round_half_up": lambda v: float(__import__("math").floor(v + 0.5)), "_x_box": lambda cs: ((min(q["x"] for c in cs for q in c["nodes"]), max(q["x"] for c in cs for q in c["nodes"])), None)}
+exec(_lsrc107[_lsrc107.index("def _tg_affine("):_lsrc107.index("def _tg_guide_ok(")], _lns107)      # the listener's own step code, to compare with
+def ns_tg(steps):
+    clean = [(k, (v["x"], v["y"]) if isinstance(v, dict) else v) for s in steps for k, v in s.items()]; plan, why = _lns107["_tg_plan"]([{"nodes": [{"x": x, "y": y} for x, y in ((0, 0), (100, 0), (100, 200), (0, 200))]}], clean, None, True)
+    return [(round(q["x"], 6) + 0.0, round(q["y"], 6) + 0.0) for q in plan["exact"][0]["nodes"]]
+# ================= v0.189: shift_points, and the picture of many glyphs =================
+print("\n==== v0.189 shift_points ====")
+_keep107 = {k: getattr(s63, k) for k in ("_call_listener", "_call_listener_post", "_require_listener")}; W107 = {}
+_C107 = {0: "On", 1: "Curve", 2: "Off"}
+def font107():     # own contours of (x, y, kind, smooth); parts as the listener gives them
+    stem = [(100, -200, 0, 0), (180, -200, 0, 0), (180, 0, 0, 1), (180, 100, 1, 0), (240, 200, 1, 0), (340, 200, 0, 0), (340, 500, 0, 0), (100, 500, 0, 0)]
+    tail = [(0, 500, 0, 0), (150, -180, 0, 0), (100, -200, 0, 0), (0, -200, 0, 0), (0, -250, 0, 0), (180, -250, 0, 0), (400, 500, 0, 0)]
+    quad = [(0, 0, 0, 0), (0, -100, 2, 0), (100, -200, 2, 0), (200, -200, 0, 1), (300, -200, 2, 0), (300, 0, 0, 0)]
+    return {"p": ([stem], None), "y": ([tail], None), "j": ([quad], None), "o": ([[(0, 0, 0, 0), (300, 0, 0, 0), (300, 300, 0, 0), (0, 300, 0, 0)]], None),
+            "dot": ([[(0, 0, 0, 0), (50, 0, 0, 0), (50, 50, 0, 0)]], None), "i": ([], [[1, "o", None, False], [1, "dot", [1, 0, 0, 1, 20, 400], False]]),
+            "space": (None, None), "nest": ([], [[2, "i", [1, 0, 0, 1, 100, 0], False]]), "pp": ([[(10.5, -50, 0, 0), (60, -50, 0, 0), (60, 80, 0, 0)]], [[1, None, None, False], [1, "dot", [1, 0, 0, 1, 5, 200], False]])}
+def rows107(names):
+    out = []
+    for n, (own, parts) in W107["font"].items():
+        if n in names and own is None: out.append([n, "empty", None, None, None, None])
+        elif n in names: out.append([n, "outline", parts or [[len(own), None, None, False]], [[i, True, [v for x, y, k, s in c for v in (x, y, k)]] for i, c in enumerate(own)], {}, None])
+    return out
+def get107(path, **k):
+    W107["log"].append(path.split("?")[0]); s63._FONT_CALLS.append((W107["name"], None, 1)); s63._MASTER_CALLS.append({"master": "Regular", "count": 1})
+    if path == "/font/current": return {"open": True, "units_per_em": 1000}
+    if path.startswith("/glyph/drawing"): rows, cols = rows107(urllib.parse.parse_qs(path.split("?")[1]).get("name", [])), s63._DP_COLUMNS
+    else: rows, cols = [[n, [], 500, "outline", 1, 0, [q[1] for q in p or [] if q[1]], False, None] for n, (o, p) in W107["font"].items()], s63._TABLE_COLUMNS
+    return {"open": True, "glyph_count": len(W107["font"]), "start": 0, "next_start": None, "columns": list(cols), "rows": rows, **({"named": len(rows)} if "drawing" in path else {})}
+def view107(n): return [{"closed": True, "nodes": [{"x": float(x), "y": float(y), "kind": _C107[k], "smooth": bool(s)} for x, y, k, s in c]} for c in W107["font"][n][0]]
+def post107(path, body, **k):
+    plan = path == "/glyph/preview"; b = body["body"] if plan else body; W107["log"].append(path + " " + b["name"]); n = b["name"]
+    if n == W107.get("refuse"): return {"open": True, "moved": False, "changed": False, "reason": "the moves would break a smooth node, nothing was moved: contour 0 node 2"}
+    if not plan and n == W107.get("fail"): return {"open": True, "moved": False, "changed": True, "reason": "differs", "mismatches": ["m"]}
+    if not plan and n == W107.get("lost"): raise s63.OutcomeUnknown("no answer")
+    before = view107(n); own = W107["font"][n][0]; new = [list(c) for c in own]
+    for m in b["moves"]:
+        x, y, k, s = own[m["contour"]][m["node"]]
+        if (x, y) != (m["from"]["x"], m["from"]["y"]): return {"open": True, "moved": False, "changed": False, "reason": "stale"}
+        new[m["contour"]][m["node"]] = (s63._rule_b(m["to"]["x"]), s63._rule_b(m["to"]["y"]), k, s)
+    was = W107["font"][n]; W107["font"][n] = (new, was[1]); after = view107(n)
+    if plan: W107["font"][n] = was; return {"open": True, "plan_only": True, "before": before, "planned": after, "width_before": 500.0, "width_after": 500.0}
+    half = [{"what": "to", "requested": m["to"]["x"], "used": s63._rule_b(m["to"]["x"])} for m in b["moves"] if m["to"]["x"] % 1]
+    return {"open": True, "moved": True, "changed": True, "nodes_match": True, "after": after, "coordinates_rounded": half, "synced_with_fontlab": n != W107.get("unsynced"), "margins": {"lsb": 0.0, "rsb": 0.0, "advance": 500.0}}
+def set107(**k): W107.clear(); W107.update(dict(font=font107(), log=[], name="T"), **k); s63._SHIFT_SHOWN["key"] = None
+def sp(tag, keep=None, **k):
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); W107["log"] = []; c = s63._CHANGES["session"]
+    try: r = s63.write_shift(k.get("glyphs"), k.get("by"), k.get("zone"), k.get("points"), k.get("handles_follow"), k.get("preview"), k.get("confirmed"), k.get("picture_start"))
+    except s63.ToolError as e: print(tag, "-> refused:", str(e)[:420], "| wrote", [q for q in W107["log"] if q.startswith("/glyph/move")]); return None
+    print(tag, "->", {q: v for q, v in r.items() if q not in ("_png", "legend", "agent_instruction", "built_from_these_note", "lines_note", "picture") and (keep is None or q in keep)}, "| wrote", [q for q in W107["log"] if q.startswith("/glyph/move")], "| counted", s63._CHANGES["session"] - c)
+    return r
+s63._call_listener, s63._call_listener_post, s63._require_listener = get107, post107, lambda *a: None
+set107(); _D107 = dict(glyphs=["p", "y", "j", "o"], zone={"below": -20}, by={"y": -20}); _was = font107()
+r = sp("107a the preview", **_D107); print("     instruction:", r["agent_instruction"][:300], "| PNG", r["_png"][:4], "| legend", list(r["legend"]), "| note", r["built_from_these_note"] if "built_from_these_note" in r else None); print("     font untouched:", W107["font"] == _was)
+r = sp("107b carried out", preview=False, **_D107); print("     p", W107["font"]["p"][0][0][:3], "y", W107["font"]["y"][0][0][1:6], "j", W107["font"]["j"][0][0])
+sp("107c the same again", preview=False, **_D107); u = r["undo"]; sp("107d taken back: preview", keep=("points_that_move",), **u); sp("     and done", preview=False, keep=("shifted", "undo"), **u); print("     as before:", {n: [[tuple(map(float, q)) for q in c] for c in o or []] for n, (o, p) in W107["font"].items()} == {n: [[tuple(map(float, q)) for q in c] for c in o or []] for n, (o, p) in _was.items()})
+set107(); sp("107d2 a diagonal turns", keep=("lines_that_turn",), glyphs=["p", "y"], zone={"below": -20}, by={"y": -100}); sp("     along the slope it does not", keep=("points_that_move", "lines_that_turn"), glyphs=["y"], zone={"below": -190}, by={"x": -20})
+set107(); _U = dict(glyphs=["p", "o"], zone={"above": 100}, by={"y": 50}); sp("107e upwards", keep=("points_that_move", "lines_that_turn"), **_U); r = sp("     done", preview=False, keep=("undo",), **_U)
+set107(); W107["font"]["o"] = ([[(0, 0, 0, 0), (300, 0, 0, 0), (300, 90, 0, 0), (0, 300, 0, 0)]], None); _I = dict(glyphs=["o"], zone={"above": 100}, by={"y": -50}); sp("107f into the zone's edge", keep=("points_that_move",), **_I); r = sp("     the undo names points", preview=False, keep=("undo",), **_I)
+W107["font"]["o"] = ([[(0, 0, 0, 0), (300, 0, 0, 0), (300, 90, 0, 0), (0, 250, 0, 0)]], None); set107(); W107["font"]["o"] = ([[(0, 0, 0, 0), (300, 0, 0, 0), (300, 60, 0, 0), (0, 300, 0, 0)]], None); _I2 = dict(glyphs=["o"], zone={"above": 100}, by={"y": -50}); sp("107f2 a point that lies between", keep=("points_that_move",), **_I2); r = sp("     the undo names points", preview=False, keep=("undo",), **_I2)
+sp("     which works", keep=("points_that_move",), **r["undo"]); sp("     done", preview=False, keep=("undo",), **r["undo"]); print("     back:", W107["font"]["o"][0])
+set107(); _P = dict(points={"p": [[0, 2]], "j": [[0, 3]]}, by={"y": 5}); sp("107g named points take their handles along", keep=("points_that_move",), **_P); r = sp("     done", preview=False, keep=("undo",), **_P); print("     p", W107["font"]["p"][0][0][1:5], "j", W107["font"]["j"][0][0]); sp("     taken back", keep=("points_that_move",), **r["undo"]); sp("", preview=False, keep=(), **r["undo"]); print("     as before:", W107["font"]["p"][0][0][2][:2], W107["font"]["j"][0][0][2][:2])
+set107(); sp("107h without the handles", keep=("points_that_move", "problems"), handles_follow=False, **_P); sp("     one glyph where that is even", keep=("points_that_move", "problems"), points={"p": [[0, 2]]}, by={"y": 5}, handles_follow=False); sp("     done", preview=False, keep=("undo",), points={"p": [[0, 2]]}, by={"y": 5}, handles_follow=False)
+set107(); sp("107i a cubic handle goes with its node, not by its place", keep=("points_that_move",), glyphs=["p"], zone={"above": 50, "below": 150}, by={"y": 5}); sp("     by its place", keep=("points_that_move",), glyphs=["p"], zone={"above": 50, "below": 150}, by={"y": 5}, handles_follow=False)
+sp("107j a box", keep=("points_that_move",), glyphs=["y"], zone={"above": -210, "below": -190, "left_of": 50}, by={"x": -5}); sp("107j2 exactly on the edge is outside", keep=("points_that_move",), glyphs=["p"], zone={"below": -200}, by={"y": -5}); sp("107j3 right_of", keep=("points_that_move", "lines_that_turn"), glyphs=["o"], zone={"right_of": 0}, by={"x": 30})
+for _t, _k in (("nothing in the zone", dict(glyphs=["o"], zone={"below": -20}, by={"y": -5})), ("not in the font", dict(glyphs=["o", "nix"], zone={"above": 1}, by={"y": 5})), ("built from others", dict(glyphs=["o", "i"], zone={"above": 1}, by={"y": 5})), ("empty", dict(glyphs=["space", "o"], zone={"above": 1}, by={"y": 5})),
+               ("no such node", dict(points={"o": [[0, 4]]}, by={"y": 5})), ("no such contour", dict(points={"o": [[1, 0]]}, by={"y": 5}))):
+    sp("107k " + _t, keep=("possible", "problems", "points_that_move", "picture_glyphs", "agent_instruction"), **_k)
+sp("107k2 beside a component: its own points", keep=("points_that_move", "points_rounded"), glyphs=["pp"], zone={"below": 0}, by={"y": -5}); r = sp("     a half is rounded", preview=False, keep=("undo", "undo_note", "points_rounded_in"), glyphs=["pp"], zone={"below": 0}, by={"y": -5}); print("     ", W107["font"]["pp"][0][0])
+set107(refuse="p"); r = sp("107l one would break", keep=("possible", "problems", "picture_glyphs"), **_D107); print("     instruction:", r["agent_instruction"][:260]); sp("     and is refused", preview=False, **_D107)
+_E107 = lambda c, z, dx=0, dy=-20, f=True: s63._shift_edges([(True, c)], z, f, dx, dy)
+_g107 = [(100, -200, 0), (180, -200, 0), (180, -100, 0), (180, 60, 1), (240, 200, 1), (340, 200, 0), (340, 500, 0), (100, 500, 0)]
+print("107x edges that work:", _E107([(0, 0, 0), (0, -100, 2), (100, -200, 2), (200, -200, 0), (300, -210, 2), (300, 0, 0), (300, 100, 0), (0, 100, 0)], {"below": -205}), _E107(_g107, {"below": -150}, dx=30, dy=0), _E107(_g107, {"above": 0, "below": 5}), _E107([(0, 0, 0), (9, 0, 0), (9, 1, 0)], {"above": 0}),
+      "| sideways:", _E107([(0, 0, 0), (100, 0, 0), (150, 0, 1), (200, 50, 1), (200, 100, 0), (0, 100, 0)], {"left_of": 120}, dx=-10, dy=5), "| open:", s63._shift_edges([(False, [(0, 0, 0), (0, 50, 1), (50, 100, 1), (100, 100, 0)])], {"above": 10}, True, 0, 5))
+_even = [(0, 0, 0, 0), (0, 300, 0, 0), (100, 350, 1, 0), (150, 380, 1, 0), (200, 410, 0, 0), (250, 440, 1, 0), (300, 400, 1, 0), (300, 0, 0, 0)]
+set107(); W107["font"]["o"] = ([_even], None); sp("107y an even joint without a smooth mark", keep=("possible", "problems", "edges_that_work"), glyphs=["o"], zone={"above": 395}, by={"y": 40}, handles_follow=False); sp("     its handles along", keep=("possible", "problems"), glyphs=["o"], zone={"above": 395}, by={"y": 40}); sp("     and refused", preview=False, glyphs=["o"], zone={"above": 395}, by={"y": 40}, handles_follow=False)
+print("107y2 kinks: a corner stays free, an open end too:", s63._shift_kinks([(0, True, [(0, 0, 0), (0, 50, 1), (50, 100, 1), (100, 100, 0)], [(0, 9), (0, 50), (50, 100), (100, 100)])]), s63._shift_kinks([(0, False, [(0, 0, 0), (0, 50, 1), (50, 100, 1), (100, 100, 0)], [(9, 0), (0, 50), (50, 100), (100, 100)])]))
+set107(unsynced="y"); sp("", keep=(), **_D107); sp("107y3 FontLab did not sync one", preview=False, keep=("not_synced_with_fontlab", "shifted"), **_D107)
+set107(); sp("", keep=("built_from_these",), glyphs=["o"], zone={"above": 100}, by={"y": 5})
+set107(); sp("", keep=(), **_D107); _shown = W107["font"]; sp("     done", preview=False, keep=("shifted",), **_D107); W107["font"] = font107(); sp("107y4 put back another way, then the old call", preview=False, **_D107)
+_f107 = s63._SHIFT_FACTOR; s63._SHIFT_FACTOR = 1e9; set107(); _mono107 = s63.time.monotonic; _tick107 = iter(range(10 ** 6)); s63.time.monotonic = lambda: next(_tick107) * 0.001; s63._SHIFT_FACTOR = 1e5; sp("107y5 the writing would take too long", **_D107); s63.time.monotonic = _mono107; s63._SHIFT_FACTOR = _f107
+_cor = [(0, 0, 0, 0), (0, 300, 0, 0), (100, 350, 1, 0), (150, 380, 1, 0), (200, 440, 0, 0), (250, 440, 1, 0), (300, 400, 1, 0), (300, 0, 0, 0)]
+set107(); W107["font"]["o"] = ([_cor], None); _B107 = dict(points={"o": [[0, 4]]}, by={"y": -30}, handles_follow=False); sp("107y8 a corner that becomes even", keep=("possible",), **_B107); r = sp("     done", preview=False, keep=("undo",), **_B107); sp("     and back, though that makes a corner", keep=("possible", "problems"), **r["undo"]); sp("     done", preview=False, keep=("shifted",), **r["undo"]); sp("     the same shift, not as an undo", keep=("possible", "problems"), points={"o": [[0, 4]]}, by={"y": 31}, handles_follow=False)
+_wide = s63._planned_drawing([{"closed": True, "nodes": [{"x": x, "y": y, "kind": "On", "smooth": False} for x, y in ((0, 0), (9000, 0), (9000, 2), (0, 2))]}], 9000.0); print("107y6 a hairline 9000 wide:", s63._sheet_picture([(1, _wide, _wide)])[1:])
+print("107y7 automatic, unchanged:", {k: v for k, v in s63._many_picture(["o", "i"], [{"slant": 10}], [["o", "unchanged", 500, 500, 0], ["i", "automatic", 500, None, None]], None).items() if k in ("picture_glyphs", "picture_may_differ")})
+set107(refuse="p"); sp("107x2 in the reply", keep=("problems", "edges_that_work"), glyphs=["p", "y"], zone={"below": -20}, by={"x": 30}); sp("     not for points", keep=("problems", "edges_that_work"), points={"p": [[0, 0]]}, by={"x": 30})
+set107(); sp("107m not previewed", preview=False, **_D107); sp("", keep=(), **_D107); sp("     other values than shown", preview=False, **dict(_D107, by={"y": -21})); sp("     still as shown", preview=False, keep=("shifted",), **_D107)
+set107(); sp("", keep=(), **_D107); W107["font"]["o"] = ([[(0, -30, 0, 0), (300, 0, 0, 0), (300, 300, 0, 0)]], None); sp("107m2 changed since", preview=False, **_D107); set107(); sp("", keep=(), **_D107); W107["name"] = "Other"; sp("107m3 another font in front", preview=False, **_D107)
+set107(); sp("", keep=(), **_D107); W107["fail"] = "y"; r = sp("107n one fails halfway", preview=False, **_D107); print("     ", r["agent_instruction"][:120]); set107(); sp("", keep=(), **_D107); W107["fail"] = "p"; sp("107n2 the first fails", preview=False, keep=("shifted", "shifted_glyphs", "stopped_at_changed", "undo", "undo_note", "font_modified"), **_D107)
+set107(); sp("", keep=(), **_D107); W107["lost"] = "y"; sp("107n3 no answer", preview=False, keep=("shifted_glyphs", "stopped_at", "stopped_at_changed", "reason"), **_D107); set107(); sp("", keep=(), **_D107); W107["refuse"] = "p"; sp("107n4 the first refuses", preview=False, **_D107)
+_Q107 = dict(points={"p": [[0, 0]], "o": [[0, 0]], "y": [[0, 0]]}, by={"x": 5}); set107(fail="o"); sp("", keep=(), **_Q107); sp("107n5 points: the undo names what was done", preview=False, keep=("shifted_glyphs", "undo"), **_Q107)
+_t107 = s63._SHIFT_SECONDS; set107(); s63._SHIFT_SECONDS = -1; sp("107o the checks take too long", **_D107); s63._SHIFT_SECONDS = _t107; sp("", keep=(), **_D107); s63._SHIFT_SECONDS = -1; sp("107o2 the writing", preview=False, keep=("shifted_glyphs", "stopped_at", "reason", "stopped_at_changed", "undo"), **_D107); s63._SHIFT_SECONDS = _t107
+set107(); W107["font"].update({f"g{i}": font107()["o"] for i in range(70)}); _M107 = dict(glyphs=[f"g{i}" for i in range(70)], zone={"above": 100}, by={"y": 5})
+r = sp("107p 70 glyphs", keep=("picture_start", "next_picture_start"), **_M107); print("     ", len(r["picture_glyphs"]), r["picture"], r["agent_instruction"][-150:]); r = sp("     the next page", keep=("picture_glyphs", "next_picture_start"), picture_start=61, **_M107); sp("     without the yes", preview=False, **_M107); sp("     with it", preview=False, confirmed=True, keep=("shifted",), **_M107); sp("     no such page", picture_start=71, **_M107)
+for _k in (dict(by={}), dict(by={"y": 0}), dict(by={"y": 1.5}), dict(by={"y": True}), dict(by={"z": 1}), dict(by=5), dict(by={"y": 1}, glyphs=["p"]), dict(by={"y": 1}, glyphs=["p"], zone={}), dict(by={"y": 1}, glyphs=["p"], zone={"under": 1}), dict(by={"y": 1}, glyphs=["p"], zone={"below": "0"}), dict(by={"y": 1}, zone={"below": 0}),
+           dict(by={"y": 1}, glyphs=["p", "p"], zone={"below": 0}), dict(by={"y": 1}, glyphs=["p"], points={"p": [[0, 1]]}), dict(by={"y": 1}, zone={"below": 0}, points={"p": [[0, 1]]}), dict(by={"y": 1}, points={"p": []}), dict(by={"y": 1}, points={"p": [[0]]}), dict(by={"y": 1}, points={"p": [[0, -1]]}),
+           dict(by={"y": 1}, points=[["p", 0, 1]]), dict(by={"y": 1}, glyphs=["p"], zone={"below": 0}, preview="no"), dict(by={"y": 1}, glyphs=[f"g{i}" for i in range(201)], zone={"below": 0})):
+    sp("107q " + str({k: v if k != "glyphs" or len(v) < 5 else len(v) for k, v in _k.items()}), **_k)
+W107["font"]["o"] = ([[(i, 300 if i % 2 else 200, 0, 0) for i in range(201)]], None); sp("107r more points than one call moves", keep=("problems",), glyphs=["o"], zone={"above": 0}, by={"y": 5})
+# the picture: what is red, and the drawings of edit_glyphs
+set107(); r = sp("107s", keep=(), **_D107); w, h, px = _px104(r["_png"]); _cc = _C104(px); print("     size as told", (w, h) == (r["picture"]["width_px"], r["picture"]["height_px"]), "| grey", _cc[bytes(s63._SHEET_COLOURS["fill"])] > 5000, "| red", sum(v for k, v in _cc.items() if k[0] > 190 and k[1] < 90) > 100)
+_same = s63._planned_drawing(view107("o"), 500.0); w, h, px = _px104(s63._sheet_picture([(1, _same, _same)])[0]); print("107s2 nothing changes, no red:", sum(1 for k in px if k[0] > 190 and k[1] < 90))
+_dr = lambda n: s63._drawn_contours({r[0]: dict(zip(s63._DP_COLUMNS, r)) for r in rows107(list(W107["font"]))}, n); print("107t drawn with components:", {n: [[(q["x"], q["y"]) for q in c["nodes"]] for c in _dr(n)] for n in ("i", "nest")}, "| empty:", _dr("space"))
+_sq = [{"closed": True, "nodes": [{"x": x, "y": y, "kind": "On", "smooth": False} for x, y in ((0, 0), (100, 0), (100, 200), (0, 200))]}]
+for _st in ([{"move": {"x": 5, "y": 7}}], [{"scale": {"x": 50, "y": 200}}], [{"slant": 45}], [{"rotate": 90}], [{"mirror": "horizontal"}], [{"move": {"x": 100, "y": 0}}, {"mirror": "vertical"}], [{"slant": 10}, {"scale": {"x": 90, "y": 90}}, {"rotate": 30}]):
+    _tg = ns_tg(_st); _my = [(round(q["x"], 6) + 0.0, round(q["y"], 6) + 0.0) for q in s63._steps_done(_sq, _st)[0]["nodes"]]; print("107u", _st, _my, "| as the listener:", _my == _tg)
+_mp = s63._many_picture(["o", "i", "space"], [{"slant": 10}], [["o", "ready", 500, 500, 0], ["i", "follows", 500, None, None], ["space", "x", 250, 250, 0]], None); print("107v edit_glyphs' picture:", _mp["picture_glyphs"], _mp["not_in_the_picture"], _mp["_png"][:4]); print("107v2 none can be drawn:", s63._many_picture(["space"], [{"slant": 10}], [], None), "| a wrong page:", s63._many_picture(["o"], [{"slant": 10}], [], 2))
+_post107 = s63._call_listener_post; s63._call_listener_post = lambda p, b, **k: {"open": True, "check_passed": True, "changed": False, "rows": [{"name": n, "state": "ready", "before": [0, 500, 0], "after": [0, 500, 0], "largest_rounding": 0} for n in b["names"]]} if p == "/glyphs/edit" else _post107(p, b)
+for _k in (dict(steps=[{"slant": 10}]), dict(width={"value": 5, "add": True})): _r = s63.write_many_glyphs(["o", "i"], **_k); print("107v3 edit_glyphs", list(_k), "| picture of", _r.get("picture_glyphs"), "|", _r["agent_instruction"][:150])
+print("107z an edge outside the nodes would take the whole glyph:", _E107([(0, 0, 0), (0, -50, 1), (100, -50, 1), (100, 0, 0), (100, 90, 0), (0, 90, 0)], {"above": -80}, dy=5), "| 1 unit apart leaves no edge:", _E107([(0, 0, 0), (9, 0, 0), (9, 1, 0)], {"above": -5}, dy=5))
+_px107 = lambda state: sum(1 for k in _px104(s63._many_picture(["o"], [{"slant": 10}], [["o", state, 500, 500, 0]], None)["_png"])[2] if k[0] > 190 and k[1] < 90); print("107z2 a glyph that stays has no red:", _px107("unchanged"), "| one that changes:", _px107("ready") > 0)
+print("107w description:", len(srv.shift_points.__doc__) < 4096, len(srv.edit_glyphs.__doc__) < 4096, "| never saves:", "NEVER saves" in srv.shift_points.__doc__, "| preview_edit points to it:", s63._PREVIEW_NOT["shift_points"])
+for _k, _v in _keep107.items(): setattr(s63, _k, _v)
 print("100l descriptions:", {f: ("keep_spacing" in _doc98(getattr(s63, f)), len(getattr(srv, f).__doc__), len(getattr(srv, f).__doc__) < 4096) for f in ("set_glyph_sidebearings", "edit_glyphs")}, srv.SERVER_VERSION)

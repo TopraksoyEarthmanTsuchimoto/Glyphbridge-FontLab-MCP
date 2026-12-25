@@ -110,3 +110,14 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 - **Components** go through `add_component`, one by one. Each is compared with its glyph as it is now: FontLab can hold the original behind its part, and then the two look different (4152; `behind_note`).
 - **Beside an outline:** into the glyph's only plain shape, so that a counter cuts; as a new shape when there are several, or a transformed one. The number of contours must match, so the same call cannot add twice (4155).
 - **Time in Arial (4,652 glyphs):** 1.6 to 1.9 s for a new glyph, 0.7 s beside.
+
+## 11. The same points in many glyphs, `shift_points` (server 0.189, SP 4351–4364)
+
+- **A zone or numbers.** A zone (`above`, `below`, `left_of`, `right_of`) takes the same place in every glyph; its edge itself is outside. A cubic control point goes with its node, a TrueType one by its own place. With `points` the control points beside a named node go along.
+- **Would a zone fit real letters?** Offline, 285 upright installed fonts, 2 % of the em: longer descenders leave all curves even in 98 % of letters with PostScript curves and 82 % with TrueType ones, a higher x-height in 92 and 85 %. `y` fails most, then `v w x z`, and `a s` in TrueType fonts. The edge decides: Arial's `g` breaks at −40 and works at −18, so the refusal names the nearest edges that work (4359).
+- **No kink in any glyph.** A node beside a curve whose sides are in line within 2 degrees must stay so, marked smooth or not (4360); the listener alone looks at marked ones only. One glyph that fails stops the call.
+- **Only what was shown, once:** the plan (font, master, every point with its place) must equal the last preview's. So a repeated call moves nothing twice (4353).
+- **Taking back:** the zone moved along when it holds exactly the points that moved, else their numbers. Exact but for points that stood on a fraction of a unit.
+- **What stays:** accents (item 4 of [EDITING-IMPROVEMENTS.md](../EDITING-IMPROVEMENTS.md)), widths, anchors, guides, Font Info's heights. The reply names the glyphs built from the changed ones, nested ones too.
+- **The picture:** at most 60 glyphs a page, the result grey, today's outline red where it differs. For `edit_glyphs` the steps are worked out in the server as the listener does them, before rounding (4357).
+- **Time:** 200 glyphs of Arial, 23 s; a preview that expects more than 40 s refuses and says how many fit.
