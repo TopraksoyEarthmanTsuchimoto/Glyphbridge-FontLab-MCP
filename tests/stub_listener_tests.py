@@ -39,7 +39,7 @@ class Glyph:
     def draw(self,pen):
         pen.moveTo((1,2)); pen.lineTo((3,4)); pen.closePath(); return None
     leftMargin=1.5; rightMargin=2.5
-    name="A"; width=500.0; unicode=65
+    name="A"; width=500.0; unicode=65; unicodes=[65]
     _l=Layer()
     @property
     def layer(self): return self._l
@@ -528,6 +528,14 @@ class TsGlyph:
     @property
     def activeLayer(self): return self._layers[0] if self._layers else None
     bodyLayerStrict=None
+    @property
+    def unicode(self): return self.__dict__["_codes"][0] if self.__dict__.get("_codes") else None
+    @unicode.setter
+    def unicode(self, v): self.__dict__["_codes"] = [] if v is None else [v] + self.__dict__.get("_codes", [])[1:]      # None: only the tests set it; a 0 stays in the list, as in FontLab (UC 4271)
+    @property
+    def unicodes(self): return list(self.__dict__.get("_codes", []))
+    @unicodes.setter
+    def unicodes(self, v): self.__dict__["_codes"] = list(v)
     def getPen(self):
         TS_LOG.append(("getPen",))
         if self.pen_mode=="raises": raise RuntimeError("getPen boom")
@@ -7145,9 +7153,10 @@ def mk_uni(tag, start, want, guard_ok=True, raises=False):
     class G(MKLegacy):
         name = "g"
         def __setattr__(s, k, v):
-            if raises and k == "unicode": raise RuntimeError("unicode boom")
-            object.__setattr__(s, k, v)
-    g = G(); object.__setattr__(g, "unicode", start)
+            if raises and k in ("unicode", "unicodes"): raise RuntimeError("unicode boom")
+            s.__dict__["held"] = list(v) if k == "unicodes" else [v] + s.held[1:]
+        unicode = property(lambda s: s.held[0] if s.held else None, lambda s, v: None); unicodes = property(lambda s: list(s.held), lambda s, v: None)
+    g = G(); g.__dict__["held"] = [] if start is None else [start]
     F = MKLegacy(glyphs=[g])
     MR = []
     ns.update(_open_font=lambda: F, _guard_decide=lambda f: (guard_ok, {}), _other_glyphs_with_unicode=lambda *a: {}, _find_glyph=lambda f, n: g,
@@ -11684,6 +11693,56 @@ for tool, (route, flag, body) in GRID_CALLS.items():
             grid_departures.append((tool, case, cell, str(d.get("reason") or d.get("error"))[:110]))
     print(f"{tool:17s}:", " ".join(cells))
 print("departures from _EDIT_ACCEPTS:", grid_departures)
+# ================= v0.336: POST /glyph/preview. On every tool and case: the same outcome as the edit, the planned outline is what the edit then gives, nothing touched =================
+print("\n==== v0.336 /glyph/preview ====")
+PV = "/glyph/preview"
+def pv_rows(cs): return [(c["closed"], [(round(n["x"], 3), round(n["y"], 3), n["kind"]) for n in c["nodes"]]) for c in cs or []]
+def pv_smooth(cs): return [[k for k, n in enumerate(c["nodes"]) if n["smooth"]] for c in cs or []]
+def pv_seen(name): return (json.dumps(ns["_move_snapshot"](name)), len(TE.get("updates") or []), len(TE.get("marks") or []), len(RCD.get("seen") or []), json.dumps([str(c) for c in TE.get("calls") or [] if "getContours" not in str(c)]))
+def pv(route, body, flag, name):
+    """[what is wrong], the preview's reply, the edit's reply; the preview comes first, on the same fakes."""
+    was = pv_seen(name); pv_raw = json.loads(was[0]).get("contours"); lay = P72["layers"].get(name)
+    if pv_raw and any(ns["_call0"](s, "isComponent") for s in lay.shapes if hasattr(s, "isComponent")):      # components where they are drawn
+        plan, _why = ns["_edit_plan"](lay, {"contours": pv_raw}); pv_raw = ns["_edit_view"](pv_raw, plan["layout"]) if plan else pv_raw
+    was = pv_seen(name); c, p = sbpost(PV, {"route": route, "body": body}); now = pv_seen(name); bad = []
+    if was[:4] != now[:4]: bad.append("TOUCHED " + str([i for i, (a, b) in enumerate(zip(was, now)) if a != b]))
+    if was[4] != now[4]: bad.append("CALLS " + str(json.loads(now[4])[len(json.loads(was[4])):]))      # on a new contour built detached, as for the edit
+    if ns["_PLAN"]["on"]: bad.append("STILL ON")
+    c2, d = sbpost(route, body); done = d.get(flag) is True
+    if c != c2 or (p.get("plan_only") is True) != done: bad.append(f"OUTCOME {c} {p.get('plan_only')} against {c2} {d.get(flag)}: {p.get('reason')} / {d.get('reason')}")
+    elif not done and p.get("reason") != d.get("reason"): bad.append(f"REASON {p.get('reason')} / {d.get('reason')}")
+    elif done:
+        if pv_rows(p["planned"]) != pv_rows(d.get("after") if d.get("after") is not None else ns["_move_snapshot"](name)["contours"]): bad.append(f"OUTLINE {pv_rows(p['planned'])} / {pv_rows(d.get('after'))}")
+        if pv_rows(p["before"]) != pv_rows(pv_raw): bad.append("BEFORE")
+        if p.get("changed") is not False or p.get(flag) is not False: bad.append("SAYS CHANGED")
+    return bad, p, d
+PV_TOOLS = ("move_nodes", "add_contours", "remove_contours", "replace_contours", "remove_nodes", "convert_segments", "transform_glyph")
+print("5000 routes:", ns["_PLAN_ROUTES"] == tuple(GRID_CALLS[t][0] for t in ("move_nodes", "add_contours", "remove_contours", "replace_contours", "remove_nodes", "convert_segments", "transform_glyph")))
+for tool in PV_TOOLS:
+    route, flag, body = GRID_CALLS[tool]; cells = []
+    for case, shapes in GRID_CASES.items():
+        n, nc = len(shapes()), sum(len(sh._contours) for sh in shapes())
+        tls(shapes, mode=dict({"build_names_layer": 1, "add_activates": 1}, **({"sync_drops_empty": 1} if tool == "remove_contours" else {})), legacy=3 if case == "empty" else 7)
+        RCD.update(answer="yes", seen=[], during=None); TC["rm_calls"] = 0
+        bad, p, d = pv(route, body(n, nc, case), flag, "cpp1")
+        cells.append(f"{case}={'shown' if p.get('plan_only') else 'refused'}{' ' + str(bad) if bad else ''}")
+    print(f"5001 {tool:16s}:", " ".join(cells))
+    for label, shapes in (("a component after it", lambda: [_contour(), _tc_comp("cppsrc", 200, 30)]), ("two after it", lambda: [_contour(), _tc_comp("cppsrc", 200, 30), _tc_comp("cppsrc", -50, 0)]), ("components only", lambda: [_tc_comp("cppsrc", 200, 30)])):
+        nc = sum(len(sh._contours) for sh in shapes()); tls(shapes, mode={"build_names_layer": 1, "add_activates": 1, **({"sync_drops_empty": 1} if tool == "remove_contours" else {})}, legacy=7); RCD.update(answer="yes", seen=[], during=None); TC["rm_calls"] = 0
+        bad, p, d = pv(route, body(len(shapes()), nc, ""), flag, "cpp1"); print("      ", label, ":", "shown" if p.get("plan_only") else "refused", bad, [r[1][0] for r in pv_rows(p.get("before"))], "->", [r[1][0] for r in pv_rows(p.get("planned"))])
+tls(GRID_CASES["one_plain_shape"], legacy=7); _b = GRID_CALLS["move_nodes"][2](1)
+for tag, body in (("no JSON", b"{not"), ("a list", b"[]"), ("no body", json.dumps({"route": "/glyph/move"}).encode()), ("more keys", json.dumps({"route": "/glyph/move", "body": _b, "x": 1}).encode()), ("a route on no list", json.dumps({"route": "/glyph/delete", "body": {"name": "cpp1"}}).encode()),
+                  ("set_smooth", json.dumps({"route": "/glyph/nodes/smooth", "body": _b}).encode()), ("itself", json.dumps({"route": PV, "body": {"route": "/glyph/move", "body": _b}}).encode()), ("a body that is no object", json.dumps({"route": "/glyph/move", "body": [1]}).encode()),
+                  ("every master", json.dumps({"route": "/glyph/transform", "body": {"name": "cpp1", "steps": [], "all_masters": True}}).encode()), ("the edit's own check", json.dumps({"route": "/glyph/move", "body": {"name": "cpp1", "moves": []}}).encode())):
+    r = ns["_route"]("POST", PV, body); print("5002", tag, ":", r[9:12].decode(), r.partition(b"\r\n\r\n")[2].decode()[:170], "| left on:", ns["_PLAN"]["on"])
+print("5002b GET:", ns["_route"]("GET", PV)[9:12].decode()); _mv = ns["move_nodes"]; ns["move_nodes"] = lambda *a: 1 / 0
+print("5002c the edit raises:", sbpost(PV, {"route": "/glyph/move", "body": _b}), "| left on:", ns["_PLAN"]["on"]); ns["move_nodes"] = _mv
+_seen = []; _rt = ns["_transform_route"]; ns["_transform_route"] = lambda b: _seen.append((ns["_PLAN"]["on"], ns["_REQUEST_MATCH"]["on"], ns["_REQUEST_LINKS"]["on"])) or (200, {})
+sbpost(PV, {"route": "/glyph/transform", "body": {}}); sbpost("/glyph/transform", {}); ns["_transform_route"] = _rt; print("5002d no before-and-after bookkeeping in a preview, some in an edit:", _seen)
+print("5003 no write in the logs:", PV in ns["_ACT_WRITES"], ns["_ACT_READS"].get(PV), "| documented:", "POST /glyph/preview" in src)
+_pl = {f: src[src.index(f"def {f}("):] for f in ("move_nodes", "edit_nodes", "add_contours", "remove_contours", "replace_contours", "transform_glyph")}
+_pl = {f: s[:s.index("\ndef ", 5)] for f, s in _pl.items()}
+print("5003b one stop in each edit, before its first change:", {f: (s.count("return _planned("), s.index("return _planned(") < _re83.search(r"(?m)^    (?:\w+, )*touched(?:, \w+)* = ", s).start()) for f, s in _pl.items()}, "| before the question:", _pl["remove_contours"].index("return _planned(") < _pl["remove_contours"].index("_ask_yes_no("))
 for _a in ("getT", "paramT1", "insertNodeTo", "removeAt", "assign"): delattr(TEContour, _a)
 print("2920 spies over the grid:", TC_FORBIDDEN)
 
@@ -13811,6 +13870,12 @@ print("3112h empty, layers made    :", mm_ctx(c), r, "| active", MM["G"]["mm_c"]
 mm_setup(create_raises=True); c, r = T("mm_c", create_layer=True, mm="ok"); print("3112i findLayerCreate raises:", c, mm_ref(r), "| registered", MM["reg"])
 mm_setup(); c, r = T("mm_a", create_layer=True, mm="create"); print("3112j create on a glyph with its layer:", c, mm_ref(r), "| calls", MM["calls"])
 mm_setup(); c, r = T("mm_c", create_layer=True, mm="create"); print("3112k create on an empty glyph:", mm_ctx(c), r)
+# v0.336: a preview on a font with several masters finds the layer by name and makes nothing active; the edit aligns the glyph first
+mm_setup(); c, r = T("mm_b", mm="ok"); print("5004 the edit, a glyph on another layer:", mm_ctx(c), "| calls", MM["calls"], "| active", MM["G"]["mm_b"]._active)
+mm_setup(); ns["_PLAN"]["on"] = True; c, r = T("mm_b", mm="ok"); st, lay = ns["_tryshape_modern_state"](MM["G"]["mm_b"])
+print("5004b the preview:", mm_ctx(c), c["layer"].name, "| the layer read:", lay.name, "| calls", MM["calls"], "| active", MM["G"]["mm_b"]._active)
+print("5004c its width:", {k: v for k, v in ns["_planned"]({}, c, [], []).items() if k.startswith("width")})
+mm_setup(); c, r = T("mm_c", mm="ok"); print("5004d no layer there:", c, r.get("reason"), "| calls", MM["calls"]); ns["_PLAN"]["on"] = False
 mm_setup(masters=("Regular",), master="Regular"); c, r = T("mm_a"); print("3112l one master, mm=None:", sorted(k for k in c if k in ("master", "aligned_from")), r, "| calls", MM["calls"])
 mm_setup(); print("3113 guard verdict, two masters:", ns["_guard_classify"](MMFONT, "mm_a"))
 mm_setup(masters=("Regular",), master="Regular"); print("3113b guard verdict, one master (stub legacy state):", ns["_guard_classify"](MMFONT, "mm_a"))
@@ -16357,6 +16422,9 @@ def rp_state(name): return json.dumps(ns["_move_snapshot"](name)["contours"])
 rp("3582 the only contour            ", "edpD", [rpe("edpD", 0, RP_TRI)]); rp("3583 the first of two, a circle  ", "edp2", [rpe("edp2", 0, RP_CIR)]); rp("3584 the second of two           ", "edp2", [rpe("edp2", 1, RP_TRI)])
 rp("3585 both, named backwards       ", "edp2", [rpe("edp2", 1, RP_TRI), rpe("edp2", 0, RP_CIR)]); rp("3586 an open contour             ", "edpO", [rpe("edpO", 0, RP_TRI[:2], closed=False)])
 rp("3587 rounded                     ", "edpD", [rpe("edpD", 0, [{"x": 0.5, "y": 0}, {"x": 300, "y": 0}, {"x": 150, "y": 250.4}])]); rp("3587a rounded, contour 1          ", "edp2", [rpe("edp2", 1, [{"x": 0.5, "y": 0}] + RP_TRI[1:])], after=False); rp("3588 the old one had fractions   ", "edpf", [rpe("edpf", 0, RP_TRI)])
+# v0.336: previews of redrawn contours
+for _g, _e in (("edpD", lambda: [rpe("edpD", 0, RP_TRI)]), ("edp2", lambda: [rpe("edp2", 1, RP_TRI), rpe("edp2", 0, RP_CIR)]), ("edpO", lambda: [rpe("edpO", 0, RP_TRI[:2], closed=False)]), ("edpD", lambda: [rpe("edpD", 0, [{"x": 0.5, "y": 0}, {"x": 300, "y": 0}, {"x": 150, "y": 250.4}])]), ("edpD", lambda: [rpe("edpD", 0, RP_TRI, node_count=9)])):
+    rp_setup(); bad, p, d = pv(RP, {"name": _g, "expected_contours": len(RP_G[_g]), "contours": _e()}, "replaced", _g); print("5006", _g, ":", "shown" if p.get("plan_only") else "refused", bad, "| rounded", p.get("coordinates_rounded"), "| smooth", pv_smooth(p.get("planned")) == pv_smooth(d.get("after")))
 for _g in ("edpD", "edp2", "edpO", "edpC"):
     rp_setup(); _was = rp_state(_g); _n = len(RP_G[_g]); _cl = RP_G[_g][0][1]
     _d = rp("3589 there, %-20s" % _g, _g, [rpe(_g, i, RP_TRI, **({} if _cl else {"closed": False})) for i in range(_n)], fresh=False, after=False); _mid = rp_state(_g)
@@ -16484,6 +16552,11 @@ _d = sv("3628 before is shown as drawn,", "replace_contours", "edpv1", 2, side="
 print("      before, expected, after, contour 0:", [[(n["x"], n["y"]) for n in _d[k][0]["nodes"]][:2] for k in ("before", "expected_after", "after")])
 _d = sv("3628a the same, a node tool,  ", "convert_segments", "edpv1", 2, side="offset", show=False)
 print("      before, expected, after, contour 0:", [[(n["x"], n["y"]) for n in _d[k][0]["nodes"]][:2] for k in ("before", "expected_after", "after")])
+# v0.336: previews beside a component moved by 200
+for _t in ("replace_contours", "remove_nodes", "convert_segments"):
+    for _g, _ci in (("edpv1", 2), ("edpv2", 1), ("edpv3", 2), ("edpv1", 0), ("edpv4", 2)):
+        sv_setup(_g); path, make = _svk[_t]; ents = make(_ci, {"contour": _ci, "node_count": 6}, {"index": _ci, "node_count": 6, "start": {"x": 0, "y": 0}})
+        bad, p, d = pv(path, {"name": _g, "nodes": ents} if "/nodes/" in path else {"name": _g, "expected_contours": 4, "contours": ents}, _svflag[_t], _g); print("5009", _t, _g, _ci, ":", "shown" if p.get("plan_only") else "refused", bad, [r[1][0] for r in pv_rows(p.get("planned"))])
 for _t in ("reverse_contours", "replace_contours", "set_smooth"): sv("3628b one shape, then a second,", _t, "edpv0", 1, side="shape added", show=False); sv("3628c one shape,              ", _t, "edpv0", 1, show=False)
 sv("3629 one plain, one component,", "convert_segments", "edpv1", 2, extra=[{"contour": 0, "node_count": 4, "node": 0, "at": {"x": 0, "y": 0}, "to": "curve"}])
 sv("3630 the shape's contours unreadable,", "set_smooth", "edpv1", 2, mode={"sh_gc_raises": 1}); sv("3631 the counts disagree,", "reverse_contours", "edpv1", 2, mode={"sh_count_wrong": 1})
@@ -18069,6 +18142,10 @@ qp("3934 reverse                      ", QV, "edpB", [{}]); qp("3934b reverse, s
 for _g, _n in (("edpM", 0), ("edpT", 1), ("edpA", 0)):
     for _p, _x in ((QI, _f(0.5)), (QR, {}), (QC, _to("line")), (QS, _sm(True))): qp(f"3935 {_g} {_p.rsplit('/', 1)[1]:8s}          ", _p, _g, [(_n, _x)])
     qp(f"3935 {_g} reverse            ", QV, _g, [{}])
+# v0.336: previews on quadratic contours
+for _g, _p, _x in (("edpB", QR, [(9, {})]), ("edpS", QR, [(5, {})]), ("edpE", QR, [(1, {})]), ("edpS", QR, [(7, {})]), ("edpB", QR, [(0, {})]), ("edpS", QC, [(2, _to("line"))]), ("edpB", QC, [(12, _to("line"))]), ("edpS", QC, [(0, _to("curve")), (2, _to("line")), (5, _to("line")), (8, _to("curve"))]), ("edpS", QC, [(2, _to("curve"))])):
+    qp_setup(_g); _r = QP_G[_g][0]; bad, p, d = pv(_p, {"name": "edpq", "nodes": [dict({"contour": 0, "node_count": len(_r), "node": i, "at": {"x": _r[i][0], "y": _r[i][1]}}, **x) for i, x in _x]}, "removed" if _p == QR else "converted", "edpq")
+    print("5005", _g, _p.rsplit("/", 1)[1], [i for i, _ in _x], ":", "shown" if p.get("plan_only") else "refused", bad, "| smooth", pv_smooth(p.get("planned")), "/", pv_smooth(d.get("after")))
 # replace
 TEContour.assign = lambda s, c: (TE["calls"].append("assign"), setattr(s, "rows", [P81Row(r) for r in c.rows]))[0]
 def qp_pts(rows):     # the rows of QP_G as the points of a request
@@ -18248,6 +18325,14 @@ tx("3951d a quarter turn is exact  ", [{"rotate": 90}], keys=("undo_contours",))
 _one = {"expected_contours": 2, "contours": [E(1, 4, 200, 100)]}
 tx("3952 the counter alone, 50 %   ", [_sc(50)], body=_one); tx("3952b the counter mirrored     ", [{"mirror": "horizontal"}], body=_one); tx("3952c both, by name             ", [{"rotate": 15}], body=_all2, show=False)
 tx("3952d a stale start           ", [_sc(50)], body={"expected_contours": 2, "contours": [E(1, 4, 201, 100)]}, show=False); tx("3952e a stale count           ", [_sc(50)], body={"expected_contours": 3, "contours": [E(1, 4, 200, 100)]}, show=False)
+# v0.336: previews of transforms: outline and width as the edit then gives them; anchors and guides untouched
+for _t, _s, _b in (("scale", [_sc(80)], None), ("slant", [{"slant": 10}], None), ("rotate", [{"rotate": 15}], None), ("mirror", [{"mirror": "horizontal"}], None), ("two steps", [_sc(33), {"slant": 7}], None), ("move", [{"move": {"x": 20, "y": -5}}], None),
+                   ("about a point", [_sc(80)], {"about": {"x": 100, "y": 0}}), ("one contour", [_sc(50)], _one), ("a stale start", [_sc(50)], {"expected_contours": 2, "contours": [E(1, 4, 201, 100)]}), ("nothing", [{"slant": 0.0001}], None)):
+    tx_setup(); _pins = [(a.point.x(), a.point.y()) for a in TX["anchors"]] + [(g.centerPoint.x(), g.angle) for g in TX["guides"]]
+    c, p = sbpost(PV, {"route": TT, "body": dict({"name": "edptg", "steps": _s}, **(_b or {}))}); _same = _pins == [(a.point.x(), a.point.y()) for a in TX["anchors"]] + [(g.centerPoint.x(), g.angle) for g in TX["guides"]] and P72["widths"]["edptg"] == 500.0
+    tx_setup(); bad, p, d = pv(TT, dict({"name": "edptg", "steps": _s}, **(_b or {})), "transformed", "edptg")
+    print("5007", _t, ":", "shown" if p.get("plan_only") else "refused", bad, "| width", p.get("width_before"), p.get("width_after"), "/", d.get("width_after"), "| pins and width untouched:", _same)
+tx_setup(); sbpost(TT, {"name": "edptg", "steps": [_sc(80)]}); print("5007b the same again, previewed:", {k: v for k, v in sbpost(PV, {"route": TT, "body": {"name": "edptg", "steps": [_sc(80)]}})[1].items() if k in ("same_again", "plan_only")})
 # anchors and guides
 _an = lambda: [TXPin("top", 250.0, 500.0, ex="width/2"), TXPin("low", 100.0, 0.0)]; _gd = lambda: [TXPin("", 200.0, 0.0, angle=1.0), TXPin("f", 50.0, 0.0, angle=1.0, expression="lsb")]
 tx("3953 a formula, a guide with one", [{"scale": {"x": 80, "y": 50}}], anchors=_an(), guides=_gd()); tx("3953b the formula keeps its x   ", [{"slant": 10}], anchors=_an(), guides=_gd())
@@ -18402,6 +18487,11 @@ sbk("3972b the same, right side only      ", left=100, right=130, extra={"Esc": 
 sbk("3973 the offset cannot be set       ", mode={"tx_raises": 1}); sbk("3973b it lands elsewhere            ", mode={"tx_wrong": 1}); sbk("3973c a composite not synced         ", mode={"unsynced": "Eacute"})
 me_setup(extra=_twice); P72["layers"]["EE"].autoLayer = "x"; sbk("3973d automatic or not is unreadable ", setup=False); me_setup(extra=_twice); P72["layers"]["EE"].__class__ = type("MEBad", (MELayer,), {"shapes": property(lambda s: (1,))}); sbk("3973e a glyph that cannot be read    ", setup=False)
 sbk("3973f no outline                    ", "space")
+# v0.336: a preview of a moved glyph with components draws their contours where they will be
+me_setup(); _w0 = me_world("E", "acute", "Eacute"); bad, p, d = pv(TT, {"name": "Eacute", "steps": [{"move": {"x": 20, "y": 5}}]}, "transformed", "Eacute")
+print("5008 a composite moved:", bad, pv_rows(p["before"])[1][1][0], "->", pv_rows(p["planned"])[1][1][0], "| the edit:", me_world("Eacute"))
+me_setup(); sbpost(PV, {"route": TT, "body": {"name": "Eacute", "steps": [{"move": {"x": 20, "y": 5}}]}}); print("5008b nothing moved by the preview:", me_world("E", "acute", "Eacute") == _w0)
+me_setup(); print("5008c a composite slanted:", pv(TT, {"name": "Eacute", "steps": [{"slant": 10}]}, "transformed", "Eacute")[0], "| refused")
 def many(tag, body, setup=True, show=("E", "acute", "Eacute"), keys=(), rows=True, **kw):
     if setup: me_setup(**kw)
     code, d = sbpost("/glyphs/edit", body)
@@ -18633,6 +18723,76 @@ for _r in ({"open": True, "copied": True, "rows": [{}]}, {"open": True, "copied"
 print("3999b wired:", ("POST", CPR) in ns["_TARGET_ROUTES"], ns["_ACT_WRITES"][CPR], CPR in src[:src.index('"""', 10)], ns["VERSION"])
 _cps = "\n".join(l for l in src[src.index("def _cp_expected("):src.index("def _change_row_same(")].split("\n") if not l.lstrip().startswith("#"))
 print("3999c static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|clearAnchors|\.autoLayer\s*=|_FIND\b|removeShape|removeContour|decompos\w*", _cps))
+# ================= v0.337: POST /glyphs/build (build_accented_letters), over the same stand-ins =================
+print("\n==== v0.337 build_accented_letters ====")
+import hashlib
+BG = "/glyphs/build"; _bg_keep = {k: ns[k] for k in ("add_components", "set_glyph_unicode", "_comp_sources", "_BG_SECONDS", "_glyph_masters")}; _bg_codes = TsGlyph.unicodes if hasattr(TsGlyph, "unicodes") else None
+TsGlyph.unicodes = property(lambda s: "?" if CP["mode"].get("codes_unread") == s.name else list(s.__dict__.get("_codes", [])))
+def _bg_create(name):
+    d = _cp_create(name)
+    if d["created"]: TS[name].unicode = d["unicode"] = {"commaaccent": 0xF6C3, "Zacute": 0x179}.get(name)
+    if CP["mode"].get("slow"): _bg_clock[0] += CP["mode"]["slow"]
+    return d
+def _bg_many(name, parts, confirmed):
+    CP["calls"].append(("components", [(p["component"], p["x"], p["y"]) for p in parts]))
+    if CP["mode"].get("comp_fails") == name: return {"placed": False, "changed": True, "reason": "no room"}
+    for p in parts: P72["layers"][name]._shapes.append(MEShape(of=p["component"], m=(1, 0, 0, 1, p["x"] + (1 if CP["mode"].get("comp_off") == name else 0), p["y"])))
+    return {"placed": True, "changed": True, "synced_with_fontlab": CP["mode"].get("unsynced") != name}
+def _bg_code(name, u):
+    CP["calls"].append(("unicode", name, u)); ok = CP["mode"].get("code_fails") != name
+    if ok: TS[name].unicode = u or None
+    if ok and CP["mode"].get("extra_code"): TS[name].__dict__["_codes"] = [u, 0x99]
+    return {"set": ok, "reason": None if ok else "stuck"}
+_bg_clock = [0.0]; _bg_time = ns["time"].perf_counter
+_bg_world = {"comma": ([cp_shape(cp_c([(10, -110), (60, -110, "c"), (81, -40, "c"), (81, 30, "s"), (81, 75, "c"), (50, 81, "c"), (30, 81)]))], 99), "i": ([cp_shape(cp_c([(20, 0), (60, 0), (60, 500), (20, 500)]), cp_c([(20, 600), (60, 600), (60, 650), (20, 650)]))], 80),
+             "tilt": ([cp_shape(cp_c([(0, 0), (9, 0), (9, 9)]), m=(1, 0, .5, 1, 0, 0))], 9), "odd": ([cp_shape(cp_c([(0, 0), (9, 9, "q"), (9, 5, "c"), (3, 3)]))], 9), "a_b": ([cp_shape(cp_c([(0, 0), (9, 0), (9, 9)]))], 30)}
+def bg_setup(mode=None, codes=None, extra=None):
+    cp_setup(mode=mode, extra=dict(_bg_world, **(extra or {})), anchors={})
+    ns.update(create_glyph=_bg_create, add_components=_bg_many, set_glyph_unicode=_bg_code, _glyph_masters=lambda w: CP["mode"].get("masters") or {"master": "test_font", "masters": ["test_font"], "count": 1}, _comp_sources=lambda names: (None, (True, "the component glyph 'acute' must hold only plain contours: nothing was changed")) if CP["mode"].get("bad_part") in names else ({}, None))
+    for g, u in dict({"E": 0x45, "I": 0x49, "i": 0x69}, **(codes or {})).items(): TS[g].unicode = u
+_bg_sha = lambda n: ns["_bg_state"](TsFont(), n)
+_COMMA = {"name": "commaaccent", "unicode": None, "width": 86, "helper": True, "drawn": {"from": "comma", "contours": None, "scale": [0.87, 0.65]}}; _EAC = {"name": "Egrave", "unicode": 0xC8, "width": 500, "parts": [["E", 0, 0], ["acute", 150, 0]]}
+_ECO = {"name": "Ecomma", "unicode": 0x228, "width": 510, "parts": [["E", 0, 0], ["commaaccent", 200, -120]]}; _DOTL = {"name": "dotlessi", "unicode": 0x131, "width": 80, "drawn": {"from": "i", "contours": [0], "scale": [1, 1]}}
+def bg(tag, glyphs, sources=("E", "acute", "comma", "i"), setup=True, show=True, touch=None, raw=None, **kw):
+    if setup: bg_setup(**kw)
+    seen = {n: _bg_sha(n) or "0" * 40 for n in sources}
+    if touch: touch()
+    code, d = sbpost(BG, raw if raw is not None else {"glyphs": glyphs, "sources": seen})
+    print(tag, ":", code, {k: v for k, v in d.items() if k not in ("open", "seconds", "check_seconds", "rows") and v not in (None, [], False)}, "| built", d.get("built"), "changed", d.get("changed"))
+    for r in d.get("rows") or []: print("      row :", {k: v for k, v in r.items() if k != "seconds"})
+    if show: print("      now :", {g["name"]: (cp_now(g["name"]), P72["widths"].get(g["name"]), TS[g["name"]].unicode if g["name"] in TS else None) for g in glyphs if isinstance(g, dict) and g.get("name") in P72["layers"]}, "| calls", [c for c in CP["calls"] if c != "flContour"], "| forbidden", TE["forbidden"])
+    return d
+bg("4300 one letter of two parts        ", [_EAC]); bg("4300b a smaller comma, then its letter", [_COMMA, _ECO]); bg("4300b2 a value asked for, FontLab gave another", [dict(_COMMA, unicode=0x326)]); bg("4300c i without its dot             ", [_DOTL]); bg("4300d a part's name with an underscore", [dict(_EAC, parts=[["E", 0, 0], ["a_b", 5, 6]])], sources=("E", "a_b")); bg("4300e one part alone                ", [dict(_EAC, parts=[["E", 0, 0]])])
+bg("4300f the Unicode comes with the name ", [dict(_EAC, name="Zacute", unicode=0x179)]); bg("4300g an exact copy keeps fractions   ", [{"name": "x", "unicode": None, "width": 300, "drawn": {"from": "cub", "contours": None, "scale": [1, 1]}}], sources=("cub",)); bg("4300h TrueType curves, scaled         ", [{"name": "x", "unicode": None, "width": 155, "drawn": {"from": "tt", "contours": None, "scale": [0.5, 0.5]}}], sources=("tt",))
+def _bg_again():
+    bg_setup(); sbpost(BG, {"glyphs": [_COMMA], "sources": {"comma": _bg_sha("comma")}}); CP["calls"].clear()
+_bg_again(); bg("4301 the mark is there already       ", [_COMMA, _ECO], setup=False)
+_bg_again(); P72["layers"]["commaaccent"]._shapes[0]._contours[0].rows[0]["x"] += 1; bg("4301b but not the one planned          ", [_COMMA, _ECO], setup=False); _bg_again(); bg("4301c there, and asked for as a letter  ", [dict(_COMMA, helper=False), _ECO], setup=False)
+bg("4302 a source was edited              ", [_EAC], touch=lambda: P72["layers"]["acute"]._shapes[0]._contours[0].rows[0].update(x=1.0)); bg("4302b its width changed                ", [_EAC], touch=lambda: P72["widths"].update(E=501.0)); bg("4302c it is gone                       ", [_EAC], sources=("E", "zz"))
+bg("4302d the letter is there by now        ", [_EAC, dict(_EAC, name="I", unicode=0x1234)]); bg("4302e another glyph holds the value     ", [_EAC], codes={"space": 0xC8}); bg("4302f a part the font lacks             ", [dict(_EAC, parts=[["nosuch", 0, 0]])]); bg("4302g a part that comes later           ", [_ECO, _COMMA])
+bg("4302h a part that cannot be one         ", [_EAC], mode={"bad_part": "acute"}); bg("4302i a source with a transform         ", [{"name": "x", "unicode": None, "width": 9, "drawn": {"from": "tilt", "contours": None, "scale": [1, 1]}}], sources=("tilt",)); bg("4302j points that cannot be rebuilt      ", [{"name": "x", "unicode": None, "width": 9, "drawn": {"from": "odd", "contours": None, "scale": [1, 1]}}], sources=("odd",))
+bg("4302k a contour it does not have         ", [dict(_DOTL, drawn=dict(_DOTL["drawn"], contours=[7]))]); bg("4302l a Unicode value unread              ", [_EAC], mode={"codes_unread": "space"})
+bg("4302m two masters                        ", [_EAC], mode={"masters": {"master": "Regular", "masters": ["Regular", "Bold"], "count": 2}}); bg("4302n the masters unread                 ", [_EAC], mode={"masters": {"error": "no package"}})
+for _m in ("comp_fails", "comp_off", "code_fails", "unsynced"): bg(f"4303 {_m:11} at the second     ", [_EAC, dict(_EAC, name="Eg2", unicode=0x1E14), dict(_EAC, name="Eg3", unicode=0x1E16)], mode={_m: "Eg2"})
+bg("4303f another value beside it          ", [_EAC], mode={"extra_code": 1}); bg("4303b not created                       ", [_EAC], mode={"create_fails": "other"}); bg("4303c the width does not take            ", [dict(_EAC, width=640)], mode={"width_fails": 1}); bg("4303d the shape is not taken              ", [_COMMA], mode={"shape_raises": 1}); bg("4303e a point moves                        ", [_COMMA], mode={"shape_shifts": 1})
+class _BgTime:
+    def __getattr__(s, k): return getattr(_bg_real, k)
+    def perf_counter(s): return _bg_clock[0]
+_bg_real = ns["time"]; ns["time"] = _BgTime(); _five = [dict(_EAC, name=f"Eg{i}", unicode=0x1E10 + i) for i in range(5)]
+d = bg("4304 the time is up before the third    ", _five, mode={"slow": 15.0}); _bg_clock[0] = 0.0; bg("4304b one glyph alone is always made    ", _five[:2], mode={"slow": 90.0}); ns["time"] = _bg_real
+for _t, _g in (("no name", dict(_EAC, name=None)), ("a space in the name", dict(_EAC, name="a b")), ("neither parts nor drawn", {"name": "x", "unicode": None, "width": 1}), ("both", dict(_EAC, drawn=_COMMA["drawn"])), ("another key", dict(_EAC, z=1)), ("a Unicode value as text", dict(_EAC, unicode="C8")), ("a width with a fraction", dict(_EAC, width=1.5)),
+               ("no parts", dict(_EAC, parts=[])), ("itself as a part", dict(_EAC, parts=[["Egrave", 0, 0]])), ("a fraction", dict(_EAC, parts=[["E", 0.5, 0]])), ("drawn from an unnamed source", dict(_COMMA, drawn=dict(_COMMA["drawn"], **{"from": "ring"}))), ("a scale of 0", dict(_COMMA, drawn=dict(_COMMA["drawn"], scale=[0, 1])))):
+    bg_setup(); _c, _d = sbpost(BG, {"glyphs": [_g], "sources": {n: "0" * 40 for n in ("E", "acute", "comma")}}); print("4305 " + _t, ":", _c, _d, "| calls", CP["calls"])
+for _t, _b in (("no sources", {"glyphs": [_EAC], "sources": {}}), ("a source without its sum", {"glyphs": [_EAC], "sources": {"E": [1]}}), ("no glyphs", {"glyphs": [], "sources": {"E": "0" * 40}}), ("named twice", {"glyphs": [_EAC, _EAC], "sources": {"E": "0" * 40}}), ("a list", [])):
+    bg_setup(); _c, _d = sbpost(BG, _b); print("4305b " + _t, ":", _c, _d)
+for _r in ({"open": True, "built": True, "rows": [{"name": "a", "done": True}, {"name": "b", "done": True, "was_there": True}]}, {"open": True, "built": False, "changed": True, "next": 1, "rows": [{"name": "a", "done": True}]}, {"open": True, "built": False, "changed": False, "reason": "why"}, {"open": True, "built": False, "changed": True, "reason": "why", "rows": []}, {"open": False}):
+    print("4306 log line:", ns["_act_describe_write"](BG, {"glyphs": [_COMMA, _ECO]}, 200, _r))
+print("4306b wired:", ("POST", BG) not in ns["_TARGET_ROUTES"], ns["_ACT_WRITES"][BG], BG in src[:src.index('"""', 10)], ns["VERSION"], "| sum as the server makes it:", (bg_setup(), _bg_sha("E") == hashlib.sha1(json.dumps([500.0, *json.loads(json.dumps(ns["_drawing_layer"](P72["layers"]["E"])))]).encode()).hexdigest())[1])
+_bgs = src[src.index("def _bg_drawn("):src.index("def _change_row_same(")]
+print("4306c static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|clearAnchors|\.autoLayer\s*=|removeShape|removeContour|decompos\w*|deleteGlyph", _bgs))
+ns.update(_bg_keep)
+if _bg_codes is not None: TsGlyph.unicodes = _bg_codes
+else: del TsGlyph.unicodes
 ns.update(_cp_keep); del MELayer.addShape
 for m, a, v in _cp_mods:
     if v is None: delattr(m, a) if hasattr(m, a) else None
@@ -18709,6 +18869,172 @@ def lk2(tag, path, links, how="move_nodes"):
 lk2("4012 an outline edit                ", "/glyph/transform", _iE); lk2("4012b no link                       ", "/glyph/move", {}); lk2("4012c a sidebearing edit            ", "/glyph/transform", _iE, "sidebearings"); lk2("4012d another route                 ", "/glyph/unicode", _iE)
 call("/version"); print("4012e off after a read:", ns["_REQUEST_LINKS"]["on"]); LK["links"] = {}
 for _a in ("metricsLeft", "metricsRight", "metricsWidth"): delattr(MELayer, _a)
+# ================= v0.333: "keep_spacing" of /glyphs/edit =================
+print("\n==== v0.333 edit_glyphs keeps the spacing by kerning ====")
+KS = {}
+class KSKern:          # the master's kerning table: get and set with explicit keys, and its groups' items(); anything else aborts
+    def __getattr__(s, n): raise AssertionError("forbidden kerning member " + n)
+    def __len__(s): return len(KS["table"])
+    def get(s, key):
+        KS["gets"] += 1
+        if KS["mode"].get("get_raises") == key: raise RuntimeError("get boom")
+        return KS["table"].get(key)
+    def set(s, key, value):
+        KS["sets"].append(key)
+        if KS["mode"].get("set_fails") == len(KS["sets"]): return None
+        if KS["mode"].get("set_raises"): raise RuntimeError("set boom")
+        KS["table"][key] = value
+        if value == 0 and not KS["mode"].get("keeps_zero"): del KS["table"][key]          # as FontLab does (4205-4208)
+        if KS["mode"].get("late") == len(KS["sets"]): KS["table"][(("A", False), ("V", False))] = 5.0
+        if KS["mode"].get("another") and len(KS["sets"]) == 1: KS["table"][(("E", False), ("I", False))] = 5.0
+    @property
+    def groups(s): return KSGroups()
+class KSGroups:
+    def items(s): return KS["items"] if KS["items"] is not None else [(n, (list(m), k)) for n, (k, m) in KS["groups"].items()]
+class KSPkg:
+    upm = 1000
+    def getAllGroups(s): return [(True, n, 50 + i, 0, list(m)) for i, (n, (_k, m)) in enumerate(KS["groups"].items())]
+class KSFeatures:
+    def has_key(s, k): return k == "kern" and KS["kern"] is not None
+    def get_feature(s, k): return KS["kern"]
+_ks_keep = {k: ns[k] for k in ("_kern_table_target", "_mark_font_changed_after_kerning", "_refresh_kerning_panel", "_guard_mark")}
+def _ks_target(font, count):
+    if KS["mode"].get("no_table"): return None, "the table could not be matched"
+    return {"pkg": KSPkg(), "masters": KS["masters"], "master": "Regular", "kerning": KSKern(), "getter": KSKern().get, "by_name": dict(TS), "matched_by": "only font"}, None
+def _box4(x0, x1): return [(x0, 0), (x1, 0), (x1, 700), (x0, 700)]
+def _k(a, b): return ((a.lstrip("@"), a[:1] == "@"), (b.lstrip("@"), b[:1] == "@"))
+_KL, _KR, _KB = "KernLeft", "KernRight", "KernBothSide"
+_ks_world = lambda: dict({n: ([MEShape([_box4(50, 450)])], 500) for n in ("A", "B", "V", "W", "H", "O")}, **{".notdef": ([MEShape([_box4(50, 450)])], 500)})
+_ks_groups = {"kl": (_KL, ["A", "B"]), "kr": (_KR, ["V", "W"])}
+_ks_table0 = {_k("@kl", "@kr"): -80.0, _k("@kl", "W"): -50.0, _k("A", "O"): -20.0, _k("H", "H"): 0.0}
+_ks_links = (("left", "metricsLeft"), ("right", "metricsRight"), ("width", "metricsWidth"))
+for _s, _a in _ks_links: setattr(MELayer, _a, property(lambda s, k=_s: LK["links"].get(s.g, {}).get(k, "")))
+def ks_setup(table=None, groups=None, extra=None, links=None, mode=None, masters=("Regular",), kern=None, items=None, world=None, uni=None):
+    LK["links"] = {}; me_setup(extra=dict(_ks_world() if world is None else world, **(extra or {}))); ns["_KS_PLAN"].clear(); LK["links"] = links or {}
+    for n in ("E", "acute", "Eacute", "I", "space"):
+        if n not in (extra or {}) and not (mode or {}).get("me_world"): TS.pop(n); P72["layers"].pop(n)
+    for n, u in (uni or {}).items(): TS[n].unicode = u
+    KS.update(table=dict(_ks_table0 if table is None else table), groups=dict(_ks_groups if groups is None else groups), mode=dict(mode or {}), masters=list(masters), kern=kern, items=items, gets=0, sets=[], marks=[], panel=0)
+    ns.update(_kern_table_target=_ks_target, _guard_mark=lk_mark, _mark_font_changed_after_kerning=lambda f, r: KS["marks"].append([(e["left"], e["right"], e.get("changed")) for e in r]) or {"called": True},
+              _refresh_kerning_panel=lambda p, r: KS.update(panel=KS["panel"] + 1) or {"called": True})
+    TsFont.features = KSFeatures()
+def _ks_space():          # RSB + the kerning FontLab applies + LSB, worked out apart from the listener's code
+    m = {n: me_world(n)[n] for n in TS}; box = lambda n: [float(v) for v in m[n][0].split("..")]; out = {}
+    side = lambda n, ks: next((g for g, (k, ms) in KS["groups"].items() if k in ks and n in ms), None)
+    for a in TS:
+        for b in TS:
+            if "empty" in (m[a][0], m[b][0]): continue
+            ga, gb = side(a, (_KL, _KB)), side(b, (_KR, _KB)); keys = [_k(a, b)] + ([_k(a, "@" + gb)] if gb else []) + ([_k("@" + ga, b)] if ga else []) + ([_k("@" + ga, "@" + gb)] if ga and gb else [])
+            v = next((KS["table"][k] for k in keys if KS["table"].get(k) is not None), None); out[a, b] = (m[a][2] - box(a)[1] + (v or 0) + box(b)[0], v is not None)
+    return out
+def ks(tag, names, left=None, right=None, keep="kerned", split=None, setup=True, preview_first=True, confirmed=None, between=None, show=True, spacing=True, add=True, **kw):
+    if setup: ks_setup(**kw)
+    body = {"names": names, "sidebearings": {"left": left, "right": right, "add": add}, "keep_spacing": keep}
+    if split is not None: body["split_groups"] = split
+    was = _ks_space() if spacing else {}; t0 = dict(KS["table"]); n0 = len(KS["sets"]), len(TE["calls"])
+    code, d = sbpost("/glyphs/edit", dict(body, preview=True))
+    if d.get("check_passed") and preview_first != "only":
+        same = t0 == KS["table"] and n0 == (len(KS["sets"]), len(TE["calls"]))
+        if between: between()
+        if preview_first is False: ns["_KS_PLAN"].clear()
+        if confirmed is not None: body["confirmed"] = confirmed
+        code, d = sbpost("/glyphs/edit", body); print("      the preview changed nothing:", same)
+    print(tag, ":", code, {k: d[k] for k in ("error", "check_passed", "edited", "changed", "reason", "kerning_refused", "groups_split", "same_again", "too_long", "fits", "preview_first", "needs_yes", "stopped_at", "problems") if k in d and d[k] is not None})
+    if d.get("kerning"): print("      kerning:", {k: (v if k != "entries" or len(v) < 12 else len(v)) for k, v in d["kerning"].items()})
+    if show: print("      table:", {ns["_ks_text"](k): v for k, v in KS["table"].items() if t0.get(k) != v}, "size", len(KS["table"]), "| marks", KS["marks"], "| panel", KS["panel"])
+    if spacing:
+        now = _ks_space(); print("      kerned pairs that moved:", [":".join(p) for p in was if was[p][1] and now[p][0] != was[p][0]], "| others that moved:", sum(1 for p in was if not was[p][1] and now[p][0] != was[p][0]))
+    return d
+ks("4192 a group left in part            ", ["A"], right=10); ks("4193 the whole group, preview         ", ["A", "B"], right=10, preview_first="only"); ks("4194 written                          ", ["A", "B"], right=10)
+ks("4195 the same again                   ", ["A", "B"], right=10, setup=False); ks("4196 one of a group, split            ", ["V"], left=10, split=True, setup=False); ks("4197 an entry of 0                    ", ["H"], right=10, setup=False); ks("4198 back to 0: FontLab drops it      ", ["H"], right=-10, setup=False)
+KS["table"][_k("A", "@kr")] = -70.0; ks("4199 an entry that another one hides  ", ["W"], left=5, split=True, setup=False); ks("4200 every pair                       ", ["O"], right=10, keep="all", setup=False)
+_ksL = {"L": ([MEShape([_box4(50, 450)])], 500)}; _ksLk = {"L": {"right": "=O"}}
+ks("4201 a linked glyph follows           ", ["O"], right=10, extra=_ksL, links=_ksLk, table=dict(_ks_table0 | {_k("L", "V"): -40.0, _k("O", "A"): -7.0})); ks("4202 a link with a calculation        ", ["O"], right=10, extra=_ksL, links={"L": {"right": "=O+5"}})
+ks("4202b a linked width                  ", ["O"], right=10, extra=_ksL, links={"L": {"width": "=O"}}); ks("4202c two linked to each other         ", ["O"], right=10, extra=dict(_ksL, M=([MEShape([_box4(50, 450)])], 500)), links={"L": {"left": "=M", "right": "=O"}, "M": {"left": "=L"}}); ks("4202d a calculation on other glyphs    ", ["O"], right=10, extra=_ksL, links={"L": {"right": "=H+5"}})
+_chain = dict(_ksL, U=([MEShape(of="L")], 500))
+ks("4202e a linked glyph used as a part    ", ["O"], left=10, extra=_chain, links={"L": {"left": "=O"}}); ks("4202f the same on the right only        ", ["O"], right=10, extra=_chain, links=_ksLk)
+# new class entries: 4176's case, and a group all of whose pairs want one value
+ks("4205 class : glyph, uniform           ", ["V"], left=10, split=True, table={_k("@kl", "@kr"): -80.0}); ks("4205b beside a glyph : class (4176)    ", ["V"], left=10, split=True, table={_k("@kl", "@kr"): -80.0, _k("A", "@kr"): -90.0}); ks("4205c both sides, one group each       ", ["A", "B", "V", "W"], left=5, right=10); ks("4205d all, whole groups: class entries ", ["A", "B"], right=10, keep="all", table={})
+ks("4205e split, all                       ", ["A"], right=10, keep="all", split=True); ks("4205f +10 and -10 cancel out            ", ["A", "B", "V", "W"], left=-10, right=10, keep="all", table={}); ks("4205g set, by different amounts        ", ["A", "B"], right=30, add=False, extra={"B": ([MEShape([_box4(50, 450)])], 520)}); ks("4205h set, split                       ", ["A", "B"], right=30, add=False, split=True, extra={"B": ([MEShape([_box4(50, 450)])], 520)})
+ks("4206 a both group                     ", ["O", "H"], left=10, right=20, groups={"kb": (_KB, ["O", "H"])}, table={_k("@kb", "@kb"): -30.0, _k("H", "A"): -4.0}); ks("4206b half of it                       ", ["O"], left=10, groups={"kb": (_KB, ["O", "H"])}, table={_k("@kb", "@kb"): -30.0})
+_two = {"k1": (_KL, ["A", "B"]), "k2": (_KL, ["A", "H"])}
+def _gid(n, v): setattr(TS[n], "kerningLeft", v)
+ks_setup(groups=_two, table={_k("@k2", "O"): -9.0, _k("@k1", "O"): -5.0}); _gid("A", 51); ks("4207 in two groups: the glyph's own id ", ["A", "H"], right=10, setup=False, spacing=False); ks_setup(groups=_two); _gid("A", 99); ks("4207b which one is not known           ", ["A", "H"], right=10, setup=False, spacing=False)
+# automatic glyphs, composites
+_ksE = {"E": ([MEShape([_ME_E])], 500), "acute": ([MEShape([_ME_AC])], 200), "Aauto": ([MEShape(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500), "Eacute": ([MEShape(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500)}
+_tE = {_k("Aauto", "O"): -11.0, _k("O", "Aauto"): -12.0, _k("Eacute", "O"): -13.0, _k("O", "Eacute"): -14.0, _k("O", "E"): -15.0, _k("E", "O"): -16.0}
+ks("4208 an automatic one moves otherwise ", ["E"], left=10, extra=_ksE, table=_tE, groups={}); ks("4208b its group, the composite left out ", ["E"], left=10, extra=_ksE, table=_tE, groups={"re": (_KR, ["E", "Eacute", "Aauto"])}); ks("4208c with it                          ", ["E", "Eacute"], left=10, extra=_ksE, table=dict(_tE | {_k("@kl", "@re"): -44.0}), groups=dict(_ks_groups, re=(_KR, ["E", "Eacute", "Aauto"])))
+def _auto_right():
+    def m(font, name, how, result, no_mark=None):
+        lk_mark(font, name, how, result, no_mark)
+        if name == "E": P72["widths"]["Aauto"] += 10
+    ns["_guard_mark"] = m
+ks_setup(extra=_ksE, table=_tE, groups={}); _auto_right(); ks("4208d composites: one stays, one follows", ["E"], left=10, setup=False); ks_setup(extra=_ksE, table=_tE, groups={}); ks("4208e the accent alone                  ", ["acute"], right=10, setup=False)
+class KSLag(MEMod):          # FontLab's numbers for Eacute stay those of an older outline, before and after
+    def getLSB(s, tr): return 100.0 if s.name == "Eacute" else MEMod.getLSB(s, tr)
+    def getRSB(s, tr): return 100.0 if s.name == "Eacute" else MEMod.getRSB(s, tr)
+ks_setup(extra=_ksE, table=_tE, groups={}); _fm.flGlyph = KSLag; ns["_MODERN_CACHE"].clear()
+for _c in P72["layers"]["E"]._shapes[0]._contours:
+    for _r in _c.rows: _r["x"] += 60 if _r["y"] else 0
+ks("4208f its numbers are old, an amount added", ["Eacute"], left=10, setup=False, spacing=False)
+_long = {"L%d" % i: ([MEShape([_box4(50, 450)])], 500) for i in range(9, 0, -1)}
+ks("4202g a chain of links                 ", ["O"], right=10, extra=_long, links={"L%d" % i: {"right": "=" + ("O" if i == 1 else "L%d" % (i - 1))} for i in range(1, 10)}, table={_k("L9", "V"): -40.0}, preview_first="only")
+def _recipe(r): ks_setup(extra=_ksE, table=_tE, groups={}); P72["layers"]["Aauto"].recipe = r
+_recipe("E_acute"); ks("4208g a recipe of another kind             ", ["E"], left=10, setup=False); _recipe("E_acute"); ks("4208h that no changed part is in           ", ["O"], left=10, setup=False); _recipe(" E + acute "); ks("4208i spaces in the recipe                 ", ["E"], left=10, setup=False, preview_first="only"); _recipe("acute+E"); ks("4208j another part first                   ", ["E"], left=10, setup=False); _recipe("E"); ks("4208k one part alone                        ", ["E"], left=10, setup=False)
+# refusals, all before the first change
+ks("4209 two masters                      ", ["H"], right=10, masters=("Regular", "Bold")); ks("4209b no table                         ", ["H"], right=10, mode={"no_table": 1}); ks("4209c half a unit                      ", ["H"], right=.5); ks("4209d an entry of half a unit          ", ["H"], right=10, table={_k("H", "O"): -9.5}); ks("4209e an entry that cannot be read      ", ["H"], right=10, mode={"get_raises": _k("H", "O")}, spacing=False)
+ks("4209f right-to-left                    ", ["H"], right=10, uni={"H": 0x5D0}); ks("4209g its alternate                    ", ["H.alt"], right=10, extra={"H.alt": ([MEShape([_box4(50, 450)])], 500)}, uni={"H": 0x627}); ks("4209h zero width                       ", ["H"], left=10, right=-10, add=True, extra={"H": ([MEShape([_box4(50, 450)])], 0)}); ks("4209i .notdef                          ", [".notdef"], right=10)
+ks("4209j larger than the em               ", ["H"], right=950, table={_k("H", "O"): -90.0}); ks("4209k groups of an unknown form        ", ["H"], right=10, items=[("x", 1)]); ks("4209l a side not known                 ", ["H"], right=10, items=[("x", (["H"], "Odd"))])
+ks("4210 all leaves some out              ", ["H"], right=10, keep="all", table={}, groups={}, extra={"zw": ([MEShape([_box4(50, 450)])], 0), "rtl": ([MEShape([_box4(50, 450)])], 500)}, uni={"rtl": 0x5D0}); ks("4210b but a kerned one is kept          ", ["H"], right=10, keep="all", table={_k("H", ".notdef"): -3.0}, groups={})
+ks("4211 no preview                       ", ["H"], right=10, preview_first=False); ks("4211b the font changed since            ", ["H"], right=10, between=lambda: KS["table"].update({_k("H", "O"): -9.0})); ks("4211c a sidebearing changed since        ", ["H"], right=10, between=lambda: P72["widths"].update(H=510.0), spacing=False)
+_ksf = ns["_KS_CONFIRM_ABOVE"]; ns["_KS_CONFIRM_ABOVE"] = 2; ks("4212 needs the yes                    ", ["A", "B"], right=10); ks("4212b given                            ", ["A", "B"], right=10, confirmed=True); ns["_KS_CONFIRM_ABOVE"] = 3; ks("4212c just enough                      ", ["A", "B"], right=10); ns["_KS_CONFIRM_ABOVE"] = _ksf; print("      limit", _ksf)
+_kst = ns["_MANY_SECONDS"]; ks_setup(); ns["_MANY_SECONDS"] = -1e9; ns["_MANY_SECONDS"] = _kst; print("4213 out of time:", end=" ")
+_tb = ns["_KsTable"](_ks_target(None, 1)[0], -1.0); _tb.asked = 499
+try: _tb.get(_k("H", "H")); print("no stop")
+except ns["_KsTime"]: print("the 500th read stops")
+_ksp = ns["_ks_prepare"]
+def _slow(*a): raise ns["_KsTime"]()
+ns["_ks_prepare"] = _slow; ks("4213b the reply                        ", ["A", "B", "H", "O"], right=10); ns["_ks_prepare"] = _ksp; ns["_MANY_EACH"], _kse = 0.0, ns["_MANY_EACH"]
+def _heavy(*a):
+    r = _ksp(*a); r["entries"] = r["entries"] * 20000; return r
+ns["_ks_prepare"] = _heavy; ks("4213c longer than 40 s with the kerning ", ["A", "B"], right=10, preview_first="only"); ns["_ks_prepare"] = _ksp; ns["_MANY_EACH"] = _kse
+# failures after the sidebearings
+ks("4214 the second entry is not taken     ", ["A", "B"], right=10, mode={"set_fails": 2}); ks("4214b set raises                        ", ["A", "B"], right=10, mode={"set_raises": 1}); ks("4214c another pair reads otherwise      ", ["E"], right=10, extra={"E": ([MEShape([_box4(50, 450)])], 500), "I": ([MEShape([_box4(50, 450)])], 500)}, table={_k("E", "O"): -5.0, _k("E", "I"): -6.0}, groups={}, mode={"another": 1})
+ks("4214d all taken, FontLab applies another", ["A", "B"], right=10, mode={"late": 3})
+def _accent_moves():
+    def m(font, name, how, result, no_mark=None):
+        lk_mark(font, name, how, result, no_mark)
+        if name == "acute": P72["widths"]["Aauto"] += 10
+    ns["_guard_mark"] = m
+ks_setup(extra=_ksE, table=_tE, groups={}); _accent_moves(); ks("4214e an accent widened the automatic one", ["acute"], right=10, setup=False)
+def _stuck():
+    def m(font, name, how, result, no_mark=None):
+        lk_mark(font, name, how, result, no_mark)
+        if name == "B": P72["widths"]["B"] = 777.0
+    ns["_guard_mark"] = m
+ks_setup(); _stuck(); ks("4215 the second glyph fails             ", ["A", "B", "H"], right=10, setup=False); ks_setup(); P72["layers"]["H"].applyTransform = lambda t: None; ks("4215b nothing had moved                 ", ["H"], left=10, setup=False)
+for _t, _b in (("a wrong word", {"keep_spacing": "some"}), ("split alone", {"split_groups": True}), ("split 1", {"keep_spacing": "all", "split_groups": 1}), ("confirmed 1", {"keep_spacing": "all", "confirmed": 1})):
+    _c, _d = sbpost("/glyphs/edit", dict({"names": ["H"], "sidebearings": _add}, **_b)); print("4216 " + _t, ":", _c, _d)
+_c, _d = sbpost("/glyphs/edit", {"names": ["H"], "width": {"value": 1, "add": True}, "keep_spacing": "all"}); print("4216b with a width:", _c, _d)
+for _k1, _v in (("none", None), ("automatic", "#> feature\nfeature kern {"), ("own", "feature kern {"), ("not text", 5)): KS["kern"] = _v; print("4217 kern feature", _k1, ":", ns["_ks_feature"](TsFont()))
+TsFont.features = property(lambda s: 1 / 0); print("4217b unreadable:", ns["_ks_feature"](TsFont())); del TsFont.features
+for _n in (1, 3): print("4218 log line:", ns["_act_describe_write"]("/glyphs/edit", {"names": ["A"], "sidebearings": {}}, 200, {"open": True, "edited": True, "changed": True, "kerning": {"written": _n}}))
+ks_setup(); ns["_guard_mark"] = lk_mark; d = many("4219 without keep_spacing nothing is read", {"names": ["H"], "sidebearings": _add}, setup=False, show=None); print("      gets", KS["gets"], "sets", KS["sets"], "| kerning in the reply:", "kerning" in d)
+ks("4221 0 over a group that kerns          ", ["A", "B"], right=-10, table={_k("@kl", "@kr"): -80.0, _k("A", "V"): -10.0}); ks("4221b a group's own entry goes           ", ["A", "B"], right=-10, table={_k("@kl", "@kr"): -10.0, _k("A", "V"): -30.0}); ks("4221c 0 kept by another FontLab           ", ["H"], right=-10, table={_k("H", "O"): -10.0}, mode={"keeps_zero": 1})
+_t21 = {_k("@kl", "@kr"): -80.0, _k("A", "V"): -10.0, _k("B", "W"): -10.0, _k("A", "O"): -10.0}
+ks("4221e two such pairs, one that may be 0  ", ["A", "B"], right=-10, table=_t21); ks("4221f one unit less avoids it              ", ["A", "B"], right=-9, table=_t21); _kz = ns["_KS_ZERO_SHOWN"]; ns["_KS_ZERO_SHOWN"] = 1; ks("4221g more than are named                  ", ["A", "B"], right=-10, table=_t21); ns["_KS_ZERO_SHOWN"] = 2; ks("4221h just as many                         ", ["A", "B"], right=-10, table=_t21); ns["_KS_ZERO_SHOWN"] = _kz; print("      limit", _kz)
+ks("4221d all: 0 where nothing was           ", ["A", "V"], left=10, right=10, keep="all", split=True, table={_k("A", "V"): 20.0})
+def kz(tag, pairs, table=None, **kw):          # set_kerning with 0
+    ks_setup(table=table, **kw); code, d = sbpost("/kerning/set", {"pairs": pairs})
+    print(tag, ":", code, d.get("error") or [{k: e.get(k) for k in ("status", "changed", "entry_dropped", "zero_refused", "reason", "sample_verdict", "exception_over_class") if e.get(k) is not None} | {"after": (e.get("after") or {}).get("value"), "source": (e.get("after") or {}).get("source")} for e in d["results"]], "| set", d.get("set_count"), "size ok", d.get("table_size_as_expected"), "| table", {ns["_ks_text"](k): v for k, v in KS["table"].items()})
+_t0 = {_k("H", "O"): -10.0, _k("A", "V"): -5.0, _k("@kl", "@kr"): -80.0, _k("H", "@kr"): -7.0}
+kz("4222 set_kerning 0, a pair of its own    ", [["H", "O", 0], ["O", "H", -4]], _t0); kz("4222b no entry before                     ", [["O", "O", 0]], _t0); kz("4222c over a group                         ", [["A", "V", 0], ["O", "H", -4]], _t0); kz("4222d a new one over a group               ", [["B", "V", 0]], _t0); kz("4222e glyph : class                        ", [["H", "@kr", 0]], _t0)
+kz("4222f glyph : class over class : class     ", [["A", "@kr", 0]], dict(_t0 | {_k("A", "@kr"): -70.0})); kz("4222g class : class, its sample covered     ", [["@kl", "@kr", 0]], _t0); kz("4222h class : class                         ", [["@kl", "@kr", 0]], {_k("@kl", "@kr"): -80.0}); kz("4222i class : glyph over class : class      ", [["@kl", "W", 0]], _ks_table0); kz("4222j 0 is there already                    ", [["H", "H", 0]], mode={"keeps_zero": 1}); kz("4222k a FontLab that keeps it               ", [["H", "O", 0]], _t0, mode={"keeps_zero": 1}); kz("4222l what is below cannot be read           ", [["A", "V", 0]], _t0, mode={"get_raises": _k("@kl", "@kr")})
+kz("4222n 0 is there already, over a group    ", [["A", "V", 0]], dict(_t0 | {_k("A", "V"): 0.0})); kz("4222m a value FontLab does not take       ", [["H", "O", -4]], {}, mode={"set_fails": 1})
+_kss = "\n".join(l for l in src[src.index('_KS_MODES = ('):src.index("def edit_many_glyphs(")].split("\n") if not l.lstrip().startswith("#"))
+print("4220 static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|asDict|getPlainPairs|setPlainPairs|\.remove\(|\.clear\(|\.values\(\)|font\.kerning|\.scale\(", _kss), "| wired:", "keep_spacing" in src[:src.index('"""', 10)], ns["VERSION"])
+ns.update(_ks_keep); LK["links"] = {}
+for _s, _a in _ks_links: delattr(MELayer, _a)
 # ================= v0.331: /debug/tryrename (one flPackage.renameGlyph, gated) =================
 print("\n==== v0.331 /debug/tryrename ====")
 RN = {"calls": [], "mode": {}, "code": {}}
@@ -18749,6 +19075,110 @@ rn("4002 a font from a file         ", _rq + "true&go=yes", path="C:/x.vfc"); rn
 rn("4003 the call raises            ", _rq + "true&go=yes", mode={"raises": 1}); rn("4003b it answers nothing        ", _rq + "true&go=yes", mode={"none": 1}); rn("4003c unreadable after it       ", _rq + "true&go=yes", mode={"breaks_reading": 1})
 _rns = "\n".join(l for l in src[src.index("def _tryrename_state("):src.index("# /debug/trydelete (v0.229)")].split("\n") if not l.lstrip().startswith("#"))
 print("4004 static scan:", _re83.findall(r"\.update\(\)|\.save\w*\(|\.close\w*\(|set_feature|set_prefix|_guard_mark|deleteGlyph|removeGlyph|addGlyph|createGlyph", _rns), "| renameGlyph calls in the listener:", len(_re83.findall(r"\.renameGlyph\(glyph", src)), "| listed:", "/debug/tryrename" in src[:src.index('"""', 10)], ns["VERSION"])
+# ================= v0.338: /debug/tryunicode (one call that could remove a Unicode value, gated) =================
+print("\n==== v0.338 /debug/tryunicode ====")
+UC = {"calls": [], "mode": {}}
+class UCGlyph(TsGlyph):          # only this was seen in FontLab when it was written: a 0 stays in the list and the primary value reads none (4261); the rest is assumed
+    def __init__(s, name, codes): TsGlyph.__init__(s, name, [TsLayer(1, 4)]); s.__dict__["codes"] = list(codes)
+    def _did(s, what):
+        UC["calls"].append((s.name, what)); m = UC["mode"]
+        if m.get("raises"): raise TypeError("boom")
+        if m.get("touches_other"): TS["E"].__dict__["codes"] = [0x45, 0x46]
+        if m.get("moves"): P72["layers"][s.name]._shapes[0]._contours[0].rows[0]["x"] += 1.0
+        if m.get("breaks_reading"): UC["mode"]["unread"] = 1
+        if m.get("breaks_own"): UC["mode"]["own_unread"] = s.name
+        if m.get("breaks_width"): P72["widths"][s.name] = None
+        if m.get("same_name"): TS["again"] = UCGlyph("E", [0x45])
+    @property
+    def unicode(s):
+        if UC["mode"].get("unread"): return "?"
+        return s.codes[0] if s.codes and s.codes[0] else None
+    @unicode.setter
+    def unicode(s, v):
+        if "codes" in s.__dict__: s._did(f"unicode = {v!r}"); s.__dict__["codes"] = [] if v is None else [v] + s.codes[1:]
+    @property
+    def unicodes(s): return None if UC["mode"].get("own_unread") == s.name else "?" if UC["mode"].get("list_unread") else list(s.codes)
+    @unicodes.setter
+    def unicodes(s, v): s._did(f"unicodes = {v!r}"); s.__dict__["codes"] = list(v)
+    def killUnicode(s, v): s._did(f"kill {v}"); s.__dict__["codes"] = [c for c in s.codes if c != v]
+    def addUnicode(s, v): s._did(f"add {v}"); s.codes.append(v)
+    def hasUnicode(s, v): s._did(f"has {v}"); return UC["mode"].get("odd_answer", v in s.codes)
+    def __getattr__(s, k):
+        if k.startswith("_") or k in ("codes",): raise AttributeError(k)
+        UC["calls"].append((s.__dict__.get("name"), "FORBIDDEN " + k)); raise AttributeError(k)
+_uc_keep = {k: ns[k] for k in ("_trysync_target",)}
+def uc_setup(mode=None, path="", many=0):
+    an_setup(anchors={}, extra={"ucA": ([MEShape([_ME_E])], 500), "ucTwo": ([MEShape([_ME_E])], 500), "ucZero": ([MEShape([_ME_E])], 500), "ucNone": ([], 90), **{f"x{i}": ([], 9) for i in range(many)}})
+    codes = {"E": [0x45], "ucA": [0xE001], "ucTwo": [0xE002, 0xE003], "ucZero": [0]}; UC.update(calls=[], mode=dict(mode or {}))
+    for n in list(TS): i = TS[n].id; TS[n] = UCGlyph(n, codes.get(n, [])); TS[n].id = i
+    if UC["mode"].get("no_width"): P72["widths"]["ucA"] = None
+    UC["calls"].clear(); ns["_TRYUNI"].update({h: UC["mode"].get("used", 0) for h in ns["_TRYUNI"]}); ns["_trysync_target"] = lambda mod: (None, None, "CountFonts() is 2; the probe runs only when exactly one font is open") if UC["mode"].get("two_fonts") else (1, 1, None)
+    old = getattr(TsFont, "path", None); TsFont.path = path; return old
+def uc(tag, q, show=False, **kw):
+    old = uc_setup(**kw)
+    try: c, d = call("/debug/tryunicode?" + q)
+    finally: TsFont.path = old
+    print(tag, ":", c, {k: v for k, v in d.items() if k not in ("state", "state_before", "state_after", "max_calls") and not (k == "calls_so_far" and not any(v.values()))}, "| called", UC["calls"], "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    if show: print("      state:", (d.get("state") or d.get("state_after") or {}).get("codes"), (d.get("state") or {}).get("width"))
+_uq = "stage=call&name=ucA&go=yes&how="
+uc("5020 state                      ", "stage=state&name=ucTwo", show=True)
+for _h, _v in (("zero", ""), ("assign", "E009"), ("kill", "E001"), ("none", ""), ("empty", ""), ("add", "e00a"), ("has", "E001"), ("has", "0"), ("kill", "0")): uc(f"5021 {_h:7}{_v:6}             ", _uq + _h + (f"&value={_v}" if _v else ""))
+uc("5021b one of two values         ", "stage=call&name=ucTwo&how=kill&value=E002&go=yes"); uc("5021c a leftover 0              ", "stage=call&name=ucZero&how=kill&value=0&go=yes"); uc("5021d a glyph without a value    ", "stage=call&name=ucNone&how=empty&go=yes")
+uc("5022 no go                      ", "stage=call&name=ucA&how=kill&value=E001"); uc("5022b another stage             ", "stage=all&name=ucA&go=yes"); uc("5022c another how               ", _uq + "update"); uc("5022d not a test glyph          ", "stage=call&name=E&how=zero&go=yes"); uc("5022e no such glyph             ", "stage=call&name=ucQ&how=zero&go=yes")
+uc("5022i 0 as a value to set       ", _uq + "assign&value=0"); uc("5022j 0 as a value to add       ", _uq + "add&value=000"); uc("5022k the name FontLab encodes  ", "stage=call&name=commaaccent&how=zero&go=yes"); uc("5022f a value where none belongs", _uq + "zero&value=41"); uc("5022g a value missing           ", _uq + "kill")
+for _v in ("U+41", "110000", "D800", "1234567", "-1"): uc(f"5022h value {_v:8}            ", _uq + "kill&value=" + _v.replace("+", "%2B"))
+uc("5023 two fonts open             ", _uq + "zero", mode={"two_fonts": 1}); uc("5023b a font from a file        ", _uq + "zero", path="C:/x.vfc"); uc("5023c a larger font             ", _uq + "zero", many=40); uc("5023d the tenth call            ", _uq + "zero", mode={"used": 9}); uc("5023e the eleventh              ", _uq + "zero", mode={"used": 10}); uc("5023g the width no number        ", _uq + "zero", mode={"no_width": 1}); uc("5023f a list unread before      ", _uq + "zero", mode={"list_unread": 1})
+uc("5024 the call raises            ", _uq + "kill&value=E001", mode={"raises": 1}); uc("5024b another glyph changes      ", _uq + "kill&value=E001", mode={"touches_other": 1}, show=True); uc("5024c the outline changes        ", _uq + "kill&value=E001", mode={"moves": 1}); uc("5024d unread after it            ", _uq + "kill&value=E001", mode={"breaks_reading": 1}); uc("5024f only its own list unread   ", _uq + "empty", mode={"breaks_own": 1}); uc("5024g the width gone             ", _uq + "empty", mode={"breaks_width": 1}); uc("5024h a second glyph of one name ", _uq + "empty", mode={"same_name": 1}); uc("5024e an answer that is no bool   ", _uq + "has&value=E001", mode={"odd_answer": [1]})
+_ucs = "\n".join(l for l in src[src.index("def _tryuni_state("):src.index("# /debug/tryrename (v0.331)")].split("\n") if not l.lstrip().startswith("#"))
+print("5025 static scan:", _re83.findall(r"\.update\(\)|\.save\w*\(|\.close\w*\(|setUnicode|_guard_mark|_mark_font_changed|\.Update\(|deleteGlyph|removeGlyph|addGlyph|createGlyph|font\[|\.layers?\b", _ucs), "| calls in the listener:", {k: len(_re83.findall(k + r"\(", _ucs)) for k in ("killUnicode", "addUnicode", "hasUnicode")}, "| listed:", "/debug/tryunicode" in src[:src.index('"""', 10)], ns["VERSION"])
+ns.update(_uc_keep); TS.clear()
+# ================= v0.339: a Unicode value set to 0 is removed; further values are kept and told =================
+print("\n==== v0.339 set_glyph_unicode, the whole list ====")
+class UWGlyph:          # as FontLab answered in UC 4271-4296; anything else ends the test
+    def __init__(s, name, codes): s.__dict__.update(name=name, codes=list(codes), calls=[], mode={})
+    def _did(s, what):
+        s.calls.append(what)
+        if s.mode.get("raises") == what.split(" ")[0]: raise RuntimeError("boom")
+    def _late(s):
+        if s.mode.get("raises_late"): raise RuntimeError("boom, after the change")
+    def __getattr__(s, k): raise SystemExit(f"FORBIDDEN read {k}")
+    def __setattr__(s, k, v):
+        if k == "unicode":
+            if type(v) is not int: raise RuntimeError('Wrong type of object assigned to "unicode"')
+            s._did(f"unicode={v:X}"); s.__dict__["codes"] = s.codes if s.mode.get("stuck") else [v] + s.codes[1:]
+        elif k == "unicodes": s._did("unicodes=[]" if v == [] else f"FORBIDDEN {v}"); s.__dict__["codes"] = [0] if s.mode.get("leaves_0") else list(v); s._late()
+        else: raise SystemExit(f"FORBIDDEN write {k}")
+    unicode = property(lambda s: s.codes[0] if s.codes else None); unicodes = property(lambda s: "?" if s.mode.get("unread") else list(s.codes))
+    def addUnicode(s, v): s._did(f"add {v:X}"); s.__dict__["codes"] = s.codes + ([v] if v not in s.codes else [])
+    def killUnicode(s, v): s._did(f"kill {v:X}"); s.__dict__["codes"] = [u for u in s.codes if u != v]
+    def update(s): s.calls.append("update"); s.mode.get("after") and s.mode["after"](s)
+_uw_keep = {k: ns[k] for k in ("_open_font", "_guard_decide", "_find_glyph", "_mark_font_changed")}
+def uw(tag, held, value, others=(), guard=True, gone=False, **mode):
+    g = UWGlyph("g", held); g.mode.update(mode); F = type("F", (), {"glyphs": [g] + [UWGlyph(n, c) for n, c in others], "update": lambda s: g.calls.append("font.update")})(); marks = []; looked = [0]
+    def find(f, n): looked[0] += 1; return None if gone and looked[0] > 1 else g
+    ns.update(_open_font=lambda: F, _guard_decide=lambda f: (guard, {} if guard else {"display_refresh": "skipped"}), _find_glyph=find, _mark_font_changed=lambda f, n, h: marks.append(h) or {"called": True})
+    r = ns["set_glyph_unicode"]("g", value); print(tag, ":", {k: v for k, v in r.items() if k not in ("open", "name", "requested")}, "| calls", g.calls, "| marks", marks, "| verdict", ns["_change_verdict"]("/glyph/unicode", 200, r), "|", ns["_act_describe_write"]("/glyph/unicode", {"name": "g"}, 200, r)[0])
+uw("5030 one value removed           ", [0x41], 0); uw("5030b two values removed          ", [0x41, 0x42], 0); uw("5030c a leftover 0 removed        ", [0], 0); uw("5030d a leftover 0 and a value    ", [0, 0x42], 0); uw("5030e nothing to remove           ", [], 0)
+uw("5031 a value on an empty glyph   ", [], 0x41); uw("5031b another value               ", [0x41], 0x42); uw("5031c the others stay             ", [0x41, 0x42, 0x43], 0x44); uw("5031d the same value               ", [0x41, 0x42], 0x41); uw("5031e a value over a leftover 0    ", [0], 0x41)
+uw("5031f its second value as first   ", [0x41, 0x42], 0x42); uw("5031g the last of three as first  ", [0x41, 0x42, 0x43], 0x43); uw("5031h a value there twice          ", [0x42, 0x42], 0x42); uw("5031i repeats behind the first     ", [0x41, 0x42, 0x42, 0x43], 0x43); uw("5031j a 0 behind, another value     ", [0x41, 0], 0x42); uw("5031k a 0 behind, the same value    ", [0x41, 0], 0x41); uw("5031l a 0 first, the second asked   ", [0, 0x42], 0x42)
+uw("5032 held by others, once second ", [], 0x41, others=[("a", [0x41]), ("b", [0x40, 0x41]), ("c", [0x42]), ("d", [])])
+uw("5033 the removal raises          ", [0x41], 0, raises="unicodes=[]"); uw("5033i it raises after the change  ", [0x41], 0, raises_late=1); uw("5033b 0 is left as before         ", [0x41], 0, leaves_0=1); uw("5033c the value does not take      ", [0x41], 0x42, stuck=1); uw("5033d unread before                ", [0x41], 0, unread=1); uw("5033e not found afterwards         ", [0x41], 0, gone=True)
+uw("5033f it raises halfway            ", [0x41, 0x42, 0x43], 0x43, raises="kill"); uw("5033j the second call raises       ", [0x41, 0x42], 0x42, raises="unicode=42"); uw("5033g put back by the refresh      ", [0x41], 0, after=lambda s: s.__dict__.update(codes=[0x41])); uw("5033h no refresh                   ", [0x41], 0, guard=False)
+import itertools as _it339
+def _uw_all():          # every list of up to four values, every request: the end is what was asked, no 0 and no repeat, nothing written when nothing changes
+    bad, n = [], 0
+    for k in range(5):
+        for held in _it339.product((0, 0x41, 0x42, 0x43), repeat=k):
+            for new in (0, 0x41, 0x42, 0x43, 0x44):
+                g = UWGlyph("g", held); F = type("F", (), {"glyphs": [g], "update": lambda s: None})(); ns.update(_open_font=lambda: F, _guard_decide=lambda f: (True, {}), _find_glyph=lambda f, nm: g, _mark_font_changed=lambda *a: {})
+                r = ns["set_glyph_unicode"]("g", new); n += 1; rest = [u for u in dict.fromkeys(held[1:]) if u not in (new, 0)]
+                if not r["set"] or g.codes != ([new] + rest if new else []) or r["changed"] != (g.codes != list(held)) or (not r["changed"] and g.calls) or any(c == "unicode=0" for c in g.calls): bad.append((held, new, g.codes))
+    return n, bad[:5]
+print("5036 every list and request:", _uw_all())
+ns["_open_font"] = lambda: type("F", (), {"glyphs": []})()
+for _c in ([], [0x41], [0], [0x41, 0x42]): ns["_find_glyph"] = lambda f, n, c=_c: UWGlyph("g", c); print("5034 read", _c, ":", ns["get_glyph_unicode"]("g"))
+_uws = src[src.index("def set_glyph_unicode("):src.index("class _RecordingPen:")]; print("5035 static scan: never 0:", _re83.findall(r"unicode = 0|unicode = int", _uws), "| calls:", sorted(set(_re83.findall(r"glyph\.(\w+)", _uws))), ns["VERSION"])
+ns.update(_uw_keep)
 ns.update(_rn_keep)
 for m, v in _an_fl:
     if v is None: delattr(m, "flPinPoint")

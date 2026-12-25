@@ -1,9 +1,9 @@
 ==== 1. listener POST /glyph/create reports the Unicode of the new glyph ====
 1a  'B'  (standard)                    -> 200 {'created': True, 'unicode': 66, 'unicode_status': 'assigned'}
 1b  'eacute' (Adobe Glyph List name)   -> 200 {'created': True, 'unicode': 233, 'unicode_status': 'assigned'}
-1c  'zzcontrol', FontLab says 0        -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
+1c  'zzcontrol', FontLab gives U+0000   -> 200 {'created': True, 'unicode': 0, 'unicode_status': 'assigned'}
 1d  'zzcontrol', FontLab says None     -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
-1e  'B', reading .unicode raises       -> 200 {'created': True, 'unicode': None, 'unicode_status': 'unreadable', 'unicode_error': 'unicode read failed'}
+1e  'B', reading .unicode raises       -> 200 {'created': True, 'unicode': None, 'unicode_status': 'unreadable', 'unicode_error': 'unicodes: RuntimeError: unicode read failed'}
 1f  createGlyph does nothing           -> 200 {'created': False, 'reason': 'createGlyph() did not raise, but the glyph is not in font.glyphs afterward'}
 1g  name already exists                -> 200 {'created': False, 'reason': 'a glyph with this name already exists'}
 1j  e-acute at the end of a name (stripped)   -> 200 {'created': False, 'created_under_other_names': ['eacut'], 'reason': 'createGlyph() did not raise, but FontLab created a glyph under a different name instead'}
@@ -20,7 +20,7 @@
 1u  scan_unicode '66' (ignored)               -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
 1v  scan_unicode 1114112 (ignored)            -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
 1h  no font open                       -> (200, {'open': False})
-1i  /version                           -> {'version': '0.332'}
+1i  /version                           -> {'version': '0.339'}
 
 ==== 2. server create_glyph: fields and agent_instruction (faked listener replies) ====
 2a  'B' assigned 66 (matches)             -> {'unicode': 66, 'unicode_status': 'assigned', 'unicode_assigned_by_fontlab': True, 'unicode_matches_standard': True}
@@ -165,10 +165,10 @@
 5f2 clearing a glyph that already has none -> {'set': True, 'before': None, 'after': None}
 5g  glyph does not exist                    -> {'set': False, 'before': None, 'after': None}
 5h  font.glyphs raises (helper direct)      -> {'scanned': 0, 'also_held_by': [], 'unreadable': 0, 'scan_error': 'glyphs unreadable'}
-5i  one other holder                        -> {'changed': True, 'also_held_by': ['eacute'], 'glyphs_scanned': 3, 'duplicate_warning': 'U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically.'}
-        duplicate_warning: U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically.
-5j  two other holders                       -> {'changed': True, 'also_held_by': ['eacute', 'eacute.alt'], 'glyphs_scanned': 4, 'duplicate_warning': 'U+00E9 is now held by 3 glyphs: this one and eacute, eacute.alt. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically.'}
-        duplicate_warning: U+00E9 is now held by 3 glyphs: this one and eacute, eacute.alt. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically.
+5i  one other holder                        -> {'changed': True, 'also_held_by': ['eacute'], 'glyphs_scanned': 3, 'duplicate_warning': 'U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values (check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.'}
+        duplicate_warning: U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values (check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.
+5j  two other holders                       -> {'changed': True, 'also_held_by': ['eacute', 'eacute.alt'], 'glyphs_scanned': 4, 'duplicate_warning': 'U+00E9 is now held by 3 glyphs: this one and eacute, eacute.alt. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values (check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.'}
+        duplicate_warning: U+00E9 is now held by 3 glyphs: this one and eacute, eacute.alt. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values (check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.
 5k  nobody, clean scan                      -> {'changed': True, 'also_held_by': [], 'glyphs_scanned': 3}
 5l  nobody found but 2 unreadable           -> {'changed': True, 'also_held_by': [], 'glyphs_scanned': 3, 'duplicate_note': '2 glyph(s) could not be read, so a duplicate among them cannot be ruled out.'}
         duplicate_note: 2 glyph(s) could not be read, so a duplicate among them cannot be ruled out.
@@ -177,13 +177,13 @@
 5n  OLDER listener (no duplicate_check)     -> {'changed': True, 'duplicate_check': 'unavailable (the listener did not report it: is it older than v0.50?)'}
 5o  clearing (codepoint 0): no scan, no claim -> {'changed': True}
 5o2 clearing a glyph that has none          -> {'changed': False}
-5o3 OLDER listener (< 0.51) still reports clearing as a failure -> Unicode codepoint of glyph 'uni00E9' was NOT changed: unicode did not change to the requested value after setting
+5o3 the listener says that the value is still there -> Unicode codepoint of glyph 'uni00E9' was NOT changed: unicode did not change to the requested value after setting
 -- end to end, the live scenario: eacute holds 233, then uni00E9 is created and set
 5p  create uni00E9                          -> {'unicode': None, 'unicode_status': 'none', 'unicode_matches_standard': False} 
        instruction: FontLab assigned no Unicode, most likely because eacute already holds U+00E9 (seen live: FontLab skips its automatic assignment when another glyph holds the codepoint). 'uni00E9' states 233. Setting it would create a duplicate: tell the person and ask which glyph should keep the codepoint; do not set it on your own. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
 5q  check_glyph_unicode before setting      -> {'unicode': None, 'has_unicode': False, 'expected_unicode': 233, 'matches_standard': False}
-5r  set_glyph_unicode('uni00E9', 233)       -> {'changed': True, 'also_held_by': ['eacute'], 'glyphs_scanned': 2, 'duplicate_warning': 'U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically.'} 
-       warning: U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically.
+5r  set_glyph_unicode('uni00E9', 233)       -> {'changed': True, 'also_held_by': ['eacute'], 'glyphs_scanned': 2, 'duplicate_warning': 'U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values (check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.'} 
+       warning: U+00E9 is now held by 2 glyphs: this one and eacute. FontLab accepted the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values (check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.
 5s  check_glyph_unicode after setting       -> {'unicode': 233, 'expected_unicode': 233, 'matches_standard': True}
 5t  check_glyph_unicode('eacute')           -> {'unicode': 233, 'expected_unicode': None, 'matches_standard': None} | note starts: This glyph's name is not a single character and does not sta
 5u  docstrings: set mentions also_held_by: True | create mentions uniXXXX: True | check mentions uni00E9: True
@@ -207,6 +207,39 @@
 6i  check_glyph_unicode('B.alt') afterwards -> {'unicode': None, 'has_unicode': False}
 6j  clearing again                          -> {'changed': False, 'note': 'Nothing changed: the glyph already had no Unicode.'}
 6k  docstrings: create mentions refusal: False | set mentions codepoint 0: True | no stale claim: True
+
+==== v0.187 set_glyph_unicode end to end, the whole list ====
+105a removed                      -> {'unicode_before': 65, 'unicode_after': None, 'changed': True} | holds [] | counted 1
+105b two removed                  -> {'unicode_before': 65, 'unicode_after': None, 'changed': True, 'all_values_before': [65, 66], 'all_values_after': [], 'values_note': 'The glyph had 2 Unicode values (U+0041, U+0042); all are removed, as when its field is emptied in FontLab. No tool can put back more than one of them. Tell the person.'} | holds [] | counted 1
+105c a leftover U+0000            -> {'unicode_before': 0, 'unicode_after': None, 'changed': True, 'leftover_note': 'The glyph held U+0000; it is gone now.'} | holds [] | counted 1
+105d nothing there                -> {'unicode_before': None, 'unicode_after': None, 'changed': False, 'note': 'Nothing changed: the glyph already had no Unicode.'} | holds [] | counted 0
+105e the first replaced           -> {'unicode_before': 65, 'unicode_after': 67, 'changed': True, 'all_values_before': [65, 66], 'all_values_after': [67, 66], 'values_note': 'The glyph has more than one Unicode value: only the first was set, U+0042 stayed. Tell the person.', 'also_held_by': []} | holds [67, 66] | counted 1
+105f the second made the first    -> {'unicode_before': 65, 'unicode_after': 66, 'changed': True, 'all_values_before': [65, 66], 'all_values_after': [66], 'also_held_by': []} | holds [66] | counted 1
+105g the same, another stays      -> {'unicode_before': 65, 'unicode_after': 65, 'changed': False, 'all_values_before': [65, 66], 'all_values_after': [65, 66], 'values_note': 'The glyph has more than one Unicode value: U+0042 too. Tell the person.', 'note': 'Nothing changed: the glyph already had this codepoint. FontLab assigns Unicode to standard glyph names when the glyph is created (the create_glyph reply reports it), so this call was not needed.', 'also_held_by': []} | holds [65, 66] | counted 0
+105m there twice, once after      -> {'unicode_before': 66, 'unicode_after': 66, 'changed': True, 'all_values_before': [66, 66], 'all_values_after': [66], 'also_held_by': []} | holds [66] | counted 1
+105n a 0 before a value            -> {'unicode_before': 0, 'unicode_after': 66, 'changed': True, 'all_values_before': [0, 66], 'all_values_after': [66], 'leftover_note': 'The glyph held U+0000 as well; it is gone now.', 'also_held_by': []} | holds [66] | counted 1
+105o a 0 behind it                -> {'unicode_before': 65, 'unicode_after': 65, 'changed': True, 'all_values_before': [65, 0], 'all_values_after': [65], 'leftover_note': 'The glyph held U+0000 as well; it is gone now.', 'also_held_by': []} | holds [65] | counted 1
+105h another holds it second      -> {'unicode_before': None, 'unicode_after': 66, 'changed': True, 'also_held_by': ['y']} | holds [66] | counted 1
+105i FontLab leaves a 0 after all -> Unicode codepoint of glyph 'x' is not as asked: unicode did not change to the requested value after setting. It now holds U+0000. The font HAS been modified by this, so it counts as a change: when your task package is finished, call finish_changes once so the person is reminded to save.
+105j check [] -> {'unicode': None, 'has_unicode': False}
+105j check [65] -> {'unicode': 65, 'has_unicode': True}
+105j check [0] -> {'unicode': 0, 'has_unicode': True, 'leftover_note': 'FontLab holds U+0000 for this glyph. A font can hold it on purpose; a removal by Glyphbridge before listener 0.339 also left it. Tell the person and ask before removing it: set_glyph_unicode with codepoint 0 does.'}
+105j check [65, 66] -> {'unicode': 65, 'has_unicode': True, 'all_values': [65, 66]}
+105j check [0, 66] -> {'unicode': 0, 'has_unicode': True, 'all_values': [0, 66], 'leftover_note': 'FontLab holds U+0000 for this glyph. A font can hold it on purpose; a removal by Glyphbridge before listener 0.339 also left it. Tell the person and ask before removing it: set_glyph_unicode with codepoint 66 removes the U+0000 and keeps the rest; codepoint 0 would remove every value.'}
+105j check [65, 0] -> {'unicode': 65, 'has_unicode': True, 'all_values': [65, 0], 'leftover_note': 'FontLab holds U+0000 for this glyph. A font can hold it on purpose; a removal by Glyphbridge before listener 0.339 also left it. Tell the person and ask before removing it: set_glyph_unicode with codepoint 65 removes the U+0000 and keeps the rest; codepoint 0 would remove every value.'}
+105p check .null [0] -> {'unicode': 0, 'matches_standard': None}
+105p check uni0000 [0] -> {'unicode': 0, 'matches_standard': True}
+105p check NULL [0] -> {'unicode': 0, 'matches_standard': None}
+105p check A [192, 65] -> {'unicode': 192, 'matches_standard': False, 'all_values': [192, 65], 'expected_is_second_note': 'The glyph also holds the expected value, behind its first one. Do not set it without asking the person: that would remove the first.'}
+105p check A [65, 192] -> {'unicode': 65, 'matches_standard': True, 'all_values': [65, 192]}
+105q FontLab gives U+0000 by the name -> {'unicode': 0, 'unicode_status': 'assigned', 'unicode_matches_standard': True}
+105q2 or gives none -> none | FontLab assigned no Unicode, but 'uni0000' is a uniXXXX name that states 0 (U+0000); FontLab normally maps such names by itself (seen live). Could not check whether another glyph already holds it (is the listener older than v0.51?). No tool sets U+0000: tell the person. The font was changed in FontLab's memory only: no Glyphbrid
+105k an older listener, value 0 -> refused: Removing a Unicode value needs listener v0.339 or newer; the running listener is v0.338. Copy the current listener file into FontLab's Scripts folder and restart it. Nothing was changed. | asked []
+105k an older listener, value 66 -> {'unicode_before': 65, 'unicode_after': 66, 'changed': True, 'values_note': 'This listener reports the first Unicode value only: further values and a leftover U+0000 are seen from listener 0.339 on.'} | asked [('/glyph/unicode', {'name': 'x', 'unicode': 66})]
+105r not known afterwards -> error: Whether the Unicode codepoint of glyph 'x' was set is not known: the glyph's Unicode values could not be read afterwards (boom). The request may or may not have been applied, so the font may have been modified: check its state before repeating the change, and when your task package is finished call finish_changes once so the person is reminded to save. | counted 0 1
+105r 0 not confirmed, the version unread -> error: The listener did not confirm that glyph 'x' has no Unicode value any more: older ones leave U+0000 (listener 0.339 removes it). The request may or may not have been applied, so the font may have been modified: check its state before repeating the change, and when your task package is finished call finish_changes once so the person is reminded to save. | counted 0 1
+105r an error after the work -> {'unicode_before': 65, 'unicode_after': None, 'changed': True, 'call_note': 'FontLab raised an error during the call (boom), but the glyph reads back as asked.'}
+105l description: True True False
 
 ==== 7. fontlab_status: server_version, listener_version, compatibility_note ====
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
@@ -311,7 +344,7 @@
 9zc width, legacy reply (empty glyph) -> route: legacy_empty_glyph | display_note absent: True | font_modified: True
 9zd tool surface     -> set_glyph_sidebearings: True | get_glyph_sidebearings: True | NEVER saves in set docstring: True | outline moved explained: True | right defaults to left: True | width tool says advance only: True
 9ze signature        -> (name: str, left: float, right: float | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | (name: str, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.182
+9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.187
 9zg 437.5 rounded    -> sent [('/glyph/width', {'name': 'tri', 'width': 438})] | {'width_before': 437, 'width_after': 438, 'width_rounded': {'requested': 437.5, 'written': 438}, 'font_modified': True} | note: FontLab keeps advance widths in whole units, as its own widt | changes 1
 9zh 437.4 rounded    -> sent {'name': 'tri', 'width': 437} | {'requested': 437.4, 'written': 437} | font_modified False
 9zi whole number     -> sent {'name': 'tri', 'width': 700} | width_rounded absent: True | rounding_note absent: True
@@ -496,7 +529,7 @@
 16f instruction keeps the create text and the save reminder: True | True | tail ok True
 16g failed create still raises ToolError: Glyph 'g1' was NOT created: x
 16i a broken reply never raises, adds nothing: {'x': 1}
-16h version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+16h version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 17. server 0.28: stale legacy view answered from the modern layer when the listener (0.88) sends margins_agree false (faked listener replies) ====
 17a stale margins + modern_outline -> source modern layer | verified | legacy_view_was_stale True | stale_legacy_view None | extra sidebearing reads 0
@@ -517,7 +550,7 @@
 17p old listener (no margins_agree): v0.25 behaviour -> unverified | check mismatch | stale_legacy_view True | extra reads 1 | source None
 17q docs                  -> modern answer explained: True | v0.25 text kept: True
 17r no write, no save     -> posts sent: []
-17s version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+17s version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 18. server 0.29: fontlab_sync of listener 0.89 is forwarded, type-checked; the editor-tab advice only when the sync attempt failed (faked listener replies) ====
 18a synced set_glyph_width        : synced_with_fontlab True | fontlab_sync {'attempted': True, 'synced': True, 'verdict': 'synced'} | secret False | failed-sync sentence False | unsynced sentence False | editor advice False
@@ -536,7 +569,7 @@
 18h older listener                  : synced_with_fontlab False | fontlab_sync None | secret False | failed-sync sentence False | unsynced sentence True | editor advice True
 18i synced: no agent_instruction about sync: True | font_modified True
 18j a broken reply never raises  : {'x': 1}
-18k version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+18k version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 19. server 0.30 / 0.31: get_kerning reads selected pairs through POST /kerning/pairs; no upper limit, approval above 750 since 0.125 (faked listener replies) ====
 19a pairs, tidy numbers          : {'mode': 'pairs', 'fonts_open': None, 'matched_by': None, 'family_name': None, 'master': 'Regular', 'master_count': 1, 'units_per_em': 2048, 'table_size': 1370, 'count': 4, 'errors': 0} | instruction True
@@ -709,7 +742,7 @@
 19ck wrapper equals read_kerning (pairs): True
 19cl wrapper equals read_kerning (text) : True | both None -> ToolError: Give exactly one of pairs (a 
 19cl2 wrapper passes the approval flag : refused / 751
-19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.182
+19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.187
 19dn two fonts, matched by path   : {'fonts_open': 2, 'matched_by': 'path', 'family_name': 'Arial'} | names the font: True True | say which: True
 19do one font                     : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Arial'} | names the font: False False | say which: False
 19dp two fonts, no family name    : {'fonts_open': 2, 'matched_by': 'path', 'family_name': None} | names the font: True False | say which: True
@@ -805,8 +838,9 @@
 22u same path, renamed: not changed : None
 22v a call outside a tool does not leak into the next tool: {}
 22q finish_changes makes no listener call: no font fields: []
-22r every tool returns through _with_font: 57 [] | through _with_font_master: 40 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
+22r every tool returns through _with_font: 59 [] | through _with_font_master: 40 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
 22r2 render_shape reads through _with_font_master only: 2 | read_glyph_shape named 2
+22r3 edit_preview works through _with_font_master only: 1 | read_edit_preview named 1
 22s headers read inside _do_request    : True
 22w a refusal after a switch          : ToolError | refused. 2 fonts are open in FontLab; this call used Arial Regular, the font whose window is in front. Name it when you report. The font in front changed since the previous Glyphbridge call (was testfont Regular, now Arial Regular): make sure this is the font the person means before any further change. | args 1
 22x one font, no switch: unchanged   : ToolError | refused | args 1
@@ -819,11 +853,11 @@
 
 ==== 23. server 0.40: the save shortcut is read from the system the server runs on ====
 23a win32  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b win32  : tools 57 | descriptions naming it 32 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b win32  : tools 59 | descriptions naming it 33 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a darwin : SAVE_SHORTCUT Cmd+S | reminder: **You must save if you want to keep these changes: use the File menu or press Cmd+S in FontLab.**
-23b darwin : tools 57 | descriptions naming it 32 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b darwin : tools 59 | descriptions naming it 33 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a linux  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b linux  : tools 57 | descriptions naming it 32 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b linux  : tools 59 | descriptions naming it 33 | naming the other 0 | placeholder left 0 | save_note names it: True
 23c the shortcuts are written once each: 1 1 | every tool is registered through _tool(): True
 
 ==== 24. server 0.41: the PostScript names FontLab's Font Info shows (font package), with their source ====
@@ -860,7 +894,7 @@
 25t dx 10 on a square            -> modern layer | verified | y_extent_checked False | box {'box_left': 10, 'lsb': 10, 'box_width': 100, 'ink_width': 100, 'left_ok': True, 'width_ok': True} | reason  | requests ['/glyph/outline?name=A']
 25u GLYPHBRIDGE_MODERN=0        -> ['/glyph/outline?name=grd83a&modern=no'] | F1 note: ["GLYPHBRIDGE_MODERN=0: this outline was read through FontLab'"]
 25v an older listener (no source) -> verified | F1 note: False
-25w version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+25w version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 26. server 0.43: exact quadratic extents; the vertical extent checked against FontLab's ink box (listener 0.121, layer.inkBox()) ====
 26a testglyph3, quadratic (live 525/526) -> verified | y_extent_checked True | bbox {'left': 101.87, 'right': 383, 'bottom': 203.238, 'top': 414} exact True | vs FontLab {'box_bottom': 203.238, 'box_top': 414, 'fontlab_bottom': 203.238, 'fontlab_top': 414, 'y_ok': True} | reason  | y note 
@@ -898,13 +932,13 @@
 26z7 three cubic handles        -> None
 26z8 quad extremes              -> peak [(50.0, 50.0)] | monotonic [] | x only (y linear) [(50.0, 100.0)] | at an end (t=0) []
 26z9 docs                       -> quadratic extents: True | FontLab's ink box: True | old 'quadratic stays unverified' gone: True
-26zz version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+26zz version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 27. server 0.44: set_kerning (faked listener replies) ====
 27a one new pair                 : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
         {'left': 'ks2L', 'right': 'ks2R', 'requested': -50, 'before': {'value': 0, 'kerned': False, 'source': 'none'}, 'after': {'value': -50, 'kerned': True, 'source': 'glyph : glyph'}, 'status': 'set', 'changed': True}
 27b request                      : [('/kerning/set', {'pairs': [['ks2L', 'ks2R', -50]]})] | timeout 5.04 | GETs ['/version']
-27c instruction                  : Each pair marked set was written as a glyph : glyph entry in the current master's kerning table (master names it) and verified by re-reading it. 'before' is the value FontLab applied before, with its source; 'after' is the value now. exception_over_class true means the pair had a class value before: the new entry is an exception for these two glyphs only. Tell the person these facts about kerning written this way: (1) FontLab applies the value in text at once, but its KERNING panel does not show it yet: a new pair is missing from the panel and a pair it already lists keeps its old value, until the person switches to another open font and back (with one font open: File > New Font, then back to this font's tab; the new font can be closed without saving) or saves and reopens the font. (2) FontLab does not count it as a change: closing the font asks no save question and loses the pair silently. (3) Edit > Undo cannot take it back; to revert, if 'before' was a glyph : glyph entry call set_kerning again with that value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph entry and restore the prior state. Setting a pair to 0 leaves an explicit zero entry; remove_kerning removes the glyph : glyph entry. Other masters, classes and feature-based kerning were not changed. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+27c instruction                  : Each pair marked set was written as a glyph : glyph entry in the current master's kerning table (master names it) and verified by re-reading it. 'before' is the value FontLab applied before, with its source; 'after' is the value now. exception_over_class true means the pair had a class value before: the new entry is an exception for these two glyphs only. Tell the person these facts about kerning written this way: (1) FontLab applies the value in text at once, but its KERNING panel does not show it yet: a new pair is missing from the panel and a pair it already lists keeps its old value, until the person switches to another open font and back (with one font open: File > New Font, then back to this font's tab; the new font can be closed without saving) or saves and reopens the font. (2) FontLab does not count it as a change: closing the font asks no save question and loses the pair silently. (3) Edit > Undo cannot take it back; to revert, if 'before' was a glyph : glyph entry call set_kerning again with that value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph entry and restore the prior state. FontLab drops a 0 set by a script: the pair then has no entry (entry_dropped). A 0 typed in its KERNING panel stays, so when 'before' was an entry of 0, no tool can put it back: the person types it there. Other masters, classes and feature-based kerning were not changed. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
 27d the same value: no change     : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 2, 'font_modified': False} | changes (0, 0)
         {'left': 'A', 'right': 'V', 'requested': -152, 'before': {'value': -152, 'kerned': True, 'source': 'glyph : glyph'}, 'after': {'value': -152, 'kerned': True, 'source': 'glyph : glyph'}, 'status': 'set', 'changed': False}
 27d2 no save text when unchanged : True
@@ -984,7 +1018,7 @@
 27zq read refusal: stop added     : Kerning could not be read: 2 fonts are open; close the others.
 27zr read refusal: one stop only  : Kerning could not be read: the table is not reachable.
 27zs read refusal: question mark : Kerning could not be read: was another window brought to the front?
-27zz version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+27zz version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 28. server 0.46: open contours (live 581 / 583) ====
 28a open V (live 581)                -> verified | y_extent_checked True | bbox {'left': 24, 'right': 228, 'bottom': 69, 'top': 482} exact True | vs FontLab {'box_bottom': 69, 'box_top': 482, 'fontlab_bottom': 69, 'fontlab_top': 482, 'y_ok': True} | reason  | y note 
@@ -1029,7 +1063,7 @@
 28n parser, closed flag None       -> None
 28o svg, open / closed            -> M 0 0 L 10 0 | M 0 0 L 10 0 Z
 28p docs                           -> open contours: True | no direction: True
-28z version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+28z version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 29. server 0.47: draw_path with open contours (faked listener replies) ====
 29a open V                     -> {'drawn': True, 'verified': True, 'closed': [False], 'contours': 1, 'nodes': 3} | posts 1
@@ -1065,7 +1099,7 @@
 29ze FontLab closes it on attach -> ToolError: Glyph 'od': something was drawn, but the layer does not match the request: layer contour 0: closed reads True, an open contour was requested. The font HAS been modified by this, so it counts as a change: when your task package is finished, call finish_changes once so the person is reminded to save. | posts 1
 29zf  the change is counted     -> {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 29zg docs                       -> open contours: True | object form: True | listener 0.126: True | export drops them: True | old 'not been tested' gone: True | signature: (name: str, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-29zz version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+29zz version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 30. listener 0.127 / server 0.48: create_glyph gives the new glyph its layer (live 612-619 are the reason; stubs only) ====
 30a one master, layer made -> {'layer_created': 'Regular', 'layer_name_source': 'other glyphs', 'synced_with_fontlab': True} | calls: ['target(g30, create_layer=True)', 'guard(g30, layer_created)']
@@ -1121,7 +1155,7 @@
 31u element list unavailable -> verified | {} | notes: ["FontLab's element transforms could not be read (no list), so none was applied. Whether this glyph contains components is therefore unknown."]
 31v -0 in a description -> offset (0, 30) | offset (40, 0) | scale 200.00% horizontally, 100.00% vertically; offset (-100, 30)
 31w docs -> outline names is_component: True | names source: True | old claim only for legacy: True | draw_polygon corrected: True | still explains layer_created: True
-31z version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+31z version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 32. listener 0.130 / server 0.50: a box per component, an accent inside its base, a composite behind its source (live 633-650 are the reason; stubs only) ====
 32a two components -> [{'ink_box': (50.0, 650.0, 0.0, 700.0), 'source_ink_box': (50.0, 650.0, 0.0, 700.0)}, {'ink_box': (220.0, 480.0, 780.0, 880.0), 'source_ink_box': (70.0, 330.0, 780.0, 880.0)}] | inkBox [(0, ()), (1, ())] | source [('Regular', ()), ('Regular', ())] | forbidden []
@@ -1233,7 +1267,7 @@
 32ay a malformed margins_source -> {'name': 'Iacute', 'left': 60, 'right': 20, 'advance_width': 280, 'ink_width': 200, 'note': "Left, right and advance width are FontLab's exact values; ink_width = advance - left - right. FontLab's editor panel and font grid bar show sidebearings rounded DOWN to whole units (61.75 shows as 61, -38.25 as -39), so a value with a fraction looks lower on screen."}
 32az docs -> sidebearings names margins_source: True | outline names sidebearings_note: True
 32zq docs -> outline names source_in_step: True | element_boxes_checked: True | sidebearings warns: True True | names sidebearings_leave_out: True
-32zr listener / server versions: 0.332 0.182 | MIN_LISTENER_VERSION: (0, 82)
+32zr listener / server versions: 0.339 0.187 | MIN_LISTENER_VERSION: (0, 82)
 
 ==== 33. server 0.51: fontlab_changed_mark and save_question_note (stubs only) ====
 33a confirmed                    -> {'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}, 'font_modified': True}
@@ -1700,7 +1734,7 @@
 48a class : class applied         : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
         {'left': '@cwL', 'right': '@cwR', 'requested': -80, 'kind': 'class : class', 'classes': {'cwL': {'side': 'left', 'member_count': 2}, 'cwR': {'side': 'right', 'member_count': 2}}, 'sample': {'left': 'cw1a', 'right': 'cw1c'}, 'entry_before': None, 'before': {'value': 0, 'kerned': False, 'source': 'none'}, 'after': {'value': -80, 'kerned': True, 'source': 'class : class', 'left_class': 'cwL', 'right_class': 'cwR'}, 'sample_verdict': 'applied', 'status': 'set', 'changed': True}
 48b request                      : [('/kerning/set', {'pairs': [['@cwL', '@cwR', -80]]})] | GETs ['/version']
-48c instruction                  : Each pair marked set was written as an entry of its kind (glyph : glyph unless 'kind' says otherwise) in the current master's kerning table (master names it) and verified by re-reading it. 'before' is the value FontLab applied before, with its source; 'after' is the value now. exception_over_class true means the pair had a class value before: the new entry is an exception for these two glyphs only. Tell the person these facts about kerning written this way: (1) FontLab applies the value in text at once, but its KERNING panel does not show it yet: a new pair is missing from the panel and a pair it already lists keeps its old value, until the person switches to another open font and back (with one font open: File > New Font, then back to this font's tab; the new font can be closed without saving) or saves and reopens the font. (2) FontLab does not count it as a change: closing the font asks no save question and loses the pair silently. (3) Edit > Undo cannot take it back; to revert a glyph pair, if 'before' was a glyph : glyph entry call set_kerning again with that value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph entry and restore the prior state; a class pair: see below. Setting a pair to 0 leaves an explicit zero entry; remove_kerning removes the glyph : glyph entry. Other masters, other kerning entries and feature-based kerning were not changed. A pair with 'kind' has a kerning class side ('@name'): its entry is of that kind, and FontLab applies the value to every glyph pair of the classes' members that has no exception of its own ('classes' gives each class's side and member_count; those glyph pairs were not read). For such a pair 'before' and 'after' belong to ONE sample glyph pair ('sample'): sample_verdict 'applied' means the sample now takes the new value; 'covered' means the sample has an exception of its own, which still applies to it, and the class entry itself was confirmed by re-reading it; 'no sample' means no member of a class is a glyph of the font, so only the entry itself was re-read. Tell the person how far a class value reaches. To revert a class entry: if entry_before is a number, call set_kerning with that value for the same '@' pair; if it is null, call remove_kerning for the same '@' pair. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+48c instruction                  : Each pair marked set was written as an entry of its kind (glyph : glyph unless 'kind' says otherwise) in the current master's kerning table (master names it) and verified by re-reading it. 'before' is the value FontLab applied before, with its source; 'after' is the value now. exception_over_class true means the pair had a class value before: the new entry is an exception for these two glyphs only. Tell the person these facts about kerning written this way: (1) FontLab applies the value in text at once, but its KERNING panel does not show it yet: a new pair is missing from the panel and a pair it already lists keeps its old value, until the person switches to another open font and back (with one font open: File > New Font, then back to this font's tab; the new font can be closed without saving) or saves and reopens the font. (2) FontLab does not count it as a change: closing the font asks no save question and loses the pair silently. (3) Edit > Undo cannot take it back; to revert a glyph pair, if 'before' was a glyph : glyph entry call set_kerning again with that value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph entry and restore the prior state; a class pair: see below. FontLab drops a 0 set by a script: the pair then has no entry (entry_dropped). A 0 typed in its KERNING panel stays, so when 'before' was an entry of 0, no tool can put it back: the person types it there. Other masters, other kerning entries and feature-based kerning were not changed. A pair with 'kind' has a kerning class side ('@name'): its entry is of that kind, and FontLab applies the value to every glyph pair of the classes' members that has no exception of its own ('classes' gives each class's side and member_count; those glyph pairs were not read). For such a pair 'before' and 'after' belong to ONE sample glyph pair ('sample'): sample_verdict 'applied' means the sample now takes the new value; 'covered' means the sample has an exception of its own, which still applies to it, and the class entry itself was confirmed by re-reading it; 'no sample' means no member of a class is a glyph of the font, so only the entry itself was re-read. Tell the person how far a class value reaches. To revert a class entry: if entry_before is a number, call set_kerning with that value for the same '@' pair; if it is null, call remove_kerning for the same '@' pair. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
 48d glyph : class, sample covered : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
         {'left': 'cw1a', 'right': '@cwR', 'requested': -50, 'kind': 'glyph : class', 'classes': {'cwR': {'side': 'right', 'member_count': 2}}, 'sample': {'left': 'cw1a', 'right': 'cw1c'}, 'entry_before': None, 'before': {'value': -20, 'kerned': True, 'source': 'glyph : glyph'}, 'after': {'value': -20, 'kerned': True, 'source': 'glyph : glyph'}, 'sample_verdict': 'covered', 'status': 'set', 'changed': True}
 48e no sample                    : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
@@ -1765,7 +1799,7 @@
 49j no font                    : ToolError: FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent ['/glyph/width?name=g1']
 49k a bool width is no number  : ToolError: The width of glyph 'g1' could not be read: the listener gave no width. This is not a width of 0. | sent ['/glyph/width?name=g1']
 49l docstring                   : []
-49m version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+49m version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 50. server 0.82: rename_kerning_group and remove_kerning_group (faked listener replies) ====
 --- rename
@@ -1922,7 +1956,7 @@
 -- the request ID goes with writes only
 51u (path, ID sent)             -> [('/glyph/create', True), ('/changes', False)] | none pending after: True
 51v descriptions                -> finish_changes: [] | fontlab_status: []
-51w versions                    -> 0.332 0.182 | change log needs (0, 204)
+51w versions                    -> 0.339 0.187 | change log needs (0, 204)
 51x _do_request notes the run   -> ['run51x']
 -- v0.217 / v0.96: rows of fonts with the same name (AG2 1931)
 51y listener: total fields      -> ['changed', 'first', 'font', 'font_key', 'last', 'unknown'] | current_font_key present: True
@@ -1973,7 +2007,7 @@
 52za a point without y       -> ToolError: contour 0 point 0 needs x and y. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zb an open contour, smooth end -> ToolError: contour 0 (open) point 0: an end point cannot be smooth, because it has only one neighbour. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zc docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], shape: int | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
-52zd versions                   -> 0.182 | needs listener (0, 207)
+52zd versions                   -> 0.187 | needs listener (0, 207)
 
 ==== 53. server 0.90: the shared refusal rule; the outline lag note ====
 53a tail                     -> Glyph 'g1': nothing was added: the glyph has 2 shapes
@@ -1991,7 +2025,7 @@
 53l only the vertical differs   -> unverified | top {'left': 100, 'right': -500, 'ink_width': 400} | computed {'bottom': 0, 'top': 200, 'fontlab_bottom': 0, 'fontlab_top': 300, 'source': "the nodes read here (exact curve extents); fontlab_bottom and fontlab_top are FontLab's ink box"} | note FontLab's own ink box for this glyph does not matc | instruction has lag: False
 53m margins unreadable          -> unverified | top {'left': None, 'right': None, 'ink_width': None} | computed None | note  | instruction has lag: False
 53n docs                        -> missing phrases: [] | add_contours reply names new_contour_sizes: True
-53o versions                    -> 0.182
+53o versions                    -> 0.187
 
 ==== 54. server 0.91: remove_contours (faked listener replies) ====
 54a the triangle, FontLab current -> {'removed': True, 'verified': True, 'nodes_match': True, 'contours_removed': [1], 'contours_now': 1, 'glyph_empty': False, 'left': 0, 'right': 100, 'advance_width': 500, 'ink_width': 400, 'fontlab_sidebearings_current': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2030,7 +2064,7 @@
 54zc start without y            -> ToolError: contours entry 0 start must be an object {"x": number, "y": number}. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 54zd docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[dict[str, typing.Any]], master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
 54ze add_contours no longer says no tool removes a contour: True | its texts: [True, True]
-54zf versions                   -> 0.182 | needs listener (0, 210)
+54zf versions                   -> 0.187 | needs listener (0, 210)
 54zg v0.93 a component beside a shape explained in: []
 
 ==== 55. server 0.94: several shapes (faked listener replies) ====
@@ -2054,7 +2088,7 @@
 55q2 a scaled component, in step   -> None | note: False
 55r a plain shape at an offset     -> None | note: False
 55s docs -> move: [] | add: [] | remove: [] | outline: True
-55t versions -> server 0.182 | several shapes need listener (0, 215)
+55t versions -> server 0.187 | several shapes need listener (0, 215)
 
 ==== 56. server 0.95: shape in every add_contours reply; a component's contour (faked listener replies) ====
 56a one plain shape, listener 0.216 sends shape 0 -> {'added': True, 'verified': True, 'new_contour_indices': [1], 'contours_now': 2, 'left': 0, 'right': 100, 'ink_width': 400, 'shape': 0} | posts 1 | shape sent: [(False, None)]
@@ -2110,7 +2144,7 @@
 57s xt6_a's parts (scale x, y, rotation, slant) -> (1.3, 1.4, 15.0, 5.0)
 57t notes                       -> [{'shape': 0, 'kind': 'scale, rotation or slant', 'transform': 'd0'}, {'shape': 3, 'kind': 'offset', 'transform': 'd3'}, {'shape': 4, 'kind': 'offset', 'transform': 'd4'}] | /font/current reads: 1 | instruction kept and added: True
 57u nothing small               -> False READ | no UPM read: 0
-57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.182
+57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.187
 
 ==== 58. server 0.99: the findings of XT5 ====
 58a three glyphs, one request  -> {'preview': False, 'expanded': True, 'stopped_at': None, 'largest_rounding_shift': 0.446, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2209,7 +2243,7 @@
 61c linux  : note: ''
 61d linux  : unanswered reply: X was NOT removed (not_answered_in_time): nobody answered in FontLab within 45 seconds, so the question closed by itself. Nothing was changed. Tell the person that the question closed unanswered and ask in the chat whether they want to try again; if they do, tell them FontLab will give them 45 seconds to click Yes. Do not try again on your own.
 61e apart from the note and the save shortcut, macOS and Windows descriptions are the same: True
-61z version / MIN_LISTENER_VERSION: 0.182 (0, 82)
+61z version / MIN_LISTENER_VERSION: 0.187 (0, 82)
 
 ==== 62. v0.104 (listener 0.232): the Power Brush risk notice in three descriptions; no per-reply warning (v0.103's removed) ====
 62a descriptions with the notice (none since v0.107): [] | placeholder left: 0 | the 0.103 warning left: 0 | per-reply warning gone: True
@@ -2220,7 +2254,7 @@
 62e an older listener (no reason)          -> (0, 1, 1, False, None, None)
 62f another reason      -> (0, 1, 1, False, 'other', None)
 62g not skipped         -> (0, 0, 1, False, 'power_brush_protection', None)
-62z version: 0.182
+62z version: 0.187
 
 ==== 63. v0.105 (listener 0.233): the master parameter of ten tools (design d, second build) ====
 63a the ten and the nine tools take master (default None): True | the note in all: True | placeholder left anywhere: 0
@@ -2312,7 +2346,7 @@
 64g over 250 groups, named Regular : Master Regular has 300 kerning groups, more than the 250-group thresho
 64g over 250 groups, named None : The current master has 300 kerning groups, more than the 250-group thr
 64h described: [(True, False, ['master', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['master', 'ctx'])] | set_kerning's class side: True
-63z versions: 0.182 (0, 239) | routes the same as the listener's: True
+63z versions: 0.187 (0, 239) | routes the same as the listener's: True
 
 ==== 64. v0.106: one tool call at a time (the MCP library runs each call in a thread of its own) ====
 64a requests in order: [('A', 'GET', '/version', None), ('A', 'POST', '/glyph/width', 'Regular'), ('B', 'POST', '/glyph/width', None)]
@@ -2325,13 +2359,13 @@
 64b lock held elsewhere, with a master -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b lock held elsewhere, a read -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b the refusal says nothing changed (so no second sentence is added): True
-64d every tool goes through _with_font or _with_font_master: 57 False | the lock is re-entrant: RLock
-64z versions: 0.182 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
+64d every tool goes through _with_font or _with_font_master: 59 False | the lock is re-entrant: RLock
+64z versions: 0.187 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
 
 ==== 65. v0.107: no Power Brush notice in any tool description; the root README tells the person alone ====
-65a tools: 57 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
+65a tools: 59 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
 65b the refusal texts that name Power Brush shapes kept: ['add_component', 'add_contours', 'compare_masters', 'convert_segments', 'copy_outline', 'edit_glyphs', 'expand_transformation', 'insert_nodes', 'remove_component', 'remove_contours', 'remove_nodes', 'replace_contours', 'reverse_contours', 'set_glyph_sidebearings', 'set_smooth', 'set_start_point', 'transform_glyph']
-65z version: 0.182
+65z version: 0.187
 
 ==== 66. v0.108: a layer that is not the glyph's active one is checked against its own ink box and advance width ====
 66a no layer_metrics (control: the active layer's margins) -> unverified | left right adv ink [100, 239, 639, 300] | margins_source False | lag True 174.466
@@ -2351,7 +2385,7 @@
 66g master named Bold get | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66g master named Bold set | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66h both kerning replies go through the helper: 5
-66z version: 0.182
+66z version: 0.187
 
 ==== 67. v0.113 (listener 0.244): set_listener_starts_with_fontlab and the status fields (faked listener replies) ====
 67a turned on   -> {'listener_starts_with_fontlab': 'on', 'changed': True, 'state_before': 'off', 'path': 'C:/x/startupScript.py', 'backup': 'C:/x/startupScript.py.glyphbridge-backup', 'listener_started_by': 'scripting_panel'}
@@ -2374,8 +2408,8 @@
 67q 0.243         -> {'listener_started_by': 'unknown (needs listener v0.244 or newer)', 'listener_output_route': 'unknown (needs listener v0.244 or newer)', 'listener_starts_with_fontlab': 'unknown (needs listener v0.244 or newer)'}
 67r version unknown -> {'listener_started_by': "unknown (the listener's version could not be read)", 'listener_output_route': "unknown (the listener's version could not be read)", 'listener_starts_with_fontlab': "unknown (the listener's version could not be read)"}
 67s description: placeholder left: False | names the menu entry: True | asks before: True | needs 0.244: True | no finish_changes: True | fontlab_status describes the fields: True
-67t tools: 57 | the new one registered: True
-67z version: 0.182
+67t tools: 59 | the new one registered: True
+67z version: 0.187
 
 ==== 68. server 0.123: create_kerning_group and change_kerning_group_members (faked listener replies) ====
 --- create
@@ -2423,9 +2457,9 @@
 68v3 nothing emptied             : False False
 68v4 texts: no old claim         : False False | new: True
 68s listener refusal           : ToolError: The kerning group was NOT changed: this would leave 'kgcL' with no member; to remove the group, use remove_kerning_group; nothing was changed. | changes (0, 0) | sent [('/kerning/group/members', {'group': 'kgcL', 'remove': ['kgc1', 'kgc3']})]
-68t tools: 57 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
+68t tools: 59 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
 68u descriptions: no placeholder: True | never choose: True | needs 0.248: True | several masters, current one only: True | never saves: True
-68z version: 0.182
+68z version: 0.187
 
 ==== v0.127 reverse_contours, set_start_point ====
 69a reverse                   -> {'reordered': True, 'verified': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2440,7 +2474,7 @@
 69j refused by the listener    -> ToolError: Glyph 'a': nothing was reversed: why | posts 1 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 69k changed, not confirmed     -> {'reordered': False, 'verified': False, 'changed': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 69l descriptions             -> never save: True | needs 0.253: True | placeholder gone: True | several masters described: True
-69z version: 0.182
+69z version: 0.187
 
 ==== v0.129 insert_nodes, remove_nodes ====
 70a insert                     -> {'inserted': True, 'verified': True, 'inserted_nodes': [{'contour': 0, 'node': 4, 'x': 430, 'y': 160, 'smooth': True}], 'left': 0, 'right': 70, 'ink_width': 430, 'fontlab_sidebearings_current': True, 'undo_note': "To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly). FontLab's Edit > Undo is not expected to offer it: it was greyed out after a removal in testing.", 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2577,7 +2611,7 @@
 73h not confirmed, order       -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73i not confirmed, replace     -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73j descriptions             -> several shapes: True | old refusal gone: True | components only refused: True | lengths True
-70z version: 0.182
+70z version: 0.187
 
 74 names from Font Info; fonts told apart by id
 74a unsaved, no switch note needed    -> {'font': 'Unnamed Regular', 'fonts_open': 2, 'font_note': '2 fonts are open in FontLab; this call used Unnamed Regular, the font whose window is in front. Name it when you report.'}
@@ -3633,7 +3667,7 @@
 95c an older listener -> {'component_note': 'If other glyphs use this glyph as a component, they may not follow this change (seen live): get_glyph_outline on such a glyph says source_in_step. A real edit of this glyph in FontLab has brought them back in step.'}
 95d one not kept -> refused: Sidebearings of glyph 'E' were changed, but the glyph itself was set, but these composites that use it could not be kept as they were: 'Eacute'. Now: left 110, right 100, advance width 510. The font HAS been modified by this, so it counts as a change: when your task package is finished, call finish_changes once so the person is reminded to save.
 95e refused -> refused: Sidebearings of glyph 'E' were NOT changed: 'Esc' uses this glyph as a component that is scaled: nothing was changed
-94p description under 4096: True 3058 | placeholders left: [] | sidebearings' under 4096: True 4013
+94p description under 4096: True 3875 | placeholders left: [] | sidebearings' under 4096: True 4051
 
 ==== v0.179 edit_anchors ====
 96a done -> {'preview': False, 'edited': True, 'rows': [{'glyph': 'E', 'state': 'edited', 'changes': [{'anchor': 'top', 'did': 'moved', 'from': [250, 700], 'to': [260, 710]}]}], 'verified': True, 'edited_count': 1, 'undo_note': "To take it back, call edit_anchors: set a moved or removed anchor to its 'from', remove an added one, rename a renamed one back.", 'display_note': 'If the glyph is open in FontLab, its anchors may still be drawn at their old places for a while; the ANCHORS & PINS panel shows the real ones.', 'font_modified': True, 'agent_instruction': "The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font': 'Unnamed Regular', 'fonts_open': 1, 'master': 'Regular', 'master_count': 1} | sent [{'edits': [{'glyph': 'E', 'anchor': 'top', 'x': {'at': 260, 'plus': 0}, 'y': {'at': 710, 'plus': 0}}], 'preview': False}] | counted 1 0
@@ -3741,3 +3775,265 @@
 99e3 the next call has none -> {'edited': True} | sent [{'names': ['E', 'Aauto'], 'transform': [{'move': {'x': 0, 'y': 20}}], 'preview': False}] | counted 1 0
 99f width, refused -> Width of glyph 'E' was NOT changed: its advance width is linked (=E): nothing was changed | counted 105
 99g descriptions: {'set_glyph_sidebearings': (True, True), 'set_glyph_width': (True, True), 'edit_glyphs': (True, True)}
+
+==== v0.183 edit_glyphs keeps the spacing by kerning ====
+100a preview -> {'possible': True, 'edited': False, 'keep_spacing': 'kerned', 'entries': 2, 'new_entries': 1, 'changed_entries': 1, 'kerning': [['@kl', '@kr', -80, -90], ['A', 'O', None, -30]], 'kerning_columns': ['left', 'right', 'before (null: no entry)', 'after'], 'pairs_kept': 5, 'pairs_that_move': 7, 'agent_instruction': 'Nothing was changed yet. Tell the person what would change, others_that_change and composites included. Say how many kerning entries change and how many are new, and which pairs move. Suggest saving the font first (File menu or Ctrl+S): Edit > Undo does not take this back. If this is what they asked for, call edit_glyphs again with the same arguments and preview=false.'} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': True, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 0 0
+100b done -> {'edited': True, 'keep_spacing': 'kerned', 'entries': 2, 'new_entries': 1, 'changed_entries': 1, 'kerning': [['@kl', '@kr', -80, -90], ['A', 'O', None, -30]], 'kerning_columns': ['left', 'right', 'before (null: no entry)', 'after'], 'pairs_kept': 5, 'pairs_that_move': 7, 'entries_written': 2, 'spacing_kept': True, 'agent_instruction': "Pairs without kerning have moved with the sidebearings, as asked: some may touch now. Offer the person a collision scan (scan_kerning_collisions). The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'undo_note': "To take it back, call edit_glyphs with the opposite change, or with the old values in the rows. The opposite change with the same keep_spacing brings the spacing back, but is refused when a pair would need its own 0 over its group's kerning again (zeros_that_change); entries of their own that pairs of a group got stay in the table."} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 1 0
+100c all, split, the yes -> {'edited': True, 'keep_spacing': 'all', 'entries': 2, 'new_entries': 1, 'changed_entries': 1, 'kerning': [['@kl', '@kr', -80, -90], ['A', 'O', None, -30]], 'kerning_columns': ['left', 'right', 'before (null: no entry)', 'after'], 'pairs_kept': 5, 'pairs_that_move': 7, 'entries_written': 2, 'spacing_kept': True, 'agent_instruction': "The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'undo_note': "To take it back, call edit_glyphs with the opposite change, or with the old values in the rows. The opposite change with the same keep_spacing brings the spacing back, but is refused when a pair would need its own 0 over its group's kerning again (zeros_that_change); entries of their own that pairs of a group got stay in the table."} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'all', 'split_groups': True, 'confirmed': True}] | counted 1 0
+100d what follows, split groups -> {'glyphs_that_follow': {'L': [0, 10]}, 'glyphs_that_follow_note': 'Linked or automatic glyphs that move with the listed ones: [left, right] change. Their pairs are included.', 'groups_split': [{'group': 'kr', 'side': 'right', 'changed': ['V'], 'others': ['W']}], 'groups_split_note': "These groups change only in part: later changes to the group's kerning no longer reach pairs that got an entry of their own. Tell the person."}  | counted 0 0
+100e kern feature, automatic -> {'kern_feature_note': "The font also has a 'kern' feature in its feature code, which these changes do not touch. FontLab made that code itself; it is old after this change until the features are compiled again (FEATURES panel). Which of the two FontLab exports is not known. Tell the person."}  | counted 0 0
+100e kern feature, own code -> {'kern_feature_note': "The font also has a 'kern' feature in its feature code, which these changes do not touch. It is not marked as made by FontLab, so it stays as it is, with the old values. Which of the two FontLab exports is not known. Tell the person."}  | counted 0 0
+100e kern feature, unknown -> {'kern_feature_note': "The font also has a 'kern' feature in its feature code, which these changes do not touch. Whether FontLab keeps it up to date could not be read. Which of the two FontLab exports is not known. Tell the person."}  | counted 0 0
+100f 250 entries -> {'entries': 250, 'agent_instruction': 'Nothing was changed yet. Tell the person what would change, others_that_change and composites included. Say how many kerning entries change and how many are new, and which pairs move. Suggest saving the font first (File menu or Ctrl+S): Edit > Undo does not take this back. If this is what they asked for, call edit_glyphs again with the same arguments and preview=false.'}  | counted 0 0
+100f2 251 ask -> {'entries': 251, 'agent_instruction': 'Nothing was changed yet. Tell the person what would change, others_that_change and composites included. Say how many kerning entries change and how many are new, and which pairs move. Suggest saving the font first (File menu or Ctrl+S): Edit > Undo does not take this back. Ask, and only after their yes call edit_glyphs again with the same arguments, preview=false and confirmed_by_person=true.'}  | counted 0 0
+100f3 60 are listed -> {'entries': 61, 'kerning': [['A', 'O', None, 0], ['A', 'O', None, 1], ['A', 'O', None, 2], ['A', 'O', None, 3], ['A', 'O', None, 4], ['A', 'O', None, 5], ['A', 'O', None, 6], ['A', 'O', None, 7], ['A', 'O', None, 8], ['A', 'O', None, 9], ['A', 'O', None, 10], ['A', 'O', None, 11], ['A', 'O', None, 12], ['A', 'O', None, 13], ['A', 'O', None, 14], ['A', 'O', None, 15], ['A', 'O', None, 16], ['A', 'O', None, 17], ['A', 'O', None, 18], ['A', 'O', None, 19], ['A', 'O', None, 20], ['A', 'O', None, 21], ['A', 'O', None, 22], ['A', 'O', None, 23], ['A', 'O', None, 24], ['A', 'O', None, 25], ['A', 'O', None, 26], ['A', 'O', None, 27], ['A', 'O', None, 28], ['A', 'O', None, 29], ['A', 'O', None, 30], ['A', 'O', None, 31], ['A', 'O', None, 32], ['A', 'O', None, 33], ['A', 'O', None, 34], ['A', 'O', None, 35], ['A', 'O', None, 36], ['A', 'O', None, 37], ['A', 'O', None, 38], ['A', 'O', None, 39], ['A', 'O', None, 40], ['A', 'O', None, 41], ['A', 'O', None, 42], ['A', 'O', None, 43], ['A', 'O', None, 44], ['A', 'O', None, 45], ['A', 'O', None, 46], ['A', 'O', None, 47], ['A', 'O', None, 48], ['A', 'O', None, 49], ['A', 'O', None, 50], ['A', 'O', None, 51], ['A', 'O', None, 52], ['A', 'O', None, 53], ['A', 'O', None, 54], ['A', 'O', None, 55], ['A', 'O', None, 56], ['A', 'O', None, 57], ['A', 'O', None, 58], ['A', 'O', None, 59]]}  | counted 0 0
+100g a group left in part -> refused: edit_glyphs: would be split: nothing was changed. Glyphs of a kerning group usually change together: ask the person whether to add the ones left out to the list (a glyph built from a changed one keeps its look otherwise), or to give the changed ones kerning of their own (split_groups=true) | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': True, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 0 0
+100g2 the same, written -> refused: edit_glyphs: would be split. Glyphs of a kerning group usually change together: ask the person whether to add the ones left out to the list (a glyph built from a changed one keeps its look otherwise), or to give the changed ones kerning of their own (split_groups=true) | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 0 0
+100g3 another refusal -> refused: edit_glyphs: two masters | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': True, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 0 0
+100h no preview yet -> refused: edit_glyphs: no preview was made of this call: nothing was changed. With keep_spacing a preview comes first: call with preview=true, tell the person, then repeat the same call with preview=false | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 0 0
+100h2 more than 250 -> refused: edit_glyphs: 251 kerning entries would be written. Ask the person, and only after their yes repeat the call with confirmed_by_person=true | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 0 0
+100i the kerning is not finished -> {'edited': False, 'verified': False, 'reason': 'the sidebearings were changed, but not all of the kerning: why', 'entries_written': 1, 'spacing_kept': False, 'left_to_write': [['A', 'O', -30]], 'left_to_write_note': 'The sidebearings of some glyphs changed but their kerning did not follow yet. left_to_write is what set_kerning has to write so that the kerned pairs are spaced as before, worked out from where the glyphs are now: tell the person, and write it only after their yes.', 'agent_instruction': "Not finished: the sidebearings in rows were changed, the kerning was not, or not all of it (left_to_write). Nothing was put back. Tell the person and ask before going on. Do not repeat this call: it would move the glyphs again. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 1 0
+100i2 what is left is not known -> {'left_to_write_note': 'What the kerning would have to be could not be worked out: the person should look at the glyphs in rows.', 'agent_instruction': "The call stopped: rows say which glyphs were changed; not_reached were not. Nothing was put back. Tell the person, read stopped_at with get_glyph_outline, and ask before going on. A new call must leave out the glyphs already changed. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'stopped_at': 'E'} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 1 0
+100i3 nothing is left -> {'left_to_write_note': 'No kerning entry is left to write: tell the person the reason.'} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False, 'keep_spacing': 'kerned', 'split_groups': False, 'confirmed': False}] | counted 1 0
+100j an older listener -> refused: edit_glyphs with keep_spacing needs listener v0.333 or newer; the running listener is v0.332. Copy the current listener file into FontLab's Scripts folder and restart it. Nothing was changed. | sent [] | counted 0 0
+100j2 it is enough without it -> {'edited': True} | sent [{'names': ['E', 'Aauto'], 'sidebearings': {'left': 10, 'right': None, 'add': True}, 'preview': False}] | counted 1 0
+100k another word -> refused: keep_spacing must be "kerned" or "all" (or left out). Nothing was changed. | sent [] | counted 0 0
+100k2 with a width -> refused: keep_spacing goes with sidebearings only. Nothing was changed. | sent [] | counted 0 0
+100k3 with steps -> refused: keep_spacing goes with sidebearings only. Nothing was changed. | sent [] | counted 0 0
+100k4 split alone -> refused: split_groups goes with keep_spacing only. Nothing was changed. | sent [] | counted 0 0
+100k5 split 1 -> refused: split_groups must be true or false (or left out). Nothing was changed. | sent [] | counted 0 0
+100m entries that go -> {'entries_that_go': [['H', 'O']], 'entries_that_go_note': 'Their kerning becomes 0, and FontLab drops a 0 set by a script: these pairs keep their spacing now but count as unkerned from then on, so a later change with keep_spacing "kerned" moves them. Tell the person.'}  | counted 0 0
+101a set_kerning 0: the entry goes -> [{'left': 'H', 'right': 'O', 'requested': 0, 'before': {'value': -10, 'kerned': True, 'source': 'glyph : glyph'}, 'after': {'value': 0, 'kerned': False, 'source': 'none'}, 'status': 'set', 'changed': True, 'entry_dropped': True}]
+101b the flag is missing -> refused: Kerning was set for 0 of 1 pairs (set: none). It stopped at H:O: the listener did not confirm this pair by re-reading it; the entry now holds 0. The values that were set are listed by get_kerning. The font HAS been modified by this, so it counts as a change: when your task package is finished, call 
+101c the flag beside another value -> refused: Kerning was set for 0 of 1 pairs (set: none). It stopped at H:O: the listener did not confirm this pair by re-reading it; the entry now holds 0. The values that were set are listed by get_kerning. The font HAS been modified by this, so it counts as a change: when your task package is finished, call 
+101d another value applies -> refused: Kerning was set for 0 of 1 pairs (set: none). It stopped at H:O: the listener did not confirm this pair by re-reading it; the entry now holds -80. The values that were set are listed by get_kerning. The font HAS been modified by this, so it counts as a change: when your task package is finished, cal
+101e refused -> refused: Kerning was NOT set for all pairs (set: none). It stopped at H:O: FontLab drops a kerning of 0 set by a script. Nothing was changed.
+101f a class entry goes -> [{'left': '@l', 'right': 'O', 'requested': 0, 'kind': 'class : glyph', 'classes': {'l': {'side': 'left', 'member_count': 2}}, 'sample': {'left': 'H', 'right': 'O'}, 'entry_before': -10, 'before': {'value': -10, 'kerned': True, 'source': 'glyph : glyph'}, 'after': {'value': 0, 'kerned': False, 'source': 'none'}, 'sample_verdict': 'applied', 'status': 'set', 'changed': True, 'entry_dropped': True}]
+101g its sample does not read 0 -> refused: Kerning was set for 0 of 1 pairs (set: none). It stopped at @l:O: the listener did not confirm this pair by re-reading it; its sample pair H:O now kerns at -3. The values that were set are listed by get_kerning. The font HAS been modified by this, so it counts as a change: when your task package is 
+101h descriptions: [(False, False, False), (False, False, True)] 4627 False
+
+==== v0.184 a kerning of 0 typed in FontLab ====
+102a a typed 0 changes -> {'zeros_that_change': [['B', 'V']], 'zeros_that_change_note': "These pairs hold a kerning of 0 of their own, which this change replaces. No tool can put that 0 back, since FontLab drops a 0 set by a script; the person can type it in FontLab's KERNING panel. Tell the person."}  | counted 0 0
+102b the same, written -> {'zeros_that_change': [['B', 'V']], 'zeros_that_change_note': "These pairs hold a kerning of 0 of their own, which this change replaces. No tool can put that 0 back, since FontLab drops a 0 set by a script; the person can type it in FontLab's KERNING panel. Tell the person.", 'undo_note': "To take it back, call edit_glyphs with the opposite change, or with the old values in the rows. The opposite change with the same keep_spacing brings the spacing back, but is refused when a pair would need its own 0 over its group's kerning again (zeros_that_change); entries of their own that pairs of a group got stay in the table."}  | counted 1 0
+102c no 0 before, or 0 after too -> {'entries_that_go': [['H', 'O']]}  | counted 0 0
+102d 60 are listed -> {'zeros_that_change': [['A', 'g0'], ['A', 'g1'], ['A', 'g2'], ['A', 'g3'], ['A', 'g4'], ['A', 'g5'], ['A', 'g6'], ['A', 'g7'], ['A', 'g8'], ['A', 'g9'], ['A', 'g10'], ['A', 'g11'], ['A', 'g12'], ['A', 'g13'], ['A', 'g14'], ['A', 'g15'], ['A', 'g16'], ['A', 'g17'], ['A', 'g18'], ['A', 'g19'], ['A', 'g20'], ['A', 'g21'], ['A', 'g22'], ['A', 'g23'], ['A', 'g24'], ['A', 'g25'], ['A', 'g26'], ['A', 'g27'], ['A', 'g28'], ['A', 'g29'], ['A', 'g30'], ['A', 'g31'], ['A', 'g32'], ['A', 'g33'], ['A', 'g34'], ['A', 'g35'], ['A', 'g36'], ['A', 'g37'], ['A', 'g38'], ['A', 'g39'], ['A', 'g40'], ['A', 'g41'], ['A', 'g42'], ['A', 'g43'], ['A', 'g44'], ['A', 'g45'], ['A', 'g46'], ['A', 'g47'], ['A', 'g48'], ['A', 'g49'], ['A', 'g50'], ['A', 'g51'], ['A', 'g52'], ['A', 'g53'], ['A', 'g54'], ['A', 'g55'], ['A', 'g56'], ['A', 'g57'], ['A', 'g58'], ['A', 'g59']]}  | counted 0 0
+102e old claim left: [0, 0]
+102f KERNING panel named: True True | get_kerning keeps its sentence: True
+
+==== v0.185 preview_edit ====
+103a a node moved -> {'name': 'E', 'tool': 'move_nodes', 'preview': True, 'edited': False, 'now': {'contours': 1, 'nodes': 4, 'advance_width': 500}, 'after_the_edit': {'contours': 1, 'nodes': 4, 'advance_width': 500}, 'picture': {'width_px': 1455, 'height_px': 900, 'format': 'PNG', 'pixels_per_unit': 2.773}, 'font': 'Unnamed Regular', 'fonts_open': 1, 'master': 'Regular', 'master_count': 1} | asked ['/glyph/preview'] | counted True | left on False
+     instruction: NOTHING was changed: this is the outline the edit is planned to give, worked out by Glyphbridge and drawn by it, not by FontLab. Say so, show the person the picture, say what changes, and ask. After their yes call move_nodes with the same arguments. If the glyph was changed in the meantime, preview again. FontLab rounds to whole
+     legend: ['grey shape', 'dark line', 'red', 'blue square', 'green disc', 'orange ring', 'number', 'light blue lines'] | PNG: b'\x89PNG'
+103b the bodies sent:
+     move_nodes [('/glyph/preview', '/glyph/move', ['moves', 'name'], 'E')]
+     remove_nodes [('/glyph/preview', '/glyph/nodes/remove', ['name', 'nodes'], 'E')]
+     convert_segments [('/glyph/preview', '/glyph/nodes/convert', ['name', 'nodes'], 'E')]
+     add_contours [('/glyph/preview', '/glyph/contours/add', ['contours', 'expected_contours', 'name', 'shape'], 'E')]
+     replace_contours [('/glyph/preview', '/glyph/contours/replace', ['contours', 'expected_contours', 'name'], 'E')]
+     remove_contours [('/glyph/preview', '/glyph/contours/remove', ['contours', 'dialog_seconds', 'expected_contours', 'name'], 'E')]
+     transform_glyph [('/glyph/preview', '/glyph/transform', ['about', 'name', 'repeat', 'steps'], 'E')]
+     transform_glyph [('/glyph/preview', '/glyph/transform', ['contours', 'expected_contours', 'name', 'steps'], 'E')]
+103c each real edit still writes to its own route: [False] True
+103d refused by the edit -> refused: Glyph 'E': move_nodes would be refused: the glyph has two shapes. This was only a preview: nothing was changed. | asked ['/glyph/preview'] | left on False
+103d1 the listener's own full stop and phrase -> refused: Glyph 'E': move_nodes would be refused: the request does not match the glyph as it is now: move 0: not there. Read the glyph again with get_glyph_outline. This was only a preview: nothing was changed. | asked ['/glyph/preview'] | left on False
+103d2 a transformed shape: the offer -> refused: Glyph 'E': move_nodes would be refused: the shape has an element transform. This was only a preview: nothing was changed. The tool expand_transformation can make the transform permanent, after which this edit can be made: call it with preview=true for this glyph, then offer it to the person in the chat, stating the three facts t | asked ['/glyph/preview'] | left on False
+103d3 the same transform again -> refused: Glyph 'E': transform_glyph would be refused: this exact transformation was the last one made; to preview the same again on purpose, add repeat=true. This was only a preview: nothing was changed. | asked ['/glyph/preview'] | left on False
+103e no font -> refused: FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | asked ['/glyph/preview'] | left on False
+103e2 no such glyph -> refused: No glyph named 'E' was found. | asked ['/glyph/preview'] | left on False
+103e3 an older listener -> refused: preview_edit needs listener v0.336 or newer; the running listener is v0.335. Copy the current listener file into FontLab's Scripts folder and restart it. Nothing was changed. | asked [] | left on False
+103f set_smooth {} {} -> refused: preview_edit does not show set_smooth: FontLab turns the control points beside the node itself, so the result is not known before the edit. It shows move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours, transform_glyph. Nothing was changed. | asked [] | left on False
+103f insert_nodes {} {} -> refused: preview_edit does not show insert_nodes: it leaves the shape as it is, so there is nothing to compare. It shows move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours, transform_glyph. Nothing was changed. | asked [] | left on False
+103f edit_glyphs {} {} -> refused: preview_edit does not show edit_glyphs: it has a preview of its own, in numbers (preview=true). It shows move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours, transform_glyph. Nothing was changed. | asked [] | left on False
+103f delete_glyph {} {} -> refused: tool must be the name of one of these edit tools: move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours, transform_glyph. Nothing was changed. | asked [] | left on False
+103f None {} {} -> refused: tool must be the name of one of these edit tools: move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours, transform_glyph. Nothing was changed. | asked [] | left on False
+103f ['move_nodes'] {} {} -> refused: tool must be the name of one of these edit tools: move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours, transform_glyph. Nothing was changed. | asked [] | left on False
+103f move_nodes None {} -> refused: arguments must be an object with the arguments of move_nodes: name, moves. Nothing was changed. | asked [] | left on False
+103f move_nodes {'name': 'E'} {} -> refused: arguments must be those of move_nodes; missing: moves. Nothing was changed. | asked [] | left on False
+103f move_nodes {'name': 'E', 'moves': [{'contour': 0, 'node {} -> refused: arguments must be those of move_nodes; not known there: nodes, x. Nothing was changed. | asked [] | left on False
+103f transform_glyph {'name': 'E', 'steps': [{'slant': 8}], 'all_ {} -> refused: A preview shows one master at a time: leave all_masters out and name a master in arguments (master) for a picture of it. Nothing was changed. | asked [] | left on False
+103f move_nodes {'name': 'E', 'moves': [{'contour': 0, 'node {'height': 299} -> refused: height must be a whole number of pixels from 300 to 1400 (or left out). Nothing was changed. | asked [] | left on False
+103f move_nodes {'name': 'E', 'moves': [{'contour': 0, 'node {'height': 900.0} -> refused: height must be a whole number of pixels from 300 to 1400 (or left out). Nothing was changed. | asked [] | left on False
+103f move_nodes {'name': 'E', 'moves': [{'contour': 0, 'node {'nodes': 1} -> refused: nodes must be true or false. Nothing was changed. | asked [] | left on False
+103f move_nodes {'name': '', 'moves': [{'contour': 0, 'node' {} -> refused: Glyph name must not be empty. | asked [] | left on False
+103f move_nodes {'name': 'E', 'moves': []} {} -> refused: moves must be a list of 1 to 200 moves. | asked [] | left on False
+103f transform_glyph {'name': 'E', 'steps': [{'slant': 80}]} {} -> refused: step 0: slant must be a number of degrees from -60 to 60. Nothing was changed. | asked [] | left on False
+103g all_masters false, empty ones left out -> {'tool': 'transform_glyph'} | asked ['/glyph/preview'] | counted True | left on False
+103h a named master -> {'tool': 'move_nodes'} | asked ['/glyph/preview'] | counted True | left on False
+     header sent: [('POST', '/glyph/preview', 'Bold')]
+103i another width -> {'now': {'contours': 1, 'nodes': 4, 'advance_width': 500}, 'after_the_edit': {'contours': 1, 'nodes': 4, 'advance_width': 450}} | asked ['/glyph/preview'] | counted True | left on False
+103j a line made a curve: the same shape -> {'now': {'contours': 1, 'nodes': 4, 'advance_width': 500}, 'after_the_edit': {'contours': 1, 'nodes': 6, 'advance_width': 500}, 'shape_note': 'The shape stays as it is: only its points change, so nothing is drawn in red.'} | asked ['/glyph/preview'] | counted True | left on False
+103j2 a contour added: no such note -> {'now': {'contours': 1, 'nodes': 4, 'advance_width': 500}, 'after_the_edit': {'contours': 2, 'nodes': 7, 'advance_width': 500}} | asked ['/glyph/preview'] | counted True | left on False
+103k the glyph would be empty -> {'now': {'contours': 1, 'nodes': 4, 'advance_width': 500}, 'after_the_edit': {'contours': 0, 'nodes': 0, 'advance_width': 500}, 'shape_note': 'The glyph would be empty: only its present outline is drawn, in red.'} | asked ['/glyph/preview'] | counted True | left on False
+103k2 remove_contours -> {} | asked ['/glyph/preview'] | counted True | left on False
+103k2 move_nodes -> {} | asked ['/glyph/preview'] | counted True | left on False
+     the question named: {'remove_contours': 1, 'move_nodes': 0}
+103l an open contour -> {'after_the_edit': {'contours': 1, 'nodes': 3, 'advance_width': 500}} | asked ['/glyph/preview'] | counted True | left on False
+103m more than 600 nodes -> {'after_the_edit': {'contours': 1, 'nodes': 601, 'advance_width': 500}, 'nodes_note': 'The glyph would have more than 600 nodes, so nodes, handles and numbers were left out of the picture.'} | asked ['/glyph/preview'] | counted True | left on False
+103m2 exactly 600 -> {} | asked ['/glyph/preview'] | counted True | left on False
+103n a reply that cannot be drawn -> refused: The preview cannot be drawn: contour 0 could not be read (points that could not be told apart). Nothing was changed. | asked ['/glyph/preview'] | left on False
+103n a reply that cannot be drawn -> refused: The preview cannot be drawn: contour 0 could not be read ('What'). Nothing was changed. | asked ['/glyph/preview'] | left on False
+103n a reply that cannot be drawn -> refused: The preview cannot be drawn: contour 0 could not be read ('NoneType' object is not iterable). Nothing was changed. | asked ['/glyph/preview'] | left on False
+103n a reply that cannot be drawn -> refused: The preview cannot be drawn: contour 0 could not be read ('nodes'). Nothing was changed. | asked ['/glyph/preview'] | left on False
+103o no answer: nothing is uncertain -> refused: The FontLab listener did not answer /glyph/preview within 5s. This was only a preview: nothing was changed. | asked [] | left on False
+103p pieces: True True False False ((0, 0), (5, 5), (0, 0))
+103q rounded -> {'coordinates_rounded': [{'move': 0, 'field': 'to.x', 'requested': 450.4, 'used': 450}]} | asked ['/glyph/preview'] | counted True | left on False
+103r the description under 4096: True | tools it names exist: True | all told in it: []
+
+==== v0.186 build_accented_letters ====
+104a a font of Western letters -> {'preview': True, 'built': False, 'ready': 7, 'drafts': 18, 'also_made': [{'glyph': 'commaaccent', 'from': 'comma', 'scaled_to': [0.87, 0.65], 'unicode': '0326', 'needed_for': 'ĢĶķĻļŗŖȘș'}, {'glyph': 'commaaccent.salt', 'from': 'quoteleft', 'scaled_to': [0.88, 0.74], 'unicode': None, 'needed_for': 'ģ'}, {'glyph': 'caron.salt', 'from': 'quoteright', 'scaled_to': [0.87, 0.78], 'unicode': None, 'needed_for': 'ďľĽť'}], 'draw_with_the_person': [{'character': 'Ł', 'unicode': '0141', 'name': 'Lslash', 'base': 'L', 'why': 'it needs a stroke through it'}, {'character': 'ł', 'unicode': '0142', 'name': 'lslash', 'base': 'l', 'why': 'it needs a stroke through it'}, {'character': 'Ŋ', 'unicode': '014A', 'name': 'Eng', 'base': None, 'why': 'Unicode gives it no parts, so it has to be drawn'}], 'one_mark_first': [{'name': 'breve', 'unicode': '02D8', 'letters': 'Ăĭ'}, {'name': 'caron', 'unicode': '02C7', 'letters': 'ČĎ'}, {'name': 'ogonek', 'unicode': '02DB', 'letters': 'Ąę'}, {'name': 'dotaccent', 'unicode': '02D9', 'letters': 'Ċ'}], 'already_in_the_font': {'é': 'eacute', 'ç': 'ccedilla'}, 'not_possible_now': {'Ź': 'the font has no Z', 'ħ': 'the font has no h', 'ĵ': 'the font has no j', 'Ő': 'the font has no O', 'ǖ': 'it carries more than one accent, which this tool does not build yet: add_component places the parts one by one', '5': 'it is not a letter'}} | counted 0
+      ready [1, 'Ć', '0106', 'Cacute', 'C + acute.case', [160, 0], 600, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
+      ready [2, 'ć', '0107', 'cacute', 'c + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+      ready [3, 'Ń', '0143', 'Nacute', 'N + acute.case', [160, 0], 600, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
+      ready [4, 'ń', '0144', 'nacute', 'n + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+      ready [5, 'ź', '017A', 'zacute', 'z + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+      ready [6, 'ı', '0131', 'dotlessi', 'contours of i', [0, 0], 200, 'i without its dot', None]
+      ready [7, 'Đ', '0110', 'Dcroat', 'Eth', [0, 0], 640, 'the same drawing as Ð', None]
+      draft [8, 'Ş', '015E', 'Scedilla', 'S + cedilla', [150, 0], 600, 'a general rule for this kind of letter', None]
+      draft [9, 'ş', '015F', 'scedilla', 's + cedilla', [100, 0], 500, 'a general rule for this kind of letter', None]
+      draft [10, 'Ţ', '0162', 'Tcedilla', 'T + cedilla', [150, 0], 600, 'a general rule for this kind of letter', None]
+      draft [11, 'ţ', '0163', 'tcedilla', 't + cedilla', [0, 0], 300, 'a general rule for this kind of letter', None]
+      draft [12, 'Ģ', '0122', 'Gcommaaccent', 'G + commaaccent', [213, -102], 600, 'a general rule for this kind of letter', None]
+      draft [13, 'ģ', '0123', 'gcommaaccent', 'g + commaaccent.salt', [162, 185], 500, 'a general rule for this kind of letter', None]
+      draft [14, 'Ķ', '0136', 'Kcommaaccent', 'K + commaaccent', [189, -102], 600, 'a general rule for this kind of letter', None]
+      draft [15, 'ķ', '0137', 'kcommaaccent', 'k + commaaccent', [144, -102], 500, 'a general rule for this kind of letter', None]
+      draft [16, 'Ļ', '013B', 'Lcommaaccent', 'L + commaaccent', [113, -102], 400, 'a general rule for this kind of letter', None]
+      draft [17, 'ļ', '013C', 'lcommaaccent', 'l + commaaccent', [-7, -102], 160, 'a general rule for this kind of letter', None]
+      draft [18, 'ŗ', '0157', 'rcommaaccent', 'r + commaaccent', [3, -102], 300, 'a general rule for this kind of letter', 'the rule is least often right for this letter']
+      draft [19, 'Ŗ', '0156', 'Rcommaaccent', 'R + commaaccent', [189, -102], 600, 'a general rule for this kind of letter', None]
+      draft [20, 'Ș', '0218', 'uni0218', 'S + commaaccent', [213, -102], 600, 'a general rule for this kind of letter', None]
+      draft [21, 'ș', '0219', 'uni0219', 's + commaaccent', [163, -102], 500, 'a general rule for this kind of letter', None]
+      draft [22, 'ď', '010F', 'dcaron', 'd + caron.salt', [448, 154], 540, 'a general rule for this kind of letter', None]
+      draft [23, 'ľ', '013E', 'lcaron', 'l + caron.salt', [108, 154], 200, 'a general rule for this kind of letter', None]
+      draft [24, 'Ľ', '013D', 'Lcaron', 'L + caron.salt', [413, 154], 400, 'a general rule for this kind of letter', 'the rule is least often right for this letter']
+      draft [25, 'ť', '0165', 'tcaron', 't + caron.salt', [272, 154], 300, 'a general rule for this kind of letter', 'the rule is least often right for this letter']
+     PNG b'\x89PNG' True 2 1
+104b a designer's anchors -> {'preview': True, 'built': False, 'ready': 4, 'drafts': 1} | counted 0
+      ready [1, 'Ć', '0106', 'Cacute', 'C + acute.case', [160, -55], 600, 'the anchors top and _top', None]
+      ready [2, 'ć', '0107', 'cacute', 'c + acute', [105, -55], 500, 'the anchors top and _top', None]
+      ready [3, 'Ą', '0104', 'Aogonek', 'A + ogonek', [370, 0], 600, 'the anchors ogonek and _ogonek', None]
+      ready [4, 'ń', '0144', 'nacute', 'n + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+      draft [5, 'ą', '0105', 'aogonek', 'a + ogonek', [250, 0], 500, 'a general rule for this kind of letter', None]
+104c the anchors FontLab made: only where the letter or the accent is new -> {'preview': True, 'built': False, 'ready': 3, 'drafts': 0} | counted 0
+      ready [1, 'ć', '0107', 'cacute', 'c + acute', [110, -50], 500, 'the anchors FontLab made from the finished font (t.uni0301)', None]
+      ready [2, 'ń', '0144', 'nacute', 'n + acute', [110, -50], 500, 'the anchors FontLab made from the finished font (t.uni0301)', None]
+      ready [3, 'ó', '00F3', 'oacute', 'o + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+104d no accented letter at all: FontLab's own way -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 3} | counted 0
+      draft [1, 'Ć', '0106', 'Cacute', 'C + acute.case', [150, 200], 600, "FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+      draft [2, 'ć', '0107', 'cacute', 'c + acute', [100, 0], 500, "FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+      draft [3, 'É', '00C9', 'Eacute', 'E + acute.case', [150, 200], 600, "FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+104d2 the heights unread -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1} | counted 0
+      draft [1, 'Ć', '0106', 'Cacute', 'C + acute.case', [150, 0], 600, "FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+104e accents drawn into the letters -> {'preview': True, 'built': False, 'ready': 2, 'drafts': 0, 'already_in_the_font': {'á': 'aacute'}} | counted 0
+      ready [1, 'ć', '0107', 'cacute', 'c + acute', [107, 5], 500, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
+      ready [2, 'ń', '0144', 'nacute', 'n + acute', [107, 5], 500, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
+     donors: [('Eacute', 'acute.case', (160.0, 0.0)), ('aacute', 'acute', (104.5, 10.0)), ('ccedilla', 'cedilla', (100.0, 0.0)), ('eacute', 'acute', (110.0, 0.0)), ('oacute', '(drawn 0301, 200 x 40)', (200.0, 600.0))]
+104f an accent built from another glyph -> {'preview': True, 'built': False, 'ready': 2, 'drafts': 0, 'not_possible_now': {'ẅ': 'the font has no w'}} | counted 0
+      ready [1, 'ă', '0103', 'abreve', 'a + brevecomb', [410, -10], 500, "the font's own accents, but this accent is not in use yet", None]
+      ready [2, 'ń', '0144', 'nacute', 'n + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+104f2 and from two dots -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ẅ', '1E85', 'wdieresis', 'w + dieresiscomb', [250, 0], 700, "the font's own accents, but neither this letter nor this accent is in use yet", "the place rests on the font's other letters and other accents only"]
+      parts: [('w', 0, 0)] [('dot', 250, 0), ('dot', 370, 0)]
+104f3 at a fraction of a unit: not used -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'one_mark_first': [{'name': 'breve', 'unicode': '02D8', 'letters': 'ă'}]} | counted 0
+104f4 the base is a brush -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ń': "its base 'n' cannot serve as a component: it holds a brush, a scaled or turned part, or could not be read"}} | counted 0
+104g i is built from its parts -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'one_mark_first': [{'name': 'breve', 'unicode': '02D8', 'letters': 'ĭ'}, {'name': 'tilde', 'unicode': '02DC', 'letters': 'ĩ'}], 'not_possible_now': {'ı': 'its i is built from idotless and dot: the part without the dot is this letter already'}} | counted 0
+104g2 the dot is not apart -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ı': 'the dot of its i is not a contour of its own', 'ĭ': 'it needs ı, which the font lacks: the dot of its i is not a contour of its own'}} | counted 0
+104g3 no i -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ı': 'the font has no i', 'ĭ': 'the font has no i'}} | counted 0
+104g4 i under a transform -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ı': 'its i holds a transform or points this tool cannot copy'}} | counted 0
+104g5 one i for two letters -> {'preview': True, 'built': False, 'ready': 2, 'drafts': 0, 'also_made': [{'glyph': 'dotlessi', 'from': 'i', 'scaled_to': None, 'unicode': '0131', 'needed_for': 'ĭĩ'}]} | counted 0
+      ready [1, 'ĭ', '012D', 'ibreve', 'dotlessi + breve', [-40, 0], 200, "the font's own accents, but neither this letter nor this accent is in use yet", "the place rests on the font's other letters and other accents only"]
+      ready [2, 'ĩ', '0129', 'itilde', 'dotlessi + tilde', [-40, 0], 200, "the font's own accents, but neither this letter nor this accent is in use yet", "the place rests on the font's other letters and other accents only"]
+104g6 asked for and needed -> {} | counted 0
+      ready [1, 'ı', '0131', 'dotlessi', 'contours of i', [0, 0], 200, 'i without its dot', None]
+      ready [2, 'ĩ', '0129', 'itilde', 'dotlessi + tilde', [-40, 0], 200, "the font's own accents, but neither this letter nor this accent is in use yet", "the place rests on the font's other letters and other accents only"]
+      ready [3, 'ĭ', '012D', 'ibreve', 'dotlessi + breve', [-40, 0], 200, "the font's own accents, but neither this letter nor this accent is in use yet", "the place rests on the font's other letters and other accents only"]
+104h no Eth to take -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'draw_with_the_person': [{'character': 'Đ', 'unicode': '0110', 'name': 'Dcroat', 'base': 'D', 'why': 'it needs a stroke through it'}, {'character': 'Ð', 'unicode': '00D0', 'name': 'Eth', 'base': 'D', 'why': 'it needs a stroke through it'}]} | counted 0
+104h2 the base is missing -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'Ł': 'the font has no L', 'Ś': 'the font has no S'}} | counted 0
+104i nothing to borrow -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0, 'one_mark_first': [{'name': 'caron.salt', 'unicode': None, 'letters': 'ďť'}, {'name': 'commaaccent.salt', 'unicode': None, 'letters': 'ģ'}, {'name': 'cedilla', 'unicode': '00B8', 'letters': 'Ş'}, {'name': 'commaaccent', 'unicode': '0326', 'letters': 'Ķ'}, {'name': 'ogonek', 'unicode': '02DB', 'letters': 'Ą'}, {'name': 'breve', 'unicode': '02D8', 'letters': 'ă'}]} | counted 0
+      ready [1, 'Đ', '0110', 'Dcroat', 'Eth', [0, 0], 640, 'the same drawing as Ð', None]
+104j empty, and there without its value -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'Ć': "its glyph 'Cacute' is there but has no outline (empty): delete it, then preview again", 'Ń': "the font has a glyph named 'Nacute' without a Unicode value: look at it; set_glyph_unicode gives it the value"}} | counted 0
+104j3 the name taken by another letter -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'Ń': "the font has a glyph named 'Nacute' that holds U+0218, not U+0143: look at it with the person; set_glyph_unicode would replace the first value"}} | counted 0
+104j2 a font of uniXXXX names -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 2} | counted 0
+      draft [1, 'Ń', '0143', 'uni0143', 'N + acute.case', [150, 200], 600, "FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+      draft [2, 'Ś', '015A', 'uni015A', 'S + acute.case', [150, 200], 600, "FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+104k an accent of the group is in use already -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 4} | counted 0
+      draft [1, 'Ķ', '0136', 'Kcommaaccent', 'K + commaaccentcomb', [396, -10], 600, 'a general rule for this kind of letter', None]
+      draft [2, 'ș', '0219', 'uni0219', 's + commaaccentcomb', [370, -10], 500, 'a general rule for this kind of letter', None]
+      draft [3, 'ď', '010F', 'dcaron', 'd + caron.alt', [470, 0], 570, 'a general rule for this kind of letter', None]
+      draft [4, 'ť', '0165', 'tcaron', 't + caron.alt', [294, 10], 300, 'a general rule for this kind of letter', 'the rule is least often right for this letter']
+104k2 the name of the new accent is taken -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'one_mark_first': [{'name': 'commaaccent', 'unicode': '0326', 'letters': 'Ķ'}]} | counted 0
+      -> {} | counted 0
+      draft [1, 'Ļ', '013B', 'Lcommaaccent', 'L + commaaccent', [20, -102], 400, 'a general rule for this kind of letter', None]
+      draft [2, 'ģ', '0123', 'gcommaaccent', 'g + commaaccent.salt', [238, 185], 500, 'a general rule for this kind of letter', None]
+      draft [3, 'Ķ', '0136', 'Kcommaaccent', 'K + commaaccent', [158, -102], 600, 'a general rule for this kind of letter', None]
+104l a slanted font: lean 
+104m corrections -> {'adjusted': {'ć': {'x': 7, 'y': -3}, 'ď': {'width': 600}}} | counted 0
+      ready [1, 'ć', '0107', 'cacute', 'c + acute', [117, -3], 500, "the font's own accents, but this letter has none yet", None]
+      ready [2, 'ı', '0131', 'dotlessi', 'contours of i', [0, 0], 200, 'i without its dot', None]
+      ready [3, 'ń', '0144', 'nacute', 'n + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+      draft [4, 'ď', '010F', 'dcaron', 'd + caron.salt', [448, 154], 600, 'a general rule for this kind of letter', None]
+104m2 not a list -> refused: adjust must be a list with one entry for each letter to correct: {"character": "ď", "x": 10, "y": -5, "width": 620}. Nothing was changed. | sent [] | counted 0
+104m2 a letter not asked for -> refused: adjust entry 0: 'ź' is not among the characters. Nothing was changed. | sent [] | counted 0
+104m2 a fraction -> refused: adjust entry 0: x must be a whole number from -2000 to 2000. Nothing was changed. | sent [] | counted 0
+104m2 nothing to correct -> refused: adjust entry 0 must be an object such as {"character": "ď", "x": 10, "y": -5, "width": 620}: character, and at least one of x, y and width. Nothing was changed. | sent [] | counted 0
+104m2 another key -> refused: adjust entry 0 must be an object such as {"character": "ď", "x": 10, "y": -5, "width": 620}: character, and at least one of x, y and width. Nothing was changed. | sent [] | counted 0
+104m2 twice -> refused: adjust entry 1: 'ć' is named twice. Nothing was changed. | sent [] | counted 0
+104m2 no accent to move -> refused: ı has no accent of its own to move: leave it out of adjust. Nothing was changed. | sent [] | counted 0
+104m2 too far -> refused: adjust entry 0: x must be a whole number from -2000 to 2000. Nothing was changed. | sent [] | counted 0
+104m2 a letter it cannot plan -> refused: adjust names ł, which this call cannot plan. Leave it out, and preview again. Nothing was changed. | sent [] | counted 0
+104n nothing -> refused: characters must be text with the letters to build, such as "ĆćŃń". Nothing was changed. | sent [] | counted 0
+104n a list -> refused: characters must be text with the letters to build, such as "ĆćŃń". Nothing was changed. | sent [] | counted 0
+104n too many -> refused: At most 100 different letters in one call (101 given). Nothing was changed. | sent [] | counted 0
+104n2 a letter with its accent apart is one letter -> {'ready': 1} | counted 0
+      ready [1, 'ć', '0107', 'cacute', 'c + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
+104n3 an older listener -> refused: build_accented_letters needs listener v0.337 or newer; the running listener is v0.336. Copy the current listener file into FontLab's Scripts folder and restart it. Nothing was changed. | sent [] | counted 0
+104n4 two masters -> refused: This font has 2 masters. build_accented_letters works in a font with one master only so far: on several, build the letter on each with create_glyph and add_component. Nothing was changed. This font has 2 masters. Glyphbridge works on FontLab's current master, Regular: tell the person once which master the tools work on, and again whenever it changes. | sent [] | counted 0
+104n5 masters unread -> refused: This font has an unknown number of masters. build_accented_letters works in a font with one master only so far: on several, build the letter on each with create_glyph and add_component. Nothing was changed. The font's masters could not be read, so this reply cannot say which master the tool used. | sent [] | counted 0
+104n6 a Unicode value unread -> refused: The Unicode values of some glyphs could not be read (K), so which letters are missing is not known. Nothing was changed. | sent [] | counted 0
+104n7 preview 1 -> refused: preview must be true or false (left out: true). Nothing was changed. | sent [] | counted 0
+104o not previewed -> refused: Not in a preview of this font in this session: ć. Only letters the person has seen are built: call build_accented_letters without preview=false first, show the picture, and ask. Nothing was changed. | sent [] | counted 0
+104o3 with adjust -> refused: adjust belongs to the preview: preview again with it, show the person the picture, and build after their yes. Nothing was changed. | sent [] | counted 0
+104o4 one of them not shown -> refused: Not in a preview of this font in this session: ź. Only letters the person has seen are built: call build_accented_letters without preview=false first, show the picture, and ask. Nothing was changed. | sent [] | counted 0
+104o5 another font in front -> refused: Not in a preview of this font in this session: ć. Only letters the person has seen are built: call build_accented_letters without preview=false first, show the picture, and ask. Nothing was changed. The font in front changed since the previous Glyphbridge call (was F104, now Other): make sure this is the font the person means before any further change. | sent [] | counted 0
+104p some of them -> {'preview': False, 'built': True, 'verified': True, 'letters_built': [['ć', '0107', 'cacute', 500], ['ķ', '0137', 'kcommaaccent', 500], ['ĭ', '012D', 'ibreve', 200]], 'also_made': ['commaaccent', 'dotlessi'], 'drafts_to_check': 'ķ', 'seconds': 1.0} | counted 1
+      asked for: /glyphs/build [{'name': 'commaaccent', 'unicode': 806, 'width': 174, 'helper': True, 'drawn': {'from': 'comma', 'contours': None, 'scale': [0.87, 0.65]}}, {'name': 'dotlessi', 'unicode': 305, 'width': 200, 'helper': True, 'drawn': {'from': 'i', 'contours': [0], 'scale': [1, 1]}}, {'name': 'cacute', 'unicode': 263, 'width': 500, 'parts': [['c', 0, 0], ['acute', 119, 0]]}, {'name': 'kcommaaccent', 'unicode': 311, 'width': 500, 'parts': [['k', 0, 0], ['commaaccent', 144, -102]]}, {'name': 'ibreve', 'unicode': 301, 'width': 200, 'parts': [['dotlessi', 0, 0], ['breve', -40, 0]]}]
+      sources: ['acute', 'breve', 'c', 'comma', 'i', 'k'] {40} | left: ıĶď | Tell the person which letters were made, which of them are drafts to check in FontLab, and which glyphs came along (also_made). They are components of their base and accent: a change of either in Font
+104p2 the same again: built already -> refused: Not in a preview of this font in this session: ć. Only letters the person has seen are built: call build_accented_letters without preview=false first, show the picture, and ask. Nothing was changed. | sent [('/glyphs/build', {'glyphs': [{'name': 'commaaccent', 'unicode': 806, 'width': 174, 'helper': True, 'drawn': {'from': 'comma', 'contours': None, 'scale': [0.87, 0.65]}}, {'name': 'dotlessi', 'unicode': 305, 'width': 200, 'helper': True, 'drawn': {'from': 'i', 'contours': [0], 'scale': [1, 1]}}, {'name': 'cacute', 'unicode': 263, 'width': 500, 'parts': [['c', 0, 0], ['acute', 119, 0]]}, {'name': 'kcommaaccent', 'unicode': 311, 'width': 500, 'parts': [['k', 0, 0], ['commaaccent', 144, -102]]}, {'name': 'ibreve', 'unicode': 301, 'width': 200, 'parts': [['dotlessi', 0, 0], ['breve', -40, 0]]}], 'sources': {'c': '7b4a581b5780dd958ce2bc3e8b8fcf5332fcef5e', 'acute': '2409ee9130da46a15f2ad957f13c2ff080b141c5', 'k': '7b4a581b5780dd958ce2bc3e8b8fcf5332fcef5e', 'comma': '6bf649bf6f6d083533c538119c3eb37b534819c7', 'breve': '0f5f79c530871d38e93174d6aefba5e6648e7336', 'i': 'cddbc0657b6642a7b6c0bf31ee650bc7b33ca1b1'}})] | counted 0
+104p3 the dotless i is a letter now -> {'preview': False, 'built': True, 'verified': True, 'letters_built': [['ı', '0131', 'dotlessi', 200], ['ď', '010F', 'dcaron', 540]], 'also_made': ['caron.salt'], 'drafts_to_check': 'ď', 'seconds': 1.0} | counted 1
+      asked for: [('dotlessi', 305, False, None), ('caron.salt', None, True, None), ('dcaron', 271, None, [['d', 0, 0], ['caron.salt', 448, 154]])]
+104q the time is up -> {'preview': False, 'built': False, 'verified': False, 'letters_built': [['Ķ', '0136', 'Kcommaaccent', 600]], 'also_made': ['commaaccent'], 'drafts_to_check': 'Ķ', 'not_built_yet': 'ķ', 'seconds': None} | counted 1
+      left: ķ | To take them back: delete_glyph for each new glyph, the letters before the glyphs in also_made. | erson's yes still covers them. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+104q a failure partway -> {'preview': False, 'built': False, 'verified': False, 'letters_built': [['Ķ', '0136', 'Kcommaaccent', 600]], 'drafts_to_check': 'Ķ', 'stopped_at': 'kcommaaccent', 'reason': "'kcommaaccent': no room", 'steps_made': ['created', 'Unicode value'], 'not_built': 'ķ', 'seconds': None} | counted 1
+      left: ķ | To take them back: delete_glyph for each new glyph. | eleting or repeating anything. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+104q refused -> refused: build_accented_letters: 'K' is not as it was in the preview: nothing was changed. Preview again: the plan rests on what the font held then. | sent [('/glyphs/build', {'glyphs': [{'name': 'commaaccent', 'unicode': 806, 'width': 174, 'helper': True, 'drawn': {'from': 'comma', 'contours': None, 'scale': [0.87, 0.65]}}, {'name': 'Kcommaaccent', 'unicode': 310, 'width': 600, 'parts': [['K', 0, 0], ['commaaccent', 189, -102]]}, {'name': 'kcommaaccent', 'unicode': 311, 'width': 500, 'parts': [['k', 0, 0], ['commaaccent', 144, -102]]}], 'sources': {'K': '19ecc73d6cad67bc5602928fcdf6174ca9f95ebe', 'comma': '6bf649bf6f6d083533c538119c3eb37b534819c7', 'k': '7b4a581b5780dd958ce2bc3e8b8fcf5332fcef5e'}})] | counted 0
+      left: ķĶ | None | 
+104q nothing done -> refused: build_accented_letters: why. | sent [('/glyphs/build', {'glyphs': [{'name': 'commaaccent', 'unicode': 806, 'width': 174, 'helper': True, 'drawn': {'from': 'comma', 'contours': None, 'scale': [0.87, 0.65]}}, {'name': 'Kcommaaccent', 'unicode': 310, 'width': 600, 'parts': [['K', 0, 0], ['commaaccent', 189, -102]]}, {'name': 'kcommaaccent', 'unicode': 311, 'width': 500, 'parts': [['k', 0, 0], ['commaaccent', 144, -102]]}], 'sources': {'K': '19ecc73d6cad67bc5602928fcdf6174ca9f95ebe', 'comma': '6bf649bf6f6d083533c538119c3eb37b534819c7', 'k': '7b4a581b5780dd958ce2bc3e8b8fcf5332fcef5e'}})] | counted 0
+      left: ķĶ | None | 
+104q not synced -> {'preview': False, 'built': True, 'verified': True, 'letters_built': [['Ķ', '0136', 'Kcommaaccent', 600], ['ķ', '0137', 'kcommaaccent', 500]], 'also_made': ['commaaccent'], 'drafts_to_check': 'Ķķ', 'synced_with_fontlab': False, 'seconds': None} | counted 1
+      left:  | To take them back: delete_glyph for each new glyph, the letters before the glyphs in also_made. | ing group and have no anchors. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+104q no font -> refused: FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent [('/glyphs/build', {'glyphs': [{'name': 'commaaccent', 'unicode': 806, 'width': 174, 'helper': True, 'drawn': {'from': 'comma', 'contours': None, 'scale': [0.87, 0.65]}}, {'name': 'Kcommaaccent', 'unicode': 310, 'width': 600, 'parts': [['K', 0, 0], ['commaaccent', 189, -102]]}, {'name': 'kcommaaccent', 'unicode': 311, 'width': 500, 'parts': [['k', 0, 0], ['commaaccent', 144, -102]]}], 'sources': {'K': '19ecc73d6cad67bc5602928fcdf6174ca9f95ebe', 'comma': '6bf649bf6f6d083533c538119c3eb37b534819c7', 'k': '7b4a581b5780dd958ce2bc3e8b8fcf5332fcef5e'}})] | counted 0
+      left: Ķķ | None | 
+104q2 previews of one state -> {'built': True} | counted 1
+104q3 the comma changed between them -> refused: The glyph 'comma' changed between the previews of these letters. Preview all of them again. Nothing was changed. | sent [] | counted 0
+104r the parts of a letter are told as they are built: ['made of', 'accent moved by [x, y]', 'advance width'] | description 2545 True | every group told: [] | tools it names: []
+      size True | dark True | borrowed True | look True | line True
+       {'width_px': 1492, 'height_px': 484, 'format': 'PNG'} 6 18
+104t kinds: {'Ć': 'accent', 'Ķ': 'comma', 'ģ': 'turned', 'ď': 'beside', 'Ş': 'cedilla', 'Ę': 'ogonek', 'Đ': 'same', 'ı': 'dotless', 'Ł': 'bar', 'ơ': 'attached', 'ǖ': 'several', 'Ŋ': 'none', '5': 'none', 'Ț': 'comma', 'ʼ': 'none', 'n': 'none', 'Ụ': 'accent'} | fit: ((-5, -5), [(True, [(20, 20, 0), (29, 20, 0), (29, 29, 0)])]) None None
+104u a designer's anchors before those FontLab made -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ć', '0107', 'cacute', 'c + acute', [150, -50], 500, 'the anchors top and _top', None]
+104u2 accents that stand apart: 38 right, 18 up, 11 up -> {'preview': True, 'built': False, 'ready': 3, 'drafts': 0} | counted 0
+      ready [1, 'ő', '0151', 'ohungarumlaut', 'o + hungarumlaut', [148, 0], 500, "the font's own accents, but this accent is not in use yet", None]
+      ready [2, 'ō', '014D', 'omacron', 'o + macron', [110, 18], 500, "the font's own accents, but this accent is not in use yet", None]
+      ready [3, 'ȯ', '022F', 'uni022F', 'o + dotaccent', [110, 11], 500, "the font's own accents, but this accent is not in use yet", None]
+104u3 the font's accents do not agree -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ń', '0144', 'nacute', 'n + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
+104u4 the dot comes first -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ı', '0131', 'dotlessi', 'contours of i', [0, 0], 200, 'i without its dot', None]
+      -> {'built': True} | counted 1
+      contours taken: {'from': 'i', 'contours': [1], 'scale': [1, 1]}
+104v2 the letter that rests on it -> refused: The anchor 'top' of 'c' is not where it was in the preview, and a letter's place rests on it. Preview again, show the person the picture, and ask. Nothing was changed. | sent [] | counted 0
+104v3 one that does not -> {'built': True} | counted 1
+104v4 the anchors gone -> refused: The anchor 'top' of 'c', '_top' of 'acute' is not where it was in the preview, and a letter's place rests on it. Preview again, show the person the picture, and ask. Nothing was changed. | sent [('/glyphs/build', {'glyphs': [{'name': 'nacute', 'unicode': 324, 'width': 500, 'parts': [['n', 0, 0], ['acute', 110, 0]]}], 'sources': {'n': '7b4a581b5780dd958ce2bc3e8b8fcf5332fcef5e', 'acute': '2409ee9130da46a15f2ad957f13c2ff080b141c5'}})] | counted 0
+104v5 another anchor added -> {'built': True} | counted 1
+104v6 an accent built from another glyph is compared too -> {'built': True} | counted 1
+      sources: ['a', 'brev', 'brevecomb']
+100l descriptions: {'set_glyph_sidebearings': (True, 4051, True), 'edit_glyphs': (True, 3875, True)} 0.187

@@ -226,6 +226,35 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-25: 0 removes every Unicode value (listener 0.339 / server 0.187; UC 4271–4313)
+
+- **`set_glyph_unicode` with 0 removes all values of a glyph; any other value replaces the first and keeps the rest, which the reply names.** The user asked for the probe and the fix; the rule is the agent's choice, autonomous mode, confirmed by the user on 2026-12-25. *Reason:* FontLab does the same when its own field is emptied (4293). Not chosen: removing the first value only. No tool can put several back, so the description tells the agent to ask the person first when a glyph has several.
+
+### 2026-12-25: missing accented letters in one go, `build_accented_letters` (listener 0.337 / server 0.186; BL 4256–4270)
+
+- **One tool, a picture first; it builds only letters the person has seen, exactly as shown. The agent names the characters; no language lists.** The user's choice ("The plan looks nice", "Build it as described").
+- **Every letter gets an action, none is just left out:** ready, draft (a borrowed accent or a general rule), drawn with the person, or one mark to draw first. The user's question, and choice of the answer. *Reason:* a refusal leaves the person alone with the letter.
+- **The accent's place, in this order:** a designer's anchors; the font's own accents where letter and accent are both in use; the anchors FontLab made; the font's own accents otherwise; FontLab's own way. Part of that design; [topics/accented-letters.md](topics/accented-letters.md) has the measurements.
+- **Agent's choices, autonomous mode, not yet reviewed:** the look-closely mark also where the font's own accents disagree, beside `ŗ ť Ľ ę`, which the user was told of; `commaaccent` carries U+0326, as FontLab gives it; corrections count from the proposed place; the plan lives in the server's memory, so a restart asks for a new preview.
+
+### 2026-12-25: a picture of an edit before it is made, `preview_edit` (listener 0.336 / server 0.185; PE 4238–4249)
+
+- **One read-only tool that takes an edit tool's name and arguments; it writes nothing, and a refused edit gives its reason instead of a picture.** The user's choice ("Build it as described"). *Reason:* a designer judges by eye. Not chosen: a preview parameter on each of the seven tools, whose descriptions are long already.
+- **Left out:** `set_smooth`, since FontLab turns the handles itself, and edits that leave the shape. Part of that design. Lists of glyphs (`edit_glyphs`) could follow.
+- **Agent's choices, autonomous mode, not yet reviewed:** red only where the outline changes; the result's own node numbers in the picture; one master a picture; x-height and cap height not drawn; no preview needed before an edit.
+- **The user's order, 2026-12-25:** this first, then missing accented letters in one go; the trial on a real design file deferred ([ROADMAP.md](ROADMAP.md) P2.13).
+
+### 2026-12-25: sidebearings that keep the spacing by kerning (listener 0.333–0.334 / server 0.183; KP 4192–4221)
+
+- **An option of `edit_glyphs`, only when asked for: `kerned` (the usual one) keeps every kerned pair's spacing, `all` every pair's. In a kerned font the agent asks first.** The user's design choice ("Accept the design"). *Reason:* the user adjusts sidebearings in fonts already kerned; the kerned pairs were judged by eye, and an unkerned one shows the sidebearing itself.
+- **A kerning group listed in part is refused unless `split_groups`.** Part of that design. *Reason:* entries of their own cut the glyphs off from later changes to the group.
+- **Three exceptions, for this option only (the user's choice):** it computes kerning values, from FontLab's own and read back (kerning rule 5); its reads need no approval above 750 pairs, since they never reach the chat; "kerned" means any entry, one of 0 included, unlike the scan of 2026-12-12.
+- **After a failure halfway nothing is put back; the reply gives the kerning still to write.** Part of that design, as on 2026-11-15.
+- **Changed after the user's yes: an entry that becomes 0 cannot be kept, as the design had it, since FontLab drops it (4205); the reply names it, and a pair whose group has kerning refuses the call, all such pairs named (0.334).** Confirmed by the user ("Keep and improve"). *Reason:* it stays exact. Not chosen: 1 or −1 instead of 0; a hidden list of kerned pairs in the font; rebuilding the group's kerning.
+- **One master is enough for now; fonts with several masters stay refused.** The user's choice, 2026-12-25.
+- **Only a 0 set by a script goes; one typed in FontLab's KERNING panel stays (4228). The replies say so, and a change names the pairs whose own 0 it replaces (0.335 / 0.184).** Agent's choice, autonomous mode, confirmed by the user on 2026-12-25. *Reason:* no tool can put such a 0 back (4230).
+- **Agent's other choices, autonomous mode, not yet reviewed:** the names `keep_spacing` and `split_groups`; an entry whose remaining pairs all move alike is changed itself, also a group's; automatic glyphs only with the recipe `base+mark` or the base; `set_kerning` with 0 removes the entry, and is refused where a class kerns the pair.
+
 ### 2026-12-25: linked sidebearings are refused, not overwritten (listener 0.332 / server 0.182; SL 4181–4191)
 
 - **A sidebearing or width that a link sets is refused with the link named; an automatic layer without a recipe keeps its look.** The user's choice ("Fix both first"). *Reason:* FontLab puts a linked value back; removing a link is a design decision of the person's.

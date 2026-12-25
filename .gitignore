@@ -26,5 +26,10 @@ venv/
 # Obsidian preferences
 .obsidian/
 
+# What the research scripts read from installed fonts: never committed
+scripts/*-research/*.json
+scripts/*-research/*.png
+scripts/*-research/fonts/
+
 # This computer's own facts and files (AGENTS.md)
 local/

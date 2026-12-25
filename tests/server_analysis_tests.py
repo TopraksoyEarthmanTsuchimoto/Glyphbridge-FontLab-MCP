@@ -988,3 +988,26 @@ for tag, a, k in (("align alone", ("ha",), {"align": "left"}), ("two masters", (
     g72("g15 " + tag, *a, **k)
 c = srv.render_glyph_shape("ha", with_glyph="hb", align="left"); print("g16 the tool passes align on:", json.loads(c[0].text)["laid_over_in_red"].get("moved_x"), "| description under 4096:", len(srv.render_glyph_shape.__doc__) < 4096)
 srv._call_listener = _get72
+# ======================= v0.185: preview_edit's picture (faked listener reply; pixels read back) =======================
+print("\n==== v0.185 preview_edit: the picture ====")
+_k85 = lambda *pts: {"closed": True, "nodes": [{"x": x, "y": y, "kind": "On", "smooth": False} for x, y in pts]}
+_keep85 = srv._call_listener_post, srv._require_listener
+srv._call_listener_post = lambda p, b, **k: {"open": True, "plan_only": True, "before": [_k85((0, 0), (90, 0), (90, 90))], "planned": [_k85((0, 0), (99, 0), (90, 90))], "width_before": 100.0, "width_after": 100.0}; srv._require_listener = lambda *a: None
+c = srv.preview_edit("move_nodes", {"name": "x", "moves": [{"contour": 0, "node": 1, "from": {"x": 90, "y": 0}, "to": {"x": 99, "y": 0}}]}); t85 = json.loads(c[0].text); srv._call_listener_post, srv._require_listener = _keep85
+print("g16b the tool:", [type(x).__name__ for x in c], "| first keys:", list(t85)[:5], "| private left:", [k for k in t85 if k.startswith("_")], "| says nothing changed:", t85["agent_instruction"][:27])
+def g85(before, planned, w0=300.0, w1=300.0, tool="move_nodes", height=768, nodes=False):
+    keep = srv._call_listener_post, srv._require_listener
+    srv._call_listener_post = lambda p, b, **k: {"open": True, "plan_only": True, "before": before, "planned": planned, "width_before": w0, "width_after": w1}; srv._require_listener = lambda *a: None
+    try: return srv.read_edit_preview(tool, {"name": "x", "moves": [{"contour": 0, "node": 0, "from": {"x": 0, "y": 0}, "to": {"x": 1, "y": 0}}]}, height, nodes)
+    finally: srv._call_listener_post, srv._require_listener = keep
+# before: x 50..250, y 0..700; planned: the right side at 200. 1 pixel a unit: x px = 34 + x, y px = 734 - y
+r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700))], [_k85((50, 0), (200, 0), (200, 700), (50, 700))]); w, h, at = rgb(r["_png"])
+print("g17 size", w, h, "(predicted 368 x 768) | inside the plan", at(134, 380), "(fill) | what goes", at(260, 380), "(white) | the old right side, x 250:", at(284, 380), "(red) | the planned one, x 200:", at(234, 380), "(dark) | the shared left side:", at(84, 380), "(dark, not red) | the advance, x 300:", at(334, 60), "(blue)")
+r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700))], [_k85((50, 0), (200, 0), (200, 700), (50, 700))], 300.0, 270.0); w, h, at = rgb(r["_png"]); print("g17b another width: 300 now", at(334, 60), "(red) | 270 planned", at(304, 60), "(blue)")
+_arc85 = {"closed": True, "nodes": [{"x": x, "y": y, "kind": k, "smooth": False} for x, y, k in ((0, 0, "On"), (600, 0, "On"), (600, 933, "Curve"), (0, 933, "Curve"))]}
+r = g85([_arc85], [_arc85]); w, h, at = rgb(r["_png"])      # one long curve, its top at 0.75 * 933 = 700
+_pt85 = lambda t: srv._mp_point(("C", (600.0, 0.0), (600.0, 933.0), (0.0, 933.0), (0.0, 0.0)), t); _sc85 = r["picture"]["pixels_per_unit"]
+print("g17f a long curve keeps to its shape: dark at every 1/97 of it:", all(min(sum(at(min(max(int(34 + x * _sc85) + i, 0), w - 1), min(max(int(h - 34 - y * _sc85) + j, 0), h - 1))) for i in (-1, 0, 1) for j in (-1, 0, 1)) < 330 for k in range(98) for x, y in [_pt85(k / 97)]))
+r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700))], []); w, h, at = rgb(r["_png"]); print("g17c everything goes: inside", at(134, 380), "(white) | the old side", at(284, 380), "(red) |", r["shape_note"])
+r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700)), _k85((100, 100), (100, 600), (200, 600), (200, 100))], [_k85((50, 0), (250, 0), (250, 700), (50, 700))]); w, h, at = rgb(r["_png"]); print("g17d a counter goes: filled now", at(184, 380), "(fill) | its old edge, x 100:", at(134, 380), "(red) | the outer edge:", at(84, 380), "(dark)")
+r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700))], [_k85((50, 0), (250, 0), (250, 700), (50, 700))], nodes=True); w, h, at = rgb(r["_png"]); print("g17e the same shape:", r.get("shape_note"), "| a node:", at(84, 734), "(corner blue) | any red:", any(at(x, y)[0] > 180 and at(x, y)[1] < 90 for x in range(0, w, 3) for y in range(0, h, 7)))

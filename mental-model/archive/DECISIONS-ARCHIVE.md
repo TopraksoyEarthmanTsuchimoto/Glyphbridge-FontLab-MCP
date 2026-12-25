@@ -381,6 +381,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-25: DECISIONS.md budget 15,000 → 16,000, ARCHITECTURE.md budget 2,100 → 2,600
+
+The user's request ("DECISIONS.md budget +1000", "ARCHITECTURE.md budget +500"), at 14,845 and 2,045 words, after the build proposal for keeping the kerned spacing in `edit_glyphs` showed both files near their limits. Nothing was trimmed or moved.
+
 ### 2026-12-24: DECISIONS.md budget 13,750 → 15,000
 
 The user's request ("Set the budget of DECISIONS.md to 15000"), after nine entries were moved or condensed the same day ("Moved and condensed on 2026-12-24", below), which brought the file from 13,738 to 13,190 words; they stay there. DECISIONS.md is a startup core file, so the reference totals become 37,350 and 35,100.

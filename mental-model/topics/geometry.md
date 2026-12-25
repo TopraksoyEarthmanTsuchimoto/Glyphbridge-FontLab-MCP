@@ -137,3 +137,11 @@ Required by the user on 2026-11-14 ([DECISIONS.md](../DECISIONS.md), [ROADMAP.md
 - **`set_smooth`** refuses a node whose curve has a single control point shared with another smooth node, unless nothing has to turn.
 - **`replace_contours`:** a point's `off` lists the control points of the segment that ends there.
 - **Refused:** a contour with both kinds of curve, or with no point on the curve; one that starts off the curve, but for `set_start_point`.
+
+## Seeing an edit before it is made: `preview_edit` (listener 0.336 / server 0.185, PE 4238–4249; Claude Code, 4316, 4317, [LIVE-TESTS.md](../LIVE-TESTS.md))
+
+- **Seven edits:** `move_nodes`, `remove_nodes`, `convert_segments`, `add_contours`, `replace_contours`, `remove_contours`, `transform_glyph`. The server runs the edit tool's own function, so the arguments are checked and rounded as for the edit; its request then goes to `POST /glyph/preview` with the edit's route and body.
+- **The listener runs that route** with all its checks and stops right before the first change, before the question of a removal too. It returns the outline it would compare the re-read with after a real edit: the plan and the edit's result were equal, node by node, in all 13 pairs run live.
+- **Nothing is written:** no node, layer, change mark or change count. On a font with several masters the layer is found by name, so the glyph's active layer stays, where the edit itself would first align it.
+- **The picture:** the planned glyph in grey with its nodes, numbered as after the edit; the present outline in red, only where it differs (a line and a curve that runs straight count as the same); the present width in red when it changes. Components are drawn at their offsets. About 0.2 s.
+- **Not offered:** `set_smooth` (FontLab turns the control points itself), edits that leave the shape (`insert_nodes`, `set_start_point`, `reverse_contours`), every master in one picture.

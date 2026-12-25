@@ -1,6 +1,6 @@
 """Tests for the Unicode reporting of create_glyph (listener v0.49 + server v0.13) and, from listener v0.50 + server v0.14, for
 uniXXXX / uXXXX names and the duplicate-codepoint warning of set_glyph_unicode; from listener v0.51 + server v0.15 for the three live
-fixes (clearing a codepoint with 0, FontLab stripping characters from names, holders at creation); server v0.16 refuses every
+fixes (clearing a codepoint with 0, a success since 0.51 / 0.15 and a real removal since 0.339 / 0.187, section v0.187; FontLab stripping characters from names, holders at creation); server v0.16 refuses every
 character outside A-Z a-z 0-9 . _ - (the set FontLab was seen to keep); server v0.17 reports versions in fontlab_status and words the
 warning for lowercase / malformed uniXXXX names accurately (FontLab maps lowercase hex, seen live).
 Server v0.18 (save policy): part 8 checks that nothing in Glyphbridge saves (a spy font and a static scan), font_modified on every real change,
@@ -34,14 +34,22 @@ AUTO = {"B": 66, "C": 67, "eacute": 233, "uni00E9": 233}   # what FontLab was se
 
 class Gl:
     def __init__(self, name, uni=0, read_raises=False):
-        self.name, self._uni, self._rr, self.width = name, uni, read_raises, 500.0
+        self.name, self._codes, self._rr, self.width = name, [uni] if type(uni) is int and uni else list(uni or []), read_raises, 500.0      # a list, as FontLab's (UC 4271-4296)
         self.layers, self.components = [], []     # a fresh glyph: no layer, no component (positively empty; v0.68 width route)
     @property
     def unicode(self):
         if self._rr: raise RuntimeError("unicode read failed")
-        return self._uni
+        return self._codes[0] if self._codes else None
     @unicode.setter
-    def unicode(self, v): self._uni = v
+    def unicode(self, v): self._codes = [v] + self._codes[1:]      # replaces the first; 0 stays in the list as U+0000
+    @property
+    def unicodes(self):
+        if self._rr: raise RuntimeError("unicode read failed")
+        return list(self._codes)
+    @unicodes.setter
+    def unicodes(self, v): self._codes = list(v)
+    def addUnicode(self, v): self._codes += [v] if v not in self._codes else []
+    def killUnicode(self, v): self._codes = [u for u in self._codes if u != v]
     def update(self): pass
 
 
@@ -99,7 +107,7 @@ K = ("created", "unicode", "unicode_status", "unicode_error", "reason")
 cases = [
     ("1a  'B'  (standard)                   ", "B", Font()),
     ("1b  'eacute' (Adobe Glyph List name)  ", "eacute", Font()),
-    ("1c  'zzcontrol', FontLab says 0       ", "zzcontrol", Font(none_value=0)),
+    ("1c  'zzcontrol', FontLab gives U+0000  ", "zzcontrol", Font(none_value=[0])),
     ("1d  'zzcontrol', FontLab says None    ", "zzcontrol", Font(none_value=None)),
     ("1e  'B', reading .unicode raises      ", "B", Font(read_raises=True)),
     ("1f  createGlyph does nothing          ", "B", Font(noop=True)),
@@ -334,8 +342,8 @@ for label, kw, cp in (
         ("5l  nobody found but 2 unreadable          ", dup(scanned=3, also_held_by=[], unreadable=2), 233),
         ("5m  scan failed                            ", dup(scanned=0, also_held_by=[], unreadable=0, scan_error="boom"), 233),
         ("5n  OLDER listener (no duplicate_check)    ", {}, 233),
-        ("5o  clearing (codepoint 0): no scan, no claim", dict(after=None, before=233), 0),
-        ("5o2 clearing a glyph that has none         ", dict(after=None, before=None), 0)):
+        ("5o  clearing (codepoint 0): no scan, no claim", dict(after=None, before=233, codes_before=[233], codes_after=[]), 0),
+        ("5o2 clearing a glyph that has none         ", dict(after=None, before=None, codes_before=[], codes_after=[]), 0)):
     set_says(**kw); r = srv.write_glyph_unicode("uni00E9", cp)
     print(label, "->", short(r, DS))
     for key in ("duplicate_warning", "duplicate_note"):
@@ -344,7 +352,7 @@ set_says(set=False, before=233, after=233, reason="unicode did not change to the
 try:
     srv.write_glyph_unicode("uni00E9", 0)
 except ToolError as e:
-    print("5o3 OLDER listener (< 0.51) still reports clearing as a failure ->", e)
+    print("5o3 the listener says that the value is still there ->", e)
 srv._call_listener, srv._call_listener_post = wire_get, wire_post
 
 print("-- end to end, the live scenario: eacute holds 233, then uni00E9 is created and set")
@@ -398,6 +406,38 @@ print("6k  docstrings: create mentions refusal:", "refused before FontLab is cal
       "| set mentions codepoint 0:", "codepoint 0" in srv.set_glyph_unicode.__doc__,
       "| no stale claim:", "does NOT map" not in srv.set_glyph_unicode.__doc__ and "no Unicode\n    from FontLab" not in srv.create_glyph.__doc__)
 
+# ================= v0.187: a Unicode value is really removed, further values are told (listener 0.339) =================
+print("\n==== v0.187 set_glyph_unicode end to end, the whole list ====")
+K187 = ("unicode_before", "unicode_after", "changed", "all_values_before", "all_values_after", "values_note", "leftover_note", "note", "also_held_by")
+def u187(tag, codes, cp, *more):
+    CUR["font"] = Font(glyphs=[Gl(".notdef"), Gl("x", codes)] + list(more)); was = srv._CHANGES["session"]
+    try: r = srv.set_glyph_unicode("x", cp)
+    except ToolError as e: print(tag, "-> refused:", str(e)[:420], "| holds", CUR["font"].glyphs[1]._codes, "| counted", srv._CHANGES["session"] - was); return
+    print(tag, "->", {k: r[k] for k in K187 if k in r}, "| holds", CUR["font"].glyphs[1]._codes, "| counted", srv._CHANGES["session"] - was)
+u187("105a removed                     ", [0x41], 0); u187("105b two removed                 ", [0x41, 0x42], 0); u187("105c a leftover U+0000           ", [0], 0); u187("105d nothing there               ", [], 0)
+u187("105e the first replaced          ", [0x41, 0x42], 0x43); u187("105f the second made the first   ", [0x41, 0x42], 0x42); u187("105g the same, another stays     ", [0x41, 0x42], 0x41); u187("105m there twice, once after     ", [0x42, 0x42], 0x42); u187("105n a 0 before a value           ", [0, 0x42], 0x42); u187("105o a 0 behind it               ", [0x41, 0], 0x41); u187("105h another holds it second     ", [], 0x42, Gl("y", [0x41, 0x42]))
+class GlStuck(Gl):
+    unicodes = property(lambda s: list(s._codes), lambda s, v: s.__dict__.update(_codes=[0]))
+CUR["font"] = Font(glyphs=[Gl(".notdef"), GlStuck("x", [0x41])])
+try: srv.set_glyph_unicode("x", 0)
+except ToolError as e: print("105i FontLab leaves a 0 after all ->", str(e)[:420])
+for _codes in ([], [0x41], [0], [0x41, 0x42], [0, 0x42], [0x41, 0]):
+    CUR["font"] = Font(glyphs=[Gl(".notdef"), Gl("x", _codes)]); r = srv.check_glyph_unicode("x"); print("105j check", _codes, "->", {k: r[k] for k in ("unicode", "has_unicode", "all_values", "leftover_note", "values_note") if k in r})
+for _n, _codes in ((".null", [0]), ("uni0000", [0]), ("NULL", [0]), ("A", [0xC0, 0x41]), ("A", [0x41, 0xC0])):
+    CUR["font"] = Font(glyphs=[Gl(".notdef"), Gl(_n, _codes)]); r = srv.check_glyph_unicode(_n); print("105p check", _n, _codes, "->", {k: r[k] for k in ("unicode", "matches_standard", "all_values", "leftover_note", "expected_is_second_note") if k in r})
+CUR["font"] = Font(glyphs=[Gl(".notdef")], none_value=[0]); r = srv.create_new_glyph("uni0000"); print("105q FontLab gives U+0000 by the name ->", {k: r[k] for k in ("unicode", "unicode_status", "unicode_matches_standard")}); CUR["font"] = Font(glyphs=[Gl(".notdef")]); r = srv.create_new_glyph("uni0000"); print("105q2 or gives none ->", r["unicode_status"], "|", r["agent_instruction"][:330])
+_v187, _get187 = srv._call_listener, srv._call_listener_post; _asked187 = []
+srv._call_listener = lambda p, *a, **k: {"version": "0.338"} if p == "/version" else _v187(p, *a, **k); srv._call_listener_post = lambda p, b, **k: _asked187.append((p, b)) or {"open": True, "set": True, "before": 65, "after": 66}
+for _cp in (0, 66):
+    try: print("105k an older listener, value", _cp, "->", {k: v for k, v in srv.write_glyph_unicode("x", _cp).items() if k in K187}, "| asked", _asked187)
+    except ToolError as e: print("105k an older listener, value", _cp, "-> refused:", str(e)[:260], "| asked", _asked187)
+srv._call_listener, srv._call_listener_post = _v187, _get187
+for _t, _r in (("not known afterwards", {"open": True, "set": False, "before": 65, "after": None, "codes_before": [65], "codes_after": None, "changed": "unknown", "reason": "the glyph's Unicode values could not be read afterwards (boom)"}), ("0 not confirmed, the version unread", {"open": True, "set": True, "before": 65, "after": None}), ("an error after the work", {"open": True, "set": True, "before": 65, "after": None, "codes_before": [65], "codes_after": [], "changed": True, "call_error": "boom"})):
+    was = (srv._CHANGES["session"], srv._CHANGES.get("package_unsure")); srv._call_listener = lambda p, *a, **k: (_ for _ in ()).throw(ToolError("busy")) if p == "/version" else _v187(p, *a, **k); srv._call_listener_post = lambda p, b, r=_r, **k: r
+    try: r = srv.write_glyph_unicode("x", 0); print("105r " + _t, "->", {k: r[k] for k in K187 + ("call_note",) if k in r})
+    except ToolError as e: print("105r " + _t, "-> error:", str(e)[:520], "| counted", srv._CHANGES["session"] - was[0], (srv._CHANGES.get("package_unsure") or 0) - (was[1] or 0))
+srv._call_listener, srv._call_listener_post = _v187, _get187
+print("105l description:", len(srv.set_glyph_unicode.__doc__) < 4096, "0.339" in srv.set_glyph_unicode.__doc__, "v0.51" in srv.set_glyph_unicode.__doc__)
 # ---------------------------------------------------------------- part 7: fontlab_status reports versions ----
 print("\n==== 7. fontlab_status: server_version, listener_version, compatibility_note ====")
 srv._call_listener, srv._call_listener_post = wire_get, wire_post
@@ -1586,13 +1626,14 @@ print("22q finish_changes makes no listener call: no font fields:", [k for k in 
 _src22 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 _tools22 = _re19.findall(r"@_tool\(\)\ndef (\w+)\((?:.|\n)*?\n    return (.*)\n", _src22)
 # v0.172: render_glyph_shape makes two reads, each through _with_font_master, in render_shape
-print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if n != "render_glyph_shape" and not ret.startswith("_with_font(")
+print("22r every tool returns through _with_font:", len(_tools22), [n for n, ret in _tools22 if n not in ("render_glyph_shape", "preview_edit") and not ret.startswith("_scan_reply(_with_font(") and not ret.startswith("_with_font(")
                                                                   and not ret.startswith(("_with_all_masters(all_masters, master, ", "_with_font_master(master, ",     # v0.149, v0.105: they call _with_font
                                                                                           "_picture_reply(_with_font_master(master, ",  # v0.117
                                                                                           "_scan_reply(_with_font_master(master, "))],  # v0.119
       "| through _with_font_master:", sum(ret.startswith(("_with_all_masters(all_masters, master, ", "_with_font_master(master, ", "_picture_reply(_with_font_master(master, ", "_scan_reply(_with_font_master(master, ")) for _n, ret in _tools22),
       "| _with_font_master ends in _with_font:", _src22[_src22.index("def _with_font_master("):].split("\ndef ", 1)[0].count("return _with_font(fn, *args)"), "| _with_all_masters in _with_font_master:", _src22[_src22.index("def _with_all_masters("):].split("\ndef ", 1)[0].count("return _with_font_master(master, fn, *args)"))
 print("22r2 render_shape reads through _with_font_master only:", _src22[_src22.index("def render_shape("):_src22.index("\n\n\n", _src22.index("def render_shape("))].count("_with_font_master("), "| read_glyph_shape named", _src22.count("read_glyph_shape,"))
+print("22r3 edit_preview works through _with_font_master only:", _src22[_src22.index("def edit_preview("):_src22.index("\n\n\n", _src22.index("def edit_preview("))].count("_with_font_master("), "| read_edit_preview named", _src22.count("read_edit_preview, tool"))
 print("22s headers read inside _do_request    :", "_note_font_headers(getattr(resp, \"headers\", None))" in _src22[_src22.index("def _do_request("):_src22.index("def _call_listener(")])
 # v0.39: a ToolError carries the font_note (test 277: a failed first call after a window switch hid the switch).
 def _refuse_unknown22():
@@ -3363,7 +3404,7 @@ _body47 = _src47[_src47.index("# v0.76 (listener 0.192): remove_kerning"):_src47
 print("47w static scan                  : posts", _re19.findall(r'_write_post\("([^"]+)"', _body47), "| direct posts", len(_re19.findall(r"_call_listener_post\(", _body47)),
       "| GETs", len(_re19.findall(r"_call_listener\(", _body47)), "| save", bool(_re19.search(r"\.save\(|save\(", _body47)), "| requires 0.192", '_require_listener((0, 192), "remove_kerning")' in _body47)
 _d47 = " ".join((srv.remove_kerning.__doc__ or "").split())
-_need47 = ("[left, right]", "'@' (the plain ASCII @)", "never class kerning", "not the same as setting 0", "class_value_applies", "'no entry'",
+_need47 = ("[left, right]", "'@' (the plain ASCII @)", "never class kerning", "FontLab drops a 0 set by a script", "class_value_applies", "'no entry'",
            "verified by re-reading", "'before'", "More than 250", "Never set confirmed_large_write=true on your own", "fontlab_changed_mark", "fontlab_panel_refresh",
            "Edit > Undo", "set_kerning with its 'before'", "whose window is in front", "Needs listener v0.192", "NEVER saves", "finish_changes ONCE")
 print("47x docstring key phrases        :", [w for w in _need47 if w not in _d47] == [], "| missing", [w for w in _need47 if w not in _d47], "| save shortcut filled in:", "SAVE_KEYS" not in _d47)
@@ -6104,3 +6145,186 @@ _O.replies[("POST", "/glyph/width")] = ({"open": True, "set": False, "before": 5
 try: print("99f", s63.set_glyph_width("E", 600))
 except ToolError as e: print("99f width, refused ->", str(e)[:140], "| counted", s63._CHANGES["session"])
 print("99g descriptions:", {f: ("=name" in _doc98(getattr(s63, f)), len(getattr(s63, f).__doc__) < 4096) for f in ("set_glyph_sidebearings", "set_glyph_width", "edit_glyphs")})
+# ================= v0.183: keep_spacing in edit_glyphs (listener 0.333) =================
+print("\n==== v0.183 edit_glyphs keeps the spacing by kerning ====")
+_K100 = lambda **k: dict({"mode": "kerned", "entries": [["@kl", "@kr", -80.0, -90], ["A", "O", None, -30]], "pairs_kept": 5, "pairs_that_move": 7, "followers": {}, "groups_split": [], "kern_feature": None}, **k)
+_done100 = lambda **k: dict(_OK94, kerning=_K100(written=2, kept=True, **k)); _pv100 = lambda **k: dict(_PV94, kerning=_K100(**k))
+_kk100 = ("possible", "edited", "keep_spacing", "entries", "new_entries", "changed_entries", "kerning", "kerning_columns", "pairs_kept", "pairs_that_move", "entries_written", "spacing_kept", "left_to_write", "agent_instruction", "undo_note")
+c100 = lambda tag, reply, keep=_kk100, version="0.333", mode="kerned", **kw: c94(tag, reply, version=version, keep=keep, sidebearings=_ad94, keep_spacing=mode, **kw)
+c100("100a preview", _pv100()); c100("100b done", _done100(), preview=False); c100("100c all, split, the yes", _done100(mode="all"), mode="all", preview=False, split_groups=True, confirmed_by_person=True)
+c100("100d what follows, split groups", _pv100(followers={"L": [0.0, 10.0]}, groups_split=[{"group": "kr", "side": "right", "changed": ["V"], "others": ["W"]}]), keep=("glyphs_that_follow", "glyphs_that_follow_note", "groups_split", "groups_split_note"), sent=False)
+for _f in ("automatic", "own code", "unknown"): c100("100e kern feature, " + _f, _pv100(kern_feature=_f), keep=("kern_feature_note",), sent=False)
+c100("100f 250 entries", _pv100(entries=[["A", "O", None, 1]] * 250), keep=("entries", "agent_instruction"), sent=False); r100 = None
+c100("100f2 251 ask", _pv100(entries=[["A", "O", None, 1]] * 251), keep=("entries", "agent_instruction"), sent=False); c100("100f3 60 are listed", _pv100(entries=[["A", "O", None, i] for i in range(61)]), keep=("entries", "kerning"), sent=False)
+_no100 = lambda **k: dict(_OK94, edited=False, changed=False, **k)
+c100("100g a group left in part", _no100(kerning_refused=True, groups_split=[{"group": "kl"}], reason="would be split: nothing was changed")); c100("100g2 the same, written", _no100(kerning_refused=True, groups_split=[{"group": "kl"}], reason="would be split"), preview=False); c100("100g3 another refusal", _no100(kerning_refused=True, groups_split=None, reason="two masters"))
+c100("100h no preview yet", _no100(preview_first=True, kerning=_K100(), reason="no preview was made of this call: nothing was changed"), preview=False); c100("100h2 more than 250", _no100(needs_yes=True, kerning=_K100(), reason="251 kerning entries would be written"), preview=False)
+c100("100i the kerning is not finished", dict(_OK94, edited=False, reason="the sidebearings were changed, but not all of the kerning: why", kerning=_K100(written=1, kept=False, left_to_write=[["A", "O", -30]])), preview=False, keep=("edited", "verified", "reason", "entries_written", "spacing_kept", "left_to_write", "left_to_write_note", "agent_instruction", "font_modified"))
+c100("100i2 what is left is not known", dict(_OK94, edited=False, reason="r", stopped_at="E", kerning=_K100(written=0, kept=False, left_to_write=None)), preview=False, keep=("left_to_write", "left_to_write_note", "agent_instruction", "stopped_at")); c100("100i3 nothing is left", dict(_OK94, edited=False, reason="r", stopped_at="E", kerning=_K100(written=0, kept=False, left_to_write=[])), preview=False, keep=("left_to_write", "left_to_write_note"))
+c100("100j an older listener", _pv100(), version="0.332"); c94("100j2 it is enough without it", version="0.328", sidebearings=_ad94, preview=False, keep=("edited", "kerning"))
+c94("100k another word", sidebearings=_ad94, keep_spacing="some"); c94("100k2 with a width", width={"value": 1}, keep_spacing="kerned"); c94("100k3 with steps", steps=_sl94, keep_spacing="all"); c94("100k4 split alone", sidebearings=_ad94, split_groups=True); c94("100k5 split 1", sidebearings=_ad94, keep_spacing="all", split_groups=1)
+c100("100m entries that go", _pv100(entries=[["H", "O", -10.0, 0], ["A", "O", None, -30], ["H", "H", 0.0, 0]]), keep=("entries_that_go", "entries_that_go_note"), sent=False)
+def c101(tag, pairs, results):
+    _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": "0.333"}, {}); _O.replies[("POST", "/kerning/set")] = ({"open": True, "fonts_open": 1, "matched_by": "only font", "master": "Regular", "master_count": 1, "units_per_em": 1000, "results": results}, h59("Regular", 1))
+    try: r = s63.set_kerning(pairs)["results"]
+    except ToolError as e: r = "refused: " + str(e)[:300]
+    print(tag, "->", r)
+_e101 = lambda **k: dict({"left": "H", "right": "O", "status": "set", "set": True, "changed": True, "before": {"value": -10.0, "source": "glyph : glyph"}, "after": {"value": 0, "source": "none"}, "entry_dropped": True}, **k)
+c101("101a set_kerning 0: the entry goes", [["H", "O", 0]], [_e101()]); c101("101b the flag is missing", [["H", "O", 0]], [_e101(entry_dropped=None)]); c101("101c the flag beside another value", [["H", "O", -5]], [_e101()]); c101("101d another value applies", [["H", "O", 0]], [_e101(after={"value": -80.0, "source": "class : class", "left_class": "a", "right_class": "b"})])
+c101("101e refused", [["H", "O", 0]], [_e101(status="failed", set=False, changed=False, entry_dropped=None, after=None, reason="FontLab drops a kerning of 0 set by a script")])
+_c101 = lambda **k: _e101(**dict({"left": "@l", "kind": "class : glyph", "classes": {"l": {"side": "left", "member_count": 2}}, "sample": {"left": "H", "right": "O"}, "sample_verdict": "applied", "entry_before": -10.0}, **k))
+c101("101f a class entry goes", [["@l", "O", 0]], [_c101()]); c101("101g its sample does not read 0", [["@l", "O", 0]], [_c101(after={"value": -3.0, "source": "glyph : glyph"})])
+print("101h descriptions:", [("explicit zero" in getattr(srv, f).__doc__, "no entry of 0" in getattr(srv, f).__doc__, len(getattr(srv, f).__doc__) < 4096) for f in ("set_kerning", "remove_kerning")], len(srv.set_kerning.__doc__), "explicit zero" in s63._KERN_SET_INSTRUCTION)
+# ================= v0.184: a 0 set by a script goes, one typed in FontLab stays (live 4228-4230) =================
+print("\n==== v0.184 a kerning of 0 typed in FontLab ====")
+_z102 = ("zeros_that_change", "zeros_that_change_note"); _go102 = _z102 + ("entries_that_go",)
+c100("102a a typed 0 changes", _pv100(entries=[["@kl", "@kr", -90.0, -100], ["B", "V", 0.0, -10], ["A", "O", None, -10]]), keep=_go102, sent=False)
+c100("102b the same, written", _done100(entries=[["B", "V", 0, -10]]), preview=False, keep=_z102 + ("undo_note",), sent=False)
+c100("102c no 0 before, or 0 after too", _pv100(entries=[["A", "O", None, -30], ["H", "O", -10.0, 0], ["H", "H", 0.0, 0]]), keep=_go102, sent=False)
+c100("102d 60 are listed", _pv100(entries=[["A", f"g{i}", 0.0, 5] for i in range(61)]), keep=("zeros_that_change",), sent=False)
+print("102e old claim left:", [len(re.findall(r"keeps no (?:kerning |such )?entry of 0|keeps no kerning of 0", open(find(f), encoding="utf-8").read())) for f in ("glyphbridge_mcp_server.py", "glyphbridge_fontlab_mcp_listener.py")])
+print("102f KERNING panel named:", "typed in its KERNING panel" in _doc98(srv.set_kerning), "typed in its KERNING panel stays" in s63._KERN_SET_INSTRUCTION, "| get_kerning keeps its sentence:", "An entry can hold 0 on purpose" in open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
+# ================= v0.185: preview_edit (listener 0.336) =================
+print("\n==== v0.185 preview_edit ====")
+_n103 = lambda pts: [{"x": x, "y": y, "kind": k, "smooth": s} for x, y, k, s in pts]
+_q103 = [(0, 0, "On", False), (400, 0, "On", False), (400, 300, "On", False), (0, 300, "On", False)]
+_c103 = lambda pts, closed=True: {"closed": closed, "nodes": _n103(pts)}
+_mv103 = [{"contour": 0, "node": 1, "from": {"x": 400, "y": 0}, "to": {"x": 450, "y": 0}}]
+_pd103 = lambda **k: dict({"open": True, "name": "E", "plan_only": True, "changed": False, "before": [_c103(_q103)], "planned": [_c103([(0, 0, "On", False), (450, 0, "On", False), (400, 300, "On", False), (0, 300, "On", False)])], "width_before": 500.0, "width_after": 500.0}, **k)
+def c103(tag, tool, args, reply=None, version="0.336", keep=None, **kw):
+    _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", "/glyph/preview")] = (reply if reply is not None else _pd103(), h59("Regular", 1)); was = (s63._CHANGES["session"], s63._CHANGES.get("unsure"))
+    try: r = s63.edit_preview(tool, args, **kw)
+    except ToolError as e: print(tag, "-> refused:", str(e)[:330], "| asked", [k[1] for k in _O.reqs if k[1] != "/version"], "| left on", s63._PREVIEW_CALL["on"]); return None
+    print(tag, "->", {k: v for k, v in r.items() if k not in ("_png", "legend", "agent_instruction") and (keep is None or k in keep)}, "| asked", [k[1] for k in _O.reqs if k[1] != "/version"], "| counted", (s63._CHANGES["session"], s63._CHANGES.get("unsure")) == was, "| left on", s63._PREVIEW_CALL["on"])
+    return r
+r = c103("103a a node moved", "move_nodes", {"name": "E", "moves": _mv103}); print("     instruction:", r["agent_instruction"][:330]); print("     legend:", list(r["legend"]), "| PNG:", r["_png"][:4])
+print("103b the bodies sent:")
+_sent103 = []; _post103 = s63._call_listener_post; s63._call_listener_post = lambda p, b, **k: _sent103.append((p, b)) or _pd103()
+_e103 = {"index": 0, "node_count": 4, "start": {"x": 0, "y": 0}}; _s103 = {"contour": 0, "node_count": 4, "node": 1, "at": {"x": 400, "y": 0}}
+for _t, _a in (("move_nodes", {"moves": _mv103}), ("remove_nodes", {"nodes": [_s103]}), ("convert_segments", {"segments": [dict(_s103, to="curve")]}), ("add_contours", {"expected_contours": 1, "contours": [[{"x": 0, "y": 0}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]], "shape": 0}),
+               ("replace_contours", {"expected_contours": 1, "contours": [dict(_e103, points=[{"x": 0, "y": 0}, {"x": 9, "y": 0}, {"x": 9, "y": 9}])]}), ("remove_contours", {"expected_contours": 1, "contours": [_e103]}), ("transform_glyph", {"steps": [{"slant": 8}], "about": {"x": 0, "y": 0}, "repeat": True}), ("transform_glyph", {"steps": [{"scale": 90}], "expected_contours": 1, "contours": [_e103]})):
+    _sent103.clear(); s63._listener_version_cache = None if hasattr(s63, "_listener_version_cache") else None
+    try: s63.edit_preview(_t, dict(_a, name=" E "))
+    except ToolError as e: print("    ", _t, "refused", str(e)[:200])
+    print("    ", _t, [(p, b["route"], sorted(b["body"]), b["body"].get("name")) for p, b in _sent103])
+s63._call_listener_post = _post103
+print("103c each real edit still writes to its own route:", [s63._PREVIEW_CALL["on"]], "/glyph/preview" in open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
+c103("103d refused by the edit", "move_nodes", {"name": "E", "moves": _mv103}, {"open": True, "moved": False, "changed": False, "reason": "the glyph has two shapes: nothing was moved"})
+c103("103d1 the listener's own full stop and phrase", "move_nodes", {"name": "E", "moves": _mv103}, {"open": True, "moved": False, "reason": "the request does not match the glyph as it is now, nothing was moved: move 0: not there. Read the glyph again with get_glyph_outline."})
+c103("103d2 a transformed shape: the offer", "move_nodes", {"name": "E", "moves": _mv103}, {"open": True, "moved": False, "edit_case": "shape_transform", "reason": "the shape has an element transform: nothing was moved"})
+c103("103d3 the same transform again", "transform_glyph", {"name": "E", "steps": [{"slant": 8}]}, {"open": True, "transformed": False, "same_again": True, "reason": "this exact transformation was the last one made: nothing was changed"})
+c103("103e no font", "move_nodes", {"name": "E", "moves": _mv103}, {"open": False}); c103("103e2 no such glyph", "move_nodes", {"name": "E", "moves": _mv103}, {"open": True, "found": False}); c103("103e3 an older listener", "move_nodes", {"name": "E", "moves": _mv103}, version="0.335")
+for _t, _a, _k in (("set_smooth", {}, {}), ("insert_nodes", {}, {}), ("edit_glyphs", {}, {}), ("delete_glyph", {}, {}), (None, {}, {}), (["move_nodes"], {}, {}), ("move_nodes", None, {}), ("move_nodes", {"name": "E"}, {}), ("move_nodes", {"name": "E", "moves": _mv103, "nodes": [], "x": 1}, {}), ("transform_glyph", {"name": "E", "steps": [{"slant": 8}], "all_masters": True}, {}),
+                   ("move_nodes", {"name": "E", "moves": _mv103}, {"height": 299}), ("move_nodes", {"name": "E", "moves": _mv103}, {"height": 900.0}), ("move_nodes", {"name": "E", "moves": _mv103}, {"nodes": 1}), ("move_nodes", {"name": "", "moves": _mv103}, {}), ("move_nodes", {"name": "E", "moves": []}, {}), ("transform_glyph", {"name": "E", "steps": [{"slant": 80}]}, {})):
+    c103(f"103f {_t} {str(_a)[:44]} {_k}", _t, _a, **_k)
+c103("103g all_masters false, empty ones left out", "transform_glyph", {"name": "E", "steps": [{"slant": 8}], "all_masters": False, "about": None, "master": None}, keep=("tool",))
+_O.replies[("GET", "/version")] = ({"version": "0.336"}, {}); c103("103h a named master", "move_nodes", {"name": "E", "moves": _mv103, "master": "Bold"}, keep=("tool",)); print("     header sent:", [k for k in _O.reqs if k[1] == "/glyph/preview"][:1])
+c103("103i another width", "transform_glyph", {"name": "E", "steps": [{"scale": 90}]}, _pd103(width_after=450.0), keep=("now", "after_the_edit", "shape_note"))
+_ln103 = [(0, 0, "On", False), (133, 0, "Curve", False), (267, 0, "Curve", False), (400, 0, "On", False), (400, 300, "On", False), (0, 300, "On", False)]
+c103("103j a line made a curve: the same shape", "convert_segments", {"name": "E", "segments": [dict(_s103, to="curve")]}, _pd103(planned=[_c103(_ln103)]), keep=("now", "after_the_edit", "shape_note"))
+c103("103j2 a contour added: no such note", "move_nodes", {"name": "E", "moves": _mv103}, _pd103(planned=[_c103(_q103), _c103([(50, 50, "On", False), (90, 50, "On", False), (90, 90, "On", False)])]), keep=("now", "after_the_edit", "shape_note"))
+c103("103k the glyph would be empty", "remove_contours", {"name": "E", "expected_contours": 1, "contours": [_e103]}, _pd103(planned=[]), keep=("now", "after_the_edit", "shape_note"))
+_q103i = {t: s63._PREVIEW_INSTRUCTION in (None,) or c103("103k2 " + t, t, x, keep=())["agent_instruction"].count("FontLab then still asks Yes or No") for t, x in (("remove_contours", {"name": "E", "expected_contours": 1, "contours": [_e103]}), ("move_nodes", {"name": "E", "moves": _mv103}))}; print("     the question named:", _q103i)
+c103("103l an open contour", "move_nodes", {"name": "E", "moves": _mv103}, _pd103(planned=[_c103(_q103[:3], False)]), keep=("after_the_edit",))
+c103("103m more than 600 nodes", "move_nodes", {"name": "E", "moves": _mv103}, _pd103(planned=[_c103([(i, i % 7, "On", False) for i in range(601)])]), keep=("after_the_edit", "nodes_note")); c103("103m2 exactly 600", "move_nodes", {"name": "E", "moves": _mv103}, _pd103(planned=[_c103([(i, i % 7, "On", False) for i in range(600)])]), keep=("nodes_note",))
+for _bad in ([{"closed": True, "nodes": [{"x": 0, "y": 0, "kind": "Curve", "smooth": False}]}], [{"closed": True, "nodes": [{"x": 0, "y": 0, "kind": "What", "smooth": False}]}], None, [{"closed": True}]): c103("103n a reply that cannot be drawn", "move_nodes", {"name": "E", "moves": _mv103}, _pd103(planned=_bad))
+def _slow103(p, b, **k): raise s63.OutcomeUnknown("The FontLab listener did not answer /glyph/preview within 5s.")
+s63._call_listener_post = _slow103; c103("103o no answer: nothing is uncertain", "move_nodes", {"name": "E", "moves": _mv103}); s63._call_listener_post = _post103
+print("103p pieces:", s63._piece_key(("L", (0, 0), (9, 0))) == s63._piece_key(("L", (9, 0), (0, 0))), s63._piece_key(("C", (0, 0), (3, 0), (6, 0), (9, 0))) == s63._piece_key(("L", (0, 0), (9, 0))), s63._piece_key(("Q", (0, 0), (3, 1), (9, 0))) == s63._piece_key(("L", (0, 0), (9, 0))),
+      s63._piece_key(("C", (0, 0), (-3, 0), (6, 0), (9, 0))) == s63._piece_key(("L", (0, 0), (9, 0))), s63._piece_key(("Q", (0, 0), (5, 5), (0, 0))))
+c103("103q rounded", "move_nodes", {"name": "E", "moves": _mv103}, _pd103(coordinates_rounded=[{"move": 0, "field": "to.x", "requested": 450.4, "used": 450.0}]), keep=("coordinates_rounded",))
+print("103r the description under 4096:", len(s63.preview_edit.__doc__) < 4096, "| tools it names exist:", all(hasattr(s63, t) for t in list(s63._PREVIEW_TOOLS) + list(s63._PREVIEW_NOT)), "| all told in it:", [t for t in list(s63._PREVIEW_TOOLS) + list(s63._PREVIEW_NOT) if t not in s63.preview_edit.__doc__])
+# ================= v0.186: build_accented_letters (listener 0.337), over a font of boxes =================
+print("\n==== v0.186 build_accented_letters ====")
+def _box104(l, b, r, t): return [float(l), float(b), 0, float(r), float(b), 0, float(r), float(t), 0, float(l), float(t), 0]
+def _own104(width, *boxes, codes=(), m=None): return {"codes": list(codes), "width": float(width), "parts": [[len(boxes), None, m, False]], "contours": [[i, True, b if isinstance(b, list) else _box104(*b)] for i, b in enumerate(boxes)]}
+def _of104(width, *parts, codes=()): return {"codes": list(codes), "width": float(width), "parts": [[1, n, None if (x, y) == (0, 0) else [1.0, 0.0, 0.0, 1.0, float(x), float(y)], False] for n, x, y in parts], "contours": []}
+def font104(**more):
+    f = {c: _own104(w, (50, 0, w - 50, h), codes=[ord(c)]) for c, w, h in [(c, 600, 700) for c in "ACEKNRSTDG"] + [("I", 200, 700), ("L", 400, 700), ("H", 700, 700)] + [(c, 500, 500) for c in "aceknorsuzg"] + [("d", 500, 700), ("l", 160, 700), ("t", 300, 600)]}
+    f["r"] = _own104(300, [50.0, 0.0, 0, 130.0, 0.0, 0, 130.0, 400.0, 0, 290.0, 400.0, 0, 290.0, 500.0, 0, 50.0, 500.0, 0], codes=[0x72])
+    f.update(i=_own104(200, (50, 0, 150, 500), (50, 600, 150, 700), codes=[0x69]), Eth=_own104(640, (90, 0, 550, 700), (20, 300, 300, 380), codes=[0xD0]), comma=_own104(200, (60, -120, 140, 80), codes=[0x2C]), quoteright=_own104(200, (60, 500, 140, 700), codes=[0x2019]),
+             quoteleft=_own104(200, (60, 500, 140, 700), codes=[0x2018]), acute=_own104(300, (100, 560, 200, 680), codes=[0xB4]), cedilla=_own104(300, (100, -200, 200, 0), codes=[0xB8]), circumflex=_own104(300, (50, 560, 250, 660), codes=[0x2C6]))
+    f["acute.case"] = _own104(300, (100, 760, 200, 860))
+    f.update(Eacute=_of104(600, ("E", 0, 0), ("acute.case", 160, 0), codes=[0xC9]), eacute=_of104(500, ("e", 0, 0), ("acute", 110, 0), codes=[0xE9]), aacute=_of104(500, ("a", 0, 0), ("acute", 110, 0), codes=[0xE1]), oacute=_of104(500, ("o", 0, 0), ("acute", 110, 0), codes=[0xF3]),
+             uacute=_of104(500, ("u", 0, 0), ("acute", 110, 0), codes=[0xFA]), ccedilla=_of104(500, ("c", 0, 0), ("cedilla", 100, 0), codes=[0xE7]))
+    f.update(more); return {n: g for n, g in f.items() if g}
+W104 = {}; _call104, _post104 = s63._call_listener, s63._call_listener_post
+def set104(font, anchors=None, name="F104", key="fgId:1", count=1, version="0.337", replies=None, cap=700, xh=500, upm=1000):
+    W104.update(font=font, anchors=anchors or {}, name=name, key=key, count=count, version=version, replies=list(replies or []), sent=[], cap=cap, xh=xh, upm=upm)
+def _get104(path):
+    from urllib.parse import parse_qs, urlsplit
+    p, q, f = urlsplit(path).path, parse_qs(urlsplit(path).query), W104["font"]
+    if p == "/version": return {"version": W104["version"]}
+    s63._FONT_CALLS.append((W104["name"], W104["key"], 1)); s63._MASTER_CALLS.append({"master": "Regular", "count": W104["count"], "aligned": [], "created": [], "write": False})
+    if p == "/font/current": return {"open": True, "units_per_em": W104["upm"], "cap_height": W104["cap"], "x_height": W104["xh"]}
+    state = lambda g: "outline" if g["parts"] else "empty"; names = [n for n in f if "name" not in q or n in q["name"]]
+    rows = {"/glyph/table": lambda n, g: [n, g["codes"], g["width"], state(g), len(g["contours"]), sum(x[0] for x in g["parts"] if x[1]), [x[1] for x in g["parts"] if x[1]], False, "unicodes: boom" if g["codes"] is None else None],
+            "/glyph/anchors": lambda n, g: [n, state(g), [], [[a, x, y, None, None] for a, (x, y) in W104["anchors"].get(n, {}).items()], [], None],
+            "/glyph/drawing": lambda n, g: [n, state(g), g["parts"], g["contours"], {}, None]}[p]
+    cols = {"/glyph/table": s63._TABLE_COLUMNS, "/glyph/anchors": s63._ANCHOR_COLUMNS, "/glyph/drawing": s63._DP_COLUMNS}[p]
+    return json.loads(json.dumps({"open": True, "glyph_count": len(f), "named": len(names), "start": 0, "columns": list(cols), "rows": [rows(n, f[n]) for n in names], "next_start": None}))
+def _send104(path, body, **k):
+    s63._FONT_CALLS.append((W104["name"], W104["key"], 1)); W104["sent"].append((path, json.loads(json.dumps(body))))
+    if W104["replies"]: return W104["replies"].pop(0)
+    return {"open": True, "built": True, "changed": True, "next": None, "seconds": 1.0, "rows": [{"name": g["name"], "done": True, "steps": ["created"]} for g in body["glyphs"]]}
+def ba(tag, chars, keep=None, quiet=False, **kw):
+    s63._call_listener, s63._call_listener_post = _get104, _send104; was = s63._CHANGES["session"]
+    try: r = s63._with_font(s63.accented_letters, chars, *([kw.get("adjust"), kw.get("preview", True)]))
+    except ToolError as e: print(tag, "-> refused:", str(e)[:400], "| sent", W104["sent"], "| counted", s63._CHANGES["session"] - was); return None
+    finally: s63._call_listener, s63._call_listener_post = _call104, _post104
+    if not quiet:
+        print(tag, "->", {k: v for k, v in r.items() if k not in ("_png", "columns", "legend", "agent_instruction", "ready_letters", "draft_letters", "also_made_note", "not_included", "undo_note", "picture") and not k.startswith(("font", "master", "current")) and (keep is None or k in keep)}, "| counted", s63._CHANGES["session"] - was)
+        for k in ("ready_letters", "draft_letters"):
+            for row in r.get(k) or []: print("     ", k[:5], row)
+    return r
+set104(font104()); r = ba("104a a font of Western letters", "ĆćéŃńŹźĂĊČçŞşŢţĢģĶķĻļŗŖȘșĎďľĽťĄęŁłħıĭĵĐŐǖŊ5é"); print("     PNG", r["_png"][:4], r["picture"]["width_px"] <= 1600, r["agent_instruction"].count("draw_with_the_person"), r["agent_instruction"].count("one_mark_first:"))
+_top = {"C": {"top": (310, 700), "topright": (500, 700)}, "acute.case": {"_top": (150, 755)}, "acute": {"_top": (150, 555)}, "c": {"top": (255, 500)}, "e": {"top": (240, 500)}, "ogonek": {"_ogonek": (150, 0)}, "A": {"ogonek": (520, 0)}}
+_og = _own104(300, (100, -150, 200, 0), codes=[0x2DB]); set104(font104(ogonek=_og), _top); ba("104b a designer's anchors", "ĆćĄąń")
+_made = {"c": {"t.uni0301": (260, 500)}, "e": {"t.uni0301": (260, 500)}, "acute": {"_t.uni0301": (150, 550)}, "n": {"t.uni0301": (260, 500)}}
+set104(font104(cacute=None, oacute=None), _made); ba("104c the anchors FontLab made: only where the letter or the accent is new", "ćńó")
+set104(font104(**{n: None for n in ("Eacute", "eacute", "aacute", "oacute", "uacute", "ccedilla")})); ba("104d no accented letter at all: FontLab's own way", "ĆćÉ"); set104(font104(**{n: None for n in ("Eacute", "eacute", "aacute", "oacute", "uacute", "ccedilla")}), cap=None); ba("104d2 the heights unread", "Ć")
+_dr = font104(); _dr.update(eacute=_own104(500, (50, 0, 450, 500), (210, 560, 310, 680), codes=[0xE9]), aacute=_own104(520, (60, 0, 460, 500), (212, 570, 317, 690), codes=[0xE1]), oacute=_own104(500, (50, 0, 450, 500), (200, 600, 400, 640), codes=[0xF3]), uacute=_own104(500, (50, 0, 450, 501), (210, 560, 310, 680), codes=[0xFA]))
+set104(_dr); ba("104e accents drawn into the letters", "ćńá"); s63._call_listener = _get104; print("     donors:", [(d["name"], d["m"], d["o"]) for d in s63._ba_read(["A"]).donors]); s63._call_listener = _call104
+_nest = font104(acutecomb=_of104(0, ("acute", -300, 0), codes=[0x301]), brev=_own104(300, (50, 560, 250, 600)), brevecomb=_of104(0, ("brev", -300, 10), codes=[0x306]), Gx=_of104(600, ("G", 5, 0)), dieresiscomb=_of104(0, ("dot", 0, 0), ("dot", 120, 0), codes=[0x308]), dot=_own104(100, (20, 560, 80, 620)))
+set104(_nest); ba("104f an accent built from another glyph", "ăńẅ"); _nest["w"] = _own104(700, (50, 0, 650, 500), codes=[0x77]); set104(_nest); r = ba("104f2 and from two dots", "ẅ"); print("      parts:", s63._BA_SHOWN["letters"]["ẅ"]["leaves"], s63._BA_SHOWN["letters"]["ẅ"]["borrowed"])
+set104(font104(brevecomb=_of104(0, ("brev", 0.5, 0), codes=[0x306]), brev=_own104(300, (50, 560, 250, 600)))); ba("104f3 at a fraction of a unit: not used", "ă"); _t = font104(); _t["n"] = dict(_t["n"], parts=[[1, None, None, True]]); set104(_t); ba("104f4 the base is a brush", "ń")
+set104(font104(i=_of104(200, ("idotless", 0, 0), ("dot", 40, 0), codes=[0x69]), idotless=_own104(200, (50, 0, 150, 500)), dot=_own104(100, (20, 560, 80, 620)))); ba("104g i is built from its parts", "ıĭĩ"); set104(font104(i=_own104(200, (50, 0, 150, 700), codes=[0x69]))); ba("104g2 the dot is not apart", "ıĭ"); set104(font104(i=None)); ba("104g3 no i", "ıĭ")
+set104(font104(i=_own104(200, (50, 0, 150, 500), (50, 600, 150, 700), codes=[0x69], m=[1.0, 0.0, 0.0, 1.0, 5.0, 0.0]))); ba("104g4 i under a transform", "ı"); _two = dict(breve=_own104(300, (50, 560, 250, 600), codes=[0x2D8]), tilde=_own104(300, (50, 560, 250, 620), codes=[0x2DC])); set104(font104(**_two)); ba("104g5 one i for two letters", "ĭĩ"); set104(font104(**_two)); ba("104g6 asked for and needed", "ıĩĭ", keep=("also_made",))
+set104(font104(Eth=None)); ba("104h no Eth to take", "ĐÐ"); set104(font104(L=None, S=None)); ba("104h2 the base is missing", "ŁŚ")
+set104(font104(quoteleft=None, quoteright=None, cedilla=None, ccedilla=None, comma=None)); ba("104i nothing to borrow", "ģďťŞĶĄăĐ")
+set104(font104(Cacute=_own104(600, codes=[0x106]), Nacute=_own104(600, (0, 0, 9, 9)))); W104["font"]["Cacute"]["parts"] = []; ba("104j empty, and there without its value", "ĆŃ"); set104(font104(Nacute=_own104(600, (0, 0, 9, 9), codes=[0x218]))); ba("104j3 the name taken by another letter", "Ń"); set104(font104(uni0106=_own104(9, (0, 0, 9, 9), codes=[0x106]), uni0107=_own104(9, (0, 0, 9, 9), codes=[0x107]), Eacute=None, eacute=None, aacute=None, oacute=None, uacute=None, ccedilla=None)); ba("104j2 a font of uniXXXX names", "ŃŚ")
+_kin = font104(commaaccentcomb=_own104(0, (-150, -190, -90, -60), codes=[0x326])); _kin["Scomma"] = _of104(600, ("S", 0, 0), ("commaaccentcomb", 420, -10), codes=[0x218]); _kin["lcaron"] = _of104(230, ("l", 0, 0), ("caron.alt", 130, 0), codes=[0x13E]); _kin["caron.alt"] = _own104(120, (30, 550, 90, 690))
+set104(_kin); ba("104k an accent of the group is in use already", "Ķșďť"); set104(font104(**{"commaaccent": _own104(200, codes=[])})); W104["font"]["commaaccent"]["parts"] = []; ba("104k2 the name of the new accent is taken", "Ķ")
+_sl = lambda l, b, r, t, k=0.2: [l + k * b, float(b), 0, r + k * b, float(b), 0, r + k * t, float(t), 0, l + k * t, float(t), 0]; set104(font104(I=_own104(200, _sl(50, 0, 150, 700), codes=[0x49]))); print("104l a slanted font: lean", (ba("     ", "ĻģĘĶ", keep=()) and 0) or "")
+set104(font104()); ba("104m corrections", "ćďıń", adjust=[{"character": "ć", "x": 7, "y": -3}, {"character": "ď", "width": 600}], keep=("adjusted",))
+for _t, _a in (("not a list", {}), ("a letter not asked for", [{"character": "ź", "x": 1}]), ("a fraction", [{"character": "ć", "x": 1.5}]), ("nothing to correct", [{"character": "ć"}]), ("another key", [{"character": "ć", "dx": 1}]), ("twice", [{"character": "ć", "x": 1}, {"character": "ć", "y": 1}]), ("no accent to move", [{"character": "ı", "x": 1}]), ("too far", [{"character": "ć", "x": 2001}]), ("a letter it cannot plan", [{"character": "ł", "x": 1}])):
+    set104(font104()); ba("104m2 " + _t, "ćıł", adjust=_a)
+for _t, _c in (("nothing", " "), ("a list", ["ć"]), ("too many", "".join(chr(c) for c in range(0x4E00, 0x4E65)))): set104(font104()); ba("104n " + _t, _c)
+set104(font104()); ba("104n2 a letter with its accent apart is one letter", "c\u0301", keep=("ready",)); set104(font104()); ba("104n3 an older listener", "ć", preview=True) if W104.update(version="0.336") is None else None; set104(font104(), count=2); ba("104n4 two masters", "ć"); set104(font104(), count="unknown"); ba("104n5 masters unread", "ć"); _t = font104(); _t["K"]["codes"] = None; set104(_t); ba("104n6 a Unicode value unread", "ć"); set104(font104()); ba("104n7 preview 1", "ć", preview=1)
+# building: only what was shown, as shown
+s63._BA_SHOWN.update(font=None, letters={}); set104(font104(**_two)); ba("104o not previewed", "ć", preview=False); ba("104o2 the preview", "ćĶķďĭı", quiet=True, adjust=[{"character": "ć", "x": 9}]); ba("104o3 with adjust", "ć", preview=False, adjust=[{"character": "ć", "x": 9}]); ba("104o4 one of them not shown", "ćź", preview=False); W104.update(name="Other", key="fgId:2"); ba("104o5 another font in front", "ć", preview=False); W104.update(name="F104", key="fgId:1")
+r = ba("104p some of them", "ćķĭ", preview=False); print("      asked for:", W104["sent"][-1][0], [{k: v for k, v in g.items()} for g in W104["sent"][-1][1]["glyphs"]]); print("      sources:", sorted(W104["sent"][-1][1]["sources"]), {len(v) for v in W104["sent"][-1][1]["sources"].values()}, "| left:", "".join(s63._BA_SHOWN["letters"]), "|", r["agent_instruction"][:200])
+ba("104p2 the same again: built already", "ć", preview=False); ba("104p3 the dotless i is a letter now", "ıď", preview=False); print("      asked for:", [(g["name"], g["unicode"], g.get("helper"), g.get("parts")) for g in W104["sent"][-1][1]["glyphs"]])
+_row104 = lambda n, done=True, **k: dict({"name": n, "done": done, "steps": ["created"] if done else ["created", "Unicode value"]}, **k)
+for _t, _r in (("the time is up", {"open": True, "built": False, "changed": True, "next": 2, "rows": [_row104("commaaccent"), _row104("Kcommaaccent")]}), ("a failure partway", {"open": True, "built": False, "changed": True, "stopped_at": "kcommaaccent", "reason": "'kcommaaccent': no room", "rows": [_row104("commaaccent", was_there=True), _row104("Kcommaaccent"), _row104("kcommaaccent", False)]}),
+               ("refused", {"open": True, "built": False, "changed": False, "refused": True, "reason": "'K' is not as it was in the preview: nothing was changed", "rows": []}), ("nothing done", {"open": True, "built": False, "changed": False, "reason": "why", "rows": []}), ("not synced", {"open": True, "built": True, "changed": True, "not_synced": True, "rows": [_row104("commaaccent"), _row104("Kcommaaccent"), _row104("kcommaaccent")]}), ("no font", {"open": False})):
+    set104(font104()); ba("", "Ķķ", quiet=True); W104["replies"] = [_r]; r = ba("104q " + _t, "Ķķ", preview=False); print("      left:", "".join(s63._BA_SHOWN["letters"]), "|", (r or {}).get("undo_note"), "|", ((r or {}).get("agent_instruction") or "")[-330:])
+set104(font104()); ba("", "Ķ", quiet=True); W104["font"]["K"]["width"] = 601.0; ba("", "ķ", quiet=True); ba("", "Ķ", quiet=True); r = ba("104q2 previews of one state", "Ķķ", preview=False, keep=("built",)); set104(font104()); ba("", "Ģ", quiet=True); W104["font"]["comma"]["width"] = 210.0; ba("", "ķ", quiet=True); ba("104q3 the comma changed between them", "Ģķ", preview=False)
+print("104r the parts of a letter are told as they are built:", s63._BA_COLUMNS[4:7], "| description", len(s63.build_accented_letters.__doc__), len(s63.build_accented_letters.__doc__) < 4096, "| every group told:", [k for k in ("ready_letters", "draft_letters", "draw_with_the_person", "one_mark_first", "not_possible_now", "also_made", "not_built_yet", "adjust", "kerning group") if k not in s63.build_accented_letters.__doc__], "| tools it names:", [t for t in ("find_characters", "finish_changes", "preview_edit", "copy_outline", "add_contours", "change_kerning_group_members", "set_glyph_unicode", "delete_glyph", "add_component", "create_glyph") if not hasattr(s63, t)])
+set104(font104()); r = ba("104s the picture", "ĆĶŁ", quiet=True); import zlib as _z104, struct as _s104
+def _px104(png):
+    w, h = _s104.unpack(">II", png[16:24]); i, data = 8, b""
+    while i < len(png):
+        n, t = _s104.unpack(">I", png[i:i + 4])[0], png[i + 4:i + 8]; data += png[i + 8:i + 8 + n] if t == b"IDAT" else b""; i += 12 + n
+    raw = _z104.decompress(data); return w, h, [raw[y * (3 * w + 1) + 1 + 3 * x:y * (3 * w + 1) + 4 + 3 * x] for y in range(h) for x in range(w)]
+w, h, px = _px104(r["_png"]); from collections import Counter as _C104; _cc = _C104(px); print("      size", (w, h) == (r["picture"]["width_px"], r["picture"]["height_px"]), "| dark", _cc[bytes(s63._BA_COLOURS["letter"])] > 5000, "| borrowed", 100 < _cc[bytes(s63._BA_COLOURS["borrowed"])] < 3000, "| look", _cc[bytes(s63._BA_COLOURS["look"])] > 20, "| line", sum(n for c, n in _cc.items() if c[2] > c[0] + 15) > 100)
+set104(font104()); r = ba("104s2 many: rows", "ĆćŃńŹźĶķĻļŖŗȘșĢģŞşďĎľĽťĂăĀāĒēĔĕĖėĞğĠġĤŅņ", quiet=True); print("      ", r["picture"], r["ready"], r["drafts"])
+print("104t kinds:", {c: s63._ba_kind(c)[0] for c in "ĆĶģďŞĘĐıŁơǖŊ5ȚʼnỤ"}, "| fit:", s63._ba_fit([(True, [(0, 0, 0), (9, 0, 0), (9, 9, 0)]), (True, [(20, 20, 0), (29, 20, 0), (29, 29, 0)])], [(True, [(5, 5, 0), (14, 5, 0), (14, 14, 0)])]), s63._ba_fit([], [1]), s63._ba_fit([(True, [(0, 0, 0)])], []))
+# what faults made on purpose showed was not tested
+_both = {"c": {"t.uni0301": (260, 500), "top": (300, 505)}, "acute": {"_t.uni0301": (150, 550), "_top": (150, 555)}}
+set104(font104(), _both); ba("104u a designer's anchors before those FontLab made", "ć"); set104(font104(hungarumlaut=_own104(300, (50, 560, 250, 660), codes=[0x2DD]), macron=_own104(300, (50, 560, 250, 600), codes=[0xAF]), dotaccent=_own104(300, (100, 560, 200, 660), codes=[0x2D9]))); ba("104u2 accents that stand apart: 38 right, 18 up, 11 up", "őōȯ")
+_apart = font104(aacute=_of104(500, ("a", 0, 0), ("acute", 170, 0), codes=[0xE1]), oacute=_of104(500, ("o", 0, 0), ("acute", 50, 0), codes=[0xF3]), uacute=_of104(500, ("u", 0, 0), ("acute", 110, 60), codes=[0xFA]))
+set104(_apart); ba("104u3 the font's accents do not agree", "ń"); set104(font104(i=_own104(200, (50, 600, 150, 700), (50, 0, 150, 500), codes=[0x69]))); ba("104u4 the dot comes first", "ı"); ba("     ", "ı", preview=False, keep=("built",)); print("      contours taken:", W104["sent"][-1][1]["glyphs"][0]["drawn"])
+set104(font104(), _top); ba("104v an anchor used, then moved", "ćń", quiet=True); W104["anchors"] = dict(_top, c={"top": (255, 510)}); ba("104v2 the letter that rests on it", "ć", preview=False); ba("104v3 one that does not", "ń", preview=False, keep=("built",)); W104["anchors"] = {}; ba("104v4 the anchors gone", "ć", preview=False); W104["anchors"] = dict(_top, c={"top": (255, 500), "low": (1, 1)}); ba("104v5 another anchor added", "ć", preview=False, keep=("built",))
+_nest = font104(brev=_own104(300, (50, 560, 250, 600)), brevecomb=_of104(0, ("brev", -300, 10), codes=[0x306])); set104(_nest); ba("", "ă", quiet=True); ba("104v6 an accent built from another glyph is compared too", "ă", preview=False, keep=("built",)); print("      sources:", sorted(W104["sent"][-1][1]["sources"]))
+print("100l descriptions:", {f: ("keep_spacing" in _doc98(getattr(s63, f)), len(getattr(srv, f).__doc__), len(getattr(srv, f).__doc__) < 4096) for f in ("set_glyph_sidebearings", "edit_glyphs")}, srv.SERVER_VERSION)

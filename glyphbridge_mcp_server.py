@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.182)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.187)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -24,6 +24,7 @@ Self-check without Claude (listener must be running in FontLab):
                                                               confirm the deletions)
 """
 
+import hashlib      # v0.186: build_accented_letters
 import json
 import logging
 import math
@@ -49,7 +50,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.182"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.187"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -166,6 +167,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
                             ("POST", "/glyph/component"),      # v0.145 (listener 0.288)
                             ("POST", "/glyph/transform"),      # v0.176 (listener 0.325)
+                            ("POST", "/glyph/preview"),      # v0.185 (listener 0.336)
                             ("POST", "/glyphs/edit"),      # v0.178 (listener 0.328)
                             ("POST", "/glyph/anchors/edit"),      # v0.179 (listener 0.329)
                             ("POST", "/glyph/copy"),      # v0.180 (listener 0.330)
@@ -181,7 +183,7 @@ _TARGET_LATE_MIN_LISTENER = (0, 279)           # v0.141: the oldest listener who
 _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "write_glyph_replace_contours", "write_glyph_nodes",
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
-_TARGET_LATER = {"read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_drawing_problems": (0, 319), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
+_TARGET_LATER = {"read_edit_preview": (0, 336), "read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_drawing_problems": (0, 319), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
                  "write_glyph_transform": (0, 325), "write_many_glyphs": (0, 328), "write_anchors": (0, 329), "write_glyph_copy": (0, 330), "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
@@ -491,7 +493,14 @@ def _mark_modified(result: dict, modified: bool) -> None:
 
 def _write_post(path: str, payload: dict, timeout=None) -> dict:
     """POST a write to the listener; an outcome that cannot be known is counted as an uncertain change and said so. v0.85: each
-    write carries a new request ID; an ID whose outcome is unknown is kept, so finish_changes can ask the listener about it."""
+    write carries a new request ID; an ID whose outcome is unknown is kept, so finish_changes can ask the listener about it.
+    v0.185: while preview_edit runs an edit tool's function, nothing is written: the request goes to the listener's preview."""
+    if _PREVIEW_CALL["on"]:
+        try:
+            data = _call_listener_post("/glyph/preview", {"route": path, "body": payload})
+        except OutcomeUnknown as exc:
+            raise ToolError(f"{exc} This was only a preview: nothing was changed.") from exc
+        raise _PreviewStop(data)
     rid = uuid.uuid4().hex
     _CHANGE_LOG["pending_id"] = rid
     try:
@@ -1366,7 +1375,7 @@ def _new_glyph_unicode_fields(clean: str, data: dict) -> tuple:
                 instruction += f" {check['unreadable']} glyph(s) could not be read, so a holder among them cannot be ruled out."
             else:
                 instruction += " No other glyph was found holding it."
-            instruction += " You may set it with set_glyph_unicode and should tell the person."
+            instruction += " You may set it with set_glyph_unicode and should tell the person." if expected else " No tool sets U+0000: tell the person."
         else:
             instruction = (f"FontLab assigned no Unicode to '{clean}'. That is normal for non-standard names (alternates such as "
                            "'A.alt', ligatures such as 'f_i', work glyphs): leave it unencoded.")
@@ -3362,7 +3371,7 @@ _KERN_SET_INSTRUCTION = (
     "true means the pair had a class value before: the new entry is an exception for these two glyphs only. Tell the person these "
     "facts about kerning written this way: {panel} {save} (3) Edit > Undo cannot take it back; to revert, if 'before' was a glyph : glyph "
     "entry call set_kerning again with that value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph "
-    "entry and restore the prior state.{lag} Setting a pair to 0 leaves an explicit zero entry; remove_kerning removes the glyph : glyph entry. "
+    "entry and restore the prior state.{lag} FontLab drops a 0 set by a script: the pair then has no entry (entry_dropped). A 0 typed in its KERNING panel stays, so when 'before' was an entry of 0, no tool can put it back: the person types it there. "
     "Other masters, classes and feature-based kerning were not changed."
 )
 _KERN_SET_CLASS_NOTE = (
@@ -3456,17 +3465,21 @@ def write_kerning(pairs: Any, confirmed_large_write: Any = None) -> dict:
         if sample is not None and "after" in raw:
             entry["after"] = _kern_set_side(raw.get("after"), *sample)
         if kind == "glyph : glyph":
+            dropped = raw.get("entry_dropped") is True         # v0.183: FontLab drops a 0 set by a script (4205-4208)
             verified = (raw.get("set") is True and status == "set" and raw.get("changed") in (True, False)
-                        and isinstance(entry.get("after"), dict) and entry["after"].get("source") == "glyph : glyph" and entry["after"].get("value") == _tidy_number(value))
+                        and isinstance(entry.get("after"), dict) and entry["after"].get("source") == ("none" if dropped else "glyph : glyph") and entry["after"].get("value") == _tidy_number(value))
         else:
             verdict = raw.get("sample_verdict")
             sample_ok = ((verdict == "no sample" and "sample" in entry and entry["sample"] is None and "after" not in raw)
-                         or (sample is not None and _kern_sample_ok(kind, left, right, _tidy_number(value), entry.get("after"), verdict)))
+                         or (sample is not None and (_kern_sample_ok(kind, left, right, _tidy_number(value), entry.get("after"), verdict)
+                                                       or (raw.get("entry_dropped") is True and value == 0 and verdict == "applied" and (entry.get("after") or {}).get("value") == 0))))
             verified = problem is None and raw.get("set") is True and status == "set" and raw.get("changed") in (True, False) and sample_ok
             if verdict in ("applied", "covered", "no sample"):
                 entry["sample_verdict"] = verdict
         entry["status"] = "set" if verified else "failed"
         entry["changed"] = raw.get("changed") if raw.get("changed") in (True, False) else None
+        if raw.get("entry_dropped") is True and verified:
+            entry["entry_dropped"] = True
         if raw.get("exception_over_class") is True and verified:
             entry["exception_over_class"] = True
         if not verified:
@@ -5050,6 +5063,12 @@ _MANY_SAY = {
     "failed": "failed: not confirmed", "refused": "refused: see problems"}
 _MANY_NO_UNDO = ("Scaling, slanting, rotating and mirroring CANNOT be taken back for a list: no old outlines are returned and FontLab's Edit > Undo is not "
                  "expected to help. Tell the person to save the font first (File menu or SAVE_KEYS), so that it can be closed without saving and reopened.")
+_KEEP_MIN_LISTENER = (0, 333)
+_KEEP_CONFIRM_ABOVE = 250           # kerning entries, the listener's limit
+_KEEP_SHOWN = 60                    # entries listed in a reply; what is left to write is always given in full
+_KEEP_UNDO = (" The opposite change with the same keep_spacing brings the spacing back, but is refused when a pair would need its own 0 "
+              "over its group's kerning again (zeros_that_change); entries of their own that pairs of a "
+              "group got stay in the table.")
 _MANY_UNDO = "To take it back, call edit_glyphs with the opposite change, or with the old values in the rows."
 
 
@@ -5070,9 +5089,56 @@ def _many_request(steps: Any, sidebearings: Any, width: Any) -> tuple:
     return kind, {**{k: spec.get(k) for k in keys}, "add": spec.get("add", False)}
 
 
+def _keep_report(data: dict, preview: bool) -> dict:
+    """The reply's kerning part (v0.183): what keep_spacing changes or changed, and what the agent has to say about it."""
+    k = data["kerning"]
+    entries = k.get("entries") or []
+    new = sum(1 for e in entries if e[2] is None)
+    out: dict = {"keep_spacing": k.get("mode"), "entries": len(entries), "new_entries": new, "changed_entries": len(entries) - new,
+                 "kerning": [[a, b, _tidy_number(old), value] for a, b, old, value in entries[:_KEEP_SHOWN]],
+                 "kerning_columns": ["left", "right", "before (null: no entry)", "after"],
+                 "pairs_kept": k.get("pairs_kept"), "pairs_that_move": k.get("pairs_that_move")}
+    zero = [[a, b] for a, b, old, value in entries if value == 0 and old]
+    if zero:
+        out["entries_that_go"] = zero[:_KEEP_SHOWN]
+        out["entries_that_go_note"] = ("Their kerning becomes 0, and FontLab drops a 0 set by a script: these pairs keep their spacing now but count as unkerned from then "
+                                       "on, so a later change with keep_spacing \"kerned\" moves them. Tell the person.")
+    held = [[a, b] for a, b, old, value in entries if old == 0 and value != 0]      # v0.184: an entry of 0, typed in FontLab (4228-4230)
+    if held:
+        out["zeros_that_change"] = held[:_KEEP_SHOWN]
+        out["zeros_that_change_note"] = ("These pairs hold a kerning of 0 of their own, which this change replaces. No tool can put that 0 back, since FontLab "
+                                         "drops a 0 set by a script; the person can type it in FontLab's KERNING panel. Tell the person.")
+    if k.get("followers"):
+        out["glyphs_that_follow"] = {n: [_tidy_number(v) for v in d] for n, d in list(k["followers"].items())[:100]}
+        out["glyphs_that_follow_note"] = "Linked or automatic glyphs that move with the listed ones: [left, right] change. Their pairs are included."
+    if k.get("groups_split"):
+        out["groups_split"] = k["groups_split"]
+        out["groups_split_note"] = "These groups change only in part: later changes to the group's kerning no longer reach pairs that got an entry of their own. Tell the person."
+    feature = k.get("kern_feature")
+    if feature is not None:
+        out["kern_feature_note"] = (
+            "The font also has a 'kern' feature in its feature code, which these changes do not touch. " + {
+                "automatic": "FontLab made that code itself; it is old after this change until the features are compiled again (FEATURES panel).",
+                "own code": "It is not marked as made by FontLab, so it stays as it is, with the old values.",
+            }.get(feature, "Whether FontLab keeps it up to date could not be read.") + " Which of the two FontLab exports is not known. Tell the person.")
+    if not preview:
+        out["entries_written"] = k.get("written")
+        out["spacing_kept"] = k.get("kept") is True
+        left = k.get("left_to_write")
+        if left:
+            out["left_to_write"] = left
+        if k.get("kept") is not True:
+            out["left_to_write_note"] = (
+                "The sidebearings of some glyphs changed but their kerning did not follow yet. left_to_write is what set_kerning has to write so that the "
+                "kerned pairs are spaced as before, worked out from where the glyphs are now: tell the person, and write it only after their yes." if left
+                else "No kerning entry is left to write: tell the person the reason." if left == []
+                else "What the kerning would have to be could not be worked out: the person should look at the glyphs in rows.")
+    return out
+
+
 def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, width: Any = None, preview: Any = None, confirmed: Any = None,
-                      repeat: Any = None) -> dict:
-    for label, flag in (("preview", preview), ("confirmed_by_person", confirmed), ("repeat", repeat)):
+                      repeat: Any = None, keep_spacing: Any = None, split_groups: Any = None) -> dict:
+    for label, flag in (("preview", preview), ("confirmed_by_person", confirmed), ("repeat", repeat), ("split_groups", split_groups)):
         if flag is not None and not isinstance(flag, bool):
             raise ToolError(f"{label} must be true or false (or left out). Nothing was changed.")
     preview = preview is not False
@@ -5080,6 +5146,12 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
     if not names or len(names) > _MANY_MAX or not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
         raise ToolError(f"glyphs must be a list of 1 to {_MANY_MAX} different glyph names. Nothing was changed.")
     kind, spec = _many_request(steps, sidebearings, width)
+    if keep_spacing not in (None, "kerned", "all"):
+        raise ToolError('keep_spacing must be "kerned" or "all" (or left out). Nothing was changed.')
+    if keep_spacing is not None and kind != "sidebearings":
+        raise ToolError("keep_spacing goes with sidebearings only. Nothing was changed.")
+    if split_groups is not None and keep_spacing is None:
+        raise ToolError("split_groups goes with keep_spacing only. Nothing was changed.")
     lasting = kind == "transform" and any("move" not in s for s in spec)
     asks = lasting or len(names) > _MANY_CONFIRM_ABOVE
     if not preview and asks and confirmed is not True:
@@ -5087,10 +5159,12 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
             f"This change needs the person's yes first ({'it cannot be taken back for a list' if lasting else f'more than {_MANY_CONFIRM_ABOVE} glyphs'}): "
             "nothing was changed. Call edit_glyphs with preview=true, tell the person what would change, and ask. Only after their yes call it again with "
             "preview=false and confirmed_by_person=true. Never set that flag without the person's approval.")
-    _require_listener(_MANY_MIN_LISTENER, "edit_glyphs")
+    _require_listener(_MANY_MIN_LISTENER if keep_spacing is None else _KEEP_MIN_LISTENER, "edit_glyphs" if keep_spacing is None else "edit_glyphs with keep_spacing")
     body: dict = {"names": names, kind: spec, "preview": preview}
     if repeat:
         body["repeat"] = True
+    if keep_spacing is not None:
+        body.update(keep_spacing=keep_spacing, split_groups=split_groups is True, confirmed=confirmed is True)
     data = _call_listener_post("/glyphs/edit", body, timeout=_MANY_WAIT) if preview else _write_post("/glyphs/edit", body, timeout=_MANY_WAIT)
     if not data.get("open"):
         raise ToolError(NO_FONT)
@@ -5103,7 +5177,16 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
     if data.get("too_long") is True:
         reason += (f". About {data.get('fits')} of these glyphs fit in one call: split the list, and keep each accented glyph in the same call as the "
                    "glyphs it is built from")
+    if data.get("groups_split") and data.get("kerning_refused") is True:
+        reason += (". Glyphs of a kerning group usually change together: ask the person whether to add the ones left out to the list (a glyph built from a changed "
+                   "one keeps its look otherwise), or to give the changed ones kerning of their own (split_groups=true)")
+    if data.get("preview_first") is True:
+        reason += ". With keep_spacing a preview comes first: call with preview=true, tell the person, then repeat the same call with preview=false"
+    if data.get("needs_yes") is True:
+        reason += ". Ask the person, and only after their yes repeat the call with confirmed_by_person=true"
     problems = [p for p in data.get("problems") or [] if isinstance(p, dict)]
+    if preview and data.get("kerning_refused") is True:
+        raise ToolError(f"edit_glyphs: {reason}")
     if not data.get("rows") or (not preview and data.get("edited") is not True and changed in (False, None)):
         listed = "; ".join(f"{p.get('name')}: {p.get('reason')}" for p in problems[:20])
         more = f" (and {len(problems) - 20} more)" if len(problems) > 20 else ""
@@ -5155,6 +5238,10 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
     if data.get("composites_unread"):
         result["composites_unread"] = data["composites_unread"]
         result["composites_unread_note"] = _COMPOSITES_UNREAD_NOTE
+    kerning = isinstance(data.get("kerning"), dict)
+    if kerning:
+        result.update(_keep_report(data, preview))
+        asks = asks or result["entries"] > _KEEP_CONFIRM_ABOVE
     if preview:
         result["font_modified"] = False
         result["possible"] = data.get("check_passed") is True
@@ -5165,6 +5252,8 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
         result["estimated_seconds"] = data.get("estimated_seconds")
         result["agent_instruction"] = (
             "Nothing was changed yet. Tell the person what would change, others_that_change and composites included. "
+            + ("Say how many kerning entries change and how many are new, and which pairs move. Suggest saving the font first (File menu or SAVE_KEYS): Edit > Undo does "
+               "not take this back. ".replace("SAVE_KEYS", SAVE_SHORTCUT) if kerning else "")
             + (_MANY_NO_UNDO.replace("SAVE_KEYS", SAVE_SHORTCUT) + " " if lasting else "")
             + ("Ask, and only after their yes call edit_glyphs again with the same arguments, preview=false and confirmed_by_person=true."
                if asks else "If this is what they asked for, call edit_glyphs again with the same arguments and preview=false."))
@@ -5176,8 +5265,13 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
     if not result["edited"]:
         result.update(reason=reason, stopped_at=data.get("stopped_at"), not_reached=data.get("not_reached") or [])
         result["agent_instruction"] = ("The call stopped: rows say which glyphs were changed; not_reached were not. Nothing was put back. Tell the person, read "
-                                       "stopped_at with get_glyph_outline, and ask before going on. A new call must leave out the glyphs already changed.")
-    result["undo_note"] = _MANY_NO_UNDO.replace("SAVE_KEYS", SAVE_SHORTCUT) if lasting else _MANY_UNDO
+                                       "stopped_at with get_glyph_outline, and ask before going on. A new call must leave out the glyphs already changed.") if data.get("stopped_at") else (
+                                       "Not finished: the sidebearings in rows were changed, the kerning was not, or not all of it (left_to_write). Nothing was put back. "
+                                       "Tell the person and ask before going on. Do not repeat this call: it would move the glyphs again.")
+    elif kerning and result["keep_spacing"] == "kerned":
+        result["agent_instruction"] = ("Pairs without kerning have moved with the sidebearings, as asked: some may touch now. Offer the person a collision scan "
+                                       "(scan_kerning_collisions).")
+    result["undo_note"] = _MANY_NO_UNDO.replace("SAVE_KEYS", SAVE_SHORTCUT) if lasting else _MANY_UNDO + (_KEEP_UNDO if kerning else "")
     if changed is True:
         _mark_modified(result, True)
     else:
@@ -5395,7 +5489,7 @@ def write_glyph_copy(source: Any, target: Any, contours: Any = None, expected_co
     many, done = data.get("all_masters") is True, data.get("copied") is True
     result: dict = {"source": names[0], "target": names[1], "copied": done, "verified": done, "glyph_created": data.get("glyph_created") is True}
     if result["glyph_created"]:
-        result["unicode"] = f"{data['unicode']:04X}" if isinstance(data.get("unicode"), int) and data["unicode"] else None
+        result["unicode"] = f"{data['unicode']:04X}" if _is_codepoint(data.get("unicode")) else None
         if result["unicode"]:
             result["unicode_note"] = "FontLab gave the new glyph this Unicode value itself, by its name; it was not copied."
     rows, failed, left_out = [], False, set()
@@ -6864,6 +6958,18 @@ def read_glyph_unicode(name: str) -> dict:
     expected = _expected_unicode_for_name(clean)
 
     result = {"name": clean, "unicode": current, "has_unicode": current is not None}
+    codes = data["unicodes"] if isinstance(data.get("unicodes"), list) and all(_is_codepoint(u) for u in data["unicodes"]) else None
+    if codes is None:      # v0.187
+        result["values_note"] = _UNI_OLD_LISTENER
+    elif len(codes) > 1:
+        result["all_values"] = codes
+        if expected in codes[1:]:
+            result["expected_is_second_note"] = ("The glyph also holds the expected value, behind its first one. Do not set it without asking the person: that would remove the first.")
+    if codes and 0 in codes and clean not in _UNI_NULL_NAMES:
+        real = next((u for u in codes if u), None)
+        result["leftover_note"] = ("FontLab holds U+0000 for this glyph. A font can hold it on purpose; a removal by Glyphbridge before listener 0.339 also left it. Tell the person and "
+                                   "ask before removing it: " + ("set_glyph_unicode with codepoint 0 does." if real is None else
+                                   f"set_glyph_unicode with codepoint {real} removes the U+0000 and keeps the rest; codepoint 0 would remove every value."))
     if expected is not None:
         result["expected_unicode"] = expected
         result["matches_standard"] = (current == expected)
@@ -6880,6 +6986,17 @@ def read_glyph_unicode(name: str) -> dict:
     return result
 
 
+_UNI_REMOVE_LISTENER = (0, 339)      # v0.187: older ones answered 0 with U+0000 and called it removed (live 4261, 4292)
+
+
+_UNI_OLD_LISTENER = "This listener reports the first Unicode value only: further values and a leftover U+0000 are seen from listener 0.339 on."
+_UNI_NULL_NAMES = (".null", "NULL", "null", "uni0000", "u0000")      # glyphs that carry U+0000 on purpose
+
+
+def _uni_text(codes: list) -> str:
+    return ", ".join(f"U+{c:04X}" for c in codes)
+
+
 def write_glyph_unicode(name: str, codepoint: int) -> dict:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
@@ -6888,6 +7005,8 @@ def write_glyph_unicode(name: str, codepoint: int) -> dict:
         raise ToolError("Codepoint must be a plain integer (e.g. 65 for 'A'), not text or a fraction.")
     if codepoint < 0 or codepoint > 0x10FFFF:
         raise ToolError("Codepoint must be between 0 and 0x10FFFF (the valid Unicode range).")
+    if codepoint == 0:
+        _require_listener(_UNI_REMOVE_LISTENER, "Removing a Unicode value")
 
     data = _write_post("/glyph/unicode", {"name": clean, "unicode": codepoint})
 
@@ -6905,14 +7024,38 @@ def write_glyph_unicode(name: str, codepoint: int) -> dict:
             detail = f"FontLab reported: {call_error}"
         else:
             detail = reason or "unknown reason"
+        if data.get("changed") == "unknown":      # v0.187: the listener says so since 0.339
+            _note_change(sure=False)
+            raise ToolError(f"Whether the Unicode codepoint of glyph '{clean}' was set is not known: {detail}. {_UNSURE_NOTE}")
+        if data.get("changed") is True:
+            _note_change()
+            left = data.get("codes_after")
+            held = f" It now holds {_uni_text(left) or 'no value'}." if isinstance(left, list) and all(_is_codepoint(u) for u in left) else ""
+            raise ToolError(f"Unicode codepoint of glyph '{clean}' is not as asked: {detail}.{held} {_CHANGED_BY_ERROR_NOTE}")
         raise ToolError(f"Unicode codepoint of glyph '{clean}' was NOT changed: {detail}")
 
+    had, has = (data.get(k) if isinstance(data.get(k), list) and all(_is_codepoint(u) for u in data[k]) else None for k in ("codes_before", "codes_after"))
+    if codepoint == 0 and has != []:      # the version could not be read, and the listener behind it is an old one
+        _note_change(sure=False)
+        raise ToolError(f"The listener did not confirm that glyph '{clean}' has no Unicode value any more: older ones leave U+0000 (listener 0.339 removes it). {_UNSURE_NOTE}")
     result = {
         "name": clean,
         "unicode_before": data.get("before"),
         "unicode_after": data.get("after"),
-        "changed": data.get("before") != data.get("after"),
+        "changed": data.get("before") != data.get("after") if had is None or has is None else had != has,
     }
+    if data.get("call_error"):
+        result["call_note"] = f"FontLab raised an error during the call ({data['call_error']}), but the glyph reads back as asked."
+    if has is None:
+        result["values_note"] = _UNI_OLD_LISTENER
+    if had is not None and has is not None and (len(had) > 1 or len(has) > 1):      # v0.187: a glyph can hold several
+        result.update(all_values_before=had, all_values_after=has)
+        if codepoint == 0:
+            result["values_note"] = f"The glyph had {len(had)} Unicode values ({_uni_text(had)}); all are removed, as when its field is emptied in FontLab. No tool can put back more than one of them. Tell the person."
+        elif len(has) > 1:
+            result["values_note"] = f"The glyph has more than one Unicode value: " + (f"only the first was set, {_uni_text(has[1:])} stayed." if result["changed"] else f"{_uni_text(has[1:])} too.") + " Tell the person."
+    if had and 0 in had and result["changed"]:
+        result["leftover_note"] = "The glyph held U+0000 as well; it is gone now." if had != [0] else "The glyph held U+0000; it is gone now."
     if not result["changed"]:
         if codepoint == 0:
             result["note"] = "Nothing changed: the glyph already had no Unicode."
@@ -6939,7 +7082,8 @@ def _add_duplicate_info(result: dict, check, codepoint: int) -> None:
         result["duplicate_warning"] = (
             f"U+{codepoint:04X} is now held by {len(holders) + 1} glyphs: this one and {', '.join(holders)}. FontLab accepted "
             "the duplicate silently. Two glyphs on one character is normally a mistake: tell the person and ask whether "
-            "the other glyph(s) should lose the codepoint; nothing was changed automatically.")
+            "the other glyph(s) should lose the codepoint; nothing was changed automatically. A glyph can have further values "
+            "(check_glyph_unicode, all_values), and codepoint 0 removes them all: to keep one, use 0 and then set that one.")
     if check.get("scan_error"):
         result["duplicate_note"] = f"The duplicate scan failed ({check['scan_error']}), so duplicates cannot be ruled out."
     elif check.get("unreadable"):
@@ -9913,7 +10057,9 @@ def _shape_picture(one: dict, other: dict | None, height: int, nodes: bool) -> t
     canvas, colours, S = _Canvas(w, h), _SHAPE_COLOURS, _RENDER_SAMPLES
 
     def trace(piece: tuple) -> list:
-        steps = 1 if piece[0] == "L" else _RENDER_CURVE_STEPS
+        ends = [at(*p) for p in piece[1:]]      # v0.185: a long curve gets more steps, about one every 6 pixels (live 4240: it looked angular)
+        reach = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(ends, ends[1:]))
+        steps = 1 if piece[0] == "L" else min(max(_RENDER_CURVE_STEPS, math.ceil(reach / 6)), 400)
         return [at(*_mp_point(piece, j / steps)) for j in range(steps + 1)]
 
     edges = []
@@ -10025,6 +10171,944 @@ def render_shape(name: Any, master: Any = None, with_master: Any = None, with_gl
     out["agent_instruction"] = _SHAPE_INSTRUCTION
     out["_png"] = png
     return out
+
+
+# --------------------------------------------------------------------------
+# preview_edit (v0.185, listener 0.336; the user's choice, 2026-12-25): a picture of what an outline edit would give, before it is made.
+# --------------------------------------------------------------------------
+# One tool for seven edits: it runs the edit tool's own function, so the arguments are checked and rounded exactly as for the real edit.
+# _write_post, the only way such a function reaches the listener, then sends the request to POST /glyph/preview instead, and the listener
+# stops before its first change. Nothing is counted as a change, and a reply that never comes leaves nothing uncertain.
+_PREVIEW_MIN_LISTENER = (0, 336)
+_PREVIEW_CALL = {"on": False}
+
+
+class _PreviewStop(Exception):
+    """The listener's preview, handed out of the edit tool's function at the point where the edit would have been written."""
+
+    def __init__(self, data: dict) -> None:
+        super().__init__("preview")
+        self.data = data
+
+
+# tool: (the arguments it needs beside name, those it may have, the call)
+_PREVIEW_TOOLS = {
+    "move_nodes": (("moves",), (), lambda a: write_glyph_moves(a["name"], a["moves"])),
+    "remove_nodes": (("nodes",), (), lambda a: write_glyph_nodes("remove_nodes", a["name"], a["nodes"])),
+    "convert_segments": (("segments",), (), lambda a: write_glyph_nodes("convert_segments", a["name"], a["segments"])),
+    "add_contours": (("expected_contours", "contours"), ("shape",),
+                     lambda a: write_glyph_add_contours(a["name"], a["expected_contours"], a["contours"], a.get("shape"))),
+    "replace_contours": (("expected_contours", "contours"), (), lambda a: write_glyph_replace_contours(a["name"], a["expected_contours"], a["contours"])),
+    "remove_contours": (("expected_contours", "contours"), (), lambda a: write_glyph_remove_contours(a["name"], a["expected_contours"], a["contours"])),
+    "transform_glyph": (("steps",), ("contours", "expected_contours", "about", "repeat"),
+                        lambda a: write_glyph_transform(a["name"], a["steps"], a.get("expected_contours"), a.get("contours"), a.get("about"), a.get("repeat"))),
+}
+_PREVIEW_SAME = "it leaves the shape as it is, so there is nothing to compare"
+_PREVIEW_OWN = "it has a preview of its own, in numbers (preview=true)"
+_PREVIEW_NOT = {"set_smooth": "FontLab turns the control points beside the node itself, so the result is not known before the edit",
+                "insert_nodes": _PREVIEW_SAME, "set_start_point": _PREVIEW_SAME, "reverse_contours": _PREVIEW_SAME,
+                "edit_glyphs": _PREVIEW_OWN, "edit_anchors": _PREVIEW_OWN, "expand_transformation": _PREVIEW_OWN}
+_PREVIEW_LEGEND = {
+    "grey shape": "the glyph as it WOULD be, filled", "dark line": "its planned outline",
+    "red": "the outline as it is now, only where the edit changes it, and the present advance width when that changes",
+    "blue square": "a corner node", "green disc": "a smooth node", "orange ring": "a control point, joined to its node by a thin line",
+    "number": "contour.node as counted AFTER the edit, both from 0; for the edit itself use the numbers of the present outline",
+    "light blue lines": "upright: x = 0 and the advance width after the edit; level: the baseline"}
+_PREVIEW_INSTRUCTION = (
+    "NOTHING was changed: this is the outline the edit is planned to give, worked out by Glyphbridge and drawn by it, not by FontLab. Say so, "
+    "show the person the picture, say what changes, and ask. After their yes call {tool} with the same arguments{after}. If the glyph was "
+    "changed in the meantime, preview again. FontLab rounds to whole units, so a point can end up to a unit away. Anchors, guides, kerning "
+    "and other glyphs are not in the picture; glyphs that use this one as a component follow it (get_glyph_table with uses names them).")
+
+
+def _piece_key(piece: tuple) -> tuple:
+    """A piece of an outline for comparing: the same in both directions, and a curve that runs straight equals the line."""
+    pts = [(round(x, 3), round(y, 3)) for x, y in piece[1:]]
+    (ax, ay), (bx, by) = pts[0], pts[-1]
+    length = math.hypot(bx - ax, by - ay)
+    if len(pts) > 2 and length > 0 and all(
+            abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length <= 0.01 and 0 <= (x - ax) * (bx - ax) + (y - ay) * (by - ay) <= length * length
+            for x, y in pts[1:-1]):
+        pts = [pts[0], pts[-1]]
+    return min(tuple(pts), tuple(reversed(pts)))
+
+
+def _planned_drawing(contours: Any, advance: Any) -> dict:
+    """One outline of a preview reply in the form _shape_picture takes (as read_glyph_shape's "_drawing")."""
+    out = []
+    try:
+        for i, c in enumerate(contours):
+            nodes = [(float(n["x"]), float(n["y"]), {"On": "on", "Curve": "curve", "Off": "off"}[n["kind"]], n.get("smooth") is True) for n in c["nodes"]]
+            closed = c.get("closed") is not False
+            parsed = _contour_pieces([{"x": x, "y": y, "on": k == "on", "curve": k == "curve"} for x, y, k, _s in nodes], closed)
+            if parsed is None:
+                raise ValueError("points that could not be told apart")
+            out.append({"index": i, "closed": closed, "nodes": nodes, "pieces": parsed[1], "from": None})
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ToolError(f"The preview cannot be drawn: contour {len(out)} could not be read ({exc}). Nothing was changed.") from None
+    return {"contours": out, "advance": float(advance) if _num(advance) else None, "levels": {}, "font": None}
+
+
+def read_edit_preview(tool: str, args: dict, height: int, nodes: bool) -> dict:
+    """preview_edit's work for one master: the planned outline from the listener, then the picture ("_png")."""
+    _require_listener(_PREVIEW_MIN_LISTENER, "preview_edit")
+    _PREVIEW_CALL["on"] = True
+    try:
+        _PREVIEW_TOOLS[tool][2](args)
+        raise ToolError(f"{tool} gave no preview. Nothing was changed.")
+    except _PreviewStop as stop:
+        data = stop.data
+    finally:
+        _PREVIEW_CALL["on"] = False
+    name = args["name"].strip()
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if data.get("found") is False:
+        raise ToolError(f"No glyph named '{name}' was found.")
+    if data.get("plan_only") is not True:
+        reason = re.sub(r": nothing was \w+$", "", str(data.get("reason") or "unknown reason"))
+        reason = re.sub(r", nothing was \w+: ", ": ", reason).rstrip(". ")
+        if data.get("same_again") is True:
+            reason += "; to preview the same again on purpose, add repeat=true"
+        raise _with_expand_offer(ToolError(f"Glyph '{name}': {tool} would be refused: {reason}. This was only a preview: nothing was changed."), data)
+    old, new = _planned_drawing(data.get("before"), data.get("width_before")), _planned_drawing(data.get("planned"), data.get("width_after"))
+    count = lambda d: {"contours": len(d["contours"]), "nodes": sum(len(c["nodes"]) for c in d["contours"]), "advance_width": _tidy_number(d["advance"])}
+    out: dict = {"name": name, "tool": tool, "preview": True, "edited": False, "now": count(old), "after_the_edit": count(new)}
+    rounded = _rounded_list(data.get("coordinates_rounded"))
+    if rounded:
+        out["coordinates_rounded"] = rounded
+    have = {_piece_key(p) for c in new["contours"] for p in c["pieces"]}
+    red = [dict(c, pieces=[p for p in c["pieces"] if _piece_key(p) not in have]) for c in old["contours"]]
+    if out["now"]["advance_width"] == out["after_the_edit"]["advance_width"]:
+        old = dict(old, advance=None)
+    if old["advance"] is None and not any(c["pieces"] for c in red) and {_piece_key(p) for c in old["contours"] for p in c["pieces"]} == have:
+        out["shape_note"] = "The shape stays as it is: only its points change, so nothing is drawn in red."
+    if not new["contours"]:
+        out["shape_note"] = "The glyph would be empty: only its present outline is drawn, in red."
+    crowded = out["after_the_edit"]["nodes"] > _SHAPE_NODES_MAX
+    png, w, h, scale, unnumbered = _shape_picture(new, dict(old, contours=red), height, nodes and not crowded)
+    out["picture"] = {"width_px": w, "height_px": h, "format": "PNG", "pixels_per_unit": round(scale, 3)}
+    out["legend"] = {k: v for k, v in _PREVIEW_LEGEND.items() if (nodes and not crowded) or k in ("grey shape", "dark line", "red", "light blue lines")}
+    if nodes and crowded:
+        out["nodes_note"] = f"The glyph would have more than {_SHAPE_NODES_MAX} nodes, so nodes, handles and numbers were left out of the picture."
+    if unnumbered:
+        out["numbers_left_out"] = {"count": len(unnumbered), "why": "no room beside the node; a larger height may help", "first": unnumbered[:20]}
+    out["agent_instruction"] = _PREVIEW_INSTRUCTION.format(tool=tool, after="; FontLab then still asks Yes or No" if tool == "remove_contours" else "")
+    out["_png"] = png
+    return out
+
+
+def edit_preview(tool: Any, arguments: Any, height: Any = None, nodes: Any = True) -> dict:
+    """preview_edit's checks of what it was asked; the edit's own arguments are checked by the edit tool's function."""
+    if not isinstance(tool, str) or tool not in _PREVIEW_TOOLS:
+        known = ", ".join(_PREVIEW_TOOLS)
+        if isinstance(tool, str) and tool in _PREVIEW_NOT:
+            raise ToolError(f"preview_edit does not show {tool}: {_PREVIEW_NOT[tool]}. It shows {known}. Nothing was changed.")
+        raise ToolError(f"tool must be the name of one of these edit tools: {known}. Nothing was changed.")
+    need, may, _call = _PREVIEW_TOOLS[tool]
+    if not isinstance(arguments, dict):
+        raise ToolError(f"arguments must be an object with the arguments of {tool}: name, {', '.join(need)}. Nothing was changed.")
+    args = {k: v for k, v in arguments.items() if v is not None}
+    if args.pop("all_masters", False) is not False:
+        raise ToolError("A preview shows one master at a time: leave all_masters out and name a master in arguments (master) for a picture of it. Nothing was changed.")
+    master = args.pop("master", None)
+    missing, unknown = [k for k in ("name",) + need if k not in args], sorted(set(args) - {"name", *need, *may})
+    if missing or unknown:
+        raise ToolError(f"arguments must be those of {tool}" + (f"; missing: {', '.join(missing)}" if missing else "")
+                        + (f"; not known there: {', '.join(unknown)}" if unknown else "") + ". Nothing was changed.")
+    if height is not None and (type(height) is not int or not _SHAPE_HEIGHT_MIN <= height <= _SHAPE_HEIGHT_MAX):
+        raise ToolError(f"height must be a whole number of pixels from {_SHAPE_HEIGHT_MIN} to {_SHAPE_HEIGHT_MAX} (or left out). Nothing was changed.")
+    if nodes is not True and nodes is not False:
+        raise ToolError("nodes must be true or false. Nothing was changed.")
+    return _with_font_master(master, read_edit_preview, tool, args, height if height is not None else _SHAPE_HEIGHT_DEFAULT, nodes)
+
+
+# --------------------------------------------------------------------------
+# build_accented_letters (v0.186, listener 0.337; the user's go of 2026-12-25): missing accented letters in one go, seen first
+# --------------------------------------------------------------------------
+# Everything is worked out here, from GET /glyph/table, /glyph/anchors and /glyph/drawing; the listener's POST /glyphs/build makes the glyphs.
+# The rules and what they were measured on: mental-model/topics/accented-letters.md. Lengths in the tables are thousandths of the em.
+# A preview is remembered (_BA_SHOWN), and only what was shown can be built, exactly as shown: the listener compares the base, the accent and
+# their parts with their state in the preview, the server the two anchors a place rests on. Mark names are those of FontLab's own recipes (Resources/Data/alias.dat): commaaccent, caron.salt,
+# commaaccent.salt, so FontLab's New Glyph finds them later.
+_BA_MIN_LISTENER = (0, 337)
+_BA_CHARS_MAX = 100
+_BA_ADJUST_MAX = 2000
+_BA_COMMA, _BA_TURNED = "ĢĶķĻļŅņŖŗȘșȚț", "ģ"
+_BA_BESIDE = {"ď": ("d", 50, 0), "ľ": ("l", 50, 0), "Ľ": ("L", 115, 0), "ť": ("t", 74, 100)}      # base, gap to the stem, how much higher than its top
+_BA_BESIDE_OVER = 30             # ď, ľ: the mark reaches this far past the new width (measured: 29 and 33)
+_BA_BAR = {"Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "Ħ": "H", "ħ": "h", "Ŧ": "T", "ŧ": "t", "Ø": "O", "ø": "o"}
+_BA_SAME = {"Đ": "Ð", "Ð": "Đ"}
+_BA_DOTLESS = {"ı": "i", "ȷ": "j"}
+_BA_FOOT = 0.12                  # the lowest part of a letter whose middle a comma or cedilla hangs under
+_BA_WHOLE = {"comma": "NnLl", "cedilla": "SsTNnLl"}      # under the middle of the whole letter instead
+_BA_SHIFT = {"K": -24, "k": -19, "R": -24}
+_BA_OGONEK = {"A": ("right", -6), "a": ("right", 0), "E": ("right", -5), "e": ("center", 41), "I": ("center", 8), "i": ("center", -7), "u": ("right", 0)}
+_BA_OGONEK_ELSE = ("center", 19)
+_BA_BELOW_GAP, _BA_ABOVE_GAP = 50, 55
+# kind: (the new mark glyph's name, what it is made from, its width and height against that, the Unicode value FontLab ties to that name)
+_BA_STAND_IN = {"comma": ("commaaccent", (0x2C,), (0.87, 0.65), 0x326), "beside": ("caron.salt", (0x2019, 0x2C), (0.87, 0.78), None),
+                "turned": ("commaaccent.salt", (0x2018,), (0.88, 0.74), None)}
+_BA_MARK_NAMES = {"comma": ("commaaccent", "commaaccentcomb", "commabelow", "commabelowcomb"), "turned": ("uni0327.salt", "commaaccent.salt", "commaaccent.alt"),
+                  "beside": ("uni030C.salt", "caroncomb.salt", "caroncomb.alt", "caron.salt", "caron.alt", "caronslovak")}
+_BA_MARK_CODES = {"comma": (0x326,), "turned": (0x312,), "beside": (0x315,)}
+_BA_WORDS = {0x300: ("grave", 0x60), 0x301: ("acute", 0xB4), 0x302: ("circumflex", 0x2C6), 0x303: ("tilde", 0x2DC), 0x304: ("macron", 0xAF), 0x306: ("breve", 0x2D8),
+             0x307: ("dotaccent", 0x2D9), 0x308: ("dieresis", 0xA8), 0x30A: ("ring", 0x2DA), 0x30B: ("hungarumlaut", 0x2DD), 0x30C: ("caron", 0x2C7),
+             0x327: ("cedilla", 0xB8), 0x328: ("ogonek", 0x2DB)}
+_BA_NAMES = {"Đ": "Dcroat", "đ": "dcroat", "ı": "dotlessi", "Ð": "Eth", "Ł": "Lslash", "ł": "lslash", "Ħ": "Hbar", "ħ": "hbar", "Ŧ": "Tbar", "ŧ": "tbar", "Ø": "Oslash", "ø": "oslash",
+             "Ŋ": "Eng", "ŋ": "eng", "ĸ": "kgreenlandic", "ŉ": "napostrophe", "Ĳ": "IJ", "ĳ": "ij", "Ŀ": "Ldot", "ŀ": "ldot"}
+_BA_NAMED = frozenset((*range(0xC0, 0x180), *range(0x1E80, 0x1E86), 0x1E6, 0x1E7, 0x1EF2, 0x1EF3))      # letters whose word names the glyph lists agree on
+_BA_WEAK = "ŗťĽę"                # where the general rule was least often right
+_BA_NEW = {0x30B: (38, 0), 0x304: (0, 18), 0x307: (0, 11)}      # how far an accent not in use yet stands off the average of the others
+_BA_PREFER = ("top", "bottom", "ogonek", "cedilla")      # of several anchor pairs
+_BA_SHOWN: dict = {"font": None, "letters": {}}
+_BA_COLOURS = {"letter": (60, 60, 66), "borrowed": (222, 92, 10), "line": (170, 195, 215), "text": (0, 0, 0), "look": (205, 40, 60)}
+_BA_COLUMNS = ["number in the picture", "character", "Unicode value", "glyph name", "made of", "accent moved by [x, y]", "advance width", "place rests on", "look closely because"]
+_BA_LEGEND = {"dark shape": "a letter that is ready", "dark letter with an orange accent": "a draft: the accent, or its place, is borrowed or rests on a general rule",
+              "red dot beside the number": "look closely: the list says why", "light blue line": "the baseline"}
+_BA_INSTRUCTION = (
+    "NOTHING was changed: this is a plan, worked out and drawn by Glyphbridge, not by FontLab. Show the person the picture and tell them in plain words: which letters "
+    "are ready, which are drafts and why, which to look at closely, and what draw_with_the_person and one_mark_first need. A place that is off is moved with adjust and "
+    "previewed again. Ask which to build: all of them, only the ready ones, or some. After their yes call build_accented_letters with preview=false and characters = "
+    "exactly the letters they agreed to; also_made comes along with the letters that need it: say so.")
+_BA_DRAW = (
+    "For each letter in draw_with_the_person: copy the base and add the stroke as a contour of its own. No rule for the stroke was measured: take its thickness from the "
+    "hyphen, choose the place by eye, and show it first with preview_edit(tool='add_contours') on the BASE glyph, which changes nothing. After the person's yes: "
+    "copy_outline(source=base, target=name), then at once add_contours on the copy. If the second step fails, delete the copy: the bare base must not stay under this "
+    "letter's name.")
+
+
+def _ba_kind(ch: str) -> tuple:
+    """(kind, base character, combining mark) of a letter: same, dotless, bar, beside, turned, comma, cedilla, ogonek, accent, attached, several or none."""
+    whole = unicodedata.normalize("NFD", ch)
+    mark = ord(whole[1]) if len(whole) > 1 else None
+    for kind, table in (("same", _BA_SAME), ("dotless", _BA_DOTLESS), ("bar", _BA_BAR)):
+        if ch in table:
+            return kind, table[ch], None
+    if ch in _BA_BESIDE:
+        return "beside", whole[0], mark
+    if ch == _BA_TURNED:
+        return "turned", whole[0], mark
+    if len(whole) > 2:
+        return "several", whole[0], mark
+    if len(whole) < 2 or not unicodedata.category(whole[0]).startswith("L") or not unicodedata.combining(whole[1]):
+        return "none", None, None
+    if ch in _BA_COMMA or mark == 0x326:
+        return "comma", whole[0], mark
+    kind = {0x327: "cedilla", 0x328: "ogonek"}.get(mark)
+    return kind or ("accent" if unicodedata.combining(whole[1]) in (220, 230) else "attached"), whole[0], mark
+
+
+def _ba_code(cp: int) -> str:
+    return f"{cp:04X}"
+
+
+class _AccentFont:
+    """What the plan is worked out from: the font's table, anchors and, for the glyphs asked for, the drawings. Font units throughout."""
+
+    def __init__(self, em: float, cap: Any, x_height: Any, rows: list, anchors: list) -> None:
+        self.em, self.cap, self.x_height = em, cap, x_height
+        self.rows = {r["name"]: r for r in rows if r["name"]}
+        self.by_code: dict = {}
+        for r in rows:
+            for u in dict.fromkeys(r["unicodes"] or []):
+                self.by_code.setdefault(u, []).append(r["name"])
+        self.anchors = {r["name"]: {a[0]: (float(a[1]), float(a[2])) for a in r["anchors"] or []} for r in anchors}
+        self.drawn: dict = {}            # name: (width, parts, contours)
+        self.helpers: dict = {}          # glyphs that do not exist yet: name: {"from", "contours", "scale", "unicode", "width"}
+        self.cache: dict = {}
+        self.donors: list = []
+
+    def named(self, *names: str) -> list:
+        return [n for n in names if self.rows.get(n, {}).get("state") == "outline" or n in self.helpers]
+
+    def coded(self, *codes: int) -> list:
+        return [n for c in codes for n in self.by_code.get(c, ()) if self.rows[n]["state"] == "outline"]
+
+    def leaves(self, name: str, depth: int = 0) -> list | None:
+        """[(glyph, x, y)] of the glyphs with contours of their own that `name` is built from, itself alone when it has its own; None when it
+        cannot serve as a component: unreadable, a brush, a turned or scaled component, contours beside components, a fraction of a unit."""
+        got = self.drawn.get(name)
+        if got is None or depth > 3 or not got[1] or any(p[3] for p in got[1]):
+            return None
+        if all(p[1] is None for p in got[1]):
+            return [(name, 0, 0)] if got[2] else None
+        out = []
+        for _n, source, m, _b in got[1]:
+            m = m or [1, 0, 0, 1, 0, 0]
+            inner = None if source is None or list(m[:4]) != [1, 0, 0, 1] else self.leaves(source, depth + 1)
+            if inner is None or any(v != int(v) for v in m[4:]):
+                return None
+            out += [(n, x + int(m[4]), y + int(m[5])) for n, x, y in inner]
+        return out
+
+    def shape(self, name: str) -> list | None:
+        """[(closed, [(x, y, kind)])]: every contour as drawn."""
+        if name not in self.cache:
+            leaves, out = self.leaves(name), []
+            for n, dx, dy in leaves or []:
+                _w, parts, contours = self.drawn[n]
+                owner = _dp_owners(parts)
+                out += [(closed, [(x + dx, y + dy, k) for x, y, k in _dp_nodes(flat, owner[i][2])]) for i, closed, flat in contours]
+            self.cache[name] = out if leaves else None
+        return self.cache[name]
+
+    def box(self, name: str) -> list | None:
+        key = ("box", name)
+        if key not in self.cache:
+            shape = self.shape(name)
+            self.cache[key] = None if shape is None else _ba_box(shape)
+        return self.cache[key]
+
+    def edge(self, name: str, low: float, high: float) -> tuple | None:
+        """(leftmost, rightmost) x of the outline between two heights."""
+        key = ("edge", name, low, high)
+        if key not in self.cache:
+            xs = [p[0] for piece in _ba_pieces(self.shape(name) or []) for p in (_mp_point(piece, t / 20) for t in range(21)) if low <= p[1] <= high]
+            self.cache[key] = (min(xs), max(xs)) if xs else None
+        return self.cache[key]
+
+    def digest(self, name: str) -> str:
+        """The listener's _bg_state of this glyph: SHA-1 of [advance width, parts, contours] as its own replies gave them."""
+        return hashlib.sha1(json.dumps(list(self.drawn[name])).encode("ascii")).hexdigest()
+
+
+def _ba_pieces(shape: list) -> list:
+    """The lines and curves of a shape as _mp_point takes them."""
+    out = []
+    for closed, nodes in shape:
+        for pts, _a, _b in _dp_segments(nodes, closed) or []:
+            out.append(({2: "L", 3: "Q", 4: "C"}[len(pts)], *pts))
+    return out
+
+
+def _ba_box(shape: list) -> list | None:
+    """[left, bottom, right, top] of the curves, not of their control points."""
+    pts = [_mp_point(piece, t) for piece in _ba_pieces(shape) for t in (0.0, 1.0, *_mp_axis_roots(piece, 0), *_mp_axis_roots(piece, 1))]
+    return [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)] if pts else None
+
+
+def _ba_fit(whole: list, part: list) -> tuple | None:
+    """Where `part` stands in `whole` as an exact copy, moved: ((dx, dy), the contours of `whole` left over), or None."""
+    def key(contour: tuple) -> tuple:
+        nodes = contour[1]
+        x0, y0 = min(n[0] for n in nodes), min(n[1] for n in nodes)
+        return (len(nodes), tuple(sorted((round(n[0] - x0), round(n[1] - y0), n[2]) for n in nodes))), x0, y0
+    if not part or len(part) > len(whole):
+        return None
+    have, want = [(*key(c), c) for c in whole], [key(c) for c in part]
+    for k, x, y, _c in have:
+        if k != want[0][0]:
+            continue
+        by, rest = (x - want[0][1], y - want[0][2]), list(have)
+        for wk, wx, wy in want:
+            hit = next((h for h in rest if h[0] == wk and abs(h[1] - wx - by[0]) <= 1 and abs(h[2] - wy - by[1]) <= 1), None)
+            if hit is None:
+                break
+            rest.remove(hit)
+        else:
+            return by, [h[3] for h in rest]
+    return None
+
+
+def _ba_marks(font: _AccentFont, kind: str, mark: int, upper: bool) -> list:
+    """The font's own glyphs for this accent, best first: a capitals' version before the plain one for a capital, combining before spacing."""
+    if kind in _BA_MARK_NAMES:
+        plain = font.coded(*_BA_MARK_CODES[kind]) + font.named(*_BA_MARK_NAMES[kind])
+    else:
+        plain = font.coded(mark, *([_FC_SPACING[mark]] if mark in _FC_SPACING else []))
+    cased = [n for p in plain for n in font.named(p + ".case", p + ".cap")] if upper else []
+    return list(dict.fromkeys(cased + plain))
+
+
+def _ba_bases(font: _AccentFont, base: str, above: bool) -> list:
+    """The glyphs that can carry the accent: for i and j under a mark above, the one without the dot."""
+    if above and ord(base) in _FC_DOTLESS:
+        bare = _FC_DOTLESS[ord(base)]
+        names = ("dotlessi", "idotless") if base == "i" else ("dotlessj", "jdotless")
+        return list(dict.fromkeys(font.coded(bare) + font.named(*names)))
+    return font.coded(ord(base))
+
+
+def _ba_donor(font: _AccentFont, cp: int, name: str) -> dict | None:
+    """What an accented letter the font has shows: its base, its accent's glyph and how far that is moved. None when it cannot be told."""
+    kind, base, mark = _ba_kind(chr(cp))
+    if kind not in ("accent", "comma", "cedilla", "ogonek", "beside", "turned"):
+        return None
+    upper, parts = chr(cp).isupper(), font.drawn[name][1]
+    bases = _ba_bases(font, base, unicodedata.combining(chr(mark)) == 230 and kind == "accent") + font.coded(ord(base))
+    out = None
+    if len(parts) == 2 and all(p[1] is not None and (p[2] is None or list(p[2][:4]) == [1, 0, 0, 1]) for p in parts):
+        at = [p[2][4:] if p[2] else [0, 0] for p in parts]
+        i = next((i for i, p in enumerate(parts) if p[1] in bases), None)
+        if i is not None:
+            out = {"b": parts[i][1], "m": parts[1 - i][1], "o": (at[1 - i][0] - at[i][0], at[1 - i][1] - at[i][1])}
+    elif all(p[1] is None for p in parts) and font.shape(name):
+        for b in dict.fromkeys(bases):
+            got = _ba_fit(font.shape(name), font.shape(b) or [])
+            if not got or not got[1]:
+                continue
+            for m in _ba_marks(font, kind, mark, upper):
+                fit = _ba_fit(got[1], font.shape(m) or [])
+                if fit and not fit[1]:
+                    out = {"b": b, "m": m, "o": (fit[0][0] - got[0][0], fit[0][1] - got[0][1])}
+                    break
+            if out is None:                   # an accent drawn for this letter: it stands for the font's accent of the same size, else for itself
+                own = [v - got[0][i % 2] for i, v in enumerate(_ba_box(got[1]))]
+                size, alike = (own[2] - own[0], own[3] - own[1]), lambda m: font.box(m) and all(
+                    abs(font.box(m)[i + 2] - font.box(m)[i] - s) <= 0.15 * s for i, s in enumerate(size))
+                m = next((m for m in _ba_marks(font, kind, mark, upper) if alike(m)), None)
+                if m is None:
+                    m = f"(drawn {mark:04X}, {round(size[0])} x {round(size[1])})"
+                    font.cache[("box", m)] = [0.0, 0.0, *size]
+                out = {"b": b, "m": m, "o": (_ba_middle(own) - _ba_middle(font.box(m)), own[1] - font.box(m)[1])}
+            break
+    if out is None or font.box(out["b"]) is None or font.box(out["m"]) is None:
+        return None
+    return dict(out, cp=cp, name=name, kind=kind, mark=mark, upper=upper, below=unicodedata.combining(chr(mark)) != 230, width=font.drawn[name][0])
+
+
+def _ba_middle(box: list) -> float:
+    return (box[0] + box[2]) / 2
+
+
+def _ba_slant(font: _AccentFont) -> float:
+    """How far the font's stems lean, sideways for each unit upwards, measured on I, l or H; 0 for an upright font."""
+    if "slant" not in font.cache:
+        font.cache["slant"] = 0.0
+        for n in font.coded(0x49, 0x6C, 0x48):
+            b = font.box(n)
+            at = [font.edge(n, b[1] + (s - 0.02) * (b[3] - b[1]), b[1] + (s + 0.02) * (b[3] - b[1])) for s in (0.35, 0.65)] if b and b[3] > b[1] else [None]
+            if all(at):
+                lean = (sum(at[1]) - sum(at[0])) / 2 / (0.3 * (b[3] - b[1]))
+                font.cache["slant"] = lean if 0.03 < abs(lean) < 0.6 else 0.0
+                break
+    return font.cache["slant"]
+
+
+def _ba_median(values: Any) -> float:
+    got = sorted(values)
+    return (got[(len(got) - 1) // 2] + got[len(got) // 2]) / 2
+
+
+def _ba_own(font: _AccentFont, base: str, mark: str, below: bool, donors: list, code: int | None = None) -> tuple | None:
+    """((x, y), base known, mark known) from the accents the font has: the middle of the base, plus how far this base's accents stand off it,
+    plus how far this accent stands off other bases; as high as the accent stands on a letter of like height."""
+    side = [d for d in donors if d["below"] == below and d["kind"] == "accent"]
+    if not side:
+        return None
+    em, off = font.em, lambda d: _ba_middle(font.box(d["m"])) + d["o"][0] - _ba_middle(font.box(d["b"]))
+    by = lambda key, value: {k: _ba_median(value(d) for d in side if d[key] == k) for k in {d[key] for d in side}}
+    marks = by("m", off)
+    bases = by("b", lambda d: off(d) - marks[d["m"]])
+    marks = by("m", lambda d: off(d) - bases[d["b"]])
+    bb, mb, edge, new = font.box(base), font.box(mark), 1 if below else 3, _BA_NEW.get(code, (0, 0)) if mark not in marks else (0, 0)
+    x = new[0] * em + _ba_middle(bb) + bases.get(base, 0.0) + (marks[mark] if mark in marks else _ba_median(marks.values())) - _ba_middle(mb)
+    height, same = lambda d: abs(font.box(d["b"])[edge] - bb[edge]), [d for d in side if d["m"] == mark]
+    near = sorted(same or side, key=height)[:5]
+    if same and height(near[0]) <= 25 * em:
+        y = _ba_median(d["o"][1] for d in near if height(d) <= 25 * em)
+    else:
+        gap = _ba_median((font.box(d["b"])[1] - font.box(d["m"])[3] - d["o"][1]) if below else (font.box(d["m"])[1] + d["o"][1] - font.box(d["b"])[3]) for d in near)
+        y = (bb[1] - gap - mb[3] if below else bb[3] + gap - mb[1]) + new[1] * em
+    return (x, y), base in bases, mark in marks
+
+
+def _ba_sure(font: _AccentFont, base: str, mark: str, below: bool) -> bool:
+    """Whether the font confirms its own rule: tried on the three likest letters that carry this accent, it finds them within 1 % of the em."""
+    edge = 1 if below else 3
+    same = sorted((d for d in font.donors if d["m"] == mark and d["kind"] == "accent"), key=lambda d: abs(font.box(d["b"])[edge] - font.box(base)[edge]))
+    if len(same) < 3:
+        return False
+    off = []
+    for d in same[:3]:
+        got = _ba_own(font, d["b"], mark, below, [k for k in font.donors if k is not d])
+        if got:
+            off.append(max(abs(got[0][0] - d["o"][0]), abs(got[0][1] - d["o"][1])))
+    return bool(off) and _ba_median(off) <= 10 * font.em
+
+
+def _ba_pair(font: _AccentFont, base: str, mark: str, made: bool) -> tuple | None:
+    """((x, y), anchor name) where the accent's anchor _name meets the base's anchor name. made: the anchors FontLab makes itself when it opens a
+    finished font (t.uni0302), else a designer's."""
+    have, want = font.anchors.get(base, {}), font.anchors.get(mark, {})
+    names = [n[1:] for n in want if n.startswith("_") and n[1:] in have and bool(re.match(r"[a-z]+\.uni[0-9A-F]{4}", n[1:])) is made]
+    if not names:
+        return None
+    n = min(names, key=lambda v: (_BA_PREFER.index(v) if v in _BA_PREFER else len(_BA_PREFER), names.index(v)))
+    return (have[n][0] - want["_" + n][0], have[n][1] - want["_" + n][1]), n
+
+
+def _ba_rule(font: _AccentFont, ch: str, kind: str, base_char: str, base: str, mark: str) -> tuple:
+    """((x, y), advance width or None) of a mark with a rule of its own: beside the stem, below the foot, or turned above."""
+    em, bb, mb = font.em, font.box(base), font.box(mark)
+    kin = [d for d in font.donors if d["m"] == mark and d["kind"] == kind]
+    if kind == "beside":
+        gap, higher = (v * em for v in _BA_BESIDE[ch][1:])
+        gap_of = lambda b, m, o, top: m[0] + o[0] - (font.edge(b, top - (m[3] - m[1]), top) or (0, font.box(b)[2]))[1]
+        pair = next((d for d in kin if {chr(d["cp"]), ch} == {"ď", "ľ"}), None)
+        if pair:
+            m, b = font.box(mark), font.box(pair["b"])
+            higher = m[3] + pair["o"][1] - b[3]
+            gap = gap_of(pair["b"], m, pair["o"], b[3] + higher)
+        top = bb[3] + higher
+        x, y = (font.edge(base, top - (mb[3] - mb[1]), top) or (0, bb[2]))[1] + gap - mb[0], top - mb[3]
+        if ch not in "ďľ":
+            return (x, y), None
+        width = font.drawn[base][0]
+        return (x, y), width + pair["width"] - font.drawn[pair["b"]][0] if pair else max(width, mb[2] + x - _BA_BESIDE_OVER * em)
+    lean = lambda y, low: _ba_slant(font) * (y + (mb[1] + mb[3]) / 2 - (bb[1] + (_BA_FOOT / 2 if low else 0.5) * (bb[3] - bb[1])))      # in an italic, from where the letter was measured
+    if kind == "turned":
+        y = bb[3] + _BA_ABOVE_GAP * em - mb[1]
+        return (_ba_middle(bb) - _ba_middle(mb) + lean(y, False), y), None
+    foot = font.edge(base, bb[1], bb[1] + _BA_FOOT * (bb[3] - bb[1])) or (bb[0], bb[2])
+    same = [d["o"][1] for d in kin]
+    if kind == "ogonek":
+        how, by = _BA_OGONEK.get(base_char, _BA_OGONEK_ELSE)
+        y = _ba_median(same) if same else 0.0
+        return ((foot[1] - mb[2] if how == "right" else sum(foot) / 2 - _ba_middle(mb)) + by * em + lean(y, True), y), None
+    whole = base_char in _BA_WHOLE[kind]
+    x = (_ba_middle(bb) if whole else sum(foot) / 2) - _ba_middle(mb) + (_BA_SHIFT.get(base_char, 0) * em if kind == "comma" else 0)
+    y = _ba_median(same) if same else bb[1] - _BA_BELOW_GAP * em - mb[3] if kind == "comma" else 0.0
+    return (x + lean(y, not whole), y), None
+
+
+def _ba_copy(font: _AccentFont, name: str, source: str, contours: list | None, scale: tuple, unicode: int | None) -> bool:
+    """Plan a glyph that does not exist yet: contours of another one, scaled and rounded as the listener will (_bg_drawn)."""
+    width, parts, rows = font.drawn[source]
+    if any(p[2] is not None for p in parts) or any(not (_dp_segments(_dp_nodes(f, None), c) and f[2] == 0) for _i, c, f in rows):
+        return False                          # an element with a transform, or a contour copy_outline's builder would refuse
+    turn = (lambda v, k: float(math.floor(v * k + 0.5))) if scale != (1, 1) else (lambda v, _k: v)
+    kept = [[j, closed, [v for x, y, k in _dp_nodes(flat, None) for v in (turn(x, scale[0]), turn(y, scale[1]), k)]]
+            for j, (_i, closed, flat) in enumerate(r for i, r in enumerate(rows) if contours is None or i in contours)]
+    new = math.floor(width * scale[0] + 0.5)
+    font.helpers[name] = {"from": source, "contours": contours, "scale": list(scale), "unicode": unicode, "width": new}
+    font.drawn[name] = (float(new), [[len(kept), None, None, False]], kept)
+    return True
+
+
+def _ba_dotless(font: _AccentFont, ch: str, name: str) -> str | None:
+    """None when the letter without its dot is planned as the glyph `name`, or why it cannot be."""
+    base = _BA_DOTLESS[ch]
+    source = next(iter(font.coded(ord(base))), None)
+    if source is None:
+        return f"the font has no {base}"
+    if font.leaves(source) != [(source, 0, 0)]:
+        parts = [p[1] for p in font.drawn[source][1] if p[1]]
+        return f"its {base} is built from {' and '.join(parts) or 'parts that cannot be used'}: the part without the dot is this letter already"
+    boxes = [_ba_box([c]) for c in font.shape(source)]
+    top = max(b[3] for b in boxes)
+    stem = [i for i, b in enumerate(boxes) if b[1] < top / 2]
+    if not 0 < len(stem) < len(boxes):
+        return f"the dot of its {base} is not a contour of its own"
+    return None if _ba_copy(font, name, source, stem, (1, 1), ord(ch)) else f"its {base} holds a transform or points this tool cannot copy"
+
+
+def _ba_name(font: _AccentFont, ch: str, kind: str, base: Any, mark: Any) -> str:
+    cp = ord(ch)
+    words = [n for c in range(0xC0, 0x180) for n in font.by_code.get(c, ())]
+    if sum(1 for n in words if _UNI_NAME.fullmatch(n)) * 2 > len(words) or (ch not in _BA_NAMES and (kind == "none" or cp not in _BA_NAMED)):
+        return f"uni{cp:04X}" if cp <= 0xFFFF else f"u{cp:X}"
+    if ch in _BA_NAMES:
+        return _BA_NAMES[ch]
+    return base + ("commaaccent" if kind in ("comma", "turned") else _BA_WORDS[mark][0])
+
+
+def _ba_lacking(font: _AccentFont, kind: str, mark: int) -> dict:
+    """The one glyph to draw so that letters with this accent can be made."""
+    if kind in _BA_STAND_IN:
+        value = _BA_STAND_IN[kind][3]
+        return {"name": _BA_STAND_IN[kind][0], "unicode": None if value is None or font.by_code.get(value) else _ba_code(value)}
+    name, spacing = _BA_WORDS.get(mark, (f"uni{mark:04X}", mark))
+    return {"name": name, "unicode": _ba_code(spacing)}
+
+
+def _ba_plan(font: _AccentFont, ch: str) -> dict:
+    """One letter: {"state": "ready" | "draft" | "draw" | "mark" | "there" | "no", ...}; see build_accented_letters."""
+    cp = ord(ch)
+    kind, base_char, mark_code = _ba_kind(ch)
+    out: dict = {"char": ch, "kind": kind, "state": "no"}
+    held = font.by_code.get(cp)
+    if held:
+        state = font.rows[held[0]]["state"]
+        return dict(out, state="there", glyph=held[0]) if state == "outline" else dict(out, why=f"its glyph {held[0]!r} is there but has no outline ({state}): delete it, then preview again")
+    if kind == "several":
+        return dict(out, why="it carries more than one accent, which this tool does not build yet: add_component places the parts one by one")
+    if kind == "none" and not unicodedata.category(ch).startswith("L"):
+        return dict(out, why="it is not a letter")
+    name = out["name"] = _ba_name(font, ch, kind, base_char, mark_code)
+    if name in font.rows:
+        other = font.rows[name]["unicodes"]
+        return dict(out, why=f"the font has a glyph named {name!r} " + (f"that holds {_uni_text(other)}, not U+{cp:04X}: look at it with the person; set_glyph_unicode would replace the first value" if other else
+                                                                       "without a Unicode value: look at it; set_glyph_unicode gives it the value"))
+    if kind == "none":
+        return dict(out, state="draw", base=None, why="Unicode gives it no parts, so it has to be drawn")
+    if kind == "same" and font.coded(ord(base_char)):
+        source = font.coded(ord(base_char))[0]
+        leaves = font.leaves(source)
+        if leaves:
+            return dict(out, state="ready", base=source, mark=None, at=(0, 0), width=font.drawn[source][0], leaves=leaves, borrowed=[], basis=f"the same drawing as {base_char}", look=[])
+    if kind == "dotless":
+        why = _ba_dotless(font, ch, name)
+        if why:
+            return dict(out, why=why)
+        return dict(out, state="ready", base=font.helpers[name]["from"], mark=None, at=(0, 0), width=font.drawn[name][0], leaves=None, borrowed=[], look=[],
+                    basis=f"{base_char} without its dot")
+    if kind in ("same", "bar"):
+        base_char = _BA_BAR[ch] if ch in _BA_BAR else "D"
+        source = next(iter(font.coded(ord(base_char))), None)
+        return dict(out, state="draw", base=source, why="it needs a stroke through it") if source else dict(out, why=f"the font has no {base_char}")
+
+    above, upper = unicodedata.combining(chr(mark_code)) == 230 and kind == "accent", ch.isupper()
+    bases = [b for b in _ba_bases(font, base_char, above) if font.leaves(b)]
+    if not bases and above and ord(base_char) in _FC_DOTLESS and font.coded(ord(base_char)):
+        bare = chr(_FC_DOTLESS[ord(base_char)])
+        made = _ba_name(font, bare, "dotless", None, None)
+        why = None if made in font.helpers else _ba_dotless(font, bare, made)
+        if why:
+            return dict(out, why=f"it needs {bare}, which the font lacks: {why}")
+        bases = [made]
+    if not bases:
+        there = font.coded(ord(base_char))
+        return dict(out, why=f"its base {there[0]!r} cannot serve as a component: it holds a brush, a scaled or turned part, or could not be read" if there else f"the font has no {base_char}")
+    kin = [d for d in font.donors if d["kind"] == kind and (d["mark"] == mark_code or kind in ("comma", "beside"))]
+    used: dict = {}
+    for d in kin:
+        used[d["m"]] = used.get(d["m"], 0) + (1000 if d["upper"] == upper else 1)
+    marks = [m for m in dict.fromkeys(sorted(used, key=lambda m: -used[m]) + _ba_marks(font, kind, mark_code, upper)) if font.leaves(m)]
+    if not marks and kind in _BA_STAND_IN:
+        made, codes, scale, value = _BA_STAND_IN[kind]
+        source = next((s[0][0] for s in (font.leaves(n) for n in font.coded(*codes)) if s and len(s) == 1), None)
+        if made in font.helpers or (made not in font.rows and source and _ba_copy(font, made, source, None, scale, None if font.by_code.get(value) else value)):
+            marks = [made]
+    if not marks:
+        return dict(out, state="mark", needs=_ba_lacking(font, kind, mark_code))
+
+    base, mark, look, got, basis, width, draft, anchor = bases[0], marks[0], [], None, None, None, True, None
+    for made in (False, True):
+        if made and kind == "accent" and got is None:      # the font's own accents come before the anchors FontLab made, where both parts are in use
+            own = _ba_own(font, base, mark, not above, font.donors, mark_code)
+            if own and own[1] and own[2]:
+                got, basis, draft = own[0], "the font's own accents", False
+        for b in bases if got is None else ():
+            for m in marks if got is None else ():
+                pair = _ba_pair(font, b, m, made)
+                if pair and got is None:
+                    got, base, mark, draft, anchor = pair[0], b, m, False, pair[1]
+                    basis = f"the anchors FontLab made from the finished font ({pair[1]})" if made else f"the anchors {pair[1]} and _{pair[1]}"
+    if got is None and kind == "accent":
+        own = _ba_own(font, base, mark, not above, font.donors, mark_code)
+        if own:
+            got, draft = own[0], False
+            basis = "the font's own accents, " + ("but this letter has none yet" if own[2] else "but this accent is not in use yet" if own[1] else "but neither this letter nor this accent is in use yet")
+        else:                                 # FontLab's own placement without anchors (live 4251-4255)
+            lift = font.cap - font.x_height if above and upper and _num(font.cap) and _num(font.x_height) else 0.0
+            got, basis = (font.drawn[base][0] / 2 - _ba_middle(font.box(mark)), lift), "FontLab's own way: centered on half the advance width"
+            look.append("the font shows nothing about where its accents belong")
+    elif got is None and kind == "attached":
+        return dict(out, state="draw", base=base, why="its accent grows out of the letter, and the font has no anchors for it")
+    elif got is None:
+        got, width = _ba_rule(font, ch, kind, base_char, base, mark)
+        basis = "a general rule for this kind of letter"
+        if ch in _BA_WEAK:
+            look.append("the rule is least often right for this letter")
+    if basis.endswith("neither this letter nor this accent is in use yet"):
+        look.append("the place rests on the font's other letters and other accents only")
+    elif kind == "accent" and mark in used and basis.startswith("the font's own accents") and not _ba_sure(font, base, mark, not above):
+        look.append("the font's own accents do not agree well enough to be sure")
+    return dict(out, state="draft" if draft else "ready", base=base, mark=mark, at=(math.floor(got[0] + 0.5), math.floor(got[1] + 0.5)),
+                width=math.floor((font.drawn[base][0] if width is None else width) + 0.5), basis=basis, look=look,
+                anchors=[] if anchor is None else [(base, anchor, font.anchors[base][anchor]), (mark, "_" + anchor, font.anchors[mark]["_" + anchor])])
+
+
+def _ba_finish(font: _AccentFont, plan: dict, move: dict | None) -> dict:
+    """A planned letter with the person's corrections, its parts and what it rests on."""
+    if move and plan["mark"] is None:
+        raise ToolError(f"{plan['char']} has no accent of its own to move: leave it out of adjust. Nothing was changed.")
+    if move:
+        plan["at"] = (plan["at"][0] + move.get("x", 0), plan["at"][1] + move.get("y", 0))
+        plan["width"] = move.get("width", plan["width"])
+        plan["moved"] = {k: v for k, v in move.items() if k != "character"}
+    if plan["mark"] is not None:
+        x, y = plan["at"]
+        plan["leaves"] = font.leaves(plan["base"])
+        plan["borrowed"] = [(n, a + x, b + y) for n, a, b in font.leaves(plan["mark"])]
+    names = [n for n, _x, _y in (plan["leaves"] or []) + plan["borrowed"]]
+    plan["helpers"] = list(dict.fromkeys([n for n in names if n in font.helpers] + ([plan["name"]] if plan["leaves"] is None else [])))
+    needs = dict.fromkeys([n for n in names + [plan["base"], plan["mark"]] if n is not None and n not in font.helpers] + [font.helpers[h]["from"] for h in plan["helpers"]])
+    plan["sources"] = {n: font.digest(n) for n in needs}
+    plan["made"] = {h: dict(font.helpers[h]) for h in plan["helpers"]}
+    return plan
+
+
+def _ba_picture(font: _AccentFont, plans: list) -> tuple:
+    """(png bytes, width, height): the letters in rows, numbered from 1."""
+    count, em = len(plans), font.em * 1000
+    px = (240 if count <= 8 else 170 if count <= 40 else 120) / em
+    shapes = []
+    for p in plans:
+        dark = [c for n, x, y in (p["leaves"] or [(p["name"], 0, 0)]) for c in _ba_moved(font.shape(n), x, y)]
+        mark = [c for n, x, y in p["borrowed"] for c in _ba_moved(font.shape(n), x, y)]
+        box = _ba_box(dark + mark)
+        shapes.append((dark, mark, min(box[0], 0.0), max(box[2], float(p["width"])), box))
+    top, low, gap, head = max(s[4][3] for s in shapes) * px, min(s[4][1] for s in shapes) * px, 26, 22
+    rows, line, x = [], [], gap
+    for i, s in enumerate(shapes):
+        wide = (s[3] - s[2]) * px
+        if line and x + wide + gap > _SHAPE_WIDTH_MAX:
+            rows.append(line)
+            line, x = [], gap
+        line.append((i, x))
+        x += max(wide, 40) + gap
+    rows.append(line)
+    high = math.ceil(top - low) + head + gap
+    w, h, S = math.ceil(max(at + (shapes[i][3] - shapes[i][2]) * px for r in rows for i, at in r)) + gap, high * len(rows) + gap, _RENDER_SAMPLES
+    edges: tuple = ([], [])
+    for r, line in enumerate(rows):
+        base = r * high + head + top + gap / 2
+        for i, at in line:
+            draft = plans[i]["state"] == "draft"
+            for part, contours in enumerate(shapes[i][:2]):
+                for piece in _ba_pieces(contours):
+                    steps = 1 if piece[0] == "L" else 12
+                    pts = [_mp_point(piece, j / steps) for j in range(steps + 1)]
+                    pts = [(at + (px0 - shapes[i][2]) * px, base - py0 * px) for px0, py0 in pts]
+                    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                        if ay != by:
+                            edges[part if draft else 0].append((ax * S, ay * S, bx * S, by * S, 1 if by > ay else -1))
+    canvas = _Canvas(w, h)
+    canvas.ground(_png_cover(edges[0], w, h), S * S, _BA_COLOURS["letter"])
+    for y, row in enumerate(_png_cover(edges[1], w, h)) if edges[1] else ():
+        for x, c in enumerate(row):
+            if c:
+                canvas.blend(x, y, _BA_COLOURS["borrowed"], c / (S * S))
+    for r, line in enumerate(rows):
+        base = r * high + head + top + gap / 2
+        for i, at in line:
+            canvas.line((at, base), (at + (shapes[i][3] - shapes[i][2]) * px, base), _BA_COLOURS["line"], 1.0)
+            text = str(i + 1)
+            canvas.text(int(at), r * high + 8, text, _BA_COLOURS["text"], 2)
+            if plans[i]["look"]:
+                canvas.disc((at + 8 * len(text) + 8, r * high + 13), 4.5, _BA_COLOURS["look"])
+    return canvas.png(), w, h
+
+
+def _ba_moved(shape: list, dx: float, dy: float) -> list:
+    return [(closed, [(x + dx, y + dy, k) for x, y, k in nodes]) for closed, nodes in shape]
+
+
+def _ba_asked(characters: Any) -> list:
+    if not isinstance(characters, str) or not characters.strip():
+        raise ToolError("characters must be text with the letters to build, such as \"ĆćŃń\". Nothing was changed.")
+    out = [ch for ch in dict.fromkeys(unicodedata.normalize("NFC", characters)) if not ch.isspace()]
+    if len(out) > _BA_CHARS_MAX:
+        raise ToolError(f"At most {_BA_CHARS_MAX} different letters in one call ({len(out)} given). Nothing was changed.")
+    return out
+
+
+def _ba_moves(adjust: Any, asked: list) -> dict:
+    """{character: {"x", "y", "width"}} from adjust."""
+    shape = '{"character": "ď", "x": 10, "y": -5, "width": 620}'
+    if adjust is None:
+        return {}
+    if not isinstance(adjust, list):
+        raise ToolError(f"adjust must be a list with one entry for each letter to correct: {shape}. Nothing was changed.")
+    out: dict = {}
+    for i, e in enumerate(adjust):
+        ch = unicodedata.normalize("NFC", e["character"].strip()) if isinstance(e, dict) and isinstance(e.get("character"), str) else None
+        if ch is None or set(e) - {"character", "x", "y", "width"} or len(e) < 2:
+            raise ToolError(f"adjust entry {i} must be an object such as {shape}: character, and at least one of x, y and width. Nothing was changed.")
+        if ch not in asked or ch in out:
+            raise ToolError(f"adjust entry {i}: {ch!r} is {'named twice' if ch in out else 'not among the characters'}. Nothing was changed.")
+        for k, lo, hi in (("x", -_BA_ADJUST_MAX, _BA_ADJUST_MAX), ("y", -_BA_ADJUST_MAX, _BA_ADJUST_MAX), ("width", 0, 20000)):
+            if k in e and not (type(e[k]) is int and lo <= e[k] <= hi):
+                raise ToolError(f"adjust entry {i}: {k} must be a whole number from {lo} to {hi}. Nothing was changed.")
+        out[ch] = {k: e[k] for k in ("x", "y", "width") if k in e}
+    return out
+
+
+def _ba_read(asked: list) -> _AccentFont:
+    """The font's table and anchors, then the drawings of every glyph the plan can rest on."""
+    info = read_current_font()
+    upm = info.get("units_per_em")
+    if not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so nothing was planned. Nothing was changed.")
+    rows, _count, at = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+    masters = [c["count"] for c in _MASTER_CALLS]
+    if any(c != 1 for c in masters):
+        many = next((c for c in masters if isinstance(c, int) and c > 1), None)
+        raise ToolError(f"This font has {many or 'an unknown number of'} masters. build_accented_letters works in a font with one master only so far: on several, build the letter "
+                        "on each with create_glyph and add_component. Nothing was changed.")
+    unread = [str(r["name"]) for r in rows if r["unicodes"] is None]
+    if at is not None or unread:
+        raise ToolError(("The font is too large to be read in one call" if at is not None else f"The Unicode values of some glyphs could not be read ({', '.join(unread[:5])}{' and more' if len(unread) > 5 else ''})")
+                        + ", so which letters are missing is not known. Nothing was changed.")
+    font = _AccentFont(float(upm) / 1000, info.get("cap_height"), info.get("x_height"), rows, _read_font_portions("/glyph/anchors", _ANCHOR_COLUMNS, _anchor_row_ok, "anchor list")[0])
+    widths = {r["name"]: r["width"] for r in rows}
+
+    def read(names: Any) -> None:
+        todo = [n for n in dict.fromkeys(names) if n in font.rows and n not in font.drawn and font.rows[n]["state"] == "outline"]
+        while todo:
+            some = _dp_fit(todo)
+            got, _c, more = _read_font_portions("/glyph/drawing", _DP_COLUMNS, _dp_row_ok, "list of contours", None, _dp_query(some))
+            if more is not None:
+                raise ToolError("Reading the font's accented letters took too long. Name fewer letters, or repeat the call. Nothing was changed.")
+            for r in got:
+                if r["error"] is None and r["parts"]:
+                    font.drawn[r["name"]] = (widths[r["name"]], r["parts"], r["contours"])
+            todo = [n for n in todo[len(some):] if n not in font.drawn]
+
+    letters = {c: n for c, names in font.by_code.items() if 0xC0 <= c < 0x250 or 0x1E00 <= c < 0x1F00 for n in names[:1]
+               if _ba_kind(chr(c))[0] in ("accent", "comma", "cedilla", "ogonek", "beside", "turned")}
+    want = set(letters.values()) | set(font.coded(0x49, 0x6C, 0x48))
+    for ch in asked + [chr(c) for c in letters]:
+        kind, base, mark = _ba_kind(ch)
+        if base:
+            want.update(font.coded(ord(base)))
+        if base and ord(base) in _FC_DOTLESS:
+            want.update(_ba_bases(font, base, True))
+        if mark:
+            want.update(_ba_marks(font, kind, mark, True))
+        if kind in _BA_STAND_IN:
+            want.update(font.coded(*_BA_STAND_IN[kind][1]))
+    read(sorted(want))
+    for _ in range(3):                        # the parts, and theirs
+        read(sorted({p[1] for _w, parts, _c in font.drawn.values() for p in parts if p[1]}))
+    font.donors = [d for d in (_ba_donor(font, c, n) for c, n in sorted(letters.items()) if n in font.drawn) if d]
+    return font
+
+
+def _ba_front() -> tuple | None:
+    return _FONT_CALLS[-1][:2] if _FONT_CALLS else None
+
+
+def accented_letters_preview(asked: list, moves: dict) -> dict:
+    """The plan and its picture ("_png"). Changes nothing."""
+    font = _ba_read(asked)
+    plans = [_ba_plan(font, ch) for ch in asked]
+    good = [_ba_finish(font, p, moves.get(p["char"])) for p in plans if p["state"] in ("ready", "draft")]
+    good.sort(key=lambda p: p["state"] != "ready")
+    pick = lambda state: [p for p in plans if p["state"] == state]
+    idle = [ch for ch in moves if ch not in {p["char"] for p in good}]
+    if idle:
+        raise ToolError(f"adjust names {''.join(idle)}, which this call cannot plan. Leave it out, and preview again. Nothing was changed.")
+    out: dict = {"preview": True, "built": False, "ready": sum(p["state"] == "ready" for p in good), "drafts": sum(p["state"] == "draft" for p in good)}
+    if good:
+        out["columns"] = _BA_COLUMNS
+        for i, p in enumerate(good):
+            made = " + ".join([p["base"]] + ([p["mark"]] if p["mark"] else [])) if p["leaves"] else f"contours of {p['base']}"
+            row = [i + 1, p["char"], _ba_code(ord(p["char"])), p["name"], made, list(p["at"]), _tidy_number(p["width"]), p["basis"], "; ".join(p["look"]) or None]
+            out.setdefault("ready_letters" if p["state"] == "ready" else "draft_letters", []).append(row)
+        adjusted = {p["char"]: p["moved"] for p in good if p.get("moved")}
+        if adjusted:
+            out["adjusted"] = adjusted
+        names = {p["name"] for p in good}
+        extra: dict = {}
+        for p in good:
+            for h in p["helpers"]:
+                if h not in names:
+                    extra.setdefault(h, []).append(p["char"])
+        if extra:
+            out["also_made"] = [{"glyph": h, "from": font.helpers[h]["from"], "scaled_to": None if font.helpers[h]["scale"] == [1, 1] else font.helpers[h]["scale"],
+                                 "unicode": None if font.helpers[h]["unicode"] is None else _ba_code(font.helpers[h]["unicode"]), "needed_for": "".join(cs)} for h, cs in extra.items()]
+            out["also_made_note"] = ("New glyphs that come along. A borrowed accent is a smaller copy of the font's own comma or quote, once, for all letters that use it: when the person "
+                                     "redraws it in FontLab, those letters follow.")
+    say = [_BA_INSTRUCTION] if good else ["NOTHING was changed, and there is nothing to build in this call: tell the person why, letter by letter."]
+    if pick("draw"):
+        out["draw_with_the_person"] = [{"character": p["char"], "unicode": _ba_code(ord(p["char"])), "name": p["name"], "base": p["base"], "why": p["why"]} for p in pick("draw")]
+        say.append(_BA_DRAW)
+    if pick("mark"):
+        lack: dict = {}
+        for p in pick("mark"):
+            lack.setdefault(p["needs"]["name"], dict(p["needs"], letters=""))["letters"] += p["char"]
+        out["one_mark_first"] = sorted(lack.values(), key=lambda v: -len(v["letters"]))
+        say.append("one_mark_first: the font has no accent to use or borrow for these letters. Once that one glyph is drawn, by the person in FontLab or with your drawing tools after "
+                   "their yes, preview again: every letter it is listed for can then be built.")
+    if pick("there"):
+        out["already_in_the_font"] = {p["char"]: p["glyph"] for p in pick("there")}
+    if pick("no"):
+        out["not_possible_now"] = {p["char"]: p["why"] for p in pick("no")}
+    if good:
+        out["not_included"] = "The new letters join no kerning group, get no anchors, and no OpenType feature is changed: tell the person. A letter can be put into its base's groups with change_kerning_group_members."
+        front = _ba_front()
+        if front is None or _BA_SHOWN["font"] is None or not _same_font(_BA_SHOWN["font"], front):
+            _BA_SHOWN.update(font=front, letters={})
+        _BA_SHOWN["letters"].update({p["char"]: p for p in good})
+        png, w, h = _ba_picture(font, good)
+        out.update(picture={"width_px": w, "height_px": h, "format": "PNG"}, legend=_BA_LEGEND, _png=png)
+    out["agent_instruction"] = " ".join(say)
+    return out
+
+
+def accented_letters_build(asked: list) -> dict:
+    """Make the letters of an earlier preview, exactly as shown."""
+    read_current_font()                       # which font is in front
+    front, shown = _ba_front(), _BA_SHOWN["letters"]
+    known = front is not None and _BA_SHOWN["font"] is not None and _same_font(_BA_SHOWN["font"], front)
+    lacking = [ch for ch in asked if not known or ch not in shown]
+    if lacking:
+        raise ToolError(f"Not in a preview of this font in this session: {''.join(lacking)}. Only letters the person has seen are built: call build_accented_letters without preview=false first, "
+                        "show the picture, and ask. Nothing was changed.")
+    plans, glyphs, sources = [shown[ch] for ch in asked], [], {}
+    names = {p["name"] for p in plans}
+    for p in plans:
+        for n, seen in p["sources"].items():
+            if sources.setdefault(n, seen) != seen:
+                raise ToolError(f"The glyph {n!r} changed between the previews of these letters. Preview all of them again. Nothing was changed.")
+        for h, spec in p["made"].items():
+            if h not in {g["name"] for g in glyphs}:
+                glyphs.append({"name": h, "unicode": spec["unicode"], "width": spec["width"], "helper": h not in names, "drawn": {k: spec[k] for k in ("from", "contours", "scale")}})
+    glyphs += [{"name": p["name"], "unicode": ord(p["char"]), "width": p["width"], "parts": [[n, x, y] for n, x, y in p["leaves"] + p["borrowed"]]} for p in plans if p["leaves"]]
+    rests = {(g, a): at for p in plans for g, a, at in p.get("anchors") or []}
+    if rests:
+        now = {r["name"]: {a[0]: (float(a[1]), float(a[2])) for a in r["anchors"] or []} for r in _read_font_portions("/glyph/anchors", _ANCHOR_COLUMNS, _anchor_row_ok, "anchor list")[0]}
+        moved = [f"{a!r} of {g!r}" for (g, a), at in rests.items() if now.get(g, {}).get(a) != at]
+        if moved:
+            raise ToolError(f"The anchor {', '.join(moved[:6])} is not where it was in the preview, and a letter's place rests on it. Preview again, show the person the picture, and ask. Nothing was changed.")
+    data = _write_post("/glyphs/build", {"glyphs": glyphs, "sources": sources}, timeout=_MANY_WAIT)
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    reason = str(data.get("reason") or "unknown reason")
+    rows = {r.get("name"): r for r in data.get("rows") or [] if isinstance(r, dict)}
+    done = [p for p in plans if rows.get(p["name"], {}).get("done") is True]
+    extra = [g["name"] for g in glyphs if g.get("helper") and rows.get(g["name"], {}).get("done") is True and not rows[g["name"]].get("was_there")]
+    if data.get("changed") in (False, None) and data.get("built") is not True:
+        raise ToolError(f"build_accented_letters: {reason}." + (" Preview again: the plan rests on what the font held then." if data.get("refused") else ""))
+    rest = "".join(p["char"] for p in plans if p not in done)
+    out: dict = {"preview": False, "built": not rest, "verified": not rest, "letters_built": [[p["char"], _ba_code(ord(p["char"])), p["name"], _tidy_number(p["width"])] for p in done]}
+    for p in done:
+        shown.pop(p["char"], None)
+    if extra:
+        out["also_made"] = extra
+    drafts = "".join(p["char"] for p in done if p["state"] == "draft")
+    if drafts:
+        out["drafts_to_check"] = drafts
+    say = ["Tell the person which letters were made" + (", which of them are drafts to check in FontLab" if drafts else "") + (", and which glyphs came along (also_made)" if extra else "")
+           + ". They are components of their base and accent: a change of either in FontLab's window shows in them. They are in no kerning group and have no anchors."]
+    if data.get("stopped_at"):
+        out.update(stopped_at=data["stopped_at"], reason=reason, steps_made=rows.get(data["stopped_at"], {}).get("steps") or [], not_built=rest)
+        say.append("The call stopped there and put nothing back: the glyph in stopped_at can be half made (steps_made). Tell the person, and ask before deleting or repeating anything.")
+    elif rest:
+        out["not_built_yet"] = rest
+        say.append(f"The time was up before all were made. Call build_accented_letters again with preview=false and characters=\"{rest}\": the person's yes still covers them.")
+    if data.get("not_synced"):
+        out["synced_with_fontlab"] = False
+    out["undo_note"] = "To take them back: delete_glyph for each new glyph" + (", the letters before the glyphs in also_made." if extra else ".")
+    out["seconds"] = data.get("seconds")
+    out["agent_instruction"] = " ".join(say)
+    _mark_modified(out, True)
+    return out
+
+
+def accented_letters(characters: Any, adjust: Any = None, preview: Any = True) -> dict:
+    asked = _ba_asked(characters)
+    if preview is not True and preview is not False:
+        raise ToolError("preview must be true or false (left out: true). Nothing was changed.")
+    if preview is False and adjust is not None:
+        raise ToolError("adjust belongs to the preview: preview again with it, show the person the picture, and build after their yes. Nothing was changed.")
+    moves = _ba_moves(adjust, asked)
+    _require_listener(_BA_MIN_LISTENER, "build_accented_letters")
+    return accented_letters_preview(asked, moves) if preview else accented_letters_build(asked)
 
 
 # --------------------------------------------------------------------------
@@ -12461,6 +13545,67 @@ def render_glyph_shape(name: str, master: str | None = None, with_master: str | 
 
 
 @_tool()
+def preview_edit(tool: str, arguments: dict[str, Any], height: int | None = None, nodes: bool = True,
+                 ctx: Context | None = None) -> list[TextContent | Image]:
+    """Show what an edit of a glyph's outline WOULD give, as a picture, before it is made. Nothing is changed in FontLab.
+
+    Use it when the person should judge a change by eye first: a redrawn contour, a slant, a scaled bowl, a node taken away. Offer it before a
+    larger or unclear edit; a small, exact one the person asked for can be made at once. If the edit would be refused, so is its preview,
+    with the same reason.
+      tool       the edit tool: move_nodes, remove_nodes, convert_segments, add_contours, replace_contours, remove_contours or transform_glyph
+      arguments  exactly what that tool would get, name included, and master for a master that is not FontLab's current one. Example:
+                 tool="transform_glyph", arguments={"name": "n", "steps": [{"slant": 8}]}
+      height     of the picture in pixels, 300 to 1400, default 900
+      nodes      false leaves out nodes, handles and numbers
+    The picture: the glyph as it would be, filled grey, with its nodes; in red the present outline where it differs, and the present advance
+    width when that changes. Node numbers in it are those AFTER the edit. The text part gives contours, nodes and advance width now and after
+    the edit, and a legend. remove_contours is shown without FontLab's question; the real call still asks it.
+    Then tell the person that nothing was changed yet, show the picture, and ask. After their yes call the edit tool itself with the same
+    arguments: the preview does not make the edit.
+
+    Not shown: set_smooth (FontLab turns the handles itself, so the result is not known before); insert_nodes, set_start_point and
+    reverse_contours (the shape stays); all_masters (one picture for each master, by name); edit_glyphs, edit_anchors and
+    expand_transformation (they have previews of their own, in numbers).
+    The picture is DRAWN by Glyphbridge from the outline it worked out from FontLab's; it is not FontLab's rendering. Needs listener 0.336.
+    """
+    _note_client(ctx)
+    return _picture_reply(edit_preview(tool, arguments, height, nodes))
+
+
+@_tool()
+def build_accented_letters(characters: str, adjust: list[dict[str, Any]] | None = None, preview: bool = True, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Build missing accented letters (Ć, ň, Ę, ď ...) in the font open in FontLab 8, many in one go: first a picture of every letter as it would
+    be, then, after the person's yes, the letters themselves, made of live components.
+
+    characters  the letters, "ĆćŃńŚśŹźŻż", capitals and small letters both, at most 100. Glyphbridge has no lists of languages: YOU name them;
+                find_characters shows which ones the font lacks. A letter it has already is left alone.
+    preview     left out or true: nothing is changed. false: builds letters shown in an earlier preview of this font, exactly as shown.
+    adjust      with a preview: corrections, each counted from the place Glyphbridge proposed: [{"character": "ď", "x": 10, "y": -5}] moves the
+                accent 10 units right and 5 down; "width": 620 sets the advance width. Repeat every correction in each new preview.
+
+    What each letter gets:
+      ready_letters  the accent's place rests on the font's anchors or on how its own accented letters are built
+      draft_letters  the accent is borrowed (a smaller comma under Ķ, a smaller quote beside ď), or its place rests on a general rule
+      draw_with_the_person  letters with a stroke (Ł, ħ): you draw the stroke with the drawing tools, seen first; the reply says how
+      one_mark_first  the font has nothing to borrow: the one glyph to draw, and the letters it opens up
+      not_possible_now  each with its reason
+    also_made: new glyphs that come along (the smaller comma; a dotless i), once for all letters that use them.
+    Steps: 1. preview. 2. Show the person the picture; name the drafts and the letters marked look closely. 3. Correct with adjust and preview
+    again if they want. 4. Ask which to build: all, only the ready ones, or some. 5. preview=false with exactly those characters.
+    If a base, an accent or an anchor used for a place changed since the preview, nothing is built: preview again.
+
+    The new letters have the base's advance width (ď and ľ are wider) and their Unicode value. They join no kerning group and get no anchors, and
+    no OpenType feature is changed: tell the person. verified: true means that components, places, widths and Unicode values were read back.
+    A long list is built in parts: not_built_yet names the rest. After a failure the call stops and puts nothing back.
+    One master only; one accent for each letter (no ấ or ǖ). The picture is DRAWN by Glyphbridge, it is not FontLab's rendering.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.337.
+    """
+    _note_client(ctx)
+    return _scan_reply(_with_font(accented_letters, characters, adjust, preview))
+
+
+@_tool()
 def scan_kerning_collisions(glyphs: list[str] | None = None, text: str | None = None, first_flag: int | None = None,
                             confirmed_more_flags: bool | None = None, picture: bool | None = None, languages: list[str] | None = None,
                             master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
@@ -12563,15 +13708,14 @@ def set_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = Non
     (a class pair counts as one pair). Never set confirmed_large_write=true on your own.
     Values must be whole numbers: FontLab keeps kerning in whole font units, so a fraction is refused.
     Since listener 0.136, after a write that changed an entry, FontLab is asked to refresh its KERNING panel (fontlab_panel_refresh).
-    With an older listener, or when that call was not made or failed, tell the person: FontLab's KERNING panel shows such pairs (new ones,
-    and new values of listed ones) only after switching to another open font and back, or after the font is saved and reopened; the
-    reply says which applies. Unsaved they are lost when the font is closed. Since
+    With an older listener, or when that call failed, tell the person: the KERNING panel shows such pairs only after switching to
+    another open font and back, or after the font is saved and reopened; the reply says which applies. Unsaved they are lost when the font is closed. Since
     listener 0.134 the reply's fontlab_changed_mark says that FontLab was told of the change; with an older listener, or when the
     reply has save_question_note, FontLab asks no save question for them, so they are lost silently.
     Edit > Undo cannot take them back. To revert a glyph pair: if 'before' was a glyph : glyph entry, call set_kerning again with that
     value; if it was 'none' or a class value, call remove_kerning to remove the new glyph : glyph entry and restore the prior state.
     To revert a class pair: entry_before a number, set it again; entry_before null, remove_kerning for the same '@' pair.
-    Setting a pair to 0 leaves an explicit zero entry. It changes the current font, the one whose window is in front; with several fonts
+    0 removes the entry (entry_dropped; FontLab keeps only a 0 typed in its KERNING panel); refused where a class kerns the pair. It changes the current font, the one whose window is in front; with several fonts
     open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). Other masters, the
     entries not named and feature-based kerning are not changed. Needs listener v0.124; a class side needs listener v0.194 (on a font with
     several masters 0.272; on a named master that is not current 0.292).
@@ -12597,8 +13741,8 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
     value then no longer applies to any member pair: tell the person. A class must be a kerning group on a side that fits (left or
     both on the left, right or both on the right); anything else is refused before any change. For a class pair 'before' and 'after'
     belong to ONE sample glyph pair ('sample'), and entry_before is the removed entry's own value. When a glyph side's name is also a
-    kerning group's name, the pair's 'note' says the glyph was meant and how to name the group. Removing is not the same as setting 0:
-    set_kerning with 0 keeps an explicit zero entry, this tool takes the entry away. When a kerning class also kerns a glyph pair, the
+    kerning group's name, the pair's 'note' says the glyph was meant and how to name the group. FontLab drops a 0 set by a script, so
+    set_kerning with 0 also takes an entry away, but refuses where a class would kern the pair then; this tool does not. When a kerning class also kerns a glyph pair, the
     pair then kerns at that class value, not at 0 (class_value_applies): tell the person. A pair with no entry of its kind is reported
     as 'no entry' with a note (nothing to remove; a class may still kern it), and the other pairs go on. Every check runs before the first change, and every removal is verified by re-reading it; the reply
     gives 'before' (the value FontLab applied, with its source) and 'after'. If a removal cannot be confirmed the tool stops there and
@@ -12774,7 +13918,7 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     the advance width then becomes left + ink width + right, as when a person types a sidebearing in FontLab. The glyph's
     anchors and its own guides move with the outline; font guides stay (listener 0.241 or newer: an older one left anchors and
     guides behind on the current master). Anchors and guides are not re-read. `right` defaults to `left`, which gives equal sidebearings. Negative values are allowed (they pull the next
-    glyph closer). Example: an outline 500 units wide with left 88 and right 77 gets an advance width of 665.
+    glyph closer).
     Use set_glyph_width instead when only the advance width must change and the outline must stay where it is.
     Refused, with nothing changed: a glyph without an outline (an empty glyph has no sidebearings: draw it first with
     draw_polygon, or use set_glyph_width), and a glyph that has an outline but no editable layer (the person must open it
@@ -12785,6 +13929,7 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     COMPOSITES (listener 0.328): when the left sidebearing changes, glyphs built from this one keep their look, spacing and width, as when
     it is typed in FontLab (composites_kept); one with an automatic layer and a recipe is rebuilt by FontLab. A glyph that uses this one beside a
     Power Brush shape refuses the call. For many glyphs at once use edit_glyphs.
+    KERNING is not changed, so kerned pairs move too: in a kerned font ask first; edit_glyphs with keep_spacing keeps their spacing.
     LINKED sidebearings (typed as =name in FontLab; listener 0.332): a value that a link sets is refused, naming the link, since FontLab would
     put it back; the other side can be set. Glyphs linked to this one follow by themselves. Removing a link is the person's, in FontLab.
     On a layer of plain shapes only (no component, Power Brush shape or element transform) with straight and curved segments
@@ -13193,9 +14338,10 @@ def transform_glyph(name: str, steps: list[dict[str, Any]], contours: list[dict[
 @_tool()
 def edit_glyphs(glyphs: list[str], steps: list[dict[str, Any]] | None = None, sidebearings: dict[str, Any] | None = None,
                 width: dict[str, Any] | None = None, preview: bool | None = None, confirmed_by_person: bool | None = None, repeat: bool | None = None,
-                master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                keep_spacing: str | None = None, split_groups: bool | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Make ONE change to many glyphs in one call in the font currently open in FontLab 8: slant all capitals, add 10 units to every left
-    sidebearing, give all figures one width. For one glyph use transform_glyph, set_glyph_sidebearings or set_glyph_width.
+    sidebearing, give all figures one width. For one glyph use transform_glyph, set_glyph_sidebearings or set_glyph_width; but this tool
+    when its kerned pairs are to keep their spacing.
 
     glyphs: 1 to 200 different glyph names (get_glyph_table lists them). Exactly one change:
       steps         as in transform_glyph, for whole glyphs: [{"slant": 10}], [{"scale": 90}], [{"move": {"x": 0, "y": 20}}]
@@ -13215,6 +14361,13 @@ def edit_glyphs(glyphs: list[str], steps: list[dict[str, Any]] | None = None, si
         own change once.
       A glyph with an automatic layer is never edited: FontLab rebuilds it from its parts; without a recipe it does not, and the call is refused.
 
+    KERNED FONTS: keep_spacing goes with sidebearings (listener 0.333). Without it every pair of the glyph moves, kerned ones too.
+      "kerned"  pairs that have kerning keep their spacing: their kerning takes up the change. The others move
+      "all"     every pair keeps its spacing: to move space from kerning into sidebearings. May write very many entries
+    When the font has kerning and the person did not say, ASK, usually suggesting "kerned". Preview is required. List a kerning group whole:
+    the refusal names glyphs left out; split_groups=true gives the listed ones kerning of their own, only when the person says so. Above
+    250 entries the person's yes is needed. Refused: several masters, fractions, a link with a calculation. Feature code is not changed.
+
     Every glyph is checked before the first change, and one that cannot take it refuses the whole call: a sidebearing or width that a link sets
     (=name; such a glyph follows the one it is linked to), an empty glyph (width works), a
     scaled, rotated or mirrored component, an element transform, a Power Brush shape. A list that would hold FontLab for more than about 40
@@ -13229,7 +14382,7 @@ def edit_glyphs(glyphs: list[str], steps: list[dict[str, Any]] | None = None, si
     MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font_master(master, write_many_glyphs, glyphs, steps, sidebearings, width, preview, confirmed_by_person, repeat)
+    return _with_font_master(master, write_many_glyphs, glyphs, steps, sidebearings, width, preview, confirmed_by_person, repeat, keep_spacing, split_groups)
 
 
 @_tool()
@@ -13775,6 +14928,10 @@ def check_glyph_unicode(name: str, ctx: Context | None = None) -> dict[str, Any]
     (that requires the Adobe Glyph List, which is not implemented here) -
     it reports has_unicode and the current value, with matches_standard
     left as null and a note explaining why, rather than guessing.
+
+    A glyph can hold several values: unicode is the first, which
+    matches_standard judges, and all_values lists them all; leftover_note
+    names a U+0000 (listener 0.339).
     """
     _note_client(ctx)
     return _with_font(read_glyph_unicode, name)
@@ -13797,10 +14954,14 @@ def set_glyph_unicode(name: str, codepoint: int, ctx: Context | None = None) -> 
     codepoint silently, so the reply lists the OTHER glyphs holding it
     (also_held_by) and adds duplicate_warning when there are any: tell the
     person, nothing is changed automatically. Pass codepoint 0 to REMOVE the
-    glyph's Unicode (needs listener v0.51 or newer to be reported as a success).
+    glyph's Unicode, every value when it has several, as when the field is
+    emptied in FontLab (needs listener 0.339). No tool can put back more than
+    one: with several values (check_glyph_unicode, all_values) ask the person
+    first. Setting a value replaces the first one; further values stay and are
+    listed (all_values_after, listener 0.339).
 
     This does not require confirmation in FontLab, since it is a reversible
-    value change like set_glyph_width, not a destructive one like
+    value change (further values removed with 0 aside) like set_glyph_width, not a destructive one like
     delete_glyph. Success is only reported after re-reading the glyph
     confirms the new mapping actually took effect.
 

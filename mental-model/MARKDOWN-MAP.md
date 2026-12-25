@@ -1,6 +1,6 @@
 # Markdown map
 
-Every Markdown file in the repository, its role and, for core files, its word budget. When a file is added, moved or archived, update this map and the links that point to the file ([AGENTS.md](../AGENTS.md)). Six files are named README.md (the root, `mental-model/`, `mental-model/archive/`, `tests/`, two under `scripts/`). Where a file name is used more than once, link text names the file by its path from the repository root, with `/README.md` for the root one.
+Every Markdown file in the repository, its role and, for core files, its word budget. When a file is added, moved or archived, update this map and the links that point to the file ([AGENTS.md](../AGENTS.md)). Seven files are named README.md (the root, `mental-model/`, `mental-model/archive/`, `tests/`, three under `scripts/`). Where a file name is used more than once, link text names the file by its path from the repository root, with `/README.md` for the root one.
 
 ## Startup core files (read at the start of every session)
 
@@ -12,15 +12,15 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [GEMINI.md](../GEMINI.md) | Antigravity-only notes; Antigravity loads AGENTS.md and this file by itself | 500 |
 | [mental-model/README.md](README.md) | introduction for outside developers | 1,000 |
 | [PROJECT.md](PROJECT.md) | goals, scope, non-goals, design rule | 1,000 |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | processes, APIs, verification model, tools, layout | 2,100 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | processes, APIs, verification model, tools, layout | 2,600 |
 | [CURRENT-STATUS.md](CURRENT-STATUS.md) | where the project stands and what comes next | 7,700 |
-| [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 15,000 (active part) |
+| [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 16,000 (active part) |
 | [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,750 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 3,250 |
 
 Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 2,000; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 7,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 10,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 9,000, `topics/masters.md` 6,500, `topics/kerning.md` 8,250, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000, `topics/masters-all-at-once.md` 2,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
-**Reference totals:** 37,350 words including the root README and icons/LOGO.md, and 35,100 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
+**Reference totals:** 38,850 words including the root README and icons/LOGO.md, and 36,600 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
 ## Linked files (read when the task needs them; no budget unless noted)
 
@@ -52,6 +52,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [topics/kerning-research.md](topics/kerning-research.md) | proposing kerning: offline research on installed fonts (its rounds and predictions), live reads (3100, 3102–3106), the accent rule; design (a), the suggestion, built (server 0.126) |
 | [scripts/kerning-research/README.md](../scripts/kerning-research/README.md) | how to rerun the kerning research scripts; not part of the product |
 | [topics/drawing-problems.md](topics/drawing-problems.md) | `find_drawing_problems`: its rules, the scan of installed fonts behind them, what was checked; [how to rerun the scan](../scripts/drawing-problems-research/README.md) |
+| [topics/accented-letters.md](topics/accented-letters.md) | `build_accented_letters`: how it places an accent or borrows one, the offline research behind it, FontLab's own placement; [how to rerun it](../scripts/accent-research/README.md) |
 | [topics/refusals.md](topics/refusals.md) | every case a tool refuses or no tool supports yet: which tools refuse it, which handle it, what would lift it |
 | [topics/transforms-and-undo.md](topics/transforms-and-undo.md) | expanding an element transform (GUI and API, rounding), FontLab's history states, and which change mark lets Edit > Undo reverse an API edit (research only); what FontLab's own transforms do to a whole glyph; the tools for transforms, many glyphs and anchors |
 | [tests/README.md](../tests/README.md) | the test harnesses (kept in `tests/` by decision) |

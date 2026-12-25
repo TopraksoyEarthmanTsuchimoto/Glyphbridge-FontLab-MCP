@@ -4,6 +4,54 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.339 / server v0.187 (2026-12-25): a Unicode value is really removed
+
+- **Fixed, a false success:** `set_glyph_unicode` with 0 left U+0000 in FontLab and reported a removal. It now removes every value, as FontLab's own field does, and counts as done only when the glyph's whole list is empty. Glyphs that still hold U+0000 are repaired the same way; `check_glyph_unicode` names them, says how to keep a real value beside it, and leaves `.null` and `uni0000` alone.
+- **Fixed:** a value that the glyph already had in second place was then there twice; a glyph with several values was reported as if it had one; the scan for other holders looked at first values only; an error during a removal could pass as success; `create_glyph` took a U+0000 for no value; FontLab's OUTPUT panel said NOT DONE after a change that was not as asked.
+- **Removing needs listener 0.339;** with an older one the server refuses instead of leaving U+0000.
+- **`build_accented_letters`** names the value a glyph holds that has a missing letter's name.
+- Tests: listener 5030–5036 (every list of up to four values against every kind of request), create_unicode 105a–105r, 104j3; 36 mutations, all caught in the end. Reviewed independently, and corrected after it. The tests' stand-ins now keep a list, as FontLab does. Run live as a script 4297–4313, through Claude Code 4315. How it works: [topics/names-unicode.md](topics/names-unicode.md).
+
+## Listener v0.338 (2026-12-25): a research probe for Unicode values
+
+- **`/debug/tryunicode`:** `stage=state` reads every glyph's values; `stage=call` makes ONE call on a test glyph (`zero`, `assign`, `kill`, `none`, `empty`, `add`, `has`) and reads everything before and after. Gates: `go=yes`, one font open, never saved, glyph names starting with `uc`, ten calls of a kind per listener run. No tool uses it.
+- Tests: listener 5020–5025; 13 mutations, all caught. Reviewed twice before the run. Run live 4271–4296.
+
+## Listener v0.337 / server v0.186 (2026-12-25): missing accented letters in one go
+
+- **New tool `build_accented_letters`** (59 tools): the letters named, up to 100, as a picture first; then, after the person's yes, built from live components with their width and Unicode value. Every letter gets an action: ready, draft, drawn with the person, or one mark to draw first. How it works: [topics/accented-letters.md](topics/accented-letters.md).
+- **Listener:** `POST /glyphs/build` makes a list of new glyphs in one request, all checked first, each read back; it stops before 40 s and says where to go on. No new FontLab call.
+- **Found and fixed before the release:** a mark glyph whose value was cleared kept U+0000 (4261); an anchor moved after the picture went unnoticed (4269).
+- Tests: listener 4300–4306 (stub numbers), create_unicode 104a–104v; 42 mutations, all caught in the end (four needed new tests). Run live as a script 4256–4270, through Claude Code 4318–4322.
+
+## Listener v0.336 / server v0.185 (2026-12-25): a picture of an edit before it is made
+
+- **New tool `preview_edit`** (58 tools): one of seven outline edits with its own arguments, drawn as it would turn out, the present outline in red where it differs. Nothing is written. How it works: [topics/geometry.md](topics/geometry.md), "Seeing an edit before it is made".
+- **Listener:** `POST /glyph/preview` runs the edit's own route and stops before its first change; no new FontLab call.
+- **`render_glyph_shape`** draws long curves smoothly too.
+- Tests: listener 5000–5009, create_unicode 103a–103r, server g16b–g17f; 34 mutations, all caught. Run live as a script 4238–4249, through Claude Code 4316, 4317.
+
+## Listener v0.335 / server v0.184 (2026-12-25): a kerning of 0 typed in FontLab stays
+
+- **Corrected:** seven texts of `set_kerning`, `remove_kerning` and `keep_spacing`. Those that said FontLab keeps no entry of 0 now say that it drops one set by a script; one typed in its KERNING panel stays (4228).
+- **`set_kerning`** with 0, refused for a pair of glyphs, names the way: the person types 0 over the pair's own value in the KERNING panel.
+- **`edit_glyphs` with `keep_spacing`** lists pairs whose own 0 a change replaces (`zeros_that_change`), and no longer promises that the opposite change always brings the spacing back (4230).
+- What is written and what is refused is unchanged.
+- Tests: create_unicode 102a–102f; 7 mutations, all caught. Run live as a script 4231–4237.
+
+## Listener v0.334 (2026-12-25): the refusal of a kerning of 0 names every pair
+
+- **`keep_spacing`:** when pairs would need a kerning of 0 that FontLab cannot hold, the refusal names all of them (up to 100, then their number), not only the first, and suggests previewing an amount one unit larger or smaller instead of saying that another amount works. What is refused is unchanged.
+- Tests: listener 4221e–4221h (stub numbers). Run live as a script 4220, 4221.
+
+## Listener v0.333 / server v0.183 (2026-12-25): the spacing kept by kerning, kerning of 0
+
+- **`edit_glyphs` takes `keep_spacing`** with `sidebearings`: `"kerned"` keeps the spacing of every pair that has kerning, `"all"` that of every pair; `split_groups` gives a part of a kerning group kerning of its own. Preview required; above 250 entries the person's yes. How it works: [topics/kerning.md](topics/kerning.md) §21.
+- **Listener:** `keep_spacing`, `split_groups`, `confirmed` of `POST /glyphs/edit`; only calls proven before.
+- **Fixed, `set_kerning` with 0:** FontLab keeps no entry of 0. The tool reported a failure, and over a class value it could lose an exception. Now 0 removes the entry (`entry_dropped`) and is refused, with nothing changed, where a class would kern the pair. Three descriptions said that 0 leaves an entry.
+- **`set_glyph_sidebearings`** says that kerned pairs move too and points to `keep_spacing`.
+- Tests: listener 4192–4222 (stub numbers), create_unicode 100–101; 86 mutations, all caught. Run live as a script 4192–4219.
+
 ## Listener v0.332 / server v0.182 (2026-12-25): linked sidebearings, automatic layers without a recipe
 
 - **Fixed, a false success:** a sidebearing or width linked to another glyph (`=name`) was reported as set and verified, then FontLab put the linked value back. `set_glyph_sidebearings`, `set_glyph_width` and `edit_glyphs` now refuse it and name the link; the side that is not linked can be set.

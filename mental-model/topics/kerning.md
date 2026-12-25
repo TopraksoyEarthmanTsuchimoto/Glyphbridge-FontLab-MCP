@@ -100,7 +100,7 @@ The other features and the tool `get_opentype_features`: [opentype.md](opentype.
 
 **Per pair, in order:** the effective value before (value and source, as `get_kerning` gives it) and the exact entry; one `set`; the exact entry and the effective value again. A pair is `set` only when the exact entry equals the value and FontLab applies it from the glyph : glyph entry. The first pair that is not set stops the request; the pairs after it are `not attempted`, and the error names the pairs that were set. `exception_over_class` marks a pair whose value came from a class before. `len()` is read before and after; growth other than the new entries is reported as a warning.
 
-**What every reply tells the agent to say** (from §13): the KERNING panel, when the refresh below was not made, shows the pair only after a switch to another font and back or a save and reopen (557–560, 573); closing the font unsaved loses it, and with no mark (a listener older than 0.134, or `save_question_note` in the reply) FontLab asks no save question first (561, 562); Edit > Undo cannot take it back. To revert the write, restore a prior glyph : glyph value with `set_kerning`; if `before` was `none` or a class value, call `remove_kerning` to remove the new glyph : glyph entry and restore the prior state. Setting a pair to 0 leaves an explicit zero entry. A named master is written since listener 0.233 / server 0.105 (§8); feature-based kerning remains uncovered; class entries are written since listener 0.194 / server 0.78 (§17); pair removal is built in §16.
+**What every reply tells the agent to say** (from §13): the KERNING panel, when the refresh below was not made, shows the pair only after a switch to another font and back or a save and reopen (557–560, 573); closing the font unsaved loses it, and with no mark (a listener older than 0.134, or `save_question_note` in the reply) FontLab asks no save question first (561, 562); Edit > Undo cannot take it back. To revert the write, restore a prior glyph : glyph value with `set_kerning`; if `before` was `none` or a class value, call `remove_kerning` to remove the new glyph : glyph entry and restore the prior state. FontLab drops a 0 set by a script: setting 0 removes the entry, and since listener 0.333 is refused where a class would kern the pair (§21). A named master is written since listener 0.233 / server 0.105 (§8); feature-based kerning remains uncovered; class entries are written since listener 0.194 / server 0.78 (§17); pair removal is built in §16.
 
 **Server 0.45** turns these results into the tool: a value that is not a whole number is refused before sending; the reply says the panel shows new pairs and new values only after a switch to another font and back, or a save and reopen; a failed pair that changed names its current value; the reply carries `matched_by`. Live-checked (575, 576): 12.4 refused before anything was sent; a pair set with `matched_by` and the new panel wording in the reply. 577: after a `set_kerning` write, File > Save As, close and reopen: the panel lists the pair and `get_kerning` reads it; a tool write is saved like a GUI pair.
 
@@ -136,7 +136,7 @@ The other features and the tool `get_opentype_features`: [opentype.md](opentype.
 ## 16. Removing a pair (research, listener 0.191, 2026-11-19; live KD 1381–1390, KDC 1391–1397)
 
 **Live (KD 1381–1390, one run each, a new unsaved font, one master, one font open; [LIVE-TESTS.md](../LIVE-TESTS.md)).**
-- **`remove` deletes exactly one glyph : glyph entry, in both forms:** `(a, b)` (1383, 1390) and `((a, False), (b, False))` (1387). The entry reads `None` after, `len()` drops by 1, the other pair is untouched, and `get_kerning` reads `none` (1384). This is unlike setting 0, which leaves an explicit zero entry (§14).
+- **`remove` deletes exactly one glyph : glyph entry, in both forms:** `(a, b)` (1383, 1390) and `((a, False), (b, False))` (1387). The entry reads `None` after, `len()` drops by 1, the other pair is untouched, and `get_kerning` reads `none` (1384). Setting 0 does the same (4205, §21).
 - **A pair with no entry:** no error, nothing changed (1388).
 - **The return value follows the form, not the outcome:** `True` for the tuple form, `None` for the flags form, the same pair and state otherwise (1387 against the control 1390); `None` also when nothing was removed (1388). Only the re-read confirms, as with `set` (§13).
 - **The KERNING panel** kept the removed row (1385) until one `notifyPackageContentUpdated(<package fgId>)`, the call `set_kerning` makes (§14), which dropped it at once (1386).
@@ -219,23 +219,26 @@ The other features and the tool `get_opentype_features`: [opentype.md](opentype.
 
 **Live through MCP (Claude Code, MT 2976–2987, one run each).** Every prediction held except a new group's id: a both group created, the conflict refused, a move out of a both group into a left one refused, an add (the added glyph took the group's -40 entry, 2981), a remove (the removed glyph lost it), a create with `move`, `keep` with the newer group applied, and the Classes and KERNING panels matched (capture). `fontlab_caught_up` reads the group's first member, which after an add can be an old one (2979), so it did not show that an added glyph caught up; since listener 0.249 it reads an added glyph, glyphs kept in another group last (V249 2990: mt4, added last, read). Not run: the Claude Desktop chat; the save question for a group edit alone (Demo mode); Edit > Undo; a create on three masters (two, as a script: MK 3321, 3322, 3330; a member change on three: KN 3516).
 
-## 21. Keeping the spacing when a sidebearing changes (research, 2026-12-25, SK 4175–4180, [LIVE-TESTS.md](../LIVE-TESTS.md))
+## 21. Keeping the spacing when a sidebearing changes: `keep_spacing` of `edit_glyphs` (listener 0.333 / server 0.183; research SK 4175–4180, live KP 4192–4221, KC 4222–4227, KZ 4228–4237, [LIVE-TESTS.md](../LIVE-TESTS.md))
 
-**Nothing is built.** A pair's spacing is RSB (left glyph) + kerning + LSB (right glyph), so it stays when kerning takes away what the sidebearings gained.
+A pair's spacing is RSB (left glyph) + kerning + LSB (right glyph), so it stays when kerning takes away what the sidebearings gained.
 
-- **A new entry can hide an old one** (order: §9.9). A new glyph : class entry hides the class : glyph entries of that glyph's group (4175), and a new class : glyph entry is hidden by a glyph : class entry that exists (4176). Those pairs need a glyph : glyph entry; with it all 25 pairs were as before and the other group member unchanged (4176).
-- **Other glyphs move too:** an automatic glyph with a recipe, and a glyph whose sidebearing is linked (`=name`), follow at once (4177, 4178); their pairs need the same treatment. An ordinary composite does not ([transforms-and-undo.md](transforms-and-undo.md) §8).
+**What FontLab does:**
+- **A new entry can hide an old one** (order: §9.9): a glyph : class entry hides the class : glyph entries of that glyph's group (4175, 4176).
+- **It drops a 0 set by a script:** the entry goes, and the next one in the order applies (4205–4208). So a tool cannot give 0 to a pair whose group has kerning. A 0 typed in the KERNING panel stays (4228, 4233). Not seen: one held by a font file.
+- **Other glyphs move too:** a glyph linked with `=name` (4178, 4201), and an automatic glyph with the recipe `base+mark` or the base alone, on both sides (4177, 4216, 4217). With `f_i` the right side comes from the last part (4215). An ordinary composite does not ([transforms-and-undo.md](transforms-and-undo.md) §8).
 - **Feature code:** a `kern` feature does not follow the table. One that FontLab marks automatic (`#> feature`) is brought up to date by a compile, another is not (4180).
-- **Time:** 250 writes 0.07 s (4179).
 
-**The plan (2026-12-25; proposed to the user, not yet approved for building).** An option of `edit_glyphs`' sidebearing changes, not a new tool, off by default:
-- **Two settings:** `all` keeps every pair's spacing, pairs without kerning included (what the user asked for); `kerned` keeps only the pairs that have kerning. The names are provisional.
-- **The arithmetic:** new kerning = the kerning that applied before − the change of the left glyph's RSB − the change of the right glyph's LSB.
-- **Preview first:** it changes nothing and gives the number of entries to write, the glyphs that follow, and group-mates left out (for example `Aacute` beside `A`), offered for inclusion.
-- **Classes:** a class entry is changed only when all its members change equally; otherwise exceptions, with a glyph : glyph entry wherever a new entry would hide an old one or be hidden (above).
-- **Followers:** linked glyphs and automatic glyphs with a recipe get the same treatment.
-- **Safety:** the result is worked out in memory first and refused on any mismatch; refused too if the font changed since the preview. Then the sidebearings, then the kerning; RSB + kerning + LSB is read back for every pair; a failure stops it and is reported.
-- **`kern` feature code:** the reply says whether a compile is enough or the feature stays old.
-- **First version:** one master; right-to-left glyphs and zero-width marks refused. More than 250 entries need the person's yes.
-- **Rules to settle before building** ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md), kerning rules): rule 5 (our code never computes a kerning value) needs a recorded exception; rules 1 and 4 (never the whole table; more than 750 pairs in one read needs the person's approval) also bear on `all`, which must read every pair of a changed glyph, with explicit keys.
-- **Not known:** which kerning FontLab exports (the table or the feature code); three masters.
+**The tool** (the decisions: [DECISIONS.md](../DECISIONS.md), 2026-12-25):
+- **`kerned`:** every pair that has an entry keeps its spacing, one of 0 included; the others move. **`all`:** every pair, but those with `.notdef`, zero-width or right-to-left glyphs.
+- **The arithmetic:** new kerning = the kerning FontLab applied − the change of the left glyph's RSB − the change of the right glyph's LSB.
+- **The entries**, worked out in memory: an entry whose pairs all move alike gets the new value; any other pair an entry for a whole group where all its pairs want one value, else glyph : glyph. Every affected pair is then looked up in the result, and a mismatch refuses the call.
+- **A group listed in part** is refused with the glyphs left out; `split_groups` gives the listed ones entries of their own.
+- **Preview first;** the write is refused when the font no longer matches it. Then the sidebearings, then the kerning, each entry read back, then every kept pair.
+- **A failure stops it;** `left_to_write` is what `set_kerning` still has to write for where the glyphs are then (used live, 4215).
+- **An entry that becomes 0 goes** (`entries_that_go`): the pair keeps its spacing now and counts as unkerned afterwards (4210).
+- **A pair's own 0 that changes** is named (`zeros_that_change`, server 0.184): no tool can put it back, so the opposite change is refused where its group has kerning (4230, 4237).
+- **Refused:** [refusals.md](refusals.md).
+- **Time on Arial** (about 4,650 glyphs): a preview 0.6 s; A–Z on both sides 6.8 s; 3,413 new entries 0.7 s.
+
+**Not known:** which kerning FontLab exports (the table or the feature code); several masters.
