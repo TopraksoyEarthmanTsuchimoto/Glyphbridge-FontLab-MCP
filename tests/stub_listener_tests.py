@@ -1053,6 +1053,7 @@ def sbx_setup(glyph=None, **kw):
     TS.clear(); ts_reset()
     TS["tri"] = glyph if glyph is not None else TsGlyph("tri", [TsLayer(1, 3)])
     TS["tri"].width = 500.0; TS["tri"].leftMargin = 1.5; TS["tri"].rightMargin = 2.5
+    for _i, _g in enumerate(TS.values()): _g.id = 5 if _g is TS["tri"] else 50 + _i      # v0.328: one id each, as in FontLab
     ns["_MODERN_CACHE"].clear(); ns["_MODERN_CACHE_FONT"][0] = None
     _fm.flGlyph = SbModernX
     _fm.flWorkspace = type("flWorkspace", (), {"instance": staticmethod(lambda: SbWsX())})
@@ -13745,7 +13746,7 @@ _mm_keys = ("_open_font", "_find_glyph", "_modern_wrapper", "_tryshape_state", "
             "_guard_register", "_guard_state", "_mark_font_changed", "_get_glyph_outline_legacy", "_MODERN_FIRST", "_read_modern_outline")
 _mm_saved = {k: ns[k] for k in _mm_keys}
 _mm_mods = [(m, getattr(m, "Update", None)) for m in _tf_mods]
-MMFONT = object()
+MMFONT = type("MMFont", (), {"glyphs": []})()      # v0.328: the sidebearing write looks for composites
 
 
 def mm_setup(masters=("Regular", "Bold"), master="Bold", **cfg):
@@ -18317,3 +18318,367 @@ nn_setup(mode={"reverse_keeps_start": 1}); am("3965b all masters, a named contou
 _amt2 = lambda: {m: [TXShape([te_contour([(5, 0), (w, 0), (w, 300)])])] for m, w in (("Regular", 400), ("Bold", 600))}
 nn_setup(mode={"reverse_keeps_start": 1}); am("3965c a named contour, they match  ", TT, {"steps": [_sc(50)], "expected_contours": 1, "contours": [E(0, 3, 5, 0)]}, "edpD", _amt2())
 del TELayer.anchors, TELayer.guidelines; qc.QPointF = _tx_qp
+# ================= v0.328: composites kept by set_glyph_sidebearings, POST /glyphs/edit (edit_glyphs) =================
+print("\n==== v0.328 sidebearings of a glyph used as a component, edit_glyphs ====")
+ME = {}
+class MEShape(TXShape):          # a component shows its source's outline as it is now, the source's own offsets applied
+    def __init__(s, pts=None, of=None, m=(1, 0, 0, 1, 0, 0), brush=False):
+        s.__dict__["of"] = of; TXShape.__init__(s, [te_contour(p) for p in pts or []], component=of or "", composite=brush, m=m)
+    @property
+    def _contours(s):
+        if s.of is None: return s.__dict__["own"]
+        out = []
+        for sh in P72["layers"][s.of]._shapes:
+            t = sh._tx._m
+            for c in sh._contours: out.append(te_contour([(t[0] * r["x"] + t[2] * r["y"] + t[4], t[1] * r["x"] + t[3] * r["y"] + t[5]) for r in c.rows]))
+        return out
+    @_contours.setter
+    def _contours(s, v): s.__dict__["own"] = v
+    @property
+    def transform(s): return s._tx
+    @transform.setter
+    def transform(s, t):
+        TE["calls"].append("transform")
+        if ME["mode"].get("tx_raises"): raise RuntimeError("transform boom")
+        s._tx = SHQT(t._m if not ME["mode"].get("tx_wrong") else (1, 0, 0, 1, 7, 7))
+class MELayer(TELayer):
+    def __init__(s, g, shapes, auto=False): TELayer.__init__(s, "test_font", shapes); s.g = g; s.autoLayer = auto; s.recipe = ""
+    def anchors(s): return ME["anchors"].get(s.g, [])
+    def guidelines(s): return []
+    @property
+    def advanceWidth(s): return P72["widths"].get(s.g, 0.0)
+    @advanceWidth.setter
+    def advanceWidth(s, v): TE["calls"].append("width"); P72["widths"][s.g] = v
+    def applyTransform(s, t): me_shift(s, t._m[4])
+    def drawn(s): return [(t[0] * r["x"] + t[2] * r["y"] + t[4], t[1] * r["x"] + t[3] * r["y"] + t[5]) for sh in s._shapes for t in [sh._tx._m] for c in sh._contours for r in c.rows]
+def me_shift(lay, d):
+    TE["calls"].append("shift")
+    for sh in lay._shapes:
+        if sh.of is None and not sh._composite:
+            for c in sh._contours:
+                for r in c.rows[:1] if ME["mode"].get("uneven") else c.rows: r["x"] += d
+        else: sh._tx = SHQT(sh._tx._m[:4] + (sh._tx._m[4] + d, sh._tx._m[5]))
+    if ME["mode"].get("fontlab_keeps"):          # FontLab itself gives the components the opposite offset
+        for l in P72["layers"].values():
+            for sh in l._shapes:
+                if sh.of == lay.g: sh._tx = SHQT(sh._tx._m[:4] + (sh._tx._m[4] - d, sh._tx._m[5]))
+class MEQT(TCQT):
+    def translate(s, dx, dy): s._m = s._m[:4] + (s._m[4] + dx, s._m[5] + dy); return s
+class MEMod(P72Mod):
+    def _box(s): xs = [x for x, _y in P72["layers"][s.name].drawn()]; return (min(xs), max(xs)) if xs else (0.0, 0.0)
+    def getLSB(s, tr): return s._box()[0]
+    def getRSB(s, tr): return P72["widths"].get(s.name, 0.0) - s._box()[1]
+    def setSB(s, l, r, mg, al, tr):
+        TE["calls"].append("setSB"); lay = P72["layers"][s.name]; me_shift(lay, l - s._box()[0]); P72["widths"][s.name] = s._box()[1] + r; return True
+def me_mark(font, name, how, result, no_mark=None):      # the sync: FontLab rebuilds its automatic layers (4078)
+    TE["marks"].append((name, how)); ME.setdefault("refresh", []).append(ns["_REFRESH_CURRENT"]["on"]); result["synced_with_fontlab"] = name != ME["mode"].get("unsynced")
+    a = P72["layers"].get("Aauto")
+    if a is not None and a.autoLayer is True: a._shapes[1]._tx = SHQT((1, 0, 0, 1, 150 + P72["layers"]["E"].drawn()[0][0] - 100, 0))
+_ME_E, _ME_AC = [(100, 0), (400, 0), (400, 700), (100, 700)], [(50, 750), (150, 750), (150, 850), (50, 850)]
+_me_keep = {k: ns[k] for k in ("_trymetrics_transform", "_guard_mark", "_repaint_viewport")}; _me_fl = _fm.flGlyph
+def me_setup(mode=None, extra=None, anchors=None):
+    te_setup(); TS.clear(); P72["layers"].clear(); P72["widths"] = {}; TC["mode"] = {}; TX["mode"] = {}; TX["anchors"] = []; ME.update(mode=dict(mode or {}), anchors=anchors or {})
+    ns["_TG_LAST"].clear(); ns["_MANY_LAST"].clear(); ns["_MODERN_CACHE"].clear(); _fm.flGlyph = MEMod; qc.QPointF = GTPoint
+    ns.update(_trymetrics_transform=lambda: (MEQT(), "stub"), _guard_mark=me_mark, _repaint_viewport=lambda: True)
+    world = {"E": ([MEShape([_ME_E])], 500), "acute": ([MEShape([_ME_AC])], 200), "Eacute": ([MEShape(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500), "I": ([MEShape([[(20, 0), (60, 0), (60, 700)]])], 80), "space": ([], 250)}
+    world.update(extra or {})
+    for i, (g, (shapes, width)) in enumerate(world.items()):
+        TS[g] = TsGlyph(g, [TsLayer(1, 4)]); TS[g].id = 100 + i; P72["layers"][g] = MELayer(g, shapes, auto=g == "Aauto"); P72["widths"][g] = float(width)
+def me_world(*names): return {g: ("%g..%g" % (min(x for x, _ in P72["layers"][g].drawn()), max(x for x, _ in P72["layers"][g].drawn())) if P72["layers"][g].drawn() else "empty", [sh._tx._m[4:] for sh in P72["layers"][g]._shapes if sh.of], P72["widths"][g]) for g in names}
+_auto = {"Aauto": ([MEShape(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500)}; _twice = {"EE": ([MEShape(of="E"), MEShape(of="E", m=(1, 0, 0, 1, 500, 0))], 1000)}
+_nest = {"Enest": ([MEShape(of="Eacute"), MEShape([[(600, 0), (700, 0), (700, 90)]])], 800)}; _own = {"Eogon": ([MEShape([[(300, -200), (350, -200), (350, 0)]]), MEShape(of="E")], 500)}
+def sbk(tag, name="E", left=110, right=100, setup=True, show=("E", "Eacute"), **kw):
+    if setup: me_setup(**kw)
+    code, d = sbpost("/glyph/sidebearings", {"name": name, "left": left, "right": right})
+    print(tag, ":", code, {k: d[k] for k in ("set", "changed", "reason", "composite_refused", "composites_kept", "composites_automatic", "composites_not_kept", "composites_unread", "composites_not_synced") if k in d}, "|", me_world(*show), "| calls", {c: TE["calls"].count(c) for c in ("shift", "setSB", "width", "transform") if c in TE["calls"]}, "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    return d
+sbk("3970 the composite stays (4073)     "); sbk("3970b and back                      ", left=100, setup=False); sbk("3970c only the right side           ", left=100, right=110); sbk("3970d the accent itself             ", "acute", 60, 50, show=("acute", "Eacute"))
+sbk("3970e the composite's own           ", "Eacute"); sbk("3970f used nowhere                 ", "I", 30, 20, show=("I", "Eacute"))
+sbk("3971 an automatic composite         ", extra=_auto, show=("E", "Eacute", "Aauto")); sbk("3971b used twice, and beside an own shape", extra=dict(_twice, **_own), show=("E", "EE", "Eogon")); sbk("3971c used through another          ", extra=_nest, show=("E", "Eacute", "Enest"))
+sbk("3971d a composite used by another   ", "Eacute", 110, 100, extra=_nest, show=("Eacute", "Enest")); sbk("3971e FontLab did it already        ", mode={"fontlab_keeps": 1})
+for _t, _x in (("scaled", {"Esc": ([MEShape(of="E", m=(.5, 0, 0, .5, 0, 0))], 300)}), ("mirrored", {"Emi": ([MEShape(of="E", m=(-1, 0, 0, 1, 500, 0))], 500)}), ("beside a brush shape: refused", {"Ebr": ([MEShape(of="E"), MEShape([_ME_AC], brush=True)], 500)})): sbk("3972 " + _t, extra=_x)
+sbk("3972b the same, right side only      ", left=100, right=130, extra={"Esc": ([MEShape(of="E", m=(.5, 0, 0, .5, 0, 0))], 300)})
+sbk("3973 the offset cannot be set       ", mode={"tx_raises": 1}); sbk("3973b it lands elsewhere            ", mode={"tx_wrong": 1}); sbk("3973c a composite not synced         ", mode={"unsynced": "Eacute"})
+me_setup(extra=_twice); P72["layers"]["EE"].autoLayer = "x"; sbk("3973d automatic or not is unreadable ", setup=False); me_setup(extra=_twice); P72["layers"]["EE"].__class__ = type("MEBad", (MELayer,), {"shapes": property(lambda s: (1,))}); sbk("3973e a glyph that cannot be read    ", setup=False)
+sbk("3973f no outline                    ", "space")
+def many(tag, body, setup=True, show=("E", "acute", "Eacute"), keys=(), rows=True, **kw):
+    if setup: me_setup(**kw)
+    code, d = sbpost("/glyphs/edit", body)
+    print(tag, ":", code, {k: d[k] for k in ("error", "edited", "changed", "check_passed", "nothing", "reason", "problems", "same_again", "not_found", "others", "others_automatic", "composites_kept", "not_synced", "stopped_at", "not_reached", "too_long", "edited_count") + tuple(keys) if k in d and d[k] not in (None, [])})
+    if rows and d.get("rows"): print("      rows:", [{k: v for k, v in r.items() if v is not None} for r in d["rows"]])
+    if show: print("      now :", me_world(*show), "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    return d
+_sl, _add = [{"slant": 10}], {"left": 10, "right": None, "add": True}
+_all3 = ["Eacute", "E", "acute"]; many("3974 slant, all parts, preview       ", {"names": _all3, "transform": _sl, "preview": True}); many("3974b done                          ", {"names": _all3, "transform": _sl}); many("3974c the same again: refused       ", {"names": _all3, "transform": _sl}, setup=False)
+many("3974d scale 80 %: offset and width   ", {"names": _all3, "transform": [{"scale": {"x": 80, "y": 80}}]}); many("3974e a part left out               ", {"names": ["Eacute", "E"], "transform": _sl}); many("3974f a mirror                      ", {"names": _all3, "transform": [{"mirror": "horizontal"}]})
+_mvx = [{"move": {"x": 20, "y": 0}}]; many("3974g a move, parts listed: follows   ", {"names": _all3, "transform": _mvx}, anchors={"Eacute": [TXPin("top", 250.0, 850.0)]}); many("3974h without the anchor: follows    ", {"names": _all3, "transform": _mvx}); many("3974i a move, no part listed         ", {"names": ["Eacute"], "transform": _mvx})
+many("3974j others that use it             ", {"names": ["E", "I"], "transform": _sl}, extra=dict(_nest, **_auto), show=("E", "I")); many("3974k an automatic one in the list   ", {"names": ["E", "acute", "Aauto"], "transform": _sl}, extra=_auto, show=("E", "Aauto")); many("3974l beside an own shape            ", {"names": ["E", "Eogon"], "transform": [{"scale": {"x": 50, "y": 50}}]}, extra=_own, show=("E", "Eogon"))
+many("3974m through another                ", {"names": ["Enest", "Eacute", "E", "acute"], "transform": [{"scale": {"x": 50, "y": 50}}]}, extra=_nest, show=("E", "Eacute", "Enest")); many("3974n an empty glyph                 ", {"names": ["E", "space", "acute"], "transform": _sl})
+many("3975 left +10, composite in the list ", {"names": ["E", "Eacute"], "sidebearings": _add}); many("3975b once more: refused             ", {"names": ["E", "Eacute"], "sidebearings": _add}, setup=False); many("3975c repeat                         ", {"names": ["E", "Eacute"], "sidebearings": _add, "repeat": True}, setup=False)
+many("3975d the other order                ", {"names": ["Eacute", "E"], "sidebearings": _add}); many("3975e composite not in the list       ", {"names": ["E"], "sidebearings": _add}); many("3975f both sides set, preview         ", {"names": ["E", "I"], "sidebearings": {"left": 40, "right": 50, "add": False}, "preview": True}, show=("E", "I")); many("3975g already so                     ", {"names": ["E"], "sidebearings": {"left": 100, "right": 100, "add": False}})
+many("3975h an empty glyph                  ", {"names": ["space", "E", "I"], "sidebearings": _add}, extra={"Esc": ([MEShape(of="E", m=(.5, 0, 0, .5, 0, 0))], 300)}); many("3975i through automatic              ", {"names": ["E", "Aauto"], "sidebearings": _add}, extra=_auto, show=("E", "Aauto"))
+class MELag(MEMod):          # FontLab's margins still describe the outline before an edit (4085)
+    def getLSB(s, tr): return 100.0 if s.name == "Eacute" else MEMod.getLSB(s, tr)
+    def getRSB(s, tr): return 100.0 if s.name == "Eacute" else MEMod.getRSB(s, tr)
+def me_lag():
+    me_setup(); _fm.flGlyph = MELag; ns["_MODERN_CACHE"].clear()
+    for c in P72["layers"]["E"]._shapes[0]._contours:
+        for r in c.rows: r["x"] += 60 if r["y"] else 0
+_lg = {"left": 40, "right": 50, "add": False}
+me_lag(); many("3975j FontLab lags, set                ", {"names": ["E", "Eacute"], "sidebearings": _lg}, setup=False); me_lag(); many("3975k FontLab lags, add                ", {"names": ["E", "Eacute"], "sidebearings": _add, "preview": True}, setup=False, keys=("lagging",)); me_lag(); many("3975m FontLab lags, the width          ", {"names": ["E", "Eacute"], "width": {"value": 20, "add": True}, "preview": True}, setup=False); me_setup(); many("3975l no lag                           ", {"names": ["Eacute"], "sidebearings": _lg, "preview": True}, setup=False, keys=("lagging",))
+_turn = {"Etu": ([MEShape(of="E", m=(0, 1, -1, 0, 900, 0))], 900)}; sbk("3972c turned by 90 degrees          ", extra=_turn, show=("E", "Etu"))
+def me_stale(name):          # FontLab still shows the old outline of a component until the glyph itself is written (4094)
+    lay = P72["layers"][name]; old = [[(r["x"], r["y"]) for r in c.rows] for c in lay.getContours()]; st = {"on": True}
+    class Stale(MELayer):
+        def getContours(s): return [te_contour(p) for p in old] if st["on"] else MELayer.getContours(s)
+    lay.__class__ = Stale
+    def mark(font, n, how, result, no_mark=None):
+        me_mark(font, n, how, result, no_mark)
+        if n == name and not ME["mode"].get("stays_behind"): st["on"] = False
+    ns["_guard_mark"] = mark
+me_setup(mode={"stays_behind": 1}); me_stale("Eacute"); sbk("3973g its outline does not read back  ", setup=False); sbk("3973h the glyph moved unevenly       ", mode={"uneven": 1})
+for _m in ({}, {"stays_behind": 1}):
+    me_setup(mode=_m); me_stale("Eacute"); many("3976d an old outline shown, " + str(_m), {"names": ["E", "acute", "Eacute"], "transform": _sl}, setup=False, rows=False, keys=("caught_up", "behind"))
+many("3976 width +20                       ", {"names": ["E", "space"], "width": {"value": 20, "add": True}}, show=("E", "space")); many("3976b set 600                        ", {"names": ["E", "space"], "width": {"value": 600, "add": False}}, show=("E", "space")); many("3976c below 0                         ", {"names": ["E", "I"], "width": {"value": -100, "add": True}}, show=("E", "I"))
+many("3977 the second fails                 ", {"names": ["E", "Eacute", "I"], "sidebearings": _add}, mode={"tx_wrong": 1}); many("3977b not in the font                ", {"names": ["E", "nosuch"], "width": {"value": 1, "add": True}}, show=None)
+_keep_f = ns["_MANY_EACH"]; ns["_MANY_EACH"] = 100.0; many("3977c too long                      ", {"names": ["E", "I"], "transform": _sl}, rows=False, keys=("fits",), show=("E",)); ns["_MANY_EACH"] = _keep_f; ns["_MANY_STOP"] = -1; many("3977d longer than estimated          ", {"names": ["E", "I"], "transform": _sl}, show=("E",)); ns["_MANY_STOP"] = 50.0
+for _t, _b in (("no change", {"names": ["E"]}), ("two changes", {"names": ["E"], "transform": _sl, "width": {"value": 1, "add": True}}), ("no names", {"names": [], "transform": _sl}), ("twice", {"names": ["E", "E"], "transform": _sl}), ("201 names", {"names": [f"g{i}" for i in range(201)], "transform": _sl}), ("no steps", {"names": ["E"], "transform": []}), ("a bad step", {"names": ["E"], "transform": [{"slant": 61}]}),
+               ("no side", {"names": ["E"], "sidebearings": {"left": None, "right": None, "add": True}}), ("add missing", {"names": ["E"], "sidebearings": {"left": 1, "right": 1}}), ("width null", {"names": ["E"], "width": {"value": None, "add": True}}), ("width true", {"names": ["E"], "width": {"value": True, "add": True}}), ("preview 1", {"names": ["E"], "transform": _sl, "preview": 1}), ("another key", {"names": ["E"], "transform": _sl, "x": 1})):
+    many("3978 " + _t, _b, show=None)
+_od = ns["_many_order"]; print("3979 order:", _od(["c", "b", "a"], {"c": ["b"], "b": ["a"]}), _od(["a", "b"], {"a": ["b"], "b": ["a"]}), _od(["x", "y"], {"x": ["z"]}))
+ME["refresh"] = []; me_setup(); many("3979a", {"names": ["E"], "transform": _sl}, show=None, rows=False); many("3979a2", {"names": ["E"], "width": {"value": 1, "add": True}}, setup=False, show=None, rows=False); print("      composites refreshed from the source: for a transform, not for a width:", ME["refresh"], ns["_REFRESH_CURRENT"])
+for _p, _r in ((False, {"open": True, "edited": True, "composites_kept": ["Eacute"], "changed": True}), (True, {"open": True, "check_passed": True, "changed": False}), (False, {"open": True, "edited": False, "changed": True, "reason": "why"}), (False, {"open": True, "edited": False, "changed": False, "reason": "why"})):
+    print("3979b log line:", ns["_act_describe_write"]("/glyphs/edit", {"names": ["a", "b", "c", "d"], "width": {}, "preview": _p}, 200, _r), ns["_change_verdict"]("/glyphs/edit", 200, _r))
+print("3979c wired:", ("POST", "/glyphs/edit") in ns["_TARGET_ROUTES"], ns["_ACT_WRITES"]["/glyphs/edit"], "/glyphs/edit" in src[:src.index('"""', 10)], ns["_ALL_MASTERS"], ns["VERSION"])
+print("3979e the glyph index is off after a request:", dict(ns["_FIND"]), "| a stale entry is searched for:", (ns["_FIND"].update(map={"E": TS["acute"]}), str(ns["_find_glyph"](TsFont(), "E").name), ns["_FIND"].update(map=None))[1])
+_mes = "\n".join(l for l in (src[src.index("def _sb_uses("):src.index("def _set_sidebearings_run(")] + src[src.index("def _many_order("):src.index("def _whole_in(")]).split("\n") if not l.lstrip().startswith("#"))
+print("3979d static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|\.autoLayer\s*=", _mes))
+# ================= v0.329: POST /glyph/anchors/edit (edit_anchors) =================
+print("\n==== v0.329 edit_anchors ====")
+class ANPin(TXPin):          # style and name as FontLab's flPinPoint has them; point takes whole units
+    def __init__(s, name="", x=0.0, y=0.0, style="st", **k): TXPin.__init__(s, name, float(x), float(y), **k); s.__dict__["style"] = style; s.__dict__["anchor"] = k.get("anchor", True)
+def an_new(p, style="default"):
+    TE["calls"].append(("flPinPoint", style)); o = ANPin("", p.x(), p.y(), style); o.__dict__["anchor"] = False; return o
+def _an_add(s, a):
+    TE["calls"].append("addAnchor")
+    if ME["mode"].get("add_raises"): raise RuntimeError("addAnchor boom")
+    if ME["mode"].get("add_noop"): return
+    if ME["mode"].get("add_moves_node"): s._shapes[0]._contours[0].rows[0]["x"] += 1
+    ME["anchors"].setdefault(s.g, []).append(a)
+    if ME["mode"].get("add_moves_guide"): ME["guides"][0].__dict__["centerPoint"] = GTPoint(9.0, 9.0)
+def _an_remove(s, a): TE["calls"].append("removeAnchor"); ME["anchors"][s.g] = [x for x in ME["anchors"][s.g] if x is not a]
+MELayer.addAnchor, MELayer.removeAnchor = _an_add, _an_remove; MELayer.guidelines = lambda s: ME.get("guides", [])
+_an_fl = [(m, getattr(m, "flPinPoint", None)) for m in _tf_mods]; AN = "/glyph/anchors/edit"
+def an_setup(anchors=None, mode=None, extra=None):
+    me_setup(mode=mode, extra=extra, anchors=anchors if anchors is not None else {"E": [ANPin("top", 250, 700), ANPin("low", 250, 0, ex="width/2")]}); ME["guides"] = [TXPin("", 200.0, 0.0, angle=1.0)]
+    for m in _tf_mods: m.flPinPoint = an_new
+def ae(tag, edits, setup=True, show=("E",), keys=(), rows=True, body=None, **kw):
+    if setup: an_setup(**kw)
+    code, d = sbpost(AN, dict({"edits": edits}, **(body or {})))
+    print(tag, ":", code, {k: d[k] for k in ("error", "edited", "changed", "check_passed", "nothing", "reason", "problems", "not_found", "composites", "composites_automatic", "not_synced", "stopped_at", "not_reached", "too_long", "fits", "edited_count") + tuple(keys) if k in d and d[k] not in (None, [])})
+    if rows and d.get("rows"): print("      rows:", [(r["glyph"], r["state"], r["changes"]) for r in d["rows"]])
+    if show: print("      now :", {g: [(a.name, a.point.x(), a.point.y(), a.style, a.expressionX) for a in ME["anchors"].get(g, [])] for g in show}, "| calls", TE["calls"], "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    return d
+def ea(g, a="top", **k): return dict({"glyph": g, "anchor": a}, **{x: ({"at": v, "plus": 0} if x in "xy" and not isinstance(v, dict) else v) for x, v in k.items()})
+ae("3980 moved                         ", [ea("E", x=260, y=710)]); ae("3980b one axis alone                ", [ea("E", y=720)]); ae("3980c added, style of the layer's    ", [ea("E", "mid", x=10, y=20.5)]); ae("3980d added to a glyph with none     ", [ea("I", x=40, y=700)], show=("I",))
+ae("3980e by words, an offset           ", [ea("E", x="center", y={"at": "top", "plus": 20}), ea("I", x="right", y="bottom"), ea("Eacute", x="left", y="middle")], show=("E", "I", "Eacute")); ae("3980f an empty glyph, numbers        ", [ea("space", x=1, y=2)], show=("space",))
+ae("3981 renamed                       ", [ea("E", rename_to="above")]); ae("3981b removed                       ", [ea("E", remove=True)]); ae("3981c removed with its formula       ", [ea("E", "low", remove=True)]); ae("3981d three edits on one glyph       ", [ea("E", x=1, y=2), ea("E", "low", remove=True), ea("E", "new", x=5, y=6)])
+ae("3982 as it is already               ", [ea("E", x=250, y=700)]); ae("3982b preview                       ", [ea("E", x=1, y=2)], body={"preview": True}); ae("3982c one already so, one not        ", [ea("E", x=250, y=700), ea("I", x=1, y=2)], show=("E", "I"))
+ae("3983 no such anchor                 ", [ea("E", "nix", remove=True), ea("I", rename_to="x"), ea("I", "q", x=1)]); ae("3983b the new name is taken          ", [ea("E", rename_to="low")]); ae("3983c a name in two edits            ", [ea("E", x=1), ea("E", rename_to="b")]); ae("3983d the formula's axis             ", [ea("E", "low", x=9)]); ae("3983e the other axis                 ", [ea("E", "low", y=-9)])
+ae("3983f a rename with a formula        ", [ea("E", "low", rename_to="b")]); ae("3983g a word, an empty glyph         ", [ea("space", x="left", y=1)]); ae("3983h two anchors of the name        ", [ea("E", x=1)], anchors={"E": [ANPin("top", 1, 1), ANPin("top", 2, 2)]}); ae("3983i an automatic layer             ", [ea("Aauto", x=1, y=1)], extra=_auto, show=("Aauto",)); ae("3983j not in the font                ", [ea("nosuch", x=1, y=1)], show=None); ae("3983k too far                        ", [ea("E", x={"at": 20000, "plus": 5})])
+_br = {"Ebr": ([MEShape([_ME_AC], brush=True, m=(1, 0, 0, 1, 30, 0))], 300), "Esc": ([MEShape(of="E", m=(.5, 0, 0, .5, 0, 0))], 300)}
+ae("3983l a brush shape, a scaled component", [ea("Ebr", x="center", y="top"), ea("Esc", x="right", y="top")], extra=_br, show=("Ebr", "Esc"))
+ae("3984 composites of it                ", [ea("E", x=1)], extra=_auto); ae("3984b an anchor FontLab cannot give   ", [ea("E", x=1)], anchors={"E": [ANPin("top", 1, 1, bad="expressionY")]})
+for _m in ("add_raises", "add_noop", "add_moves_node", "add_moves_guide"): ae("3985 " + _m, [ea("E", "n1", x=1, y=1), ea("I", "n1", x=1, y=1)], mode={_m: 1}, show=("E", "I"))
+an_setup(); TX["mode"] = {"point_ignored": 1}; ae("3985b the move is not taken          ", [ea("E", x=1)], setup=False); TX["mode"] = {"point_raises": 1}; an_setup(); TX["mode"] = {"point_raises": 1}; ae("3985c the move raises                ", [ea("E", x=1)], setup=False); TX["mode"] = {}
+ae("3985d not synced                    ", [ea("E", x=1)], mode={"unsynced": "E"}); _ks = ns["_MANY_EACH"]; ns["_MANY_EACH"] = 100.0; ae("3985e too long                      ", [ea("E", x=1), ea("I", x=1, y=1)], show=None, rows=False); ns["_MANY_EACH"] = _ks; ns["_MANY_STOP"] = -1; ae("3985f longer than estimated          ", [ea("E", x=1), ea("I", x=1, y=1)]); ns["_MANY_STOP"] = 50.0
+an_setup(); _mk = ns["_guard_mark"]      # the sync moves an anchor
+def _an_mark(f, n, how, res, no_mark=None): _mk(f, n, how, res, no_mark); ME["anchors"]["E"][0].__dict__["point"] = GTPoint(7.0, 7.0)
+ns["_guard_mark"] = _an_mark; ae("3985h the sync moves it               ", [ea("E", x=1)], setup=False); ns["_guard_mark"] = _mk
+_real = ns["_an_plan"]; _nth = []
+def _an_second(n, e):      # the glyph changes between the check and the edit
+    _nth.append(n)
+    if len(_nth) == 2: ME["anchors"]["E"][0].__dict__["point"] = GTPoint(3.0, 3.0)
+    return _real(n, e)
+ns["_an_plan"] = _an_second; ae("3985g changed since the check        ", [ea("E", y=1)]); _nth.clear(); ns["_an_plan"] = _an_second; ae("3985i another anchor changed since     ", [ea("E", "new", x=1, y=1)]); ns["_an_plan"] = _real
+for _t, _b in (("no edits", {"edits": []}), ("1001 edits", {"edits": [ea("E", x=1)] * 1001}), ("201 glyphs", {"edits": [ea(f"g{i}", x=1) for i in range(201)]}), ("no action", {"edits": [ea("E")]}), ("two actions", {"edits": [ea("E", x=1, remove=True)]}), ("remove false", {"edits": [ea("E", remove=False)]}), ("the same name", {"edits": [ea("E", rename_to="top")]}), ("a word of the other axis", {"edits": [ea("E", x="top")]}),
+               ("x true", {"edits": [ea("E", x=True)]}), ("no plus", {"edits": [{"glyph": "E", "anchor": "top", "x": {"at": 1}}]}), ("a space at the end", {"edits": [ea("E", "top ", x=1)]}), ("a control character", {"edits": [ea("E", "t\\u0001p".encode().decode("unicode_escape"), x=1)]}), ("preview 1", {"edits": [ea("E", x=1)], "preview": 1}), ("another key", {"edits": [ea("E", x=1)], "z": 1}), ("numbers on every master", {"edits": [ea("E", x=1)], "all_masters": True})):
+    an_setup(); _c, _d = sbpost(AN, _b); print("3986 " + _t, ":", _c, _d, "| calls", TE["calls"])
+ae("3987 every master, a font with one    ", [ea("E", x="left", y="top")], body={"all_masters": True}, keys=("all_masters", "masters"))
+# two masters: each measured on its own outline, both checked before the first change
+AM2 = {"Regular": {}, "Bold": {}}
+_an_ns = {k: ns[k] for k in ("_glyph_masters", "_modern_edit_target", "_sb_layer", "_move_snapshot", "_target_master_report")}
+def am2(tag, edits, **kw):
+    an_setup(anchors={}); lays = {}
+    for m, w in (("Regular", 400), ("Bold", 600)):
+        lays[m] = MELayer("E@" + m, [MEShape([[(100, 0), (w, 0), (w, 700), (100, 700)]])]); ME["anchors"]["E@" + m] = [ANPin("top", 1, 1)] if m in kw.get("have", ("Regular", "Bold")) else []; P72["widths"]["E@" + m] = 700.0
+    P72["layers"].update({"E@" + m: l for m, l in lays.items()}); T = ns["_REQUEST_TARGET"]
+    ns.update(_glyph_masters=lambda w: {"master": T["master"] or "Bold", "masters": ["Regular", "Bold"], "count": 2, "current_master": "Bold"}, _sb_layer=lambda f, n: lays[T["master"]] if n == "E" else _an_ns["_sb_layer"](f, n),
+              _modern_edit_target=lambda n, mm=None: ({"font": TsFont(), "layer": lays[T["master"]], "targeted": True, "w": None}, None), _move_snapshot=lambda n: {"contours": [{"closed": True, "nodes": [{"x": r["x"], "y": r["y"], "kind": "On", "smooth": False} for r in c.rows]} for sh in lays[T["master"]]._shapes for c in sh._contours]}, _target_master_report=lambda: {"current_master_unchanged": True})
+    try: ae(tag, edits, setup=False, show=("E@Regular", "E@Bold"), body={"all_masters": True}, keys=("all_masters", "masters", "current_master_unchanged", "stopped_at_master")); print("      target left:", T["master"], "| index left:", ns["_FIND"]["map"])
+    finally: ns.update(_an_ns)
+am2("3988 every master                  ", [ea("E", x="center", y="top")]); am2("3988b one master lacks it: nothing   ", [ea("E", remove=True)], have=("Regular",)); am2("3988c added where it is missing       ", [ea("E", x="right", y="bottom")], have=("Regular",))
+for _r in ({"open": True, "edited": True, "changed": True}, {"open": True, "edited": False, "changed": True, "reason": "why"}): print("3989 log line:", ns["_act_describe_write"](AN, {"edits": [ea("E", x=1), ea("I", x=1)]}, 200, _r))
+print("3989b wired:", ("POST", AN) in ns["_TARGET_ROUTES"], ns["_ACT_WRITES"][AN], ns["_MARK_TITLES"]["anchors"], "anchors" in ns["_GUARD_LIGHT_KINDS"], AN in src[:src.index('"""', 10)], ns["VERSION"])
+_ans = "\n".join(l for l in src[src.index("def _an_box("):src.index("def _change_row_same(")].split("\n") if not l.lstrip().startswith("#"))
+print("3989c static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|clearAnchors|\.autoLayer\s*=", _ans))
+# ================= v0.330: POST /glyph/copy (copy_outline) =================
+print("\n==== v0.330 copy_outline ====")
+CP = {"mode": {}, "calls": [], "groups": {}}; CPR = "/glyph/copy"
+class CPContour(TEContour):          # flContour(points) ROUNDS, as FontLab's does (geometry.md); x and y keep what they are given
+    def __init__(s, pts):
+        s.rows = [P81Row(x=float(int(p.x() + 0.5)), y=float(int(p.y() + 0.5)), on=True, smooth=False) for p in pts]; s._closed = False; s.clockwise = False; CP["calls"].append("flContour")
+    def getNodeAt(s, i):
+        if CP["mode"].get("node_stuck") == i: return type("N", (), {"x": 1e6, "y": 0.0, "isOn": True, "isOff": False, "isCurve": False, "smooth": False, "convertToCurve": lambda s, v: False})()
+        return CPNode(s, s.rows[i])
+class CPNode(TENode):
+    isOff = property(lambda s: bool(s._r.get("off"))); isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+    type = property(lambda s: "?", lambda s, v: s._r.update(on=v == 1, off=v == 2))
+    @property
+    def smooth(s): return s._r["smooth"]
+    @smooth.setter
+    def smooth(s, v):          # setting it turns the neighbours off the curve, as FontLab does
+        s._r["smooth"] = v; k = next(i for i, r in enumerate(s._c.rows) if r is s._r)
+        for j in (k - 1, (k + 1) % len(s._c.rows)):
+            if not s._c.rows[j]["on"]: s._c.rows[j]["x"] += 5.0
+    def convertToCurve(s, v): return False if CP["mode"].get("no_curve") else TENode.convertToCurve(s, v)
+def cp_c(rows, closed=True):          # (x, y[, "c" / "q" / "s"])
+    c = CPContour([]); c.rows = [P81Row(x=float(r[0]), y=float(r[1]), on="c" not in r and "q" not in r, smooth="s" in r, off="q" in r) for r in rows]; c._closed = closed; return c
+def cp_shape(*contours, m=(1, 0, 0, 1, 0, 0), brush=False):
+    sh = MEShape(None, m=m, brush=brush); sh.__dict__["own"] = list(contours); return sh
+def _cp_addshape(s, sh):
+    CP["calls"].append("addShape")
+    if CP["mode"].get("shape_raises"): raise RuntimeError("addShape boom")
+    if CP["mode"].get("shape_shifts"): sh._contours[0].rows[0]["x"] += 1.0
+    s._shapes.append(sh)
+    if CP["mode"].get("source_moves"): P72["layers"]["E"]._shapes[0]._contours[0].rows[0]["x"] += 1.0
+def _cp_create(name):
+    CP["calls"].append("create")
+    if CP["mode"].get("create_fails"): return {"open": True, "created": False, "reason": "no", "created_under_other_names": ["zz"] if CP["mode"]["create_fails"] == "other" else []}
+    TS[name] = TsGlyph(name, [TsLayer(1, 4)]); TS[name].id = 900; P72["layers"][name] = MELayer(name, []); P72["widths"][name] = 0.0; return {"open": True, "created": True, "unicode": 66 if name == "B" else None}
+def _cp_addcomp(name, comp, x, y):
+    CP["calls"].append(("component", comp, x, y))
+    if CP["mode"].get("comp_fails"): return {"placed": False, "changed": False, "reason": "no room"}
+    P72["layers"][name]._shapes.append(MEShape(of=comp, m=(1, 0, 0, 1, x + (1 if CP["mode"].get("comp_off") else 0), y))); return {"placed": True, "changed": True}
+def _cp_width(name, w):
+    CP["calls"].append(("width", w)); ok = not CP["mode"].get("width_fails"); P72["widths"][name] = float(int(w + 0.5)) if ok else P72["widths"][name]; return {"set": ok, "reason": None if ok else "stuck"}
+def _cp_groups_of(glyphs=None): return {"glyphs": [{"name": glyphs[0], "kerning_groups": CP["groups"].get(glyphs[0], [])}]} if not CP["mode"].get("groups_unread") else {"error": "two tables"}
+def _cp_join(group, add, remove):
+    CP["calls"].append(("join", group, add)); return {"added": add} if group != "locked" else {"error": "it is in another group"}
+_cp_keep = {k: ns[k] for k in ("add_component", "create_glyph", "set_glyph_width", "get_kerning_groups", "change_kerning_group_members")}
+_cp_mods = [(m, a, getattr(m, a, None)) for m in _tf_mods for a in ("flContour", "flShape", "flNode")]; MELayer.addShape = _cp_addshape
+_CPW = lambda: {"cub": ([cp_shape(cp_c([(0, 0), (100.5, 0, "s"), (150.25, 0, "c"), (200, 50, "c"), (200, 100, "s"), (200, 150, "c"), (150, 200, "c"), (0.3, 200)]))], 300),
+        "tt": ([cp_shape(cp_c([(0, 0), (100, 0), (150, 0, "q"), (200, 50, "q"), (200, 100, "s"), (200, 200, "q")]))], 310), "ring": ([cp_shape(cp_c([(0, 0), (400, 0), (400, 400), (0, 400)]), cp_c([(100, 100), (100, 300), (300, 300), (300, 100)]))], 420),
+        "open": ([cp_shape(cp_c([(0, 0), (50, 80)], closed=False))], 90), "tilt": ([cp_shape(cp_c([(0, 0), (100, 0), (100, 100)]), m=(1, 0, .5, 1, 10, 0))], 200), "mix": ([cp_shape(cp_c([(0, 0), (9, 9), (9, 0)])), MEShape(of="acute", m=(1, 0, 0, 1, 7, -3))], 260)}
+def cp_setup(mode=None, extra=None, anchors=None, groups=None, unsynced=None):
+    an_setup(anchors=anchors if anchors is not None else {"E": [ANPin("top", 250.5, 700, style="sE"), ANPin("low", 250, 0, ex="width/2")]}, extra=dict(_CPW(), **(extra or {})), mode={"unsynced": unsynced})
+    CP.update(mode=dict(mode or {}), calls=[], groups=dict(groups or {})); ME["guides"] = []
+    ns.update(add_component=_cp_addcomp, create_glyph=_cp_create, set_glyph_width=_cp_width, get_kerning_groups=_cp_groups_of, change_kerning_group_members=_cp_join)
+    for m in _tf_mods: m.flContour = CPContour; m.flShape = lambda: cp_shape(); m.flNode = QDNode
+def cp_now(g):
+    l = P72["layers"].get(g)
+    if l is None: return None
+    return [((sh.of, sh._tx._m[4:]) if sh.of else ("own", sh._tx._m if sh._tx._m != (1, 0, 0, 1, 0, 0) else "", [("" if c._closed else "open ") + " ".join("%g,%g%s%s" % (r["x"], r["y"], "" if r["on"] else "q" if r.get("off") else "c", "s" if r["smooth"] else "") for r in c.rows) for c in sh._contours])) for sh in l._shapes], P72["widths"].get(g), [(a.name, a.point.x(), a.point.y(), a.style, a.expressionX) for a in ME["anchors"].get(g, [])]
+def cp(tag, source, target="new", setup=True, show=True, body=None, **kw):
+    if setup: cp_setup(**kw)
+    code, d = sbpost(CPR, dict({"source": source, "target": target}, **(body or {})))
+    print(tag, ":", code, {k: v for k, v in d.items() if k not in ("open", "source", "target", "seconds") and v not in (None, [], False)}, "| copied", d.get("copied"), "changed", d.get("changed"))
+    if show: print("      now :", cp_now(target), "| calls", [c for c in CP["calls"] if c != "flContour"], "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    return d
+def cpk(i, n, x, y): return {"index": i, "node_count": n, "start": {"x": x, "y": y}}
+cp("3990 a new glyph                   ", "E"); cp("3990b cubic, fractions, smooth      ", "cub"); cp("3990c TrueType curves               ", "tt"); cp("3990d two contours                  ", "ring"); cp("3990e an open contour               ", "open"); cp("3990f an element transform          ", "tilt")
+cp("3990g components                    ", "Eacute"); cp("3990h an outline and a component    ", "mix"); cp("3990i an automatic layer            ", "Aauto", extra=_auto); cp("3990j FontLab gives a Unicode       ", "E", "B"); cp("3990k into an empty glyph           ", "E", "space"); cp("3990l moved, anchors too            ", "E", body={"move": {"x": 10.5, "y": -20}}); cp("3990m components moved              ", "Eacute", body={"move": {"x": 10, "y": 5}})
+_bh = lambda: {"Ebh": ([MEBehind(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500), "Etl": ([MEShape(of="tilt")], 200)}
+class MEBehind(MEShape):          # a component FontLab still shows as its source was
+    _contours = property(lambda s: [te_contour([(100, 0), (300, 0), (300, 600), (100, 600)])], lambda s, v: None)
+cp("3990n FontLab holds it behind its part", "Ebh", extra=_bh()); cp("3990o a part with an element transform", "Etl", extra=_bh())
+cp("3991 chosen contours                ", "ring", body={"contours": [cpk(1, 4, 100, 100)], "expected_contours": 2}); cp("3991b a count that does not match    ", "ring", body={"contours": [cpk(1, 4, 100, 100)], "expected_contours": 3}); cp("3991c another start                  ", "ring", body={"contours": [cpk(1, 4, 0, 0)], "expected_contours": 2}); cp("3991d the component's contour        ", "mix", body={"contours": [cpk(1, 4, 50, 750)], "expected_contours": 2}); cp("3991e the own contour beside one     ", "mix", body={"contours": [cpk(0, 3, 0, 0)], "expected_contours": 2})
+cp("3992 the target has an outline       ", "E", "I"); cp("3992b beside: into its one shape     ", "ring", "I", body={"beside": True, "target_contours": 1}); d = cp("3992c the same again                 ", "ring", "I", setup=False, body={"beside": True, "target_contours": 1}); cp("3992d beside, a glyph of components  ", "I", "Eacute", body={"beside": True, "target_contours": 2}); cp("3992e components beside              ", "Eacute", "I", body={"beside": True, "target_contours": 1})
+cp("3992f beside, no such glyph          ", "E", body={"beside": True, "target_contours": 1}); cp("3992g beside, an empty glyph         ", "E", "space", body={"beside": True, "target_contours": 1}); cp("3992h beside a tilted shape          ", "I", "tilt", body={"beside": True, "target_contours": 1}); cp("3992i the target is automatic        ", "I", "Aauto", extra=_auto, body={"beside": True, "target_contours": 2}); cp("3992j beside a shape and a component ", "I", "mix", body={"beside": True, "target_contours": 2})
+cp("3992k a mixed glyph beside a shape   ", "mix", "I", body={"beside": True, "target_contours": 1})
+_cpr = {"Ebr": ([MEShape([_ME_AC], brush=True)], 300), "Esc": ([MEShape(of="E", m=(.5, 0, 0, .5, 0, 0))], 300), "Efr": ([MEShape(of="E", m=(1, 0, 0, 1, .5, 0))], 300), "both": ([cp_shape(cp_c([(0, 0), (9, 9, "q"), (9, 5, "c"), (3, 3)]))], 9), "offst": ([cp_shape(cp_c([(0, 0, "q"), (9, 9), (9, 5)]))], 9), "one": ([cp_shape(cp_c([(0, 0), (4, 4, "c"), (9, 5)]))], 9)}; _cpr.update(_nest)
+for _s in ("space", "Ebr", "Esc", "Efr", "Enest", "both", "offst", "one", "nosuch"): cp(f"3993 refused: {_s:22}", _s, extra=_cpr)
+cp("3993b two anchors of one name       ", "E", anchors={"E": [ANPin("top", 1, 1), ANPin("top", 2, 2)]}); cp("3993c the empty glyph has that anchor ", "E", "space", anchors={"E": [ANPin("top", 1, 1)], "space": [ANPin("top", 5, 5)]}); cp("3993d and keeps another              ", "E", "space", anchors={"E": [ANPin("top", 1, 1)], "space": [ANPin("other", 5, 5)]}); cp("3993e the source is built from it     ", "Eacute", "E", body={"beside": True, "target_contours": 1}); cp("3993f a brush shape in the target     ", "E", "Ebr", extra=_cpr, body={"beside": True, "target_contours": 1})
+cp("3994 kerning groups                 ", "E", groups={"E": [{"group": "g1", "side": "left"}, {"group": "locked", "side": "right"}]}, body={"kerning_groups": True}); cp("3994b not asked: named only          ", "E", groups={"E": [{"group": "g1", "side": "left"}]}); cp("3994c unread, asked                  ", "E", mode={"groups_unread": 1}, body={"kerning_groups": True}); cp("3994d unread, not asked              ", "E", mode={"groups_unread": 1})
+for _m, _s in (("shape_raises", "E"), ("shape_shifts", "E"), ("source_moves", "E"), ("comp_fails", "Eacute"), ("comp_off", "Eacute"), ("comp_fails", "mix"), ("width_fails", "E"), ("no_curve", "cub"), ("node_stuck", "E"), ("create_fails", "E")): cp(f"3995 {_m:20} {_s:7}", _s, mode={_m: 1})
+cp("3995b created under another name     ", "E", mode={"create_fails": "other"}); cp("3995c not synced                     ", "E", unsynced="new"); cp("3995d a fraction in the width        ", "frw", extra={"frw": ([cp_shape(cp_c([(0, 0), (9, 9), (9, 0)]))], 300.5)}); cp_setup(); P72["mode"]["noclose"] = 1; cp("3995g a contour that stays open     ", "E", setup=False); P72["mode"].pop("noclose"); cp("3995e only checked                   ", "E", body={"preview": True})
+ME["mode"] = {}; cp_setup(); MELayer.addAnchor = lambda s, a: None; cp("3995f the anchor is not taken        ", "E", setup=False); MELayer.addAnchor = _an_add
+cp("3996 the copy is independent        ", "E"); P72["layers"]["E"]._shapes[0]._contours[0].rows[0]["x"] = 55.0; print("      E now:", cp_now("E")[0], "| copy:", cp_now("new")[0])
+for _t, _b in (("no target", {"target": None}), ("a space in the target", {"target": "a b"}), ("the same glyph", {"target": "E"}), ("another key", {"z": 1}), ("beside 1", {"beside": 1}), ("beside without the count", {"beside": True}), ("the count without beside", {"target_contours": 1}), ("contours without the count", {"contours": [cpk(0, 4, 0, 0)]}), ("a contour twice", {"contours": [cpk(0, 4, 0, 0)] * 2, "expected_contours": 2}),
+               ("no contours", {"contours": [], "expected_contours": 1}), ("a bad entry", {"contours": [{"index": 0}], "expected_contours": 1}), ("move by a word", {"move": {"x": "left", "y": 0}}), ("contours on every master", {"contours": [cpk(0, 4, 0, 0)], "expected_contours": 1, "all_masters": True}), ("groups beside", {"beside": True, "target_contours": 1, "kerning_groups": True}), ("preview 1", {"preview": 1})):
+    cp_setup(); _c, _d = sbpost(CPR, dict({"source": "E", "target": "new"}, **_b)); print("3997 " + _t, ":", _c, _d, "| calls", CP["calls"])
+# two masters: both read and checked before the glyph is created, then one after the other
+_cp_ns = {k: ns[k] for k in ("_glyph_masters", "_modern_edit_target", "_sb_layer", "_move_snapshot", "_target_master_report", "create_glyph", "set_glyph_width", "_cp_groups", "_create_master_unconfirmed")}
+def cp2(tag, body, bad=None, stop=None, unconfirmed=None, sent=False):
+    cp_setup(anchors={}); T = ns["_REQUEST_TARGET"]; lays = {}
+    for m, w in (("Regular", 400), ("Bold", 600)):
+        rows = [(100, 0), (w, 0), (w, 700.5)] if m != bad else [(100, 0), (9, 9, "q"), (w, 0, "c")]
+        lays[("E", m)] = MELayer("E@" + m, [cp_shape(cp_c(rows))]); P72["widths"]["E@" + m] = w + 100.0; ME["anchors"]["E@" + m] = [ANPin("top", w / 2, 700)]
+    P72["layers"].update({n + "@" + m: l for (n, m), l in lays.items()}); cur = lambda: T["master"] or "Bold"
+    def make(n):
+        CP["calls"].append(("create", T["master"], ns["_REQUEST_EXPECT"]["sent"])); TS[n] = TsGlyph(n, [TsLayer(1, 4)]); P72["layers"][n] = MELayer(n, [])
+        for m in ("Regular", "Bold"): lays[(n, m)] = P72["layers"][n + "@" + m] = MELayer(n + "@" + m, []); P72["widths"][n + "@" + m] = 0.0
+        return {"created": True, "unicode": None}
+    def width(n, w):
+        CP["calls"].append(("width", T["master"], w)); ok = stop != cur(); P72["widths"][n + "@" + cur()] = w if ok else 0.0; return {"set": ok, "reason": "stuck"}
+    snap = lambda n: {"contours": [{"closed": c._closed, "nodes": [{"x": r["x"], "y": r["y"], "kind": "On" if r["on"] else "Off" if r.get("off") else "Curve", "smooth": r["smooth"]} for r in c.rows]} for sh in lays[(n, cur())]._shapes for c in sh._contours]}
+    ns.update(_glyph_masters=lambda w: {"master": cur(), "masters": ["Regular", "Bold"], "count": 2, "current_master": "Bold"}, _sb_layer=lambda f, n: lays[(n, cur())], _modern_edit_target=lambda n, create_layer=False, mm=None: ({"font": TsFont(), "layer": lays[(n, cur())], "w": None}, None), _move_snapshot=snap,
+              _target_master_report=lambda: {"current_master_unchanged": True}, create_glyph=make, set_glyph_width=width, _cp_groups=lambda s: ([{"group": "g" + cur(), "side": "left"}], None), _create_master_unconfirmed=lambda: unconfirmed)
+    ns["_REQUEST_EXPECT"]["sent"] = sent
+    try: cp(tag, "E", setup=False, show=False, body=body); print("      now :", {m: cp_now("new@" + m) for m in ("Regular", "Bold")}, "| calls", [c for c in CP["calls"] if c != "flContour"], "| target left:", T["master"], "| index:", ns["_FIND"]["map"], "| expect left:", ns["_REQUEST_EXPECT"]["sent"])
+    finally: ns.update(_cp_ns); ns["_REQUEST_EXPECT"]["sent"] = False
+cp2("3998 every master                  ", {"all_masters": True}); cp2("3998b one master cannot: nothing     ", {"all_masters": True}, bad="Bold"); cp2("3998c it stops at the second         ", {"all_masters": True, "kerning_groups": True}, stop="Bold"); cp2("3998d the current one alone          ", {}); cp2("3998e its master not confirmed       ", {}, unconfirmed="which master?"); cp2("3998g every master, the check asked for ", {"all_masters": True}, sent=True); cp2("3998h the current one, asked for      ", {}, sent=True); cp2("3998f groups on both                 ", {"all_masters": True, "kerning_groups": True})
+for _r in ({"open": True, "copied": True, "rows": [{}]}, {"open": True, "copied": True, "rows": [{"groups_failed": [1]}]}, {"open": True, "copied": False, "changed": True, "reason": "why"}, {"open": True, "copied": False, "changed": False, "reason": "why"}): print("3999 log line:", ns["_act_describe_write"](CPR, {"source": "E", "target": "new"}, 200, _r))
+print("3999b wired:", ("POST", CPR) in ns["_TARGET_ROUTES"], ns["_ACT_WRITES"][CPR], CPR in src[:src.index('"""', 10)], ns["VERSION"])
+_cps = "\n".join(l for l in src[src.index("def _cp_expected("):src.index("def _change_row_same(")].split("\n") if not l.lstrip().startswith("#"))
+print("3999c static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|clearAnchors|\.autoLayer\s*=|_FIND\b|removeShape|removeContour|decompos\w*", _cps))
+ns.update(_cp_keep); del MELayer.addShape
+for m, a, v in _cp_mods:
+    if v is None: delattr(m, a) if hasattr(m, a) else None
+    else: setattr(m, a, v)
+# ================= v0.331: /debug/tryrename (one flPackage.renameGlyph, gated) =================
+print("\n==== v0.331 /debug/tryrename ====")
+RN = {"calls": [], "mode": {}, "code": {}}
+class RNPkg:
+    def renameGlyph(s, glyph, to, flag):
+        RN["calls"].append(("renameGlyph", glyph.name, to, flag)); m = RN["mode"]
+        if m.get("raises"): raise RuntimeError("rename boom")
+        if to in TS: return False
+        old = glyph.name; TS[to] = TS.pop(old); TS[to].name = to; P72["layers"][to] = P72["layers"].pop(old); P72["layers"][to].g = to; P72["widths"][to] = P72["widths"].pop(old)
+        for l in P72["layers"].values():
+            for sh in l._shapes:
+                if sh.of == old: sh.__dict__["of"] = to; sh.shapeData._glyph = to
+        if flag: RN["code"] = {k: v.replace(old, to) for k, v in RN["code"].items()}
+        if m.get("breaks_reading"): RN["mode"]["code_raises"] = 1
+        return None if m.get("none") else True
+def _rn_code(part, start=0):
+    if RN["mode"].get("code_raises"): raise TypeError("no text")
+    return {"rows": [[k, v] for k, v in RN["code"].items()], "next_start": None}
+_rn_keep = {k: ns[k] for k in ("_package_of_font", "get_kerning_pairs", "get_kerning_groups", "get_font_features")}
+def rn_setup(mode=None, path="", code=None, extra=None):
+    an_setup(anchors={}, extra=dict({"rnH": ([MEShape([_ME_E])], 500), "rnHm": ([MEShape(of="rnH"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500), "rnm": ([], 90)}, **(extra or {})))
+    RN.update(calls=[], mode=dict(mode or {}), code=dict(code or {"ss01": "sub rnm by rnH;"})); ns["_TRYRENAME"]["calls"] = RN["mode"].get("used", 0)
+    ns.update(_package_of_font=lambda m, f: (RNPkg(), "font id", None) if not RN["mode"].get("no_pkg") else (None, None, "two fit"), get_font_features=_rn_code,
+              get_kerning_pairs=lambda pairs=None: {"table_size": 1, "results": [{"left": a, "right": b, "value": -40, "source": "glyph : glyph"} if (a, b) == ("rnH", "rnm") else {"left": a, "right": b, "value": 0, "source": "none"} for a, b in pairs]} if not RN["mode"].get("kern_error") else {"error": "no table"},
+              get_kerning_groups=lambda all_groups=False: {"groups": [{"name": "g", "side": "left", "members": ["rnH"], "confirmed": True}]})
+    _tsp = getattr(TsFont, "path", None); TsFont.path = path; return _tsp
+def rn(tag, q, full=False, **kw):
+    old = rn_setup(**kw)
+    try: c, d = call("/debug/tryrename?" + q)
+    finally: TsFont.path = old
+    st = d.get("after") or d.get("state") or {}
+    print(tag, ":", c, {k: v for k, v in d.items() if k not in ("before", "after", "state")}, "| called", RN["calls"], "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    if st: print("      ", {k: (v if full or k != "glyphs" else {n: (g.get("modern_name"), g.get("width"), g.get("elements"), g.get("recipe")) for n, g in v.items()}) for k, v in st.items() if k != "legacy_names"}, "|", st.get("legacy_names"))
+_rq = "stage=rename&name=rnH&to=rnX&flag="
+rn("4000 state                      ", "stage=state", full=True); rn("4000b the setting on            ", _rq + "true&go=yes"); rn("4000c the setting off           ", _rq + "false&go=yes"); rn("4000d a name in use             ", "stage=rename&name=rnH&to=rnm&flag=true&go=yes")
+rn("4001 no go                      ", _rq + "true"); rn("4001b no setting                ", _rq + "&go=yes"); rn("4001c another stage             ", "stage=all&go=yes"); rn("4001d not a test glyph          ", "stage=rename&name=E&to=rnX&flag=true&go=yes"); rn("4001e to another name           ", "stage=rename&name=rnH&to=X&flag=true&go=yes"); rn("4001f the same name             ", "stage=rename&name=rnH&to=rnH&flag=true&go=yes"); rn("4001g no such glyph             ", "stage=rename&name=rnQ&to=rnX&flag=true&go=yes")
+rn("4002 a font from a file         ", _rq + "true&go=yes", path="C:/x.vfc"); rn("4002b its package unknown       ", _rq + "true&go=yes", mode={"no_pkg": 1}); rn("4002c the sixth call            ", _rq + "true&go=yes", mode={"used": 5}); rn("4002d the seventh               ", _rq + "true&go=yes", mode={"used": 6}); rn("4002e the kerning unread        ", _rq + "true&go=yes", mode={"kern_error": 1}); rn("4002f the code unread           ", _rq + "true&go=yes", mode={"code_raises": 1}); rn("4002g too much code             ", _rq + "true&go=yes", code={"kern": "x" * 5001}); rn("4002h too many glyphs           ", "stage=state", extra={f"rn{i}": ([], 1) for i in range(12)})
+rn("4003 the call raises            ", _rq + "true&go=yes", mode={"raises": 1}); rn("4003b it answers nothing        ", _rq + "true&go=yes", mode={"none": 1}); rn("4003c unreadable after it       ", _rq + "true&go=yes", mode={"breaks_reading": 1})
+_rns = "\n".join(l for l in src[src.index("def _tryrename_state("):src.index("# /debug/trydelete (v0.229)")].split("\n") if not l.lstrip().startswith("#"))
+print("4004 static scan:", _re83.findall(r"\.update\(\)|\.save\w*\(|\.close\w*\(|set_feature|set_prefix|_guard_mark|deleteGlyph|removeGlyph|addGlyph|createGlyph", _rns), "| renameGlyph calls in the listener:", len(_re83.findall(r"\.renameGlyph\(glyph", src)), "| listed:", "/debug/tryrename" in src[:src.index('"""', 10)], ns["VERSION"])
+ns.update(_rn_keep)
+for m, v in _an_fl:
+    if v is None: delattr(m, "flPinPoint")
+    else: m.flPinPoint = v
+del MELayer.addAnchor, MELayer.removeAnchor
+ns.update(_me_keep); _fm.flGlyph = _me_fl; qc.QPointF = _tx_qp

@@ -226,6 +226,29 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-25: no tool renames a glyph (server 0.181; RG 4135–4148, RP 4169–4173, RS 4174)
+
+- **The person renames in FontLab's own Rename Glyph window; the tool descriptions say how, and what to check before and after.** The user's choice ("Yes, guidance only"). *Reason:* that window carries kerning, groups, recipes, alternates and feature code along. `flPackage.renameGlyph` carries only components, and deletes or renames another glyph that has the name; feature code a tool may not write, so it would have to refuse every glyph a feature names. Open again if many glyphs of fonts without features are to be renamed.
+
+### 2026-12-25: copying an outline, `copy_outline` (listener 0.330 / server 0.180; CO 4151–4162)
+
+- **An independent copy; into a new or empty glyph with width and anchors; nothing overwritten, `beside` only when asked; Unicode, pairs, features and guides stay behind.** The user's choice ("Build as designed"). *Reason:* FontLab's own Duplicate Glyph does the same (DG 4144–4147).
+- **Kerning groups off by default,** unlike FontLab, with the original's groups named in the reply. The user's choice. *Reason:* kerning must not change unasked.
+- **Agent's choices, autonomous mode, not yet reviewed:** `target_contours` is needed with `beside`, so a repeated call cannot add the copy twice; beside ONE plain shape the contours go into that shape, so that a counter cuts; an element's own transform is applied to the points; an anchor's formula is left out, the anchor kept; an empty target with an anchor of the same name is refused; `kerning_groups` not with `beside`.
+
+### 2026-12-25: changing anchors, `edit_anchors` (listener 0.329 / server 0.179; AE 4116–4125)
+
+- **One tool for set, rename and remove, on one or many glyphs; positions as numbers or as words of the glyph's own outline; a preview and the person's yes above 30 glyphs; words, renames and removals on every master at once, numbers not.** The user's choice ("Yes, build it"). *Reason:* "`top` centered, 20 above every capital" is one call, and FontLab's Add Named Anchor window offers the same nine places; the right number differs from master to master.
+- **Pins, guides and entering formulas are left out.** Part of that proposal.
+- **Agent's choices, autonomous mode, not yet reviewed:** a glyph with an automatic layer is refused (FontLab rebuilds it without anchors of its own, 3366); an anchor with a formula is not renamed; an anchor name may stand in one edit per glyph and call; a renamed anchor comes last in the list; an anchor on a glyph without an outline is allowed with numbers.
+
+### 2026-12-25: one change to many glyphs, `edit_glyphs`, and composites that stay as they are (listener 0.328 / server 0.178; LA 4072–4115)
+
+- **A new left sidebearing leaves the glyph's composites as they are; automatic layers are FontLab's.** The user's choice, both parts in one build. *Reason:* FontLab's own window does so (4077, 4078); the tool had put accents off center (4073).
+- **One tool for many glyphs, with three kinds of change; preview first; the person's yes for a transform that is no move and above 30 glyphs; all glyphs checked before the first change; at most 200 glyphs and about 40 s; one master per call.** The user's choice (the order of P2.12: this first, then anchors, then copying and renaming; taking back the last edit skipped).
+- **Accented glyphs in a transform: all their parts must be in the list; no mirror.** From the proposal. *Reason:* only then is the offset's new place certain.
+- **Agent's choices, autonomous mode, not yet reviewed:** a component that is scaled, rotated or mirrored is compensated too, where the proposal refused it (in Arial `uni042F`, a mirrored R, would have blocked every change to `R`); the glyphs built from edited ones are brought up to date after a transform (the faster of two ways that work, 4113, 4114); new sidebearings are not SET on a composite whose FontLab numbers are known to be old, an amount can be added; the same "add" again is refused unless `repeat` is true; old outlines are not returned.
+
 ### 2026-12-25: transforming a whole glyph or chosen contours, `transform_glyph` (listener 0.325 / server 0.176; TG 4023–4033, TT 4040–4056, TC 4057–4061)
 
 - **On a whole glyph the tool works as FontLab's Tools > Actions: about 0,0; the width scales with the horizontal scale; the glyph's guides follow a scale only. Anchors follow every whole-glyph transform.** The user's choice ("use this design"). *Reason:* FontLab leaves anchors behind when it rotates or flips, and accents would then attach in the wrong place.

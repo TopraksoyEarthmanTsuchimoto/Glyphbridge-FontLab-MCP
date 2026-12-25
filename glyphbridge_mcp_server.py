@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.177)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.181)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -49,7 +49,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.177"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.181"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -166,6 +166,9 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyph/nodes/remove"), ("POST", "/glyph/nodes/convert"), ("POST", "/glyph/nodes/smooth"),
                             ("POST", "/glyph/component"),      # v0.145 (listener 0.288)
                             ("POST", "/glyph/transform"),      # v0.176 (listener 0.325)
+                            ("POST", "/glyphs/edit"),      # v0.178 (listener 0.328)
+                            ("POST", "/glyph/anchors/edit"),      # v0.179 (listener 0.329)
+                            ("POST", "/glyph/copy"),      # v0.180 (listener 0.330)
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.146 (listener 0.290)
                             # v0.147 (listener 0.292)
                             ("GET", "/glyph/table"),      # v0.155 (listener 0.304)
@@ -179,7 +182,7 @@ _TARGET_LATE = frozenset({"read_glyph_sidebearings", "write_glyph_reorder", "wri
                           "write_glyph_remove_contours"})
 # v0.145 to v0.147: the oldest listener whose route takes a master, by the function a tool runs
 _TARGET_LATER = {"read_compact_outlines": (0, 279), "read_glyph_table": (0, 304), "read_anchors_and_guides": (0, 305), "read_drawing_problems": (0, 319), "read_design_measurements": (0, 304), "write_glyph_component": (0, 288), "write_glyph_components": (0, 288),
-                 "write_glyph_transform": (0, 325), "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
+                 "write_glyph_transform": (0, 325), "write_many_glyphs": (0, 328), "write_anchors": (0, 329), "write_glyph_copy": (0, 330), "write_glyph_remove_components": (0, 290), "expand_glyph_transforms": (0, 290),
                  "read_kerning_groups": (0, 292), "remove_kerning_write": (0, 292), "rename_group_write": (0, 292),
                  "remove_group_write": (0, 292), "create_group_write": (0, 292), "change_members_write": (0, 292)}
 _TARGET_REPLY_KEYS = ("current_master_unchanged", "current_master_note")      # v0.109 (listener 0.238): no switch, so no switch-back
@@ -193,7 +196,8 @@ _ALL_MIN_LISTENER = (0, 297)
 _ALL_MASTERS = {"on": False}                   # set by _with_all_masters for one tool call
 # v0.151 (listener 0.301): remove_component, expand_transformation and the four tools that write kerning groups take all_masters too
 _ALL_MORE_TOOLS = ("remove_component", "expand_transformation", "create_kerning_group", "change_kerning_group_members",
-                   "rename_kerning_group", "remove_kerning_group", "transform_glyph")      # the last one since v0.176, listener 0.325
+                   "rename_kerning_group", "remove_kerning_group", "transform_glyph", "edit_anchors",
+                   "copy_outline")      # transform_glyph since v0.176, edit_anchors since v0.179, copy_outline since v0.180
 _ALL_MORE_MIN_LISTENER = (0, 301)
 
 
@@ -3235,6 +3239,28 @@ def read_kerning_groups(groups: Any = None, glyphs: Any = None, all_groups: Any 
     return reply
 
 
+_COMPOSITES_KEPT_NOTE = (      # v0.178 (LA 4073, 4077-4079)
+    "composites_kept: glyphs built from this one keep their look, spacing and width; their component was moved back by the shift, as FontLab "
+    "does when a sidebearing is typed there. To give them the new sidebearing too, set theirs.")
+_COMPOSITES_AUTO_NOTE = "composites_automatic: glyphs with an automatic layer; FontLab rebuilds them from their parts, so they follow the change."
+_COMPOSITES_UNREAD_NOTE = "composites_unread: glyphs whose components could not be read; whether they use the changed glyph is not known. Tell the person."
+
+
+def _composites_fields(data: dict) -> dict:
+    """v0.178 (listener 0.328): what a sidebearing change did to the glyphs that use the glyph; nothing when none does. An older listener:
+    the old component_note."""
+    if data.get("composites_checked") is not True:
+        return {"component_note": _SIDEBEARINGS_COMPONENT_NOTE}
+    out: dict = {}
+    for key, note in (("composites_kept", _COMPOSITES_KEPT_NOTE), ("composites_automatic", _COMPOSITES_AUTO_NOTE), ("composites_unread", _COMPOSITES_UNREAD_NOTE)):
+        if data.get(key):
+            out[key] = list(data[key])[:100]
+            out[key + "_note"] = note
+    if data.get("composites_not_synced"):
+        out["composites_not_synced"] = list(data["composites_not_synced"])
+    return out
+
+
 _SIDEBEARINGS_COMPONENT_NOTE = ("If other glyphs use this glyph as a component, they may not follow this change (seen live): get_glyph_outline on such a "
                                 "glyph says source_in_step. A real edit of this glyph in FontLab has brought them back in step.")
 
@@ -3249,7 +3275,7 @@ def write_glyph_sidebearings(name: str, left: float, right: Any = None) -> dict:
     _check_margin_number("right", right)
     _require_listener((0, 68), "set_glyph_sidebearings")
 
-    data = _write_post("/glyph/sidebearings", {"name": clean, "left": left, "right": right})
+    data = _write_post("/glyph/sidebearings", {"name": clean, "left": left, "right": right}, timeout=30.0)      # v0.178: it reads every glyph
 
     if not data.get("open"):
         raise ToolError(NO_FONT)
@@ -3280,8 +3306,8 @@ def write_glyph_sidebearings(name: str, left: float, right: Any = None) -> dict:
         "advance_width_before": _tidy_number(before.get("advance")), "advance_width_after": _tidy_number(after.get("advance")),
         "ink_width": _tidy_number(data.get("ink_width")),
         "note": "advance width = left + ink width + right; the outline moved, its shape did not change.",
-        "component_note": _SIDEBEARINGS_COMPONENT_NOTE,
     }
+    result.update(_composites_fields(data))
     if data.get("display_note"):
         result["display_note"] = data["display_note"]
     if data.get("sidebearings_rounded"):                  # v0.109, v0.111: plain shapes are written in whole units
@@ -4041,6 +4067,8 @@ _KGM_DONE = (
     "to removed ones (members that have their own glyph exceptions keep them). moved lists glyphs taken out of another group (that group's "
     "kerning no longer applies to them); kept_in_both lists glyphs left in another group too: FontLab applies the "
     "NEWER group to such a glyph, so say so. To undo, call change_kerning_group_members with the opposite lists (and move glyphs back). "
+    + "While caught_up is not true, FontLab's own Glyph > Duplicate Glyph leaves the copy out of a group made here, until the Classes panel has been "
+    "opened once (seen live): say so when the person means to duplicate such a glyph there. "
     + _KGE_COMMON)
 
 
@@ -4842,8 +4870,8 @@ _ALL_TRANSFORM_SAYS = " This was done on every master; per_master gives each mas
 _TRANSFORM_UNDO_NOTE = (
     "FontLab's Edit > Undo is not expected to take this back (not tried). A move is taken back by the opposite move. After other steps, "
     "undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed "
-    "since. That does not bring back the width (set_glyph_width with the old one), anchors or guides, whose old places are in this reply: "
-    "no tool sets an anchor alone, so the person moves them in FontLab.")
+    "since. That does not bring back the width (set_glyph_width with the old one), the anchors (edit_anchors with the old places in this "
+    "reply) or the guides, which the person moves in FontLab.")
 _TRANSFORM_DISPLAY_NOTE = ("If the glyph is open in FontLab, its anchors may still be drawn at their old places for a while; the ANCHORS & PINS "
                            "panel shows the real ones.")
 
@@ -4991,6 +5019,429 @@ def write_glyph_transform(name: str, steps: Any, expected_contours: Any, contour
     _add_guard_fields(result, data)
     _add_undo_note(result, _TRANSFORM_UNDO_NOTE)
     _mark_modified(result, True)
+    return result
+
+
+# ---- v0.178: edit_glyphs (listener 0.328; the user's go of 2026-12-25) ----
+_MANY_MIN_LISTENER = (0, 328)
+_MANY_MAX = 200                     # the listener's limit
+_MANY_CONFIRM_ABOVE = 30            # as expand_transformation
+_MANY_WAIT = 57.0                   # the listener refuses what would take longer than 40 s and stops after 50; under the AI apps' 60 s
+_MANY_SAY = {
+    "edited": "edited: changed and read back", "ready": "ready: would change", "unchanged": "unchanged: already as asked",
+    "follows": "follows: built only from parts in the list, so it changes with them",
+    "automatic": "automatic: FontLab rebuilds it from its parts, so it is never edited itself",
+    "failed": "failed: not confirmed", "refused": "refused: see problems"}
+_MANY_NO_UNDO = ("Scaling, slanting, rotating and mirroring CANNOT be taken back for a list: no old outlines are returned and FontLab's Edit > Undo is not "
+                 "expected to help. Tell the person to save the font first (File menu or SAVE_KEYS), so that it can be closed without saving and reopened.")
+_MANY_UNDO = "To take it back, call edit_glyphs with the opposite change, or with the old values in the rows."
+
+
+def _many_request(steps: Any, sidebearings: Any, width: Any) -> tuple:
+    """(kind, what the listener gets), or a ToolError before anything is sent."""
+    given = [k for k, v in (("transform", steps), ("sidebearings", sidebearings), ("width", width)) if v is not None]
+    if len(given) != 1:
+        raise ToolError("Give exactly one of steps, sidebearings and width. Nothing was changed.")
+    kind = given[0]
+    if kind == "transform":
+        return kind, _check_transform_steps(steps)
+    spec, keys = (sidebearings, ("left", "right")) if kind == "sidebearings" else (width, ("value",))
+    shape = '{"left": n, "right": n, "add": true or false}, one side may be left out' if kind == "sidebearings" else '{"value": n, "add": true or false}'
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= 10000
+    if (not isinstance(spec, dict) or set(spec) - set(keys) - {"add"} or not any(spec.get(k) is not None for k in keys)
+            or not all(spec.get(k) is None or number(spec[k]) for k in keys) or not isinstance(spec.get("add", False), bool)):
+        raise ToolError(f"{kind} must be {shape}, with numbers within 10000. add true adds to each glyph's own value, false sets it. Nothing was changed.")
+    return kind, {**{k: spec.get(k) for k in keys}, "add": spec.get("add", False)}
+
+
+def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, width: Any = None, preview: Any = None, confirmed: Any = None,
+                      repeat: Any = None) -> dict:
+    for label, flag in (("preview", preview), ("confirmed_by_person", confirmed), ("repeat", repeat)):
+        if flag is not None and not isinstance(flag, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was changed.")
+    preview = preview is not False
+    names = [n.strip() if isinstance(n, str) else n for n in glyphs] if isinstance(glyphs, (list, tuple)) else None
+    if not names or len(names) > _MANY_MAX or not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
+        raise ToolError(f"glyphs must be a list of 1 to {_MANY_MAX} different glyph names. Nothing was changed.")
+    kind, spec = _many_request(steps, sidebearings, width)
+    lasting = kind == "transform" and any("move" not in s for s in spec)
+    asks = lasting or len(names) > _MANY_CONFIRM_ABOVE
+    if not preview and asks and confirmed is not True:
+        raise ToolError(
+            f"This change needs the person's yes first ({'it cannot be taken back for a list' if lasting else f'more than {_MANY_CONFIRM_ABOVE} glyphs'}): "
+            "nothing was changed. Call edit_glyphs with preview=true, tell the person what would change, and ask. Only after their yes call it again with "
+            "preview=false and confirmed_by_person=true. Never set that flag without the person's approval.")
+    _require_listener(_MANY_MIN_LISTENER, "edit_glyphs")
+    body: dict = {"names": names, kind: spec, "preview": preview}
+    if repeat:
+        body["repeat"] = True
+    data = _call_listener_post("/glyphs/edit", body, timeout=_MANY_WAIT) if preview else _write_post("/glyphs/edit", body, timeout=_MANY_WAIT)
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    changed = data.get("changed")
+    reason = str(data.get("reason") or "unknown reason")
+    if data.get("not_found"):
+        raise ToolError(f"edit_glyphs: {reason}. Not in the font: {', '.join(data['not_found'])}.")
+    if data.get("same_again") is True:
+        reason += (". If an earlier call seemed to fail, it did work: read a glyph. To do the same again on purpose, repeat the call with repeat=true")
+    if data.get("too_long") is True:
+        reason += (f". About {data.get('fits')} of these glyphs fit in one call: split the list, and keep each accented glyph in the same call as the "
+                   "glyphs it is built from")
+    problems = [p for p in data.get("problems") or [] if isinstance(p, dict)]
+    if not data.get("rows") or (not preview and data.get("edited") is not True and changed in (False, None)):
+        listed = "; ".join(f"{p.get('name')}: {p.get('reason')}" for p in problems[:20])
+        more = f" (and {len(problems) - 20} more)" if len(problems) > 20 else ""
+        raise ToolError(f"edit_glyphs: {reason}{'. ' + listed + more if listed else ''}")
+
+    transform = kind == "transform"
+    rows, states = [], set()
+    for x in data["rows"]:
+        state = x.get("state") or ("refused" if any(p.get("name") == x.get("name") for p in problems) else "?")
+        states.add(state)
+        b, a = ([_tidy_number(v) for v in x.get(k) or [None] * 3] for k in ("before", "after"))
+        rows.append([x.get("name"), state, b[1], a[1] if x.get("after") else None, x.get("largest_rounding")] if transform
+                    else [x.get("name"), state, b, a if x.get("after") else None])
+    result: dict = {"preview": preview, "change": kind, "edited": data.get("edited") is True,
+                    "columns": ["name", "state", "width before", "width after", "largest rounding"] if transform
+                    else ["name", "state", "left, width, right before", "left, width, right after"],
+                    "rows": rows, "states": [_MANY_SAY[s] for s in _MANY_SAY if s in states]}
+    tilted = {x["name"]: x["tilted"] for x in data["rows"] if x.get("tilted")}
+    if tilted:
+        result["tilted_nodes"] = tilted
+        result["tilted_note"] = "Smooth nodes per glyph whose two sides are now more than 2 degrees off one line, from rounding. The person may want to look."
+    if problems:
+        result["problems"] = {p.get("name"): p.get("reason") for p in problems[:100]}
+    others = data.get("others") or []
+    if others and transform:
+        result["others_that_change"] = others[:100]
+        result["others_note"] = (f"{len(others)} glyph(s) outside the list are built from these glyphs and change with them; their accents and widths do not. "
+                                 "Tell the person; adding them to the list, with all their parts, keeps them right.")
+    kept = data.get("composites_kept") if not preview else others
+    if kept and kind == "sidebearings":
+        result["composites_kept"] = kept[:100]
+        result["composites_kept_note"] = _COMPOSITES_KEPT_NOTE
+    if data.get("others_automatic"):
+        result["composites_automatic"] = data["others_automatic"][:100]
+        result["composites_automatic_note"] = _COMPOSITES_AUTO_NOTE
+    if data.get("caught_up"):
+        result["caught_up_count"] = len(data["caught_up"])
+    if data.get("behind"):
+        result["behind"] = data["behind"][:100]
+        result["behind_note"] = ("behind: FontLab still shows an older outline of the changed parts in these glyphs. A real edit of a part in FontLab brings them "
+                                 "up to date; tell the person.")
+    if data.get("lagging"):
+        result["lagging"] = data["lagging"]
+        result["lagging_note"] = ("lagging: FontLab's own sidebearings for these still describe the outline before an earlier edit, so their left and right in rows "
+                                  "are old; the amount added is right.")
+    if data.get("composites_unread"):
+        result["composites_unread"] = data["composites_unread"]
+        result["composites_unread_note"] = _COMPOSITES_UNREAD_NOTE
+    if preview:
+        result["font_modified"] = False
+        result["possible"] = data.get("check_passed") is True
+        if not result["possible"]:
+            result["reason"] = reason
+            result["agent_instruction"] = "Nothing was changed, and this list cannot be changed as asked: tell the person why. Do not leave glyphs out without asking."
+            return result
+        result["estimated_seconds"] = data.get("estimated_seconds")
+        result["agent_instruction"] = (
+            "Nothing was changed yet. Tell the person what would change, others_that_change and composites included. "
+            + (_MANY_NO_UNDO.replace("SAVE_KEYS", SAVE_SHORTCUT) + " " if lasting else "")
+            + ("Ask, and only after their yes call edit_glyphs again with the same arguments, preview=false and confirmed_by_person=true."
+               if asks else "If this is what they asked for, call edit_glyphs again with the same arguments and preview=false."))
+        return result
+    result["verified"] = result["edited"]
+    result["edited_count"] = data.get("edited_count")
+    if data.get("not_synced"):
+        result["not_synced_with_fontlab"] = data["not_synced"]
+    if not result["edited"]:
+        result.update(reason=reason, stopped_at=data.get("stopped_at"), not_reached=data.get("not_reached") or [])
+        result["agent_instruction"] = ("The call stopped: rows say which glyphs were changed; not_reached were not. Nothing was put back. Tell the person, read "
+                                       "stopped_at with get_glyph_outline, and ask before going on. A new call must leave out the glyphs already changed.")
+    result["undo_note"] = _MANY_NO_UNDO.replace("SAVE_KEYS", SAVE_SHORTCUT) if lasting else _MANY_UNDO
+    if changed is True:
+        _mark_modified(result, True)
+    else:
+        _note_change(sure=False)
+        result["font_modified"] = "unknown"
+        result["agent_instruction"] = (result.get("agent_instruction", "") + " " + _SAVE_INSTRUCTION).strip()
+    return result
+
+
+# ---- v0.179: edit_anchors (listener 0.329; the user's go of 2026-12-25) ----
+_EDIT_ANCHORS_MIN_LISTENER = (0, 329)
+_ANCHOR_MAX_EDITS = 1000            # the listener's limit, counted per glyph
+_ANCHOR_WORDS = {"x": ("left", "center", "right"), "y": ("bottom", "middle", "top")}
+_ANCHOR_SHAPE = ('{"glyphs": ["A", "B"], "anchor": "top", "x": "center", "y": "top", "plus_y": 20}, {"glyphs": "A", "anchor": "top", "x": 250, "y": 700}, '
+                 '{"glyphs": "A", "anchor": "top", "rename_to": "above"} or {"glyphs": "A", "anchor": "top", "remove": true}')
+
+
+def _anchor_edits(edits: Any, every: bool) -> list:
+    """The edits as the listener takes them, one per glyph, or a ToolError before anything is sent."""
+    if not isinstance(edits, (list, tuple)) or not edits:
+        raise ToolError(f"edits must be a list of edits, each like {_ANCHOR_SHAPE}. Nothing was changed.")
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= 20000
+    text = lambda v: isinstance(v, str) and v.strip() != ""
+    out = []
+    for i, e in enumerate(edits):
+        bad = lambda why: ToolError(f"edit {i}: {why}. Nothing was changed.")
+        if not isinstance(e, dict) or not text(e.get("anchor")):
+            raise bad(f"it must be an object like {_ANCHOR_SHAPE}")
+        names = [e["glyphs"]] if isinstance(e.get("glyphs"), str) else e.get("glyphs")
+        if not isinstance(names, (list, tuple)) or not names or not all(text(n) for n in names):
+            raise bad("glyphs must be a glyph name or a list of glyph names")
+        keys, anchor = set(e) - {"glyphs", "anchor"}, e["anchor"].strip()
+        if keys == {"remove"} and e["remove"] is True:
+            what: dict = {"remove": True}
+        elif keys == {"rename_to"} and text(e["rename_to"]):
+            what = {"rename_to": e["rename_to"].strip()}
+            if what["rename_to"] == anchor:
+                raise bad("rename_to is the name it has")
+        elif keys and not keys - {"x", "y", "plus_x", "plus_y"} and keys & {"x", "y"}:
+            what = {}
+            for axis, words in _ANCHOR_WORDS.items():
+                at, plus = e.get(axis), e.get("plus_" + axis, 0)
+                if at is None:
+                    if "plus_" + axis in e:
+                        raise bad(f"plus_{axis} needs {axis}")
+                    continue
+                if not number(plus) or not (at in words if isinstance(at, str) else number(at)):
+                    raise bad(f"{axis} must be a number or one of {', '.join(words)}, and plus_{axis} a number")
+                if every and not isinstance(at, str):
+                    raise bad(f"with all_masters {axis} must be one of {', '.join(words)}: the right number differs from master to master. For numbers make one "
+                              "call per master, naming it")
+                what[axis] = {"at": at, "plus": plus}
+            if not what:
+                raise bad("give x, y or both")
+        else:
+            raise bad(f"give x and/or y (with plus_x, plus_y), or rename_to, or remove, as in {_ANCHOR_SHAPE}")
+        out.extend(dict(glyph=n.strip(), anchor=anchor, **what) for n in names)
+    if len(out) > _ANCHOR_MAX_EDITS or len({x["glyph"] for x in out}) > _MANY_MAX:
+        raise ToolError(f"At most {_MANY_MAX} glyphs and {_ANCHOR_MAX_EDITS} edits, counted per glyph, in one call. Nothing was changed.")
+    return out
+
+
+def _anchor_change(c: dict) -> dict:
+    at = lambda p: None if p is None else [_tidy_number(v) for v in p]
+    out = {"anchor": c.get("anchor"), "did": {"add": "added", "move": "moved", "remove": "removed", "rename": "renamed", "nothing": "already there"}.get(c.get("do"), "?")}
+    if c.get("do") == "rename":
+        return dict(out, to_name=c.get("to_name"), at=at(c.get("to")))
+    if c.get("from") is not None:
+        out["from"] = at(c["from"])
+    if c.get("to") is not None and c.get("do") != "nothing":
+        out["to"] = at(c["to"])
+    if c.get("formula"):
+        out["formula_lost"] = c["formula"]
+    return out
+
+
+def write_anchors(edits: Any, preview: Any = None, confirmed: Any = None) -> dict:
+    for label, flag in (("preview", preview), ("confirmed_by_person", confirmed)):
+        if flag is not None and not isinstance(flag, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was changed.")
+    preview, every = preview is True, _ALL_MASTERS["on"]
+    sent = _anchor_edits(edits, every)
+    count = len({e["glyph"] for e in sent})
+    if not preview and count > _MANY_CONFIRM_ABOVE and confirmed is not True:
+        raise ToolError(
+            f"This would change the anchors of {count} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes first: nothing was changed. Call "
+            "edit_anchors with preview=true, tell the person what would change, and ask. Only after their yes call it again with confirmed_by_person=true. "
+            "Never set that flag without the person's approval.")
+    _require_listener(_EDIT_ANCHORS_MIN_LISTENER, "edit_anchors")
+    body = _all_body({"edits": sent, "preview": preview})
+    data = (_call_listener_post if preview else _write_post)("/glyph/anchors/edit", body, timeout=_MANY_WAIT)
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    changed, reason = data.get("changed"), str(data.get("reason") or "unknown reason")
+    if data.get("not_found"):
+        raise ToolError(f"edit_anchors: {reason}. Not in the font: {', '.join(data['not_found'])}.")
+    if data.get("too_long") is True:
+        reason += f". About {data.get('fits')} of these glyphs fit in one call: split the list"
+    many = data.get("all_masters") is True
+    problems = [p for p in data.get("problems") or [] if isinstance(p, dict)]
+    told = [f"{p.get('glyph')}{' on ' + str(p.get('master')) if many else ''}: {p.get('reason')}" for p in problems]
+    if data.get("nothing") is not True and (not data.get("rows") or (not preview and data.get("edited") is not True and changed in (False, None))):
+        more = f" (and {len(told) - 20} more)" if len(told) > 20 else ""
+        raise ToolError(f"edit_anchors: {reason}{'. ' + '; '.join(told[:20]) + more if told else ''}")
+    rows = []
+    for x in data["rows"]:
+        row = {"glyph": x.get("glyph"), "state": x.get("state"), "changes": [_anchor_change(c) for c in x.get("changes") or []]}
+        rows.append(dict(row, master=x.get("master")) if many else row)
+    result: dict = {"preview": preview, "edited": data.get("edited") is True, "rows": rows}
+    if many:
+        result["all_masters"] = True
+        result.update({k: data[k] for k in _TARGET_REPLY_KEYS if k in data})
+    if told:
+        result["problems"] = told[:100]
+    if data.get("composites"):
+        result["accented_glyphs_not_moved"] = data["composites"][:100]
+        result["accented_glyphs_note"] = (f"{len(data['composites'])} glyph(s) built from these glyphs with ordinary components: FontLab uses anchors when it places an accent, not afterwards, so "
+                                          "their accents stay where they are. Tell the person if a changed anchor should move them.")
+    if data.get("composites_automatic"):
+        result["accented_glyphs_automatic"] = data["composites_automatic"][:100]
+        result["accented_glyphs_automatic_note"] = "Glyphs with an automatic layer: FontLab places their accents by the anchors and rebuilds them."
+    if data.get("nothing") is True:
+        result.update(font_modified=False, reason=reason)
+        return result
+    if preview:
+        result["font_modified"] = False
+        result["possible"] = data.get("check_passed") is True
+        if not result["possible"]:
+            result["reason"] = reason
+            result["agent_instruction"] = "Nothing was changed, and these edits cannot be made as asked: tell the person why. Do not leave glyphs out without asking."
+            return result
+        result["agent_instruction"] = "Nothing was changed yet. Tell the person what would change. " + (
+            "Ask, and only after their yes call edit_anchors again with the same edits, without preview, with confirmed_by_person=true."
+            if count > _MANY_CONFIRM_ABOVE else "If this is what they asked for, call edit_anchors again with the same edits, without preview.")
+        return result
+    result["verified"], result["edited_count"] = result["edited"], data.get("edited_count")
+    if data.get("not_synced"):
+        result["not_synced_with_fontlab"] = data["not_synced"]
+    if not result["edited"]:
+        result.update(reason=reason, stopped_at=data.get("stopped_at"), not_reached=[n if many else n[0] for n in data.get("not_reached") or []])
+        if many:
+            result["stopped_at_master"] = data.get("stopped_at_master")
+        result["agent_instruction"] = ("The call stopped: rows say which glyphs were changed; not_reached were not. Nothing was put back. Tell the person, read "
+                                       "stopped_at with get_anchors_and_guides, and ask before going on.")
+    lost = any(c.get("formula_lost") for x in rows for c in x["changes"])
+    result["undo_note"] = ("To take it back, call edit_anchors: set a moved or removed anchor to its 'from', remove an added one, rename a renamed one back."
+                           + (" A removed anchor's formula cannot be put back by a tool: the person enters it in FontLab." if lost else ""))
+    result["display_note"] = _TRANSFORM_DISPLAY_NOTE
+    if changed is True:
+        _mark_modified(result, True)
+    else:
+        _note_change(sure=False)
+        result["font_modified"] = "unknown"
+        result["agent_instruction"] = (result.get("agent_instruction", "") + " " + _SAVE_INSTRUCTION).strip()
+    return result
+
+
+# ---- v0.180: copy_outline (listener 0.330; the user's go of 2026-12-25) ----
+_COPY_MIN_LISTENER = (0, 330)
+
+
+def write_glyph_copy(source: Any, target: Any, contours: Any = None, expected_contours: Any = None, move: Any = None, beside: Any = None,
+                     target_contours: Any = None, kerning_groups: Any = None) -> dict:
+    names = [n.strip() if isinstance(n, str) else "" for n in (source, target)]
+    if not all(names):
+        raise ToolError("source and target must be glyph names. Nothing was changed.")
+    if names[0] == names[1]:
+        raise ToolError("source and target are the same glyph. Nothing was changed.")
+    if _fontlab_safe_name(names[1]) != names[1]:
+        raise ToolError(f"The target name {names[1]!r} holds characters FontLab silently strips, so the glyph would get another name: use only A-Z a-z 0-9 . _ - . Nothing was changed.")
+    for label, flag in (("beside", beside), ("kerning_groups", kerning_groups)):
+        if flag is not None and not isinstance(flag, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was changed.")
+    beside, kerning = beside is True, kerning_groups is True
+    body: dict = {"source": names[0], "target": names[1]}
+    if (contours is None) != (expected_contours is None):
+        raise ToolError("contours and expected_contours go together: give both to copy some contours, neither for the whole glyph. Nothing was changed.")
+    if contours is not None:
+        if _ALL_MASTERS["on"]:
+            raise ToolError("Contours are named on one master: make one call per master, naming it, or copy the whole glyph with all_masters. Nothing was changed.")
+        shape = '{"index": n, "node_count": n, "start": {"x": x, "y": y}}'
+        if isinstance(expected_contours, bool) or not isinstance(expected_contours, int) or not 1 <= expected_contours <= _MOVE_INDEX_MAX:
+            raise ToolError("expected_contours must be a whole number above 0: the number of contours the source holds now. Nothing was changed.")
+        if not isinstance(contours, (list, tuple)) or not 1 <= len(contours) <= expected_contours:
+            raise ToolError(f"contours must be a list of 1 to expected_contours entries, one per contour: {shape}. Nothing was changed.")
+        for i, e in enumerate(contours):
+            if not isinstance(e, dict) or set(e) != {"index", "node_count", "start"}:
+                raise ToolError(f"contours entry {i} must be an object with exactly these keys: {shape}. Nothing was changed.")
+        body.update(expected_contours=expected_contours, contours=_check_removal_entries(list(contours), expected_contours))
+    if move is not None:
+        body["move"] = _check_path_xy(move, "move")
+    if beside != (target_contours is not None):
+        raise ToolError("beside=true and target_contours, the number of contours the target holds now, go together. Nothing was changed.")
+    if beside:
+        if isinstance(target_contours, bool) or not isinstance(target_contours, int) or not 1 <= target_contours <= _MOVE_INDEX_MAX:
+            raise ToolError("target_contours must be a whole number above 0: the number of contours the target holds now. Nothing was changed.")
+        if kerning:
+            raise ToolError("kerning_groups goes with a copy into a new or empty glyph, not with beside. Nothing was changed.")
+        body.update(beside=True, target_contours=target_contours)
+    if kerning:
+        body["kerning_groups"] = True
+    _require_listener(_COPY_MIN_LISTENER, "copy_outline")
+    data = _write_post("/glyph/copy", _all_body(body), timeout=_MANY_WAIT)
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    changed, reason = data.get("changed"), str(data.get("reason") or "unknown reason")
+    if data.get("has_outline") is True:
+        reason += (f". To add the copy beside it, call copy_outline again with beside=true and target_contours={data.get('target_contours')}, but only when the person wants "
+                   "that; for a copy of its own give another target name")
+    if data.get("copied") is not True and changed in (False, None):
+        raise ToolError(f"copy_outline: {reason}.")
+    if data.get("created_under_other_names"):
+        _note_change()
+        raise ToolError(f"copy_outline: {reason}. FontLab created a glyph under another name instead: {', '.join(map(repr, data['created_under_other_names']))}. {_CHANGED_BY_ERROR_NOTE}")
+    many, done = data.get("all_masters") is True, data.get("copied") is True
+    result: dict = {"source": names[0], "target": names[1], "copied": done, "verified": done, "glyph_created": data.get("glyph_created") is True}
+    if result["glyph_created"]:
+        result["unicode"] = f"{data['unicode']:04X}" if isinstance(data.get("unicode"), int) and data["unicode"] else None
+        if result["unicode"]:
+            result["unicode_note"] = "FontLab gave the new glyph this Unicode value itself, by its name; it was not copied."
+    rows, failed, left_out = [], False, set()
+    for x in data.get("rows") or []:
+        row = {"contours": x.get("contours")}
+        if many:
+            row["master"] = x.get("master")
+        if x.get("components"):
+            row["components"] = x["components"]
+        if not x.get("beside"):
+            old, new = (x.get("width") or [None, None])[:2]
+            row["width"] = _tidy_number(new)
+            if old is not None and old != new and not result["glyph_created"]:
+                row["width_before"] = _tidy_number(old)
+            row["anchors"] = x.get("anchors") or []
+            if x.get("anchor_formulas_left_out"):
+                row["anchor_formulas_left_out"] = x["anchor_formulas_left_out"]
+        if x.get("flattened"):
+            row["transform_note"] = "The original draws this through an element transform; the copy holds the points where they are drawn, without the transform."
+        if x.get("behind"):
+            row["behind_note"] = (f"In FontLab the original still showed an older state of {', '.join(x['behind'][:6])}; the copy shows them as they are now, so the two can look "
+                                  "different. Tell the person.")
+        if x.get("was_automatic"):
+            row["automatic_note"] = "The original has an automatic layer; the copy holds ordinary components in the same places and does not follow anchors."
+        if x.get("guides_left_out"):
+            left_out.add("the glyph's guides")
+        if x.get("kerning_groups") is None:
+            row["kerning_groups_unread"] = x.get("kerning_groups_unread")
+        elif x["kerning_groups"]:
+            row["kerning_groups_of_source"] = x["kerning_groups"]
+        for key in ("groups_joined", "groups_failed"):
+            if x.get(key):
+                row[key] = x[key]
+        failed = failed or bool(x.get("groups_failed"))
+        if not x.get("done"):
+            row["steps_made"] = x.get("steps") or []
+        rows.append(row)
+    result.update({"masters": rows} if many else (rows[0] if rows else {}))
+    result.update({k: data[k] for k in _TARGET_REPLY_KEYS if k in data})
+    result["not_copied"] = ["Unicode value", "kerning pairs", "feature rules"] + sorted(left_out) + ([] if kerning else ["kerning groups"]) + (["width", "anchors"] if beside else [])
+    if done and data.get("masters") and not many and result["glyph_created"]:
+        result["other_masters_note"] = "The new glyph is drawn on this master only; on the others it is still empty. Tell the person: all_masters=true copies every master (delete this copy first), or make one call per master."
+    if data.get("not_synced"):
+        result["synced_with_fontlab"] = False
+    say = []
+    if not done:
+        result.update(reason=reason, changed=changed)
+        if many:
+            result["stopped_at_master"] = data.get("stopped_at_master")
+        say.append("The copy was NOT finished and nothing was put back: steps_made says what the target holds of it. Tell the person, read the target with get_glyph_outline, and ask "
+                   "before removing or repeating anything.")
+    elif not kerning and not beside and any(x.get("kerning_groups") for x in data.get("rows") or []):
+        say.append("The copy is in no kerning group; the original is (kerning_groups_of_source). Tell the person: change_kerning_group_members adds the copy if they want it kerned alike.")
+    if failed:
+        say.append("The outline was copied, but the copy did not join every kerning group: groups_failed says why.")
+    result["undo_note"] = ("To take it back: " + ("delete_glyph removes the new glyph." if result["glyph_created"] else "remove_contours and remove_component take the copied parts out of the target"
+                           + ("." if beside else "; its width and anchors are set back with set_glyph_width and edit_anchors.")))
+    if say:
+        result["agent_instruction"] = " ".join(say)
+    if changed is True or done:
+        _mark_modified(result, True)
+    else:
+        _note_change(sure=False)
+        result["font_modified"] = "unknown"
+        result["agent_instruction"] = (result.get("agent_instruction", "") + " " + _SAVE_INSTRUCTION).strip()
     return result
 
 
@@ -10438,6 +10889,7 @@ def read_compact_outlines(glyphs: Any, nodes: Any = True, start: Any = None) -> 
         raise ToolError(f"start must be a whole number from 0 to {len(order) - 1}, the last of the glyphs named. Nothing was read.")
     rows, size, at, t0 = [], 0, first, time.monotonic()
     more: dict = {k: {} for k in ("elements", "not_checked", "ink_beyond_sidebearings", "not_read")}
+    lagging: list = []                                                 # v0.180
     lists: dict = {k: [] for k in ("empty", "no_layer", "not_found")}
     while at < len(order) and (at == first or time.monotonic() - t0 < _TABLE_SECONDS):
         name = order[at]
@@ -10488,6 +10940,8 @@ def read_compact_outlines(glyphs: Any, nodes: Any = True, start: Any = None) -> 
             more["elements"][name] = elements
         if why:
             more["not_checked"][name] = why
+            if result.get("outline_lag_note"):
+                lagging.append(name)
         if result.get("sidebearings_leave_out") and box:
             more["ink_beyond_sidebearings"][name] = [_co_number(box["left"]), _co_number(box["right"])]
     fonts = list(_FONT_CALLS)
@@ -10498,6 +10952,9 @@ def read_compact_outlines(glyphs: Any, nodes: Any = True, start: Any = None) -> 
     out: dict = {"glyphs_named": len(order), "start": first, "next_start": at if at < len(order) else None,
                  "columns": ["name", "status", "left, advance width, right", "bottom, top", "nodes", "contours"], "rows": rows}
     out.update({k: v for k, v in {**more, **lists}.items() if v})
+    if lagging:
+        out["not_checked_note"] = (f"For {', '.join(lagging[:20])}{f' and {len(lagging) - 20} more' if len(lagging) > 20 else ''}: FontLab's own numbers may still describe the outline "
+                                   "as it was before a recent edit through a tool; it catches up later. When that edit answered verified: true, the nodes in the row are right.")
     return out
 
 
@@ -11272,7 +11729,7 @@ def list_glyphs(ctx: Context | None = None) -> dict[str, Any]:
     """List the names of all glyphs in the font currently open in FontLab 8.
 
     Every font has a '.notdef' glyph (normally the first one): expect it in this list. A brand-new font may contain
-    nothing else, and its .notdef is empty at first; that is normal.
+    nothing else, and its .notdef is empty at first; that is normal. To rename a glyph: create_glyph's description says how.
     """
     _note_client(ctx)
     return _with_font(read_glyph_names)
@@ -11520,7 +11977,7 @@ def get_compact_outlines(glyphs: list[str], nodes: bool = True, start: int | Non
       elements                 glyphs with components or a transform: per element its source glyph (or "own shape"), its number of
                                contours, taken in order, and its transform. A component's contours belong to its source glyph
       not_checked              glyphs whose row FontLab's own values did not confirm or that is incomplete, with the reason: do not use
-                               these numbers for exact work; get_glyph_outline says more
+                               these numbers for exact work; get_glyph_outline says more. not_checked_note: when a recent edit may be why
       ink_beyond_sidebearings  accented glyphs whose accent FontLab leaves out of the sidebearings: the ink's real left and right
       empty, no_layer          no outline there (a space, a glyph not drawn in this master): a fact, not a fault
       not_found, not_read      names the font lacks; glyphs that could not be read, with the reason: never call these empty
@@ -11750,6 +12207,16 @@ def create_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     FontLab is called: FontLab silently strips them (non-ASCII letters, spaces,
     # / * : + @ ! $ % & ( ) ~ = were all seen disappearing) and would create a
     glyph under a different name. For the letter e-acute use 'eacute' or 'uni00E9'.
+
+    RENAMING A GLYPH: no tool does it. Never create or copy a glyph under the new name and delete the old one: the new one would have none of
+    its kerning, kerning groups, feature rules or composites. FontLab's own window carries all of these along, so:
+      1. Check with list_glyphs that the new name is free. Read what uses the old name: get_glyph_table(uses=name), get_kerning_groups(glyphs=[name]),
+         some of its pairs with get_kerning, get_opentype_features(glyph=name).
+      2. Ask the person to do it. If the font has feature code (get_opentype_features), they FIRST click the triangle (compile) in FontLab's
+         Features panel: in testing, renaming emptied feature code that had never been compiled. Then: click the glyph in the font window,
+         Glyph > Rename Glyph, type the new name, leave the options as they are, click Rename. Ticked, "Also rename alternates" renames A.alt
+         together with A. The glyph keeps its Unicode value unless they change it there. Never advise "Replace existing glyphs".
+      3. When they say it is done, read the same things under the new name and tell them what did not follow.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). The reply's font_modified says whether the font really changed. Do not remind the person
@@ -12137,6 +12604,7 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
 @_tool()
 def rename_kerning_group(group: str, new_name: str, master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Rename ONE kerning group (FontLab's kerning class) of the font currently open in FontLab 8, in its current master.
+    A kerning group, not a glyph: how to rename a glyph is in create_glyph's description.
 
     group is the group's current name and new_name the new one; a leading '@' (as set_kerning writes classes) is allowed on either. Names
     are 1 to 63 characters from A-Z a-z 0-9 . _ -. Read the group first with get_kerning_groups when the task depends on it. Refused before
@@ -12293,8 +12761,10 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     once in an editor tab in FontLab). This tool never creates a layer. Success (verified: true) is only reported after re-reading left, right and the advance
     width confirms them; the reply gives the values before and after. The reply's display_note explains that parts of
     FontLab's screen (centre info box, ghost fill, grid thumbnail) refresh only when the person switches to the grid tab and
-    back; the saved numbers are right. If other glyphs use this glyph as a component, they may not follow the change (the
-    reply's component_note; get_glyph_outline on such a glyph says source_in_step).
+    back; the saved numbers are right.
+    COMPOSITES (listener 0.328): when the left sidebearing changes, glyphs built from this one keep their look, spacing and width, as when
+    it is typed in FontLab (composites_kept); one with an automatic layer is rebuilt by FontLab. A glyph that uses this one beside a
+    Power Brush shape refuses the call. For many glyphs at once use edit_glyphs.
     On a layer of plain shapes only (no component, Power Brush shape or element transform) with straight and curved segments
     (listener 0.242 or newer; quadratic, TrueType, curves since 0.323) the outline is
     shifted by whole units and the width is a whole number, taken from the nodes and the curves' own extremes, and every node is
@@ -12699,6 +13169,126 @@ def transform_glyph(name: str, steps: list[dict[str, Any]], contours: list[dict[
 
 
 @_tool()
+def edit_glyphs(glyphs: list[str], steps: list[dict[str, Any]] | None = None, sidebearings: dict[str, Any] | None = None,
+                width: dict[str, Any] | None = None, preview: bool | None = None, confirmed_by_person: bool | None = None, repeat: bool | None = None,
+                master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Make ONE change to many glyphs in one call in the font currently open in FontLab 8: slant all capitals, add 10 units to every left
+    sidebearing, give all figures one width. For one glyph use transform_glyph, set_glyph_sidebearings or set_glyph_width.
+
+    glyphs: 1 to 200 different glyph names (get_glyph_table lists them). Exactly one change:
+      steps         as in transform_glyph, for whole glyphs: [{"slant": 10}], [{"scale": 90}], [{"move": {"x": 0, "y": 20}}]
+      sidebearings  {"left": 10, "right": 10, "add": true} adds to each glyph's own values (negative takes away); "add": false sets them.
+                    Leave a side out to keep it. The advance width follows
+      width         {"value": 20, "add": true} or {"value": 600, "add": false}: the advance width alone; the outline stays
+
+    PREVIEW FIRST: without preview=false nothing changes; the reply lists every glyph with old and new values, and problems. Tell the person,
+    then call again with the same arguments and preview=false. Scaling, slanting, rotating, mirroring, or more than 30 glyphs need the
+    person's yes to the preview, then confirmed_by_person=true; never set it on your own. Those four CANNOT be taken back for a list: ask the
+    person to save first.
+
+    ACCENTED GLYPHS (built from components):
+      steps: list them together with ALL glyphs they are built from; accents then stay in place. A missing part refuses the call and is
+        named. Glyphs outside the list that use a listed one change too (others_that_change). No mirroring of glyphs with components.
+      sidebearings: a glyph built from a changed one keeps its look and width (composites_kept). To change both, list both: each gets its
+        own change once.
+      A glyph with an automatic layer is never edited: FontLab rebuilds it from its parts.
+
+    Every glyph is checked before the first change, and one that cannot take it refuses the whole call: an empty glyph (width works), a
+    scaled, rotated or mirrored component, an element transform, a Power Brush shape. A list that would hold FontLab for more than about 40
+    seconds is refused, saying how many fit. The same call again on an unchanged result is refused, so a retry never changes twice;
+    repeat=true does it on purpose.
+
+    edited: true and verified: true mean every glyph was read back as asked. When one fails the call stops there (stopped_at, not_reached)
+    and nothing is put back. It works on ONE master.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.328.
+
+    MASTER_SHORT
+    """
+    _note_client(ctx)
+    return _with_font_master(master, write_many_glyphs, glyphs, steps, sidebearings, width, preview, confirmed_by_person, repeat)
+
+
+@_tool()
+def edit_anchors(edits: list[dict[str, Any]], preview: bool | None = None, confirmed_by_person: bool | None = None, master: str | None = None,
+                 all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Set, rename and remove anchors of one or many glyphs in the font currently open in FontLab 8. Anchors are the named points that show
+    where accents and other marks attach. Read them first with get_anchors_and_guides: names are matched exactly.
+
+    edits: a list, each edit for one glyph name or a list of names in "glyphs", with the "anchor" name and ONE action:
+      set     {"glyphs": ["A", "B"], "anchor": "top", "x": "center", "y": "top", "plus_y": 20}
+              {"glyphs": "A", "anchor": "top", "x": 250, "y": 700}
+              An anchor of that name is moved; a glyph without one gets it (then x and y are both needed). Leave out x or y to keep it.
+              x: a number, or left, center, right of the glyph's own outline; y: a number, or bottom, middle, top. plus_x and plus_y are
+              added. Whole units. Words measure the whole outline, an accent in it included
+      rename  {"glyphs": "A", "anchor": "top", "rename_to": "above"}
+      remove  {"glyphs": "A", "anchor": "top", "remove": true}
+    An anchor name may stand in one edit per glyph and call. By convention a mark's own anchor starts with "_" ("_top" fits "top"): follow the
+    names the font uses, and ask when they are not clear.
+
+    At most 200 glyphs per call. More than 30 need a preview (preview=true changes nothing) and the person's yes, then
+    confirmed_by_person=true; never set it on your own.
+    Every glyph is checked first, and one that cannot take its edit refuses the whole call: no such anchor to rename or remove; the new name
+    is taken; two anchors of that name; a word on an empty glyph; an axis set by a formula, or renaming such an anchor; an automatic layer.
+
+    Accents: a glyph with an automatic layer is rebuilt by FontLab from the anchors. One with ordinary components keeps its accent where it is
+    (accented_glyphs_not_moved): tell the person when that matters.
+    edited: true and verified: true mean that every anchor was read back as asked, and outline, width and guides are unchanged. rows give the
+    old and new places; undo_note says how to take it back. After a failure the call stops (stopped_at) and puts nothing back.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.329.
+
+    MASTER_SHORT
+
+    all_masters (optional): true makes the edits on every master, all or nothing at the check, words measured on each master's own outline;
+    numbers are refused then. Use it only when the person asks for every master; when they did not say and the font has several, ask.
+    """
+    _note_client(ctx)
+    return _with_all_masters(all_masters, master, write_anchors, edits, preview, confirmed_by_person, minimum=_EDIT_ANCHORS_MIN_LISTENER, takes_master=False)
+
+
+@_tool()
+def copy_outline(source: str, target: str, contours: list[dict[str, Any]] | None = None, expected_contours: int | None = None, move: dict[str, Any] | None = None,
+                 beside: bool | None = None, target_contours: int | None = None, kerning_groups: bool | None = None, master: str | None = None,
+                 all_masters: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Copy a glyph's outline to another glyph in the font currently open in FontLab 8, for example A to a new A.alt. The copy is independent:
+    a later edit of one does not change the other. For a live reference that follows its source use add_component.
+    To rename a glyph do not use this tool: create_glyph's description says how.
+
+    target: a glyph name of A-Z a-z 0-9 . _ - . A glyph the font lacks is created.
+      New or empty target   gets the outline, the advance width and the anchors.
+      Target with an outline  is refused: nothing is ever overwritten. To ADD the copy to what it holds, give beside=true and target_contours, the
+                            number of contours it holds now (get_glyph_outline); its own width and anchors stay. The same call again is
+                            then refused, since the number has changed. Use it only when the person wants both outlines in one glyph.
+    contours (optional): only these contours of the source, one entry each: {"index", "node_count", "start": {"x", "y"} of its first node}, with
+      expected_contours = how many the source holds, all as get_glyph_outline reports them; a mismatch refuses the call.
+    move (optional): {"x": 50, "y": 0} shifts the copy, its anchors included. The width stays that of the source.
+    kerning_groups (optional): true also puts the copy into the kerning groups of the source. Leave it out unless the person asks: it changes
+      kerning. Without it the reply names those groups.
+
+    Points are copied exactly, fractions included, cubic and TrueType curves alike. Accented glyphs keep their components; the copy of a glyph
+    with an automatic layer gets ordinary components in the same places (automatic_note).
+    not_copied lists what stays behind: the Unicode value, kerning pairs, feature rules, guides. A formula that places an anchor is not copied
+    either (anchor_formulas_left_out); the anchor is, at its place.
+    Refused, and nothing changes: a source without an outline; a component that is scaled, rotated or mirrored, stands at a fraction of a unit
+    or is built from components itself; a Power Brush shape; an empty target that has an anchor of the same name; a target with an automatic layer.
+
+    copied: true and verified: true mean that every point, component, anchor and the width were read back as in the source, and the source is
+    unchanged. After a failure steps_made says what was done; nothing is put back. undo_note says how to take a copy back.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.330.
+
+    MASTER_SHORT
+
+    all_masters (optional): true copies the whole glyph on every master, everything checked on all of them first. In a font with several masters
+    a new glyph is otherwise drawn on one master only: when the person did not say, ask.
+    """
+    _note_client(ctx)
+    return _with_all_masters(all_masters, master, write_glyph_copy, source, target, contours, expected_contours, move, beside, target_contours, kerning_groups,
+                             minimum=_COPY_MIN_LISTENER, takes_master=False)
+
+
+@_tool()
 def replace_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Redraw contours of one glyph in the font currently open in FontLab 8: each contour you name gets a new outline, in its old place.
 
@@ -13016,7 +13606,7 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
         content: listener 0.277, and not beside a Power Brush or other composite shape);
       - ANCHORS and guides: the glyph's own stay as they are. The component glyph's anchors are NOT copied; source_anchors_left_out in
         the reply counts those FontLab's build had brought, which can be fewer than the component glyphs hold (seen live with two): tell
-        the person, who can add in FontLab the ones the new glyph needs. (Listener 0.283; an older one
+        the person; edit_anchors adds the ones the new glyph needs. (Listener 0.283; an older one
         refuses a glyph with anchors or guides when it is empty or the font has several masters, or leaves the copied anchors in it;)
       - no scale, rotation, mirroring or placing by anchors; glyph names must not contain "+";
       - in the list form no component glyph name may contain an underscore ("_"): FontLab's recipe build of several glyphs reads it as
@@ -13204,6 +13794,8 @@ def delete_glyph(name: str, ctx: Context | None = None) -> dict[str, Any]:
     """Delete one glyph from the font currently open in FontLab 8.
 
     DIALOG_PLACE
+
+    To rename a glyph do not use this tool: create_glyph's description says how.
 
     This shows a Yes/No confirmation dialog inside FontLab itself, and only
     proceeds if a person clicks Yes there - this tool cannot delete anything

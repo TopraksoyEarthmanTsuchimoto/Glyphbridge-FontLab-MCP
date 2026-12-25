@@ -6,7 +6,7 @@ What the tools with `all_masters=true` do on a font with several masters, and wh
 
 `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `reverse_contours`, `set_start_point`, `remove_contours`. Each names something that every matching master has, by contour and node number. A tool that needs coordinates of its own on each master (drawing, `add_contours`, `replace_contours`, `move_nodes`, `add_component`) is called once per master.
 
-`transform_glyph` (listener 0.325) takes `all_masters` too, each master about its own center; on a whole glyph the masters need not match (4049).
+`transform_glyph` (listener 0.325) takes `all_masters` too, each master about its own center; on a whole glyph the masters need not match (4049). `edit_anchors` (listener 0.329) takes it for words, renames and removals, each master measured on its own outline; the masters need not match (4121, 4125). `copy_outline` (listener 0.330) takes it for whole glyphs; the masters need not match (4160).
 
 ## 2. What a call does
 

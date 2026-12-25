@@ -71,5 +71,38 @@ By probe, one run each ([LIVE-TESTS.md](../LIVE-TESTS.md)); the calls: [FONTLAB-
 The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS.md](../LIVE-TESTS.md). The listener maps the exact positions step by step and rounds once, so the nodes equal FontLab's own for scale, slant, rotation and flip (§5).
 - **Whole glyph:** about 0,0, a mirror about the center of the outline; the width follows a horizontal scale, anchors every step, guides a scale. **Named contours:** about their own center; the rest stays. **`about`:** any point; the width then stays.
 - **Components:** a whole glyph that holds one is only moved, the component's offset with it. Scaling the source changes every glyph that uses it.
-- **Taking it back:** `undo_contours` for the outline, `set_glyph_width` for the width; no tool sets an anchor alone.
+- **Taking it back:** `undo_contours` for the outline, `set_glyph_width` for the width, `edit_anchors` for the anchors (since listener 0.329).
 - **On every master** each uses its own center; masters that do not match are refused only when contours are named.
+
+## 8. Many glyphs in one call, `edit_glyphs`, and composites (listener 0.328 / server 0.178, LA 4072–4103)
+
+**What FontLab does with a composite when the left sidebearing of a part changes** (typed in its window, 4077, twice): the part's component gets the opposite offset, so the composite keeps its look, spacing and width. An automatic layer is rebuilt from its parts and follows (4078), also after a tool's change (4079). New Glyph builds `Aacute` with ordinary components; Glyph > Auto Layer makes it automatic. A right sidebearing touches no composite (4074).
+
+**The tools do the same** (4080–4082, 4088, 4098–4100): `set_glyph_sidebearings` and `edit_glyphs` find every glyph that uses the changed one, set its component's offset back through its own transform (a scaled or mirrored one too), and read each back. Only the master edited is touched.
+
+**`edit_glyphs`:**
+- **Transform:** parts first, then the glyphs that use them. All parts of an accented glyph must be in the list; its offset is then mapped by the steps without their move, so accents land within a rounding unit or two (177 glyphs of Arial, slant 10°: 0.94 units at most). Glyphs outside the list that use an edited one change too and are named.
+- **Sidebearings:** composites first, then their parts, so a glyph and its composite in one list each move once (4083).
+- **FontLab's lag:** after a transform FontLab's own margins are old for a while. Plain glyphs are therefore measured from their nodes; a composite whose numbers fit no part as drawn is recognised (4086).
+- **Composites left behind (4094), and why:** the listener keeps an index of the glyphs during a request, or a big font takes seconds per glyph. When the check right after `fontlab.Update` takes the glyph from that index, FontLab does not carry the edit on to the glyphs built from it, even for a list of one; when it fetches the glyph from `font.glyphs` again, it does (4107–4112, with a control on the same copy of Arial). A walk through the glyphs before the `Update`, at the change mark or at the end of the request did not help. Why FontLab behaves so is not known.
+- **What the tool does about it:** each edited source gets the `shape.applyTransform()` of [masters.md](masters.md) §19 on the current master too; then every glyph built from it is checked, and one still behind gets its own width written again. 747 glyphs checked, none behind (4096); on untouched letters none either (4114). Fetching each glyph afresh gave the same outlines but took 19 s instead of 3.4 s (4113).
+- **The tools for one glyph are not concerned:** `move_nodes`, `transform_glyph` and eight others left no composite behind, on a used and on a freshly opened copy of Arial (4104, 4106).
+- **Time:** 177 glyphs: slant 3.4 s; left sidebearing 20 s, since every composite is synced once for each part that changes. FontLab does not answer meanwhile.
+
+## 9. Changing anchors, `edit_anchors` (listener 0.329 / server 0.179, AE 4116–4125)
+
+- **Calls:** `anchor.point` to move, `addAnchor` of a new `flPinPoint`, `removeAnchor`. A rename makes a new anchor at the same place and removes the old one, so it comes last in the list.
+- **Words** (left, center, right; bottom, middle, top) measure the ink as drawn, components and curve extremes included, from the nodes, so FontLab's lagging boxes do not matter. An accent in the glyph counts.
+- **Accented letters:** one with an automatic layer follows at once: `Aacute` moved its accent by the 40 units its base's anchor moved (4118). Without a matching pair of names FontLab placed the accent elsewhere, and back when the name was back (4119, 4120). Ordinary components do not move; the reply names the glyphs.
+- **Taking it back:** the reply holds each anchor's old place; `edit_anchors` sets it again. A removed anchor's formula is lost.
+- **On every master** each glyph is measured on that master (4121, 4125).
+- **Time:** 177 glyphs of Arial, 3.5 s (4124).
+
+## 10. Copying an outline, `copy_outline` (listener 0.330 / server 0.180, CO 4151–4162)
+
+- **Independent, not a reference:** the contours are built anew from the points read, never from the original's shape data, which FontLab would share. A later edit of one leaves the other alone (4154).
+- **Exact points:** `flContour(points)` rounds; x and y set on each node afterwards keep fractions ([geometry.md](geometry.md)). Order: build, curves or point types, smooth flags, points on the curve, control points. The limits of the drawing tools (whole units, number of points, the 2 degrees of a smooth node) do not apply.
+- **Everything is read, checked and built once, detached, on every master before a glyph is made.** At the end contours, elements, anchors, guides and width are read back, and the original is compared with what it was.
+- **Components** go through `add_component`, one by one. Each is compared with its glyph as it is now: FontLab can hold the original behind its part, and then the two look different (4152; `behind_note`).
+- **Beside an outline:** into the glyph's only plain shape, so that a counter cuts; as a new shape when there are several, or a transformed one. The number of contours must match, so the same call cannot add twice (4155).
+- **Time in Arial (4,652 glyphs):** 1.6 to 1.9 s for a new glyph, 0.7 s beside.

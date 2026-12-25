@@ -4,6 +4,38 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.181 (2026-12-25): how to rename a glyph
+
+- **No rename tool; the steps are in `create_glyph`'s description:** check that the name is free and read what uses the old one, ask the person for Glyph > Rename Glyph (compiled features first), read the same afterwards. `delete_glyph`, `copy_outline`, `list_glyphs` and `rename_kerning_group` point there, so that no agent copies a glyph and deletes the old one. Reason: [DECISIONS.md](DECISIONS.md).
+- Tests: create_unicode 98. The steps run live once, 4174.
+
+## Listener v0.331 (2026-12-25): a research probe for renaming
+
+- **`/debug/tryrename`:** `stage=state` reads the test glyphs, kerning, groups, recipes and feature code; `stage=rename` makes ONE `flPackage.renameGlyph` call with its third setting on or off and reads the same before and after. Gates: `go=yes`, glyph names starting with `rn`, a font never saved, six calls per listener run. No tool uses it.
+- Tests: listener 4000–4004; 12 mutations, all caught. Run live 4169–4173.
+
+## Listener v0.330 / server v0.180 (2026-12-25): copy_outline
+
+- **New tool `copy_outline`** (57 tools): an independent copy of a glyph's outline, or of chosen contours, in another glyph. A new or empty target also gets the width and the anchors; a target with an outline is refused unless `beside` and `target_contours` ask for the copy beside it. `move`, `kerning_groups` (off by default), `master`, `all_masters`. How it works: [topics/transforms-and-undo.md](topics/transforms-and-undo.md) §10.
+- **Listener:** `POST /glyph/copy`; only calls proven before. Points keep their fractions: every node is placed again after FontLab has built the contour. `"preview": true` checks alone (for tests; no tool sends it).
+- **`get_compact_outlines`:** `not_checked_note` names the glyphs FontLab's own numbers may lag for after an edit. **`create_kerning_group`** and `change_kerning_group_members` say that FontLab's Duplicate Glyph overlooks a new group until the Classes panel was opened.
+- Tests: listener 3990–3999c, create_unicode 97; 64 mutations, all caught. Run live as a script 4151–4162 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.329 / server v0.179 (2026-12-25): edit_anchors
+
+- **New tool `edit_anchors`** (56 tools): sets (moves or adds), renames and removes anchors of 1–200 glyphs. A position is a number or a word of the glyph's own ink (left, center, right; bottom, middle, top) with an offset. `preview`; above 30 glyphs the person's yes; `master`; `all_masters` for words, renames and removals. The reply gives old and new places, enough to take everything back but a removed formula. How it works: [topics/transforms-and-undo.md](topics/transforms-and-undo.md) §9.
+- **Listener:** `POST /glyph/anchors/edit`; only calls proven before. A new anchor takes the style of one the layer holds, else the constructor's own.
+- `transform_glyph` and `add_component` name `edit_anchors` where they said that the person sets anchors in FontLab.
+- Tests: listener 3980–3989c, create_unicode 96; 35 mutations, all caught. Run live as a script 4116–4125 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
+## Listener v0.328 / server v0.178 (2026-12-25): edit_glyphs, and accents that stay in place
+
+- **Fixed: `set_glyph_sidebearings` pushed accents off center.** A new left sidebearing moved the glyph inside every composite, while the accents beside it stayed (4073). Now the component gets the opposite shift, as FontLab's own window does (4077): the composite keeps its look, spacing and width. An automatic layer is left to FontLab. The reply names `composites_kept`, `composites_automatic`, `composites_unread`. A glyph used beside a Power Brush shape is refused.
+- **New tool `edit_glyphs`** (55 tools): one transform, sidebearing or width change to 1–200 glyphs. It previews unless `preview=false`; a scale, slant, rotation or mirror, and any change to more than 30 glyphs, needs the person's yes (`confirmed_by_person`). Every glyph is checked before the first change. How it treats accented glyphs: [topics/transforms-and-undo.md](topics/transforms-and-undo.md) §8.
+- **Listener:** `POST /glyphs/edit`, one request for the whole list; refused when estimated above 40 s. `transform_glyph` can map a component's offset (for this route only). After a transform the glyphs built from the edited ones are brought up to date and checked; the name index (below) makes this necessary (4107–4115).
+- **Speed:** a name index for the length of a request; `A` in Arial with its 54 composites took 7.9 s without it and 1.0 s with it.
+- Tests: listener 3970–3979e, create_unicode 94–95; 42 mutations, all caught. Research 4072–4079; run live as a script 4080–4115 ([LIVE-TESTS.md](LIVE-TESTS.md)).
+
 ## Listener v0.327 / server v0.177 (2026-12-25): a guide's formula read as text
 
 - **`get_anchors_and_guides` gives a guide's formula beside its position.** Before, one such guide made all guides of its glyph unreadable. FontLab's `flExpression` is read by `expression({})`, in the one reader the tools share.

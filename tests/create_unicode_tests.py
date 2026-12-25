@@ -2543,7 +2543,7 @@ for _t, _extra in (("32aw the active layer", {}), ("32ax a layer that is not act
     print(_t, "->", srv.read_glyph_sidebearings("Iacute"))
 print("32az docs -> sidebearings names margins_source:", "margins_source" in (srv.get_glyph_sidebearings.__doc__ or ""), "| outline names sidebearings_note:", "sidebearings_note" in (srv.get_glyph_outline.__doc__ or ""))
 _g32, _s32 = srv.get_glyph_outline.__doc__ or "", srv.set_glyph_sidebearings.__doc__ or ""
-print("32zq docs -> outline names source_in_step:", "source_in_step" in _g32, "| element_boxes_checked:", "element_boxes_checked" in _g32, "| sidebearings warns:", "may not follow" in _s32, "component_note" in _s32, "| names sidebearings_leave_out:", "sidebearings_leave_out" in _g32)
+print("32zq docs -> outline names source_in_step:", "source_in_step" in _g32, "| element_boxes_checked:", "element_boxes_checked" in _g32, "| sidebearings warns:", "keep their look, spacing and width" in _s32, "composites_kept" in _s32, "| names sidebearings_leave_out:", "sidebearings_leave_out" in _g32)
 print("32zr listener / server versions:", ns["VERSION"], srv.SERVER_VERSION, "| MIN_LISTENER_VERSION:", srv.MIN_LISTENER_VERSION)
 srv._call_listener, srv._call_listener_post = wire_get, wire_post
 srv._reset_change_tracking()
@@ -5990,3 +5990,106 @@ c93("93j every master", reply=all66("transformed", {m: dict(_OK93, after=rows66(
 c93("93l stopped at Bold", reply=all66("transformed", {"Regular": dict(_OK93), "Bold": dict(_OK93, transformed=False, mismatches=["m"])}, transformed=False, stopped_at="Bold", not_reached=["Light"], reason="r", before={"Regular": rows66(400), "Bold": rows66(500)}), all_masters=True, keep=("transformed", "masters_changed", "stopped_at", "not_reached", "mismatches"))
 _O63.open = _open66
 _d93 = srv.transform_glyph.__doc__; print("93m description under 4096:", len(_d93) < 4096, len(_d93), "| placeholders left:", [k for k in ("MASTER_SHORT", "ALL_TRANSFORM_PARAM", "SAVE_KEYS") if k in _d93])
+# ================= v0.178: edit_glyphs, and the composites of set_glyph_sidebearings =================
+print("\n==== v0.178 edit_glyphs ====")
+_O63.open = _o66
+_R94 = lambda n, st="edited", b=(100.0, 500.0, 100.0), a=(110.0, 510.0, 100.0), **k: dict({"name": n, "state": st, "before": list(b)}, **({"after": list(a)} if a else {}), **k)
+_OK94 = {"open": True, "edited": True, "changed": True, "preview": False, "kind": "sidebearings", "rows": [_R94("E"), _R94("Aauto", "automatic", a=None)], "others": ["Eacute"], "others_automatic": [], "composites_kept": ["Eacute"], "composites_unread": [], "not_synced": [], "edited_count": 1, "estimated_seconds": 0.4}
+_PV94 = dict(_OK94, edited=False, changed=False, preview=True, check_passed=True, rows=[_R94("E", "ready")], composites_kept=None)
+_TR94 = lambda **k: dict(_OK94, kind="transform", rows=[_R94("E", a=(None, 450.0, None), largest_rounding=0.4, tilted=2), _R94("Eacute", "follows", a=None)], others=["Enest"], composites_kept=[], **k)
+def c94(tag, reply=None, version="0.328", keep=None, glyphs=("E", "Aauto"), sent=True, **kw):
+    _O.reqs.clear(); _B66.clear(); s63._MASTER_SEEN.clear(); s63._EXPECT_SEEN.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", "/glyphs/edit")] = (dict(reply or _OK94), h59("Regular", 1)); _b = dict(s63._CHANGES)
+    try: r = s63.edit_glyphs(list(glyphs) if isinstance(glyphs, tuple) else glyphs, **kw)
+    except ToolError as e: r = "refused: " + str(e)
+    if isinstance(r, dict) and keep: r = {k: r.get(k) for k in keep if k in r}
+    print(tag, "->", r, ("| sent " + str(_B66[-1:])) if sent else "", "| counted", s63._CHANGES["session"] - _b["session"], s63._CHANGES["session_unsure"] - _b["session_unsure"])
+_ad94 = {"left": 10, "add": True}; _sl94 = [{"slant": 10}]
+c94("94a done", sidebearings=_ad94, preview=False); c94("94b preview is the default", _PV94, sidebearings=_ad94); c94("94c preview of a slant", dict(_TR94(), edited=False, changed=False, preview=True, check_passed=True), steps=_sl94, keep=("possible", "rows", "columns", "others_that_change", "others_note", "agent_instruction"))
+c94("94d a slant without the yes", _TR94(), steps=_sl94, preview=False); c94("94e with it", _TR94(), steps=_sl94, preview=False, confirmed_by_person=True); c94("94f a move needs none", _TR94(), steps=[{"move": {"y": 20}}], preview=False, keep=("edited", "undo_note")); c94("94f2 a move and a scale do", _TR94(), steps=[{"move": {"y": 20}}, {"scale": 90}], preview=False)
+_31 = tuple(f"g{i}" for i in range(31)); c94("94g 31 glyphs", sidebearings=_ad94, preview=False, glyphs=_31, sent=False); c94("94g2 30 glyphs", sidebearings=_ad94, preview=False, glyphs=_31[:30], keep=("edited",), sent=False); c94("94g3 31, the preview asks", _PV94, sidebearings=_ad94, glyphs=_31, keep=("agent_instruction",), sent=False)
+_no94 = dict(_PV94, check_passed=None, problems=[{"name": "space", "reason": "it has no outline"}], rows=[_R94("E", "ready"), {"name": "space", "before": [None, 250.0, None]}], reason="1 of the 2 glyphs cannot take this change: nothing was changed")
+c94("94h preview, one cannot", _no94, sidebearings=_ad94); c94("94h2 the edit, one cannot", dict(_no94, preview=False), sidebearings=_ad94, preview=False)
+c94("94i not in the font", {"open": True, "edited": False, "changed": False, "not_found": ["x"], "reason": "1 of the glyphs named are not in the font: nothing was changed"}, sidebearings=_ad94); c94("94i2 no font", {"open": False}, sidebearings=_ad94)
+c94("94j the same again", {"open": True, "edited": False, "changed": False, "same_again": True, "reason": "was the last one"}, sidebearings=_ad94, preview=False); c94("94k too long", dict(_PV94, check_passed=None, too_long=True, fits=90, reason="about 80 seconds: nothing was changed"), sidebearings=_ad94, keep=("possible", "reason"))
+c94("94l stopped", dict(_OK94, edited=False, stopped_at="E", not_reached=["I"], reason="'E': why", rows=[_R94("A"), _R94("E", "failed"), _R94("I", "ready")]), sidebearings=_ad94, preview=False, keep=("edited", "verified", "rows", "reason", "stopped_at", "not_reached", "agent_instruction", "font_modified"))
+c94("94l2 not known", dict(_OK94, edited=False, changed="unknown", stopped_at="E", reason="'E': why"), sidebearings=_ad94, preview=False, keep=("edited", "font_modified")); c94("94m unread, automatic, not synced", dict(_OK94, composites_unread=["q"], others_automatic=["Aauto"], not_synced=["E"]), sidebearings=_ad94, preview=False, keep=("composites_unread", "composites_unread_note", "composites_automatic", "composites_automatic_note", "not_synced_with_fontlab"))
+c94("94m2 lagging", dict(_OK94, lagging=["Eacute"]), sidebearings=_ad94, preview=False, keep=("lagging", "lagging_note")); c94("94n a named master", sidebearings=_ad94, preview=False, master="Bold", keep=("edited",)); c94("94n2 an older listener", version="0.327", sidebearings=_ad94); c94("94n3 repeat, width", width={"value": 600}, preview=False, repeat=True, keep=("change",))
+for _t, _k in (("nothing asked", {}), ("two changes", {"steps": _sl94, "width": {"value": 1}}), ("no side", {"sidebearings": {"add": True}}), ("side text", {"sidebearings": {"left": "1"}}), ("add 1", {"width": {"value": 1, "add": 1}}), ("width true", {"width": {"value": True}}), ("another key", {"width": {"value": 1, "x": 2}}), ("a bad step", {"steps": [{"slant": 61}]}), ("preview 1", {"steps": _sl94, "preview": 1}),
+               ("no glyphs", {"steps": _sl94, "glyphs": ()}), ("a name twice", {"steps": _sl94, "glyphs": ("E", "E ")}), ("a text", {"steps": _sl94, "glyphs": "E"}), ("201", {"steps": _sl94, "glyphs": tuple(f"g{i}" for i in range(201))})): c94("94o " + _t, **_k)
+_SB94 = {"open": True, "set": True, "changed": True, "before": {"lsb": 100.0, "rsb": 100.0, "advance": 500.0}, "after": {"lsb": 110.0, "rsb": 100.0, "advance": 510.0}, "ink_width": 300.0, "composites_checked": True}
+def c95(tag, **k):
+    _O.reqs.clear(); _O.replies[("GET", "/version")] = ({"version": "0.328"}, {}); _O.replies[("POST", "/glyph/sidebearings")] = (dict(_SB94, **k), h59("Regular", 1))
+    try: r = {a: b for a, b in s63.set_glyph_sidebearings("E", 110, 100).items() if "compos" in a or "component" in a}
+    except ToolError as e: r = "refused: " + str(e)
+    print(tag, "->", r)
+c95("95a used nowhere"); c95("95b kept, automatic, unread", composites_kept=["Eacute"], composites_automatic=["Aauto"], composites_unread=["q"], composites_not_synced=["Eacute"]); c95("95c an older listener", composites_checked=None)
+c95("95d one not kept", set=False, reason="the glyph itself was set, but these composites that use it could not be kept as they were: 'Eacute'"); c95("95e refused", set=False, changed=False, after=None, reason="'Esc' uses this glyph as a component that is scaled: nothing was changed")
+_O63.open = _open66
+_d94 = srv.edit_glyphs.__doc__; print("94p description under 4096:", len(_d94) < 4096, len(_d94), "| placeholders left:", [k for k in ("MASTER_SHORT", "SAVE_KEYS") if k in _d94], "| sidebearings' under 4096:", len(srv.set_glyph_sidebearings.__doc__) < 4096, len(srv.set_glyph_sidebearings.__doc__))
+# ================= v0.179: edit_anchors =================
+print("\n==== v0.179 edit_anchors ====")
+_O63.open = _o66
+_C96 = lambda do="move", **k: dict({"do": do, "anchor": "top", "from": [250.0, 700.0], "to": [260.0, 710.0]}, **k)
+_R96 = lambda g="E", st="edited", *c, m=None: {"glyph": g, "master": m, "state": st, "changes": list(c) or [_C96()]}
+_OK96 = {"open": True, "edited": True, "changed": True, "preview": False, "rows": [_R96()], "composites": [], "composites_automatic": [], "composites_unread": [], "not_synced": [], "edited_count": 1}
+def c96(tag, edits=None, reply=None, version="0.329", keep=None, sent=True, **kw):
+    _O.reqs.clear(); _B66.clear(); s63._MASTER_SEEN.clear(); s63._EXPECT_SEEN.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", "/glyph/anchors/edit")] = (dict(reply or _OK96), h59("Regular", 1)); _b = dict(s63._CHANGES)
+    try: r = s63.edit_anchors([{"glyphs": "E", "anchor": "top", "x": 260, "y": 710}] if edits is None else edits, **kw)
+    except ToolError as e: r = "refused: " + str(e)
+    if isinstance(r, dict) and keep: r = {k: r.get(k) for k in keep if k in r}
+    print(tag, "->", r, ("| sent " + str(_B66[-1:])) if sent else "", "| counted", s63._CHANGES["session"] - _b["session"], s63._CHANGES["session_unsure"] - _b["session_unsure"])
+_31a = [f"g{i}" for i in range(31)]
+c96("96a done"); c96("96b words for two glyphs, a rename, a removal", [{"glyphs": ["A", "B "], "anchor": "top", "x": "center", "y": "top", "plus_y": 20}, {"glyphs": "C", "anchor": " top", "rename_to": "above "}, {"glyphs": "D", "anchor": "top", "remove": True}], keep=("edited",))
+c96("96c every kind of change", reply=dict(_OK96, rows=[_R96("E", "edited", _C96("add", **{"from": None}), _C96("remove", to=None, formula={"x": "width/2"}), _C96("rename", to_name="above"), _C96("nothing")), _R96("I", "unchanged", _C96("nothing"))]), keep=("rows", "undo_note"))
+c96("96d 31 glyphs", [{"glyphs": _31a, "anchor": "top", "y": 1}], sent=False); c96("96d2 with the yes", [{"glyphs": _31a, "anchor": "top", "y": 1}], confirmed_by_person=True, keep=("edited",), sent=False); c96("96d3 30", [{"glyphs": _31a[:30], "anchor": "top", "y": 1}], keep=("edited",), sent=False)
+_pv96 = dict(_OK96, edited=False, changed=False, preview=True, check_passed=True, rows=[_R96(st="ready")]); c96("96e preview", reply=_pv96, preview=True); c96("96e2 of 31", [{"glyphs": _31a, "anchor": "top", "y": 1}], _pv96, preview=True, keep=("agent_instruction",), sent=False)
+_no96 = dict(_OK96, edited=False, changed=False, rows=[], problems=[{"glyph": "E", "master": None, "reason": "it has no anchor 'top'"}], reason="1 of the 1 glyphs cannot take this change: nothing was changed"); c96("96f refused", reply=_no96); c96("96f2 in a preview", reply=dict(_no96, preview=True, rows=[_R96(st="ready")]), preview=True, keep=("possible", "problems", "reason", "agent_instruction"))
+c96("96g nothing to do", reply=dict(_OK96, edited=False, changed=False, nothing=True, reason="as asked already", rows=[_R96("E", "unchanged", _C96("nothing"))])); c96("96h not in the font", reply=dict(_OK96, edited=False, changed=False, rows=None, not_found=["x"], reason="1 of the glyphs named are not in the font: nothing was changed")); c96("96h2 no font", reply={"open": False}); c96("96h3 too long", reply=dict(_no96, problems=[], too_long=True, fits=90, reason="long"))
+c96("96i stopped", reply=dict(_OK96, edited=False, stopped_at="E", not_reached=[["I", None]], reason="'E': why", rows=[_R96(st="failed"), _R96("I", "ready")]), keep=("edited", "verified", "reason", "stopped_at", "not_reached", "agent_instruction", "font_modified")); c96("96i2 not known", reply=dict(_OK96, edited=False, changed="unknown", stopped_at="E", reason="r"), keep=("edited", "font_modified"))
+c96("96j accented glyphs, not synced", reply=dict(_OK96, composites=["Eacute"], composites_automatic=["Aacute"], not_synced=["E"]), keep=("accented_glyphs_not_moved", "accented_glyphs_note", "accented_glyphs_automatic", "accented_glyphs_automatic_note", "not_synced_with_fontlab"))
+_w96 = [{"glyphs": "E", "anchor": "top", "x": "left", "y": "top"}]; _a96 = dict(_OK96, all_masters=True, masters=["Regular", "Bold"], rows=[_R96(m="Regular"), _R96(m="Bold")], edited_count=2, current_master_unchanged=True)
+c96("96k every master", _w96, _a96, all_masters=True); c96("96k2 numbers there", all_masters=True); c96("96k3 one cannot", _w96, dict(_a96, edited=False, changed=False, rows=[], problems=[{"glyph": "E", "master": "Bold", "reason": "why"}], reason="r"), all_masters=True); c96("96k4 stopped", _w96, dict(_a96, edited=False, stopped_at="E", stopped_at_master="Bold", not_reached=[["I", "Bold"]], reason="r"), all_masters=True, keep=("stopped_at", "stopped_at_master", "not_reached"))
+c96("96k5 with master", _w96, all_masters=True, master="Bold"); c96("96l a named master", master="Bold", keep=("edited",)); c96("96l2 an older listener", version="0.328")
+_g96 = lambda **k: [dict({"glyphs": "E", "anchor": "top"}, **k)]
+for _t, _e in (("no list", "E"), ("empty", []), ("a text in it", ["E"]), ("no anchor", [{"glyphs": "E", "x": 1}]), ("no glyphs", [{"anchor": "top", "x": 1}]), ("a number as a glyph", _g96(glyphs=["E", 5], x=1)), ("no action", _g96()), ("two actions", _g96(x=1, remove=True)), ("remove false", _g96(remove=False)), ("the same name", _g96(rename_to="top ")), ("x word of y", _g96(x="top")), ("x true", _g96(x=True)),
+               ("plus alone", _g96(plus_x=5)), ("plus of the other axis", _g96(x=1, plus_y=5)), ("plus text", _g96(x=1, plus_x="5")), ("x none", _g96(x=None)), ("another key", _g96(x=1, z=2)), ("201 glyphs", _g96(glyphs=[f"g{i}" for i in range(201)], x=1)), ("1001 edits", [dict(_g96(x=1)[0]) for _ in range(1001)])): c96("96m " + _t, _e)
+c96("96n preview 1", preview=1); c96("96n2 confirmed yes", confirmed_by_person="yes")
+_O63.open = _open66
+_d96 = srv.edit_anchors.__doc__; print("96o description under 4096:", len(_d96) < 4096, len(_d96), "| placeholders left:", [k for k in ("MASTER_SHORT", "SAVE_KEYS") if k in _d96])
+# ================= v0.180: copy_outline, and two reply notes =================
+print("\n==== v0.180 copy_outline ====")
+_O63.open = _o66
+_W97 = lambda **k: dict({"master": None, "steps": ["1 contour(s)", "width"], "contours": 2, "components": [], "flattened": 0, "was_automatic": False, "guides_left_out": 0, "kerning_groups": [], "beside": False, "width": [None, 500.0], "anchors": ["top"], "anchor_formulas_left_out": [], "done": True}, **k)
+_OK97 = {"open": True, "source": "A", "target": "A.alt", "copied": True, "changed": True, "glyph_created": True, "unicode": None, "rows": [_W97()]}
+def c97(tag, reply=None, version="0.330", keep=None, sent=True, source="A", target="A.alt", masters=1, **kw):
+    _O.reqs.clear(); _B66.clear(); s63._MASTER_SEEN.clear(); s63._EXPECT_SEEN.clear(); _O.replies[("GET", "/version")] = ({"version": version}, {}); _O.replies[("POST", "/glyph/copy")] = (dict(_OK97, **(reply or {})), h59("Regular", masters)); _b = dict(s63._CHANGES)
+    try: r = s63.copy_outline(source, target, **kw)
+    except ToolError as e: r = "refused: " + str(e)
+    if isinstance(r, dict) and keep: r = {k: r.get(k) for k in keep if k in r}
+    print(tag, "->", r, ("| sent " + str(_B66[-1:])) if sent else "", "| counted", s63._CHANGES["session"] - _b["session"], s63._CHANGES["session_unsure"] - _b["session_unsure"])
+_c97 = [{"index": 1, "node_count": 4, "start": {"x": 1, "y": 2}}]
+c97("97a done"); c97("97b every part of the reply", {"glyph_created": False, "unicode": None, "rows": [_W97(components=["A", "acute"], flattened=1, was_automatic=True, guides_left_out=2, width=[250.0, 500.0], anchor_formulas_left_out=["low"], kerning_groups=[{"group": "g", "side": "left"}])]}); c97("97b3 behind its part", {"rows": [_W97(behind=["A"])]}, keep=("behind_note",)); c97("97b2 FontLab gave a Unicode", {"unicode": 66}, keep=("unicode", "unicode_note"))
+c97("97c chosen contours, moved", contours=_c97, expected_contours=3, move={"x": 10, "y": 0.5}, keep=("copied",)); c97("97d beside", {"glyph_created": False, "rows": [_W97(beside=True)]}, beside=True, target_contours=2)
+c97("97e the target has an outline", {"copied": False, "changed": False, "has_outline": True, "target_contours": 3, "reason": "'A.alt' cannot take the copy"}); c97("97f refused", {"copied": False, "changed": False, "reason": "why"}); c97("97g created under another name", {"copied": False, "changed": True, "created_under_other_names": ["zz"], "reason": "why"})
+c97("97h stopped halfway", {"copied": False, "changed": True, "reason": "why", "rows": [_W97(done=False)]}); c97("97h2 not known", {"copied": False, "changed": "unknown", "reason": "why", "rows": [_W97(done=False)]}, keep=("changed", "font_modified", "agent_instruction"))
+c97("97i kerning groups", {"rows": [_W97(kerning_groups=[{"group": "g", "side": "left"}], groups_joined=["g"], groups_failed=[{"group": "h", "reason": "no"}])]}, kerning_groups=True, keep=("groups_joined", "groups_failed", "not_copied", "agent_instruction")); c97("97i2 unread", {"rows": [_W97(kerning_groups=None, kerning_groups_unread="why")]}, keep=("kerning_groups_unread", "agent_instruction"))
+c97("97j every master", {"all_masters": True, "masters": ["Regular", "Bold"], "rows": [_W97(master="Regular"), _W97(master="Bold")], "current_master_unchanged": True}, all_masters=True, masters=2, keep=("masters", "current_master_unchanged", "other_masters_note")); c97("97j2 one of two", {"masters": ["Regular", "Bold"]}, masters=2, keep=("other_masters_note",)); c97("97j3 stopped at the second", {"all_masters": True, "copied": False, "stopped_at_master": "Bold", "reason": "why", "masters": ["Regular", "Bold"], "rows": [_W97(master="Regular"), _W97(master="Bold", done=False)]}, all_masters=True, masters=2, keep=("masters", "stopped_at_master", "reason")); c97("97k not synced", {"not_synced": True}, keep=("synced_with_fontlab",))
+c97("97l an older listener", version="0.329"); c97("97m no font", {"open": False})
+for _t, _k in (("no source", {"source": " "}), ("the same", {"target": "A"}), ("a name FontLab strips", {"target": "A alt"}), ("beside yes", {"beside": "yes"}), ("groups 1", {"kerning_groups": 1}), ("contours alone", {"contours": _c97}), ("the count alone", {"expected_contours": 2}), ("a count of 0", {"contours": _c97, "expected_contours": 0}), ("too many", {"contours": _c97 * 2, "expected_contours": 1}), ("a bad entry", {"contours": [{"index": 1}], "expected_contours": 2}), ("move a number", {"move": 5}),
+               ("beside without the count", {"beside": True}), ("the count without beside", {"target_contours": 2}), ("a count of true", {"beside": True, "target_contours": True}), ("groups beside", {"beside": True, "target_contours": 2, "kerning_groups": True}), ("contours, every master", {"contours": _c97, "expected_contours": 2, "all_masters": True}), ("master and every master", {"master": "Bold", "all_masters": True})): c97("97n " + _t, **_k)
+print("97o description under 4096:", len(s63.copy_outline.__doc__) < 4000, len(s63.copy_outline.__doc__), "| Duplicate Glyph named for new groups:", "Duplicate Glyph" in s63._KGM_DONE)
+# get_compact_outlines says when a recent edit may be why a row is not checked
+_keep97 = (s63._outline_reply, s63._outline_from_reply)
+def _row97(name, data, off): return dict({"verification": {"status": "unverified", "reason": "not FontLab's own ink box"}, "source": "modern layer", "elements": [], "contours": [], "ink_bbox": None, "node_count": 0, "advance_width": 1}, **({"outline_lag_note": "x"} if name.startswith("lag") else {}))
+s63._outline_reply, s63._outline_from_reply = (lambda n: ({"open": True, "found": True}, False)), _row97
+_fonts97 = s63._FONT_CALLS; s63._FONT_CALLS = [("F", 1, 1)]
+try:
+    for _g in (["lagA", "B"], ["B"], [f"lag{i}" for i in range(22)]): _r = s63.read_compact_outlines(_g, False); print("97p", len(_g), "glyphs ->", len(_r.get("not_checked", {})), _r.get("not_checked_note"))
+finally: s63._outline_reply, s63._outline_from_reply = _keep97; s63._FONT_CALLS = _fonts97
+# ================= v0.181: how to rename a glyph (no tool does it) =================
+print("\n==== v0.181 renaming a glyph: the steps in create_glyph, a pointer elsewhere ====")
+_doc98 = lambda f: " ".join(f.__doc__.split())
+_cg98 = _doc98(s63.create_glyph)
+print("98a steps in create_glyph:", [w in _cg98 for w in ("RENAMING A GLYPH: no tool does it", "Never create or copy a glyph under the new name and delete the old one", "new name is free", "FIRST click the triangle (compile)", "Glyph > Rename Glyph", "Also rename alternates", "Never advise \"Replace existing glyphs\"", "what did not follow")], "| tools it names exist:", all(hasattr(s63, n) for n in ("list_glyphs", "get_glyph_table", "get_kerning_groups", "get_kerning", "get_opentype_features")))
+print("98b pointers:", {f: "create_glyph's description" in _doc98(getattr(s63, f)) for f in ("delete_glyph", "copy_outline", "list_glyphs", "rename_kerning_group")})
+print("98c lengths under 4096:", {f: len(getattr(s63, f).__doc__) < 4096 for f in ("create_glyph", "delete_glyph", "copy_outline", "list_glyphs", "rename_kerning_group")})
