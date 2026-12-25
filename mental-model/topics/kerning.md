@@ -227,3 +227,15 @@ The other features and the tool `get_opentype_features`: [opentype.md](opentype.
 - **Other glyphs move too:** an automatic glyph with a recipe, and a glyph whose sidebearing is linked (`=name`), follow at once (4177, 4178); their pairs need the same treatment. An ordinary composite does not ([transforms-and-undo.md](transforms-and-undo.md) §8).
 - **Feature code:** a `kern` feature does not follow the table. One that FontLab marks automatic (`#> feature`) is brought up to date by a compile, another is not (4180).
 - **Time:** 250 writes 0.07 s (4179).
+
+**The plan (2026-12-25; proposed to the user, not yet approved for building).** An option of `edit_glyphs`' sidebearing changes, not a new tool, off by default:
+- **Two settings:** `all` keeps every pair's spacing, pairs without kerning included (what the user asked for); `kerned` keeps only the pairs that have kerning. The names are provisional.
+- **The arithmetic:** new kerning = the kerning that applied before − the change of the left glyph's RSB − the change of the right glyph's LSB.
+- **Preview first:** it changes nothing and gives the number of entries to write, the glyphs that follow, and group-mates left out (for example `Aacute` beside `A`), offered for inclusion.
+- **Classes:** a class entry is changed only when all its members change equally; otherwise exceptions, with a glyph : glyph entry wherever a new entry would hide an old one or be hidden (above).
+- **Followers:** linked glyphs and automatic glyphs with a recipe get the same treatment.
+- **Safety:** the result is worked out in memory first and refused on any mismatch; refused too if the font changed since the preview. Then the sidebearings, then the kerning; RSB + kerning + LSB is read back for every pair; a failure stops it and is reported.
+- **`kern` feature code:** the reply says whether a compile is enough or the feature stays old.
+- **First version:** one master; right-to-left glyphs and zero-width marks refused. More than 250 entries need the person's yes.
+- **Rules to settle before building** ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md), kerning rules): rule 5 (our code never computes a kerning value) needs a recorded exception; rules 1 and 4 (never the whole table; more than 750 pairs in one read needs the person's approval) also bear on `all`, which must read every pair of a changed glyph, with explicit keys.
+- **Not known:** which kerning FontLab exports (the table or the feature code); three masters.
