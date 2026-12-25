@@ -64,6 +64,8 @@ Every case a tool refuses, or that no tool supports yet, in one table: which too
 
 **`draw_path`, `draw_polygon` and `add_contours`** draw no quadratic curves (not chosen: the user picked `off` for `replace_contours` only, 2026-12-24; the build of 0.323 would serve them).
 
+**`remove_nodes`, two nodes in one place (0.340 / 0.188)** refuses: the start point of the pair with a curve beside it (it names the other node, 4334); on a quadratic contour, a pair with a curve without length between the nodes (`convert_segments` first, 4347; lifted by a probe of `removeNodesBetween` up to a control point there); with `all_masters`, a node that stands on its neighbour on some masters only (4345), or whose removal would leave a curve on one master and a line on another (4344), both by design: one master at a time.
+
 **`insert_nodes` and `remove_nodes` (0.257 / 0.129)** refuse the cases of the rows above for an existing outline and, as the seven newer edit tools all do since 0.323 / 0.175, a contour that mixes cubic and quadratic points, has no node on the curve or starts off it (`set_start_point` takes the last; by design; quadratic contours themselves are handled, QE 3973–4000, [geometry.md](geometry.md)); `remove_nodes` also neighbouring nodes in one call and a start point beside a curve (`set_start_point` first), and a place where no single curve fits with both handles forward, for example a tall arch running into a long straight stem (a design choice of what to leave there).
 
 **`reverse_contours` and `set_start_point` (0.253 / 0.127)** refuse the cases of the rows above for an existing outline, and also: a new start on an open contour (a probe of `setStartPoint` on one).

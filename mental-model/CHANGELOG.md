@@ -4,6 +4,14 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.340 / server v0.188 (2026-12-25): safer clean-up of points
+
+- **Fixed, a curve flattened:** `remove_nodes` on one of two nodes in one place took the line without length between them for a side and could turn the curve beside it into a line (62 and 56 units off, 4324, 4325). Now only that node goes, as with FontLab's Backspace, on cubic and quadratic contours; the reply says `was_doubled`. Nodes within 0.01 units count as one place.
+- **`all_masters`:** a node that stands on its neighbour on some masters only is refused, and so is a removal that would leave a curve on one master and a line on another.
+- **A quadratic pair with a curve without length between the nodes** is refused, with the way that works; before, the curve beside it moved by 25 units.
+- **`find_drawing_problems`** gives a missing extreme's `fraction`, ready for `insert_nodes`, and says how to clear doubled nodes and tiny segments.
+- Tests: listener 5040–5044, create_unicode 70e0, 106a, 106b; 29 mutations, all caught in the end. Reviewed by two independent agents and corrected after it. Run live as a script 4329–4350. How it works: [topics/geometry.md](topics/geometry.md).
+
 ## Listener v0.339 / server v0.187 (2026-12-25): a Unicode value is really removed
 
 - **Fixed, a false success:** `set_glyph_unicode` with 0 left U+0000 in FontLab and reported a removal. It now removes every value, as FontLab's own field does, and counts as done only when the glyph's whole list is empty. Glyphs that still hold U+0000 are repaired the same way; `check_glyph_unicode` names them, says how to keep a real value beside it, and leaves `.null` and `uni0000` alone.

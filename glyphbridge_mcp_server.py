@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.187)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.188)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -50,7 +50,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.187"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.188"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -5755,10 +5755,20 @@ def _nodes_detail(tool: str, data: dict) -> dict:
                                    for r in data.get("removed_nodes") or [] if isinstance(r, dict)]
         flags = [{"contour": r.get("contour"), "node": r.get("node"), "x": _tidy_number(r.get("x")), "y": _tidy_number(r.get("y")),
                   "smooth": r.get("smooth")} for r in data.get("smooth_changed") or [] if isinstance(r, dict)]
-        result["note"] = ("removed_nodes says what went, numbered as before the call. left_in_its_place: a line, or one curve whose two "
-                          "handles were computed to follow the old outline as closely as one curve can. largest_gap: the largest distance "
-                          "between the old outline and the new one, in units. Every other node is unchanged.")
-        if any(isinstance(r, dict) and r.get("quadratic") is True and r.get("edge") == "curve" for r in data.get("removed_nodes") or []):
+        doubled = [r.get("doubled") is True for r in data.get("removed_nodes") or [] if isinstance(r, dict)]      # v0.188
+        for row, twin in zip(result["removed_nodes"], doubled):
+            if twin:
+                row["was_doubled"] = True
+        if doubled and all(doubled):
+            result["note"] = ("removed_nodes says what went, numbered as before the call. was_doubled: the node stood on its neighbour, so only "
+                              "it went and the outline kept its shape (largest_gap). Every other node is unchanged.")
+        else:
+            result["note"] = ("removed_nodes says what went, numbered as before the call. left_in_its_place: a line, or one curve whose two "
+                              "handles were computed to follow the old outline as closely as one curve can. largest_gap: the largest distance "
+                              "between the old outline and the new one, in units. Every other node is unchanged.")
+            if any(doubled):
+                result["note"] += " was_doubled: that node stood on its neighbour; only it went, nothing was computed there."
+        if any(isinstance(r, dict) and r.get("quadratic") is True and r.get("doubled") is not True and r.get("edge") == "curve" for r in data.get("removed_nodes") or []):
             result["note"] += (" On a quadratic (TrueType) contour the curve left keeps the control points that stood on both sides of the node; "
                                "nothing was fitted.")
         if flags:                                 # v0.175 (QD 3940, 3941)
@@ -12296,7 +12306,7 @@ def _dp_segments(nodes: list, closed: bool) -> list | None:
 
 
 def _dp_bulges(points: list) -> list:
-    """[(how far, the point)] where a curve reaches beyond both of its ends, per axis."""
+    """[(how far, the point, its t)] where a curve reaches beyond both of its ends, per axis."""
     out = []
     for axis in (0, 1):
         ends = sorted((points[0][axis], points[-1][axis]))
@@ -12305,7 +12315,7 @@ def _dp_bulges(points: list) -> list:
             continue                               # a curve stays within its control points
         for t in _mp_axis_roots(("Q" if len(points) == 3 else "C", *points), axis):
             p = _dp_at(points, t)
-            out.append((max(ends[0] - p[axis], p[axis] - ends[1]), p))
+            out.append((max(ends[0] - p[axis], p[axis] - ends[1]), p, t))
     return out
 
 
@@ -12322,14 +12332,18 @@ def _dp_angle(u: tuple, v: tuple) -> float:
 
 def _dp_contour(segments: list, closed: bool, em: float) -> dict:
     """What one contour shows node by node: {"found": {kind: [(node, x, y, size)]}, "extremes", "joins", "kinks": numbers}; a tiny segment
-    ends with its other node. em: font units per 1/1000 em."""
+    ends with its other node, an extreme with its place along the segment as insert_nodes counts it (or None). em: font units per 1/1000 em."""
     found: dict = {k: [] for k in ("doubled_nodes", "doubles_back", "extremes_without_node", "tiny_segments", "nearly_straight")}
     extremes = joins = kinks = 0
-    short, last_node = [], None
+    short, last_node, piece = [], None, 0
+    lone = closed and sum(s[1] is not None for s in segments) == 1      # insert_nodes needs two nodes on the curve
     for i, (pts, start, end) in enumerate(segments):
         a, b, curve = pts[0], pts[-1], len(pts) > 2
         if start is not None:
-            last_node = start
+            last_node, piece = start, 0            # piece: the place of a quadratic piece between two nodes
+            pieces = 1 + next((k for k in range(len(segments) - i) if segments[i + k][2] is not None), 0)
+        else:
+            piece += 1
         length = sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
         if start is not None and end is not None:
             if length <= _DP_SAME:
@@ -12337,10 +12351,11 @@ def _dp_contour(segments: list, closed: bool, em: float) -> dict:
             elif length <= _DP_SHORT * em:
                 short.append((start, end, a, length))
         if curve:
-            for far, p in _dp_bulges(pts):
+            for far, p, t in _dp_bulges(pts):
                 if far > _DP_BULGE * em:
                     extremes += 1
-                    found["extremes_without_node"].append((last_node, *p, far))
+                    share = None if last_node is None or lone else round((piece + t) / pieces, 4)
+                    found["extremes_without_node"].append((last_node, *p, far, share if share is not None and 0.01 <= share <= 0.99 else None))
         else:
             off, along = sorted((abs(a[0] - b[0]), abs(a[1] - b[1])))
             if _DP_SAME < off <= _DP_SHORT * em and along > _DP_LONG * em:
@@ -12629,8 +12644,9 @@ def _dp_place(kind: str, p: tuple) -> str:
         return f"{text}, as contour {size}"
     if size is None or isinstance(size, bool):
         return text
-    return text + {"extremes_without_node": ", {} beyond", "tiny_segments": ", {} long", "doubles_back": ", {} back",
-                   "nearly_straight": ", {} off"}[kind].format(_tidy_number(round(size, 1)) or _tidy_number(round(size, 3)))
+    text += {"extremes_without_node": ", {} beyond", "tiny_segments": ", {} long", "doubles_back": ", {} back",
+             "nearly_straight": ", {} off"}[kind].format(_tidy_number(round(size, 1)) or _tidy_number(round(size, 3)))
+    return text + (f", fraction {p[5]}" if kind == "extremes_without_node" and p[5] is not None else "")      # v0.188
 
 
 def read_drawing_problems(glyphs: Any = None, start: Any = None) -> dict:
@@ -13037,7 +13053,10 @@ def find_drawing_problems(glyphs: list[str] | None = None, start: int | None = N
       stray_points        a closed contour of one or two nodes, or a single node. None found does not mean that the font file has none:
                           FontLab dropped contours of one point when it opened finished TrueType fonts (seen in three)
     probably_leftovers, LIKELY only (say "probably"):
-      extremes_without_node  the curve turns there, N beyond the points on either side of it (in TrueType curves also points left out)
+      extremes_without_node  the curve turns there, N beyond the points on either side of it (in TrueType curves also points left out).
+                             fraction F: what insert_nodes needs to put a node there, with this contour and node; its "at" is that node's own
+                             position, not the x,y given here (no fraction: insert_nodes cannot put one there). One node per segment and call,
+                             then run this again: the numbers move
       tiny_segments          about 1/1000 of the em long or shorter (N long)
       nearly_straight        a long line that misses horizontal or vertical by that little (N off)
     Each kind gives glyph: places, "contour:node at x,y" and a size in font units. Both numbers count from 0 as in get_glyph_outline; for a
@@ -13051,7 +13070,10 @@ def find_drawing_problems(glyphs: list[str] | None = None, start: int | None = N
     every master are left out, and so is shows_nothing, since contours overlap there on purpose.
     not_checked: glyphs not or not fully checked, with the reason: never call these fine. At most 100 findings come at once: when next_start
     is not null, call again with start=next_start, only if the task needs them. Change nothing unasked: tell the person what was found. If
-    incomplete_note is there, follow it. Needs listener 0.319.
+    incomplete_note is there, follow it. Once the person agrees, remove_nodes takes one of two doubled nodes away without changing the
+    shape (listener 0.340; an older one can flatten the curve beside it). A tiny segment beside a curve: remove_nodes takes a
+    smooth end directly; when both ends are corners, first move one onto the other (move_nodes, its control point by the same amount),
+    then remove it. Needs listener 0.319.
 
     MASTER_SHORT
     """
@@ -14523,7 +14545,7 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     runs from there to the next on-curve node; from the last on-curve node of a closed contour it runs back to the first):
       {"contour": the contour's index, "node_count": its node_count (control points included), "node": the start node's place in
        node_list, counted from 0 with control points counting, "at": {"x", "y"} of that node, "fraction": 0.01 to 0.99, how far along}
-    fraction is 0.5 when left out. On a line it is the share of the length (0.5 = the exact middle). On a curve it is the curve's own
+    fraction is 0.5 when left out (find_drawing_problems gives a missing extreme's). On a line it is the share of the length (0.5 = the exact middle). On a curve it is the curve's own
     parameter, so 0.5 is near the middle, not always exactly there. Example, a node in the middle of the first segment:
     nodes=[{"contour": 0, "node_count": 6, "node": 0, "at": {"x": 0, "y": 0}, "fraction": 0.5}]
     One node per segment and call: for a second one in the same segment, read the glyph again and call again.
@@ -14545,9 +14567,8 @@ def insert_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     on the curve already: also_became_nodes.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are (unless all_masters is true). When the
-    masters of the glyph no longer match, FontLab may no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
-    changed that (listener 0.294).
+    other masters stay as they are (unless all_masters is true). FontLab interpolates only between masters that match:
+    masters_match compares them, masters_note says when this edit changed that (listener 0.294).
 
     Success (inserted: true, verified: true) means every old node was read back unchanged and every new one where it belongs. left, right
     and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). undo_note says
@@ -14575,9 +14596,10 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     If anything does not match, the whole call is refused and NOTHING changes: read the glyph again.
 
     What is left in the node's place:
+      - of two nodes in one place (was_doubled): only it goes, the shape stays (listener 0.340);
       - between two lines: a line;
       - beside a curve: ONE curve, its handles computed to follow the old outline as closely as one curve can (FontLab's Backspace
-        chooses slightly different handles);
+        differs a little);
       - at a corner (not smooth) between a line and a curve: a line; the curve goes too, as with Backspace.
     The shape CHANGES unless the node was redundant. removed_nodes gives for each node left_in_its_place and largest_gap, the largest
     distance in units between the old outline and the new one: tell the person when it is large enough to see. FontLab asks no question,
@@ -14596,9 +14618,8 @@ def remove_nodes(name: str, nodes: list[dict[str, Any]], master: str | None = No
     smooth_changed: nodes beside a removed one whose smooth mark changed.
 
     SEVERAL MASTERS (listener 0.270): the call works on one master, FontLab's current one or the one named in master, and the
-    other masters stay as they are (unless all_masters is true). When the
-    masters of the glyph no longer match, FontLab may no longer interpolate between them: masters_match in the reply compares them, and masters_note says when this edit
-    changed that (listener 0.294).
+    other masters stay as they are (unless all_masters is true). FontLab interpolates only between masters that match:
+    masters_match compares them, masters_note says when this edit changed that (listener 0.294).
 
     Success (removed: true, verified: true) means the outline was read back exactly as planned and every other node is unchanged. left,
     right and ink_width are COMPUTED from the re-read nodes; FontLab's own numbers can lag (then tell the person person_note once). Tell

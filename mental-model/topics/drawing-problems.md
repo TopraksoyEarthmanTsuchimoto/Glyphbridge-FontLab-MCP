@@ -21,6 +21,10 @@ The read-only tool (listener 0.319 / server 0.170, DP 3844–3869, [LIVE-TESTS.m
 - **The tool's description says so since server 0.171.** Before, it said that a stray point in a finished TrueType font "can be a mark for hinting": meant for contours of one point, which FontLab dropped in the three fonts seen.
 - **An extreme at a point TrueType leaves out** (39 % of the TrueType fonts) is not counted.
 
+## From a finding to its repair
+
+Since listener 0.340 / server 0.188 (DN 4324–4350, [geometry.md](geometry.md)): a doubled node goes with `remove_nodes` without changing the shape; a missing extreme comes with the `fraction` that `insert_nodes` takes (none where it cannot put a node: a contour with one node on the curve, or nearer than a hundredth of the segment to its end).
+
 ## What was checked
 
 - **Offline, with the final build:** 32,807 contours of 435 fonts and 71,033 random drawings of overlapping strokes against independent code: no contour wrongly said to show nothing, no wrong direction. A few hidden contours that share an edge go untold. Steps back: the same places as a second implementation in 97,399 glyphs.

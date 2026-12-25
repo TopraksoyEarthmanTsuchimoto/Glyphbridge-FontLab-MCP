@@ -36,6 +36,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [WORK-MODES.md](WORK-MODES.md) | supervised and autonomous mode: what an agent does without asking, what stops it (budget 750) |
 | [LIVE-TESTS.md](LIVE-TESTS.md) | every numbered live test in full, the K- and T-series and the later series |
 | [ROADMAP.md](ROADMAP.md) | work items P0–P8 and LAST; known limits |
+| [EDITING-IMPROVEMENTS.md](EDITING-IMPROVEMENTS.md) | the ranked list of 7 improvements for editing existing fonts (2026-12-25), each with its status |
 | [CHANGELOG.md](CHANGELOG.md) | one entry per release of the two scripts |
 | [LESSONS.md](LESSONS.md) | incidents and method lessons |
 | [topics/server-and-endpoints.md](topics/server-and-endpoints.md) | every server tool and listener route, switches, save policy mechanics; finished research probes: [archive/server-and-endpoints-research.md](archive/server-and-endpoints-research.md) |

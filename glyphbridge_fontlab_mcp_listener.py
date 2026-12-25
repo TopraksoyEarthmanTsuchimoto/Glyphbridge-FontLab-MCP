@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.339)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.340)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -194,6 +194,7 @@ v0.335: the refusals of a kerning of 0 say that FontLab drops one set by a scrip
 v0.336: POST /glyph/preview: the outline an edit would give, worked out by the edit's own code and returned before its first change.
 v0.337: build_accented_letters: POST /glyphs/build makes a list of new glyphs from components, or from a scaled copy of another outline.
 v0.338: research probe only: /debug/tryunicode, one call that could remove a Unicode value on a test glyph.
+v0.340: remove_nodes takes one of two nodes in one place away and leaves the curves beside it alone (it could flatten one).
 v0.339: a Unicode value set to 0 is really removed (it left U+0000), and a glyph's further values are read, kept and told.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
@@ -685,7 +686,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.339"
+VERSION = "0.340"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -6212,6 +6213,7 @@ _SMOOTH_TOLERANCE = 1.01           # units off the straight line, and off its ol
 _NODES_FLAG = {"set_smooth": "applied"}     # the reply's success flag where it is not the word of _EDIT_DONE ("changed" is taken)
 _NODES_EXTRA = {"insert_nodes": "fraction", "convert_segments": "to", "set_smooth": "smooth"}     # the entry key a tool adds
 _REMOVE_KEEP_ON = {True: 3, False: 2}     # on-curve nodes a closed / an open contour must keep
+_REMOVE_SAME = 0.01                # font units: nodes nearer than this stand in one place (as in the server's find_drawing_problems)
 
 
 def _nodes_path(segments, steps):
@@ -6431,7 +6433,8 @@ def _insert_plan(rows, closed, entry):
 
 def _remove_plan(rows, closed, i, others):
     """(plan, None) or (None, sentence): one remove_nodes entry. plan: "edge" ("line" or "curve"), "drop" (indexes that go), "handles"
-    ({index: (x, y)}), "call" (("at", i) or ("between", from, to)), "largest_gap"."""
+    ({index: (x, y)}), "call" (("at", i) or ("between", from, to)), "largest_gap"; "doubled" when the node stands on its neighbour."""
+    import math as _math
     p, q = _tryedit_on_neighbours(rows, closed, i)
     if p is None or q is None:
         return None, "it is an end of an open contour"
@@ -6444,6 +6447,10 @@ def _remove_plan(rows, closed, i, others):
     if not quad and (len(left) not in (0, 2) or len(right) not in (0, 2)):
         return None, "the segments beside it are neither lines nor cubic curves"
     xy = lambda k: (float(rows[k]["x"]), float(rows[k]["y"]))
+    here = lambda run: all(_math.dist(xy(k), xy(i)) <= _REMOVE_SAME for k in run)     # v0.340: no length on that side
+    on_p, on_q = here([p] + left), here(right + [q])
+    if (on_p or on_q) and (left or right):
+        return _remove_doubled(rows, i, p, q, left, right, on_p, on_q, quad, xy)
     if quad:                                      # v0.323
         if i == 0:
             return None, "it is the contour's start point and has a curve beside it; give the contour another start with set_start_point first"
@@ -6456,7 +6463,7 @@ def _remove_plan(rows, closed, i, others):
                 "largest_gap": _nodes_gaps(old, _quad_pieces([xy(k) for k in [p] + left + right + [q]]))}, None
     before, after = [xy(k) for k in [p] + left + [i]], [xy(k) for k in [i] + right + [q]]
     if not left and not right:
-        return {"edge": "line", "drop": [i], "handles": {}, "call": ("at", i), "beside": (p, q),
+        return {"edge": "line", "drop": [i], "handles": {}, "call": ("at", i), "beside": (p, q), **({"doubled": True} if on_p or on_q else {}),
                 "largest_gap": _nodes_gap([before, after], [xy(p), xy(q)])}, None
     if i == 0:
         return None, "it is the contour's start point and has a curve beside it; give the contour another start with set_start_point first"
@@ -6475,6 +6482,31 @@ def _remove_plan(rows, closed, i, others):
         stay, call, drop = (left[0], left[1]), ("between", left[1], q), [i]
     return {"edge": "curve", "drop": drop, "handles": dict(zip(stay, fit)), "call": call,
             "largest_gap": _nodes_gap([before, after], [xy(p), fit[0], fit[1], xy(q)])}, None
+
+
+def _remove_doubled(rows, i, p, q, left, right, on_p, on_q, quad, xy):
+    """v0.340: the plan for a node that stands on its neighbour with a curve beside it: only the node goes, and the points without length
+    between the two; the curve's own points stay where they are, as with FontLab's Backspace (4327, 4328). Before, the line without
+    length counted as a side, and the curve became a line (4324, 4325)."""
+    on_q = on_q and (not on_p or len(right) <= len(left))     # it stands on both: the side with fewer points between goes
+    twin, stay, between = (q, left, right) if on_q else (p, right, left)
+    if i == 0:
+        return None, f"it is the contour's start point and has a curve beside it; node {twin} stands in the same place: remove that one instead"
+    if quad and between:                          # its points would bend the curve beside it
+        return None, (f"a curve without length lies between it and node {twin}, which stands in the same place: turn that curve into a line first "
+                      f"(convert_segments, node {i if on_q else p}), then remove the node")
+    gone = [i] + right if on_q else left + [i]
+    run = [xy(p)] + [xy(k) for k in left + right if k not in gone] + [xy(q)]
+    before = [[xy(k) for k in [p] + left + [i]], [xy(k) for k in [i] + right + [q]]]
+    pieces = lambda points: _quad_pieces(points) if quad and len(points) > 2 else [points]
+    plan = {"edge": "curve" if stay else "line", "drop": gone, "handles": {}, "doubled": True, "ends": (twin,), "largest_gap": _nodes_gaps(pieces(before[0]) + pieces(before[1]), pieces(run))}
+    if quad:
+        plan = dict(plan, call=("at", i), ends=(), beside=(p, q), quad=True)     # its points stay (3941, 3942)
+    elif not stay:
+        plan["call"] = ("between", p, q)
+    else:
+        plan["call"] = ("between", left[1], q) if on_q else ("between", p, right[0])
+    return plan, None
 
 
 def _convert_plan(rows, closed, entry, quad=False):
@@ -6727,7 +6759,7 @@ def edit_nodes(tool, name, entries):
     if problems:
         return dict(base, problems=problems[:20], reason=" | ".join(problems[:6]) + f": nothing was {done}")
     if _ALL_MASTERS["check"]:                   # v0.297: every check passed, nothing touched
-        return dict(base, check_passed=True, already=already == len(entries))
+        return dict(base, check_passed=True, already=already == len(entries), **({"leaves": [[p["edge"], len(p["drop"]), bool(p.get("doubled"))] for p in plans]} if tool == "remove_nodes" else {}))
     plans.sort(key=lambda p: (p["contour"], -p["node"]))     # the highest node of a contour first
     want = [dict(c, nodes=[dict(n, old=i) for i, n in enumerate(c["nodes"])]) for c in before["contours"]]
     for plan in plans:
@@ -6846,7 +6878,7 @@ def edit_nodes(tool, name, entries):
     result[flag] = bool(result["nodes_match"])
     if tool == "remove_nodes":
         result["removed_nodes"] = [{"contour": p["contour"], "node": p["node"], "edge": p["edge"], "largest_gap": p["largest_gap"],
-                                    **({"quadratic": True} if p.get("quad") else {}),
+                                    **({"quadratic": True} if p.get("quad") else {}), **({"doubled": True} if p.get("doubled") else {}),
                                     "nodes": [dict(before["contours"][p["contour"]]["nodes"][k], node=k) for k in p["drop"]],
                                     "handles_before": [dict(before["contours"][p["contour"]]["nodes"][k], node=k) for k in p["handles"]]}
                                    for p in reversed(plans)]
@@ -6893,11 +6925,18 @@ def _remove_accept(got, want):
 
 def _line_ends(want):
     """v0.323: [(contour, node)] of the ends of a line that took the place of a quadratic curve and that `want` still calls smooth though
-    they are not in line: removeNodesBetween leaves the flag (3937, 3956). `want` takes the corner."""
+    they are not in line: removeNodesBetween leaves the flag (3937, 3956). `want` takes the corner. v0.340: also the node that stays of
+    two in one place; one that still stands on another node has no direction to judge."""
+    import math as _math
     out = []
     for ci, c in enumerate(want):
-        for k, r in enumerate(c["nodes"]):
-            if r.get("line_end") and r.get("smooth") and not _smooth_in_line(c["nodes"], k):
+        nodes, n = c["nodes"], len(c["nodes"])
+        for k, r in enumerate(nodes):
+            if not (r.get("line_end") and r.get("smooth")):
+                continue
+            off = lambda q: _math.dist((q["x"], q["y"]), (r["x"], r["y"])) > _REMOVE_SAME
+            sides = [next((q for q in (nodes[(k + s * j) % n] for j in range(1, n)) if q.get("kind") == "On" or off(q)), r) for s in (-1, 1)]     # over a control point on the node
+            if all(off(q) for q in sides) and not _smooth_in_line([sides[0], r, sides[1]], 1):
                 r["smooth"], r["cleared"] = False, True
                 out.append((ci, k))
     return out
@@ -8102,7 +8141,7 @@ def _all_prepare(path, payload, name, asked):
     if differ:
         return None, (200, dict(base, masters_differ=differ, reason=("the masters of this glyph do not all match, so the same numbers may "
                                                                      "not name the same places: nothing was changed")))
-    bodies, outlines, idle, total = {}, {}, [], None
+    bodies, outlines, idle, total, leaves = {}, {}, [], None, None
     for m in [source] + [m for m in masters if m != source]:
         _REQUEST_TARGET["master"] = m
         snap = _move_snapshot(name)
@@ -8123,6 +8162,16 @@ def _all_prepare(path, payload, name, asked):
             out = dict(base, master_refused=m, reason=f"master {m!r}: {why}")
             out.update({k: reply[k] for k in ("problems", "edit_case", "contours_found") if k in reply})
             return None, (200, out)
+        if m == source:
+            leaves = reply.get("leaves")
+        elif reply.get("leaves") != leaves:       # v0.340: the masters would not match any more
+            i = next(k for k, (a, b) in enumerate(zip(leaves, reply["leaves"])) if a != b)
+            here, there = leaves[i], reply["leaves"][i]
+            why = ((f"on master {(source if here[2] else m)!r} the node stands on its neighbour, on {(m if here[2] else source)!r} it does not, so taking it away there would change "
+                    "the shape (one master at a time: master)") if here[2] != there[2] else
+                   (f"without that node the masters would not match any more: a {here[0]} would stay on master {source!r}, a {there[0]} on {m!r} "
+                    "(it is a corner, or a curve beside it has no length, on one of them only)"))
+            return None, (200, dict(base, master_refused=m, reason=f"entry {i}: {why}: nothing was changed"))
         outlines[m] = snap["contours"]
         total = reply.get("total", total)
         if reply.get("already") is True:

@@ -5154,6 +5154,9 @@ def c70(label, tool, nodes, reply=None, version="0.258", name="a", keys=("insert
     return r
 r = c70("70a insert                    ", "insert_nodes", [_N70], dict(_OKI)); print("70b sent, note               ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:], "|", r["note"], "| after", len(r["after"][0]["node_list"]))
 c70("70c insert, a given fraction  ", "insert_nodes", [dict(_N70, fraction=0.25)], dict(_OKI), keys=("inserted",)); print("70d sent                     ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:])
+_tw70 = dict(_OKR["removed_nodes"][0], largest_gap=0.0, handles_before=[], doubled=True)      # v0.188, listener 0.340
+for _t, _rows in (("one of a pair", [_tw70]), ("a pair and another", [_tw70, dict(_OKR["removed_nodes"][0], node=4)]), ("quadratic, a pair", [dict(_tw70, quadratic=True)]), ("quadratic, both kinds", [dict(_tw70, quadratic=True), dict(_OKR["removed_nodes"][0], quadratic=True)])):
+    r = c70(f"70e0 {_t:25s}", "remove_nodes", [_N70], dict(_OKR, removed_nodes=_rows), keys=("removed", "verified", "removed_nodes")); print("      note:", r["note"])
 r = c70("70e remove, FontLab lags      ", "remove_nodes", [_N70], dict(_OKR)); print("70f sent, note, instruction  ->", [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:], "|", r["note"], "|", r["agent_instruction"][:120])
 for t in ("insert_nodes", "remove_nodes"):
     c70(f"70g {t}, listener too old ", t, [_N70], dict(_OKI), version="0.257"); c70(f"70h {t}, no glyph name    ", t, [_N70], name=" ")
@@ -5884,6 +5887,24 @@ one90("90f15 around a contour without area", _B90, [(0, 0), (0, 600), (0, 300)],
 for _t, _c, *_cl in (("three handles and no node", [(0, 0, 1), (0, 400, 1), (400, 400, 1)]), ("a short piece up to a left-out point", [(0, 0), (0, 500), (100, 500), (100.3, 500, 2), (100.9, 500, 2), (400, 100, 2), (100, 0)]), ("far beyond after a left-out point", [(0, 0), (0, 400), (100, 400), (150, 400, 2), (400, 200, 2), (100, 0)]), ("handles drawn in", [(0, 0), (0, 300), (0, 300, 1), (100, 500, 1), (200, 500), (300, 500, 1), (400, 300, 1), (400, 300), (400, 0)]),
                      ("2 degrees off, by less than 2 units", [(0, 0), (0, 300), (0, 400, 1), (150, 500, 1), (200, 500), (250, 501.8, 1), (400, 400, 1), (400, 300), (400, 0)]), ("extremes with nodes", [(200, 0), (90, 0, 1), (0, 90, 1), (0, 200), (0, 310, 1), (90, 400, 1), (200, 400), (310, 400, 1), (400, 310, 1), (400, 200), (400, 90, 1), (310, 0, 1)]), ("a loop back on its own node", [(0, 0), (0, 300, 1), (0, 300, 1), (0, 0), (300, 0), (300, -100)]), ("a short last piece from a left-out point", [(0, 0), (0, 500), (100, 500), (300, 500, 2), (100.4, 0.4, 2), (100.2, 0.2, 2), (100, 0)]), ("under 1 degree on long handles", [(0, 0), (0, 300), (0, 400, 1), (-200, 500, 1), (200, 500), (500, 505, 1), (600, 400, 1), (600, 300), (600, 0)]), ("a loop and back along its handle", [(0, 0), (0, 300, 1), (0, 300, 1), (0, 0), (0, 400), (300, 0)]), ("a short step, then back", [(0, 0), (0, 500), (300, 500), (300, 501), (300, 0)])):
     _n90 = list(zip(*[iter(_fl90(_c))] * 3)); _g90 = s63._dp_segments(_n90, True); print("90v", _t, "->", _g90 and {k: ({a: b for a, b in v.items() if b} if k == "found" else v) for k, v in s63._dp_contour(_g90, True, 1.0).items()})
+# v0.188: the fraction insert_nodes needs, checked with a formula of its own: the points of a run, its implied points put in
+def _at90(nodes, start, share):
+    run = [nodes[start]]
+    for k in range(1, len(nodes) + 1):
+        run.append(nodes[(start + k) % len(nodes)])
+        if run[-1][2] == 0: break
+    if run[1][2] == 1: u = 1 - share; return tuple(sum(c * p[a] for c, p in zip((u ** 3, 3 * u * u * share, 3 * u * share * share, share ** 3), run)) for a in (0, 1))
+    off = run[1:-1]; k = min(int(share * len(off)), len(off) - 1); t = share * len(off) - k
+    a = run[0] if k == 0 else tuple((off[k - 1][i] + off[k][i]) / 2 for i in (0, 1)); b = run[-1] if k == len(off) - 1 else tuple((off[k][i] + off[k + 1][i]) / 2 for i in (0, 1))
+    return tuple((1 - t) ** 2 * a[i] + 2 * t * (1 - t) * off[k][i] + t * t * b[i] for i in (0, 1))
+for _t, _c in (("cubic", _E90), ("cubic, two in one curve", [(0, 0), (-50, 200, 1), (300, 600, 1), (150, 300), (150, 0)]), ("the closing curve", [(100, 500), (0, 500), (0, 0), (100, 0), (300, 100, 1), (400, 450, 1)]), ("starts off the curve", [(400, 250, 2), (100, 0), (0, 0), (0, 500), (100, 500)]),
+               ("three pieces, the extreme in the last", [(0, 0), (0, 300), (50, 420, 2), (200, 470, 2), (320, 650, 2), (330, 300), (330, 0)]), ("five pieces, two extremes", [(0, 0), (0, 300), (20, 400, 2), (100, 520, 2), (260, 560, 2), (420, 420, 2), (380, 250, 2), (300, 200), (300, 0)]),
+               ("no node on the curve", [(0, 0, 2), (0, 400, 2), (400, 400, 2), (400, 0, 2)]), ("beside a node", [(0, 0), (0, 300), (-400, 302, 1), (-300, 700, 1), (300, 700), (300, 0)]),
+               ("a single node on the curve", [(0, 0), (-200, 300, 1), (200, 300, 1)]), ("the same, quadratic", [(0, 0), (-100, 200, 2), (100, 400, 2), (200, 100, 2)]),
+               ("nearer to a node than insert_nodes takes", [(0, 0), (-250, 10, 1), (15125, 20, 1), (15000, 500), (0, 500)])):
+    _c = [p if len(p) == 3 else (*p, 0) for p in _c]; _seg90 = s63._dp_segments(_c, True); _ex90 = s63._dp_contour(_seg90, True, 1.0)["found"]["extremes_without_node"]
+    print("106a", _t, "->", [(p[0], round(p[1], 2), round(p[2], 2), p[4], None if p[4] is None else "off by under 0.1" if __import__("math").dist(_at90(_c, p[0], p[4]), p[1:3]) < 0.1 else _at90(_c, p[0], p[4])) for p in _ex90])
+print("106b places:", [s63._dp_place("extremes_without_node", (0, n, 10.0, 20.0, 5.0, f)) for n, f in ((3, 0.25), (None, None), (3, None))], "| told:", "fraction F" in srv.find_drawing_problems.__doc__, "find_drawing_problems" in srv.insert_nodes.__doc__, "listener 0.340" in srv.remove_nodes.__doc__)
 one90("90h8 2 beyond in 2048 units per em", [(0, 0), (0, 500), (100, 500), (105, 400, 1), (105, 100, 1), (100, 0)], upm=2048); t90("90n8 named: the others' mistakes are not told", [_r90("a", _m90), _r90("b", _m90)], ["b"], keep=("mistakes", "totals"))
 _keep90b = (s63._DP_MORE_SECONDS, s63._CM_QUERY_CHARS); s63._DP_MORE_SECONDS = 1e-9; t90("90o9b time for one alone", [_r90(n, _m90, others={"Light": _o90(_m90)}) for n in "gh"], keep=("mistakes", "not_checked"), count=2, size=1, asked=True); s63._DP_MORE_SECONDS = 0; t90("90o9 no time left to compare", [_r90("g", _m90), _r90("h", _m90)], keep=("mistakes", "not_compared_with_other_masters"), count=2, size=1, asked=True); s63._DP_MORE_SECONDS = _keep90b[0]
 s63._CM_QUERY_CHARS = 5; t90("90o10 names too long to send", [_r90("g", _m90)], keep=("mistakes", "not_compared_with_other_masters"), count=2, asked=True); s63._CM_QUERY_CHARS = _keep90b[1]

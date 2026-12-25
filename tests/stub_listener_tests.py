@@ -16057,7 +16057,7 @@ EN_G = {"edpD": (NN_D, True), "edpF": (NN_F, True), "edpP": (NN_P, True), "edpC"
         "edpW": ([(0, 0), (300, 0), (300, 100, False), (300, 200, False), (200, 300), (0, 300)], True),     # last on-node between two lines, closing line
         "edpV": ([(0, 0), (300, 0), (300, 300), (300, 400, False), (0, 400, False), (0, 300, True, True)], True),     # last on-node: curve, smooth, closing line
         "edpU": ([(0, 0), (300, 0), (300, 300), (200, 400, False), (100, 400, False), (0, 300)], True),     # the same, a corner
-        "edpX": ([(0, 0), (0, 0, False), (0, 0, False), (0, 0), (0, 0, False), (0, 0, False), (0, 0), (5, 5)], True),     # no curve can be fitted
+        "edpX": ([(0, 10), (5, 5, False), (10, 10, False), (0, 20), (5, 5, False), (10, 10, False), (5, 5), (0, 0)], True),     # no curve can be fitted
         "edpY": ([(0, 0), (400, 0), (400, 400), (200, 400), (90, 400, False), (0, 310, False), (0, 200, True, True)], True),     # last on-node: curve, smooth, closing line
         "edpK": ([(0, 0), (400, 0), (400, 200, False), (400, 300), (0, 300)], True),     # one quadratic point (the block's isCurve)
         "edp1": ([(0, 0), (1, 0), (1, 300), (0, 300)], True)}
@@ -16108,6 +16108,28 @@ en("3461 remove, two of an open contour ", ENR, [1, 4], name="edpO"); en("3462 r
 en("3464 remove takes two              ", ENR, [2], name="edpP", mode={"remove_two": 1}); en("3465 remove raises                 ", ENR, [3], name="edpP", mode={"remove_raises": 1})
 en("3466 remove, nothing between goes  ", ENR, [3], name="edpC", mode={"between_noop": 1}); en("3467 remove, a handle stays put    ", ENR, [2], name="edpS", mode={"move_ignored": 1})
 en("3468 remove, then unreadable       ", ENR, [1], name="edpD", mode={"break_after": 1})
+# v0.340: a node that stands on its neighbour (live 4324-4328): only it goes, the curves stay
+_dn = [(0, 0), (400, 0), (400, 170, False), (310, 300, False), (220, 300), (220, 300), (90, 300, False), (0, 170, False)]     # two curves, the second one closing
+_sm2 = lambda rows, *ks: [r + (True, True) if i in ks else r for i, r in enumerate(rows)]
+EN_G.update({"dnA": (_dn, True), "dnS": (_sm2(_dn, 4, 5), True), "dnK": ([r if i != 6 else (90, 200, False) for i, r in enumerate(_sm2(_dn, 4, 5))], True),     # dnK: marked smooth, a corner in fact
+             "dnL": ([(0, 0), (400, 0), (400, 200), (400, 200), (400, 300, False), (200, 300, False), (0, 300)], True), "dnM": ([(0, 0), (400, 0), (400, 100, False), (300, 200, False), (200, 200), (200, 200), (0, 200)], True),
+             "dnW": ([(0, 0), (400, 0), (400, 300), (0, 300), (0, 200, False), (0, 100, False), (0, 0)], True), "dnV": ([(0, 0), (100, 0, False), (300, 100, False), (300, 300), (0, 300), (0, 0)], True),     # the pair is the last node and the start
+             "dnZ": ([(0, 0), (400, 0), (400, 170, False), (310, 300, False), (220, 300), (220, 300, False), (220, 300, False), (220, 300), (90, 300, False), (0, 170, False)], True),     # a curve without length between them
+            "dnY": ([(0, 0), (400, 0), (400, 300), (400, 300, False), (400, 300, False), (400, 300), (0, 300)], True), "dn3": (_dn[:5] + [(220, 300)] + _dn[5:], True), "dn3s": (_sm2(_dn[:5] + [(220, 300)] + _dn[5:], 4, 5, 6), True),
+             "dn1": ([r if i != 5 else (219, 300) for i, r in enumerate(_dn)], True), "dn01": ([r if i != 5 else (219.99, 300) for i, r in enumerate(_dn)], True), "dn02": ([r if i != 5 else (219.98, 300) for i, r in enumerate(_dn)], True),
+             "dnH": ([(0, 0), (400, 0), (400, 170, False), (310, 300, False), (220, 300), (260, 340, False), (180, 340, False), (220, 300), (90, 300, False), (0, 170, False)], True),     # a loop from one node back to its twin
+             "dnO": (_dn[:6] + [(0, 300)], False), "dn3k": (_sm2([r if i != 7 else (90, 200, False) for i, r in enumerate(_dn[:5] + [(220, 300)] + _dn[5:])], 4, 5, 6), True), "dnE": ([(0, 0), (0, 0), (100, 200, False), (300, 200, False), (400, 0)], False)})
+for _g, _ks in (("dnA", (4, 5)), ("dnS", (4, 5)), ("dnK", (4, 5)), ("dnL", (2, 3)), ("dnM", (4, 5)), ("dnW", (6, 0)), ("dnV", (5, 0)), ("dnZ", (4, 7)), ("dnY", (2, 5)), ("dn3", (4, 5, 6)), ("dn3s", (4, 5, 6)), ("dn1", (4,)), ("dn01", (4,)), ("dn02", (4,)), ("dnH", (4,)), ("dnO", (4, 5)), ("dnE", (0, 1)), ("dn3k", (4, 6))):
+    for _k in _ks: en(f"5040 a doubled node, {_g:4s} node {_k}   ", ENR, [_k], name=_g)
+EN_G["dnP"] = (_sm2([(0, 0), (400, 0), (400, 300), (400, 300, False), (400, 300, False), (400, 300), (300, 400, False), (200, 400, False), (0, 300)], 5), True); en("5040 the one that stays: a corner   ", ENR, [2], name="dnP")
+EN_G["dnR"] = ([(0, 0), (400, 0), (400, 170, False), (310, 300, False), (220, 300, True, True), (220, 300, True, True), (220, 300, False), (90, 100, False), (0, 170)], True); en("5040 a handle on the one that stays ", ENR, [4], name="dnR")
+EN_G["dnT"] = ([r if i != 7 else (90, 300, False) for i, r in enumerate(EN_G["dnR"][0])], True); en("5040 the same, in line behind it   ", ENR, [4], name="dnT")
+EN_G["dnU"] = ([(0, 0), (400, 0), (400, 0), (400, 0, False), (400, 0, False), (400, 0), (0, 320)], True); en("5040 on both sides, a line and a curve without length", ENR, [2], name="dnU")
+for _g in ("dn3k", "dn3s"): en(f"5041d both outer ones of three, {_g}", ENR, [4, 6], name=_g)
+en("5041 both of the pair in one call  ", ENR, [4, 5], name="dnA"); en("5041b a handle moves by itself     ", ENR, [4], name="dnA", mode={"between_noop": 1}); en("5041c a pair and a corner elsewhere", ENR, [3, 1], name="dnL")
+for _g, _k in (("dnA", 4), ("dnK", 4), ("dnL", 3), ("dnZ", 4)):
+    nn_setup(); _r = EN_G[_g][0]; TS[_g] = TsGlyph(_g, [TsLayer(1, 4)]); P72["layers"][_g] = TELayer("test_font", [TEShape([nn_contour(_r, True)])])
+    bad, p, d = pv(ENR, {"name": _g, "nodes": [{"contour": 0, "node_count": len(_r), "node": _k, "at": {"x": _r[_k][0], "y": _r[_k][1]}}]}, "removed", _g); print("5042 the preview is the edit       :", _g, "shown" if p.get("plan_only") else "refused", bad, "| smooth", pv_smooth(p.get("planned")), "/", pv_smooth(d.get("after")))
 en("3469 remove, down to two open nodes", ENR, [{"contour": 0, "node_count": 6, "node": 1, "at": {"x": 400, "y": 0}}], name="edpO")
 _en_src = src[src.index("_NODES_MAX_ENTRIES = 100"):src.index("def _reorder_want(")]; _en_code = "\n".join(l.split("#")[0] for l in _en_src.split("\n"))
 print("3470 native calls              :", sorted(set(_re83.findall(r"\bcontour\.\w+\(", _en_code.replace("label + \"contour.", "")))), "| forbidden:",
@@ -16309,6 +16331,14 @@ def ama(tag, path, picks, shapes=None, mode=None, **kw):
     d = am(tag, path, body, "edpD", shapes or AM3(), **kw); print("       calls", TE["calls"], "| marks", len(TE["marks"]), "| forbidden", TE["forbidden"]); return d
 _IN = [am_p(0, fraction=0.5)]
 ama("3749 insert_nodes                 ", ENI, _IN); ama("3749b remove_nodes                ", ENR, [am_p(4, y=320)]); ama("3749c convert_segments            ", CSC, [am_p(1, to="line")]); ama("3749d the closing line, to a curve", CSC, [dict(am_p(5), at={"x": 0, "y": 320}, to="curve")])
+_dd = lambda gap=0, w=400: [TEShape([nn_contour([(0, 0), (w, 0), (w + 40, 80, False), (w + 40, 240, False), (w, 320), (w - gap, 320), (0, 320)])])]     # v0.340: a pair at nodes 4 and 5
+_dp = [{"contour": 0, "node_count": 7, "node": 4, "at": {"x": 400, "y": 320}}]
+ama("5043 a pair on every master       ", ENR, _dp, shapes={"Regular": _dd(), "Bold": _dd(0, 600)}); ama("5043b apart on Bold                ", ENR, _dp, shapes={"Regular": _dd(), "Bold": _dd(20, 600)}); ama("5043c apart on the one read        ", ENR, _dp, shapes={"Regular": _dd(20), "Bold": _dd(0, 600)}, show=False)
+ama("5043d two nodes, the second differs", ENR, [dict(_dp[0], node=0, at={"x": 0, "y": 0}), _dp[0]], shapes={"Regular": _dd(), "Bold": _dd(20, 600)}, show=False); _dc = lambda c: [TEShape([nn_contour([(0, 0), (400, 0), (400, 0), (440, 80, False), (440, 240, False), (400, 320), (0, 320)] if c else [(0, 0), (600, 0), (600, 0), (600, 0, False), (600, 0, False), (600, 0), (0, 320)])])]
+ama("5043f its curve without length on Bold", ENR, [{"contour": 0, "node_count": 7, "node": 2, "at": {"x": 400, "y": 0}}], shapes={"Regular": _dc(1), "Bold": _dc(0)})
+_ds = lambda y: [TEShape([nn_contour([(0, 0), (0, 300), (-60 if y != 300 else 0, y), (0, 500), (300, 500), (300, 0)])])]
+ama("5043g between lines, a corner on Regular", ENR, [{"contour": 0, "node_count": 6, "node": 2, "at": {"x": -60, "y": 400}}], shapes={"Regular": _ds(400), "Bold": _ds(300)}); ama("5043h a smooth corner on one of them", ENR, [am_p(1)], shapes={"Regular": am_d(), "Bold": am_d(600, True)}, show=False)
+ama("5043e apart on both: as before     ", ENR, _dp, shapes={"Regular": _dd(20), "Bold": _dd(30, 600)})
 ama("3749e set_smooth                  ", CSS, [am_p(1, smooth=True)]); ama("3749f reverse_contours            ", "/glyph/contours/reverse", [am_c()]); ama("3749g set_start_point             ", "/glyph/contours/start", [am_c(node=4, at={"x": 400, "y": 320})])
 ama("3750 the numbers of Bold, named    ", CSC, [am_p(1, 600, to="line")], named="Bold"); ama("3750b Bold named, Regular's numbers", CSC, [am_p(1, 400, to="line")], named="Bold", show=False); ama("3750c Bold's numbers, none named    ", CSC, [am_p(1, 600, to="line")], show=False)
 ama("3750d Bold is FontLab's            ", CSC, [am_p(1, 600, to="line")], current="Bold", show=False)
@@ -18133,6 +18163,10 @@ qp("3930 insert, one point off        ", QI, "edpS", [(5, _f(0.5))]); qp("3930b 
 qp("3930e a middle piece of four       ", QI, "edpR", [(1, _f(0.375))]); qp("3930f the closing curve           ", QI, "edpB", [(12, _f(0.75))]); qp("3930g a line, two curves, one call", QI, "edpS", [(0, _f(0.5)), (2, _f(0.25)), (5, _f(0.5))]); qp("3930h too near the implied point   ", QI, "edpS", [(2, _f(0.5005))])
 qp("3930i the implied ones not made   ", QI, "edpS", [(2, _f(0.25))], mode={"no_implied": 1}); qp("3930k a third, typed in decimals  ", QI, "edpN", [(1, _f(0.3333333))]); qp("3930j an open contour             ", QI, "edpO", [(1, _f(0.5))])
 qp("3931 remove, smooth, two curves   ", QR, "edpB", [(9, {})]); qp("3931b its neighbour gets smooth    ", QR, "edpS", [(5, {})]); qp("3931c smooth, a line and a curve   ", QR, "edpE", [(1, {})]); qp("3931d a corner beside a curve     ", QR, "edpS", [(7, {})]); qp("3931e a corner between two lines  ", QR, "edpS", [(1, {})])
+QP_G.update(edpI=([(0, 0), (0, 200), (0, 300, 0), (150, 400, 0), (300, 400), (300, 400), (300, 0)], 1), edpJ=([(0, 0), (0, 200), (0, 400, 0), (200, 400), (200, 400), (400, 400, 0), (400, 200), (400, 0)], 1),
+            edpK=([(0, 0), (0, 200), (0, 400, 0), (200, 400), (200, 400, 0), (200, 400), (400, 0)], 1), edpV=([(0, 0), (0, 200), (0, 400, 0), (200, 400), (200, 400, 0), (200, 400), (400, 400, 0), (400, 200), (400, 0)], 1), edpP=([(0, 0), (0, 0), (0, 200, 0), (200, 300), (300, 0)], 1), edpU=([(0, 0), (0, 200, 0), (200, 300), (300, 0), (0, 0)], 1))
+for _g, _ks in (("edpI", (4, 5)), ("edpJ", (3, 4)), ("edpK", (3, 5)), ("edpV", (3, 5)), ("edpP", (0, 1)), ("edpU", (0, 4))):     # v0.340: a pair in quadratic contours; edpK, edpV: a curve without length between them
+    for _k in _ks: qp(f"5044 a doubled node, {_g} node {_k}", QR, _g, [(_k, {})])
 qp("3931f the start node              ", QR, "edpB", [(0, {})]); qp("3931g flags not in line           ", QR, "edpB", [(9, {})], mode={"flags_wrong": 1}); qp("3931h a far flag                  ", QR, "edpS", [(5, {})], mode={"far_flag": 1}); qp("3931i a far flag is cleared       ", QR, "edpB", [(9, {})], mode={"far_clear": 1})
 qp("3932 to a line, two points        ", QC, "edpS", [(2, _to("line"))]); qp("3932b one point                    ", QC, "edpS", [(5, _to("line"))]); qp("3932c the closing curve            ", QC, "edpB", [(12, _to("line"))]); qp("3932d a line to a curve            ", QC, "edpS", [(0, _to("curve"))]); qp("3932e the closing line             ", QC, "edpS", [(8, _to("curve"))])
 qp("3932f all at once                 ", QC, "edpS", [(0, _to("curve")), (2, _to("line")), (5, _to("line")), (8, _to("curve"))]); qp("3932g lines beside a quadratic one", QC, "edpL", [(0, _to("curve"))], extra=("edpS",)); qp("3932h lines alone: cubic           ", QC, "edpL", [(0, _to("curve"))]); qp("3932i type raises                  ", QC, "edpS", [(0, _to("curve"))], mode={"type_raises": 1})

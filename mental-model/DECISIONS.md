@@ -226,6 +226,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-25: one of two nodes in one place, `remove_nodes` (listener 0.340 / server 0.188; DN 4324–4350)
+
+- **Only the node goes; the lines and curves beside it stay.** The user's choice of the work ("Start item 1"). *Reason:* FontLab's Backspace does the same (4327, 4328). The straight edge at a corner between a line and a curve (2026-12-23) stays for nodes that stand apart.
+- **Agent's choices, autonomous mode, not yet reviewed:** `all_masters` refuses a node doubled on some masters only, since the shape would change on the others (4339); a quadratic pair with a curve without length between is refused until a probe; a segment of 1 unit gets no rule of its own, only advice.
+
 ### 2026-12-25: 0 removes every Unicode value (listener 0.339 / server 0.187; UC 4271–4313)
 
 - **`set_glyph_unicode` with 0 removes all values of a glyph; any other value replaces the first and keeps the rest, which the reply names.** The user asked for the probe and the fix; the rule is the agent's choice, autonomous mode, confirmed by the user on 2026-12-25. *Reason:* FontLab does the same when its own field is emptied (4293). Not chosen: removing the first value only. No tool can put several back, so the description tells the agent to ask the person first when a glyph has several.
