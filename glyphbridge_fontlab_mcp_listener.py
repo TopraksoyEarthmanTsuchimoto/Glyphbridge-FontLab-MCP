@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.331)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.332)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -186,6 +186,8 @@ v0.328: edit_glyphs: POST /glyphs/edit, one change to many glyphs; set_glyph_sid
 v0.329: edit_anchors: POST /glyph/anchors/edit sets (moves or adds), renames and removes anchors of one or many glyphs.
 v0.330: copy_outline: POST /glyph/copy, an independent copy of a glyph's outline, or of chosen contours, in another glyph.
 v0.331: research probe only: /debug/tryrename, one flPackage.renameGlyph on a test glyph.
+v0.332: linked sidebearings and widths (=name): a sidebearing or width that FontLab would put back is refused, and one it did put back is
+reported; composites with a link, or with an automatic layer without a recipe, end up as when the sidebearing is typed in FontLab.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -664,7 +666,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.331"
+VERSION = "0.332"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1859,6 +1861,10 @@ def _guard_mark(font, name, how, result, no_mark=None):
         except Exception:
             pass
     _record_changed_mark(font, name, how, result, no_mark)
+    if _REQUEST_LINKS["on"] and how not in ("width", "sidebearings"):          # v0.332
+        links, err = _tl_call(lambda: _sb_links(_sb_layer(font, name)))
+        if err is None and links:
+            _REQUEST_LINKS["glyphs"][name] = links
 
 
 _GUARD_FULL_KINDS =("draw_polygon", "draw_path", "layer_created", "move_nodes", "add_component", "remove_component", "add_contours",
@@ -4069,6 +4075,7 @@ _MATCH_ROUTES = frozenset({"/glyph/polygon", "/glyph/path", "/glyph/contours/add
                            "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/component", "/glyph/component/remove", "/glyph/expand",
                            "/glyph/transform"})
 _REQUEST_MATCH = {"on": False, "glyphs": {}}
+_REQUEST_LINKS = {"on": False, "glyphs": {}}      # v0.332: {glyph: its links} of the outline edits of one request (_guard_mark)
 _MATCH_COST = 0.04          # mean squared distance, in shares of the box, under which two contours count as lying alike
 _MATCH_BETTER = 0.25        # another start or order must bring that distance under this share of what it is
 
@@ -4587,6 +4594,17 @@ def _width_rounding(out, requested, target):
     return out
 
 
+def _width_link_refusal(ctx, target):
+    """v0.332: (reason, the width now) when a link would put another width back (the width's own, or the right sidebearing's), else None."""
+    def look():
+        holder = ctx["layer"] if ctx.get("targeted") is True else ctx["w"]
+        now = _num(holder.advanceWidth)
+        links = _sb_links(ctx["layer"] if ctx.get("targeted") is True else ctx["w"].activeLayer)
+        return _sb_link_refusal(links, {"right": 0.0, "width": now}, {"right": target - now, "width": target}), now
+    got, err = _tl_call(look)
+    return got if err is None and got[0] is not None else None
+
+
 def set_glyph_width(name, new_width):
     """Set one glyph's advance width, verified by re-reading it afterward. With a modern layer the MODERN property
     flGlyph.advanceWidth is used (the outline is not touched); a glyph without one is written the legacy way only when it is
@@ -4596,7 +4614,12 @@ def set_glyph_width(name, new_width):
     target = _round_half_up(new_width)
     ctx, refusal = _modern_edit_target(name, create_layer=True, mm="ok")
     if ctx is not None:
+        why = _width_link_refusal(ctx, target)
+        if why is not None:
+            return {"open": True, "found": True, "set": False, "name": name, "before": why[1], "after": why[1], "requested": new_width, "link_refused": True, "reason": why[0]}
         out = _set_width_modern(ctx, name, target)
+        if out.get("set") is True:
+            _sb_put_back(ctx["font"], name, out, {"advance": out["after"]})
         if ctx.get("layer_created"):
             out["layer_created"] = ctx["layer_created"]
             out["layer_name_source"] = ctx.get("layer_name_source")
@@ -4730,6 +4753,63 @@ def _set_sidebearings_layer(ctx, name, left, right):
 # transform_glyph (4051). Everything is read and checked before the glyph is touched; no native object is held across a sync.
 # --------------------------------------------------------------------------
 
+# v0.332 (SK 4177, 4178 and the runs after them). A sidebearing or width typed as "=name" is LINKED: FontLab takes it from the other glyph and
+# puts it back at the next sync, after this tool had read its own value back and called it verified. metricsLeft / metricsRight /
+# metricsWidth of a layer give the text, "" without a link. An automatic layer is rebuilt only when it has a recipe.
+_SB_LINKS = (("left", "metricsLeft"), ("right", "metricsRight"), ("width", "metricsWidth"))
+_SB_LINK_NAMES = {"left": "left sidebearing", "right": "right sidebearing", "width": "advance width"}
+
+
+def _sb_links(layer):
+    """{"left" | "right" | "width": the link's text} of a layer. What cannot be read is left out: the check after the sync still sees
+    a value that was put back. Read only. Never raises."""
+    out = {}
+    for side, attr in _SB_LINKS:
+        v, err = _tl_call(lambda a=attr: _call0(layer, a))
+        if err is None and isinstance(v, str) and v.strip():
+            out[side] = v.strip()
+    return out
+
+
+def _sb_link_refusal(links, now, after):
+    """Why this change cannot last, or None. now and after: {"left", "right", "width"}; a side left out does not change."""
+    bad = [s for s, _attr in _SB_LINKS if s in links and s in after and abs(after[s] - now[s]) > 0.01]
+    if not bad:
+        return None
+    return ("its " + " and its ".join(f"{_SB_LINK_NAMES[s]} is linked ({links[s]})" for s in bad) + ", so FontLab would put the old value back. "
+            "Change the glyph named in the link instead, or the person removes the link in FontLab: nothing was changed")
+
+
+def _sb_put_back(font, name, result, wanted):
+    """After the sync: True when the glyph still has `wanted` ({"lsb", "rsb", "advance"}, any of them), or cannot be read. Else the reply
+    says what FontLab put in its place."""
+    got, err = _tl_call(lambda: _many_values(font, name))
+    if err is not None or not got:
+        return True
+    now = dict(zip(("lsb", "advance", "rsb"), got))
+    if all(now[k] is None or abs(now[k] - v) < 0.01 for k, v in wanted.items()):
+        return True
+    links, _err = _tl_call(lambda: _sb_links(_sb_layer(font, name)))
+    auto, _err = _tl_call(lambda: _sb_rebuilt(_sb_layer(font, name)))
+    result.update(set=False, put_back=True, changed="unknown", reason=(
+        "right after the change FontLab put other values in its place"
+        + (" (linked: " + ", ".join(f"{_SB_LINK_NAMES[s]} {v}" for s, v in links.items()) + ")" if links else "")
+        + (": its layer is automatic, so FontLab rebuilds it from its parts; change those, or the person switches Glyph > Auto Layer off" if auto is True else "")))
+    result["after"] = {k: now[k] for k in ("lsb", "rsb", "advance")} if len(wanted) > 1 else now["advance"]
+    return False
+
+
+def _sb_rebuilt(layer):
+    """True: an automatic layer with a recipe, which FontLab rebuilds; False: an ordinary layer; "no recipe": automatic, but FontLab
+    leaves it as it is (4177); None: unreadable. Read only."""
+    st = _trycomp_auto_state(layer)
+    if st.get("auto_layer") is not True:
+        return False if st.get("auto_layer") is False else None
+    if str(st.get("recipe")).startswith("<error"):
+        return None
+    return True if st["recipe"].strip() else "no recipe"
+
+
 def _sb_uses(font):
     """({source: [glyphs that use it as a component]}, {glyph: [its sources]}, [glyphs that could not be read]) on the layer of the
     master in use, in the font's order. Read only."""
@@ -4807,12 +4887,12 @@ def _sb_plan(font, name, users):
         layer, err = _tl_call(lambda: _sb_layer(font, u))
         if err is not None:
             return None, f"{u!r} uses this glyph as a component and could not be read ({err})"
-        auto = _trycomp_auto_state(layer).get("auto_layer")
+        auto = _sb_rebuilt(layer)
         if auto is True:
             automatic.append(u)
             continue
         tel = _trycomp_elements(layer)
-        if auto is not False or isinstance(tel, dict):
+        if auto is None or isinstance(tel, dict):
             return None, f"{u!r} uses this glyph as a component, and its elements or its automatic layer could not be read"
         picks = [e["index"] for e in tel if e.get("is_component") is True and e.get("component_glyph") == name]
         if any(e.get("is_component") is not True and e.get("is_composite") is not False for e in tel):
@@ -4824,8 +4904,41 @@ def _sb_plan(font, name, users):
         drawn = _sb_drawn(layer, u)
         if drawn is None:
             return None, f"{u!r} uses this glyph as a component, and its outline could not be read"
-        keep.append({"name": u, "picks": picks, "keys": [_remove_key(e) for e in tel], "drawn": drawn})
+        keep.append({"name": u, "picks": picks, "keys": [_remove_key(e) for e in tel], "drawn": drawn, "links": _sb_links(layer)})
     return {"keep": keep, "automatic": automatic}, None
+
+
+def _sb_offset(font, u, dx):
+    """The components of composite `u` of a plan at their old offsets less `dx`, for one with a link. Not synced. None, or why not."""
+    try:
+        shapes = _sb_layer(font, u["name"]).shapes
+        if type(shapes) is not list or len(shapes) != len(u["keys"]):
+            raise RuntimeError("its elements could not be read again")
+        for i in u["picks"]:
+            m = dict(u["keys"][i][-1])
+            m.update(dx=m["dx"] - m["m11"] * dx, dy=m["dy"] - m["m12"] * dx)
+            shapes[i].transform = _tg_qtransform([m[k] for k in ("m11", "m12", "m21", "m22", "dx", "dy")])
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}"
+    return None
+
+
+def _sb_follow(font, linked, dx, planned, result):
+    """The composites with a link, after the glyph moved by dx and was synced; their components were moved back by `planned` BEFORE it, as
+    FontLab does when a sidebearing is typed, because its links act at the sync. Each may have moved as a whole. True when all are whole."""
+    done, failed = [], []
+    for u in linked:
+        why = _sb_offset(font, u, dx) if abs(dx - planned) > 0.001 else None
+        _guard_mark(font, u["name"], "sidebearings", {})
+        now, err = _tl_call(lambda: _sb_drawn(_sb_layer(font, u["name"]), u["name"]))
+        if why is None and (err is not None or not now or not _sb_same(u["drawn"], now, now[0][0] - u["drawn"][0][0])):
+            why = "its parts are no longer placed as they were"
+        (done if why is None else failed).append(u["name"] if why is None else {"name": u["name"], "reason": why, "changed": True})
+    if done:
+        result["composites_linked"] = done
+    if failed:
+        result["composites_not_kept"] = failed + result.get("composites_not_kept", [])
+    return not failed
 
 
 def _sb_keep(font, plan, dx, result):
@@ -4893,12 +5006,16 @@ def _set_sidebearings_kept(name, left, right, uses):
         return out
     font = ctx["font"]
     base = {"open": True, "name": name, "set": False, "changed": False, "requested": {"left": left, "right": right}}
-    plan, drawn, unread = None, None, []
+    plan, drawn, unread, linked, planned = None, None, [], [], 0.0
     if ctx["layer_nodes"] != 0:
         now, layer = _sb_now(ctx, name)
         if now is not None:
             base["before"] = now
             left, right = now["lsb"] if left is None else left, now["rsb"] if right is None else right
+            why = _sb_link_refusal(_sb_links(layer), {"left": now["lsb"], "right": now["rsb"], "width": now["advance"]},
+                                   {"left": float(left), "right": float(right), "width": now["advance"] + float(left) - now["lsb"] + float(right) - now["rsb"]})
+            if why is not None:
+                return dict(base, link_refused=True, reason=why)
             if _round_half_up(float(left) - now["lsb"]) != 0:
                 uses, _parts, unread = _sb_uses(font) if uses is None else uses
                 if uses.get(name):
@@ -4909,6 +5026,8 @@ def _set_sidebearings_kept(name, left, right, uses):
                     drawn = _sb_drawn(layer, name)
                     if drawn is None:
                         return dict(base, reason="the glyph is used as a component and its outline could not be read: nothing was changed")
+                    linked, plan["keep"] = [u for u in plan["keep"] if u["links"]], [u for u in plan["keep"] if not u["links"]]
+                    planned = float(left) - now["lsb"] if _layer_margins(layer, name)[0] is None else float(_round_half_up(float(left) - now["lsb"]))
         layer = None
     if ctx.get("targeted") and ctx["layer_nodes"] != 0 and "before" not in base and (_ALL_MASTERS["check"] or left is None or right is None):
         return dict(base, reason=("on a master that is not current the sidebearings are set only on a layer of plain shapes: "
@@ -4923,22 +5042,32 @@ def _set_sidebearings_kept(name, left, right, uses):
             return dict(base, reason="the current sidebearings could not be read: nothing was changed")
         now = base["before"]
         ink = now["advance"] - now["lsb"] - now["rsb"]
-        planned = {"lsb": float(left), "rsb": float(right), "advance": float(left) + ink + float(right)}
-        if planned["advance"] < 0:
+        wanted = {"lsb": float(left), "rsb": float(right), "advance": float(left) + ink + float(right)}
+        if wanted["advance"] < 0:
             return dict(base, reason="the advance width would be negative: nothing was changed")
-        return dict(base, check_passed=True, after=planned, composites=[u["name"] for u in plan["keep"]] if plan else [],
+        return dict(base, check_passed=True, after=wanted, composites=[u["name"] for u in plan["keep"]] if plan else [], composites_linked=[u["name"] for u in linked],
                     composites_automatic=plan["automatic"] if plan else [], composites_unread=unread)
+    for i, u in enumerate(linked):
+        why = _sb_offset(font, u, planned)
+        if why is not None:
+            for v in linked[:i + 1]:
+                _sb_offset(font, v, 0.0)
+            return dict(base, reason=f"{u['name']!r} uses this glyph as a component, and its component could not be moved ({why}): this glyph was not changed")
     result = _set_sidebearings_run(ctx, name, left, right)
     result["composites_checked"] = True
+    if linked and result.get("changed", False) is False:
+        for u in linked:
+            _sb_offset(font, u, 0.0)
     if plan is not None and result.get("changed", False) is not False:
         after, err = _tl_call(lambda: _sb_drawn(_sb_layer(font, name), name))
         dx = round(after[0][0] - drawn[0][0], 6) if err is None and after and drawn else None
         if dx is None or not _sb_same(drawn, after, dx):
-            result.update(composites_not_kept=[{"name": u["name"], "reason": "how far the glyph moved could not be read", "changed": False} for u in plan["keep"]],
+            result.update(composites_not_kept=[{"name": u["name"], "reason": "how far the glyph moved could not be read", "changed": bool(u["links"])} for u in linked + plan["keep"]],
                           composites_automatic=plan["automatic"], composites_kept=[])
-            whole = not plan["keep"]
+            whole = not plan["keep"] and not linked
         else:
             whole = _sb_keep(font, plan, dx, result)
+            whole = _sb_follow(font, linked, dx, planned, result) and whole
         if not whole:
             result["set"] = False
             result["reason"] = ((result["reason"] + "; also, " if result.get("reason") else "")
@@ -4946,6 +5075,8 @@ def _set_sidebearings_kept(name, left, right, uses):
                                 + ", ".join(repr(f["name"]) for f in result["composites_not_kept"][:6]))
     if unread:
         result["composites_unread"] = unread
+    if result.get("set") is True and isinstance(result.get("after"), dict):
+        _sb_put_back(font, name, result, {k: result["after"][k] for k in ("lsb", "rsb", "advance")})
     return result
 
 
@@ -8569,7 +8700,10 @@ def _many_run(kind, spec, name, target, follow, uses, repeat):
         return set_glyph_sidebearings(name, target[0], target[1], uses)
     if _ALL_MASTERS["check"]:
         ctx, refusal = _modern_edit_target(name, mm="ok")
-        return {"check_passed": True} if ctx is not None else _public_refusal(refusal)
+        if ctx is None:
+            return _public_refusal(refusal)
+        why = _width_link_refusal(ctx, target)
+        return {"check_passed": True} if why is None else {"link_refused": True, "reason": why[0]}
     return set_glyph_width(name, target)
 
 
@@ -8635,12 +8769,15 @@ def _edit_many_indexed(names, kind, spec, preview, repeat):
     for n in names:
         auto = None
         if n in parts:
-            auto, err = _tl_call(lambda: _trycomp_auto_state(_sb_layer(font, n)).get("auto_layer"))
+            auto, err = _tl_call(lambda: _sb_rebuilt(_sb_layer(font, n)))
         before[n] = _many_values(font, n)
         rows[n] = {"name": n, "before": before[n]}
         if n in parts and auto is not False:
             if auto is True:
                 rows[n]["state"] = "automatic"
+            elif auto == "no recipe":
+                problems[n] = ("it has an automatic layer without a recipe, which FontLab does not rebuild: the person types its recipe in FontLab, "
+                               "or switches Glyph > Auto Layer off")
             else:
                 problems[n] = "whether its layer is automatic could not be read"
             continue
@@ -8684,7 +8821,7 @@ def _edit_many_indexed(names, kind, spec, preview, repeat):
     if kind != "transform" and spec["add"] and not repeat and _MANY_LAST.get("key") == asked and all(before[n] == _MANY_LAST["after"].get(n) for n in todo):
         return dict(base, same_again=True, reason=("this exact change was the last one made on these glyphs, and they are still as it left them, "
                                                    "so a second time was not made: nothing was changed"))
-    t1, others, automatic = time.perf_counter(), set(), set()
+    t1, others, automatic, linked = time.perf_counter(), set(), set(), set()
     _ALL_MASTERS["check"] = True
     try:
         for n in order:
@@ -8712,6 +8849,7 @@ def _edit_many_indexed(names, kind, spec, preview, repeat):
                 rows[n]["state"] = "unchanged" if kind != "transform" and _change_row_same(rows[n]) else "ready"
                 others.update(got.get("composites") or [])
                 automatic.update(got.get("composites_automatic") or [])
+                linked.update(got.get("composites_linked") or [])
     finally:
         _ALL_MASTERS["check"] = False
     checks = time.perf_counter() - t1
@@ -8723,9 +8861,9 @@ def _edit_many_indexed(names, kind, spec, preview, repeat):
                     seen.add(u)
                     reach.append(u)
         others = seen - set(order)
-    out = dict(base, rows=[rows[n] for n in names], others=sorted(others - listed), others_automatic=sorted(automatic - listed), lagging=lagging)
+    out = dict(base, rows=[rows[n] for n in names], others=sorted(others - listed), others_automatic=sorted(automatic - listed), others_linked=sorted(linked - listed), lagging=lagging)
     work = [n for n in order if rows[n].get("state") == "ready"]
-    estimate = scan + _MANY_FACTOR * checks + _MANY_EACH * len(work) + (_MANY_LOOK if kind == "transform" else _MANY_EACH) * len(others)
+    estimate = scan + _MANY_FACTOR * checks + _MANY_EACH * len(work) + (_MANY_LOOK if kind == "transform" else _MANY_EACH) * len(others | linked)
     out["estimated_seconds"] = round(estimate, 1)
     if problems:
         return dict(out, problems=[{"name": n, "reason": problems[n]} for n in names if n in problems],
@@ -8994,7 +9132,7 @@ def _an_edit(font, edits, preview, every):
     rows = [{"glyph": p["name"], "master": p["master"], "changes": p["changes"], "state": "ready" if any(c["do"] != "nothing" for c in p["changes"]) else "unchanged"} for p in plans]
     work = [(p, row) for p, row in zip(plans, rows) if row["state"] == "ready"]
     direct = {u for n in {p["name"] for p, _r in work} for u in uses.get(n, ())}
-    auto = {u for u in direct if _tl_call(lambda: _trycomp_auto_state(_sb_layer(font, u)).get("auto_layer"))[0] is True}
+    auto = {u for u in direct if _tl_call(lambda: _sb_rebuilt(_sb_layer(font, u)))[0] is True}
     estimate = scan + _MANY_FACTOR * checks + _MANY_EACH * len(work)
     out = dict(base, rows=rows, composites=sorted(direct - auto), composites_automatic=sorted(auto), composites_unread=unread[:50],
                estimated_seconds=round(estimate, 1))
@@ -28567,6 +28705,9 @@ def changes_report(run=None, since=None, server_run=None, ask_ids=None):
 # --------------------------------------------------------------------------
 
 def _build_response(status, payload):
+    if _REQUEST_LINKS["glyphs"] and isinstance(payload, dict):      # v0.332
+        payload = dict(payload, linked_metrics=_REQUEST_LINKS["glyphs"])
+        _REQUEST_LINKS["glyphs"] = {}
     if _REQUEST_MATCH["glyphs"] and isinstance(payload, dict):      # v0.294
         payload = dict(payload, masters_match=_match_report())
         _REQUEST_MATCH["glyphs"] = {}
@@ -28600,6 +28741,7 @@ def _route(method, full_path, body=b""):
     split = urlsplit(full_path)
     path = split.path
     _REQUEST_MATCH.update(on=method == "POST" and path in _MATCH_ROUTES, glyphs={})      # v0.294
+    _REQUEST_LINKS.update(on=method == "POST" and (path in _MATCH_ROUTES or path in ("/glyph/move", "/glyphs/edit", "/glyph/copy")), glyphs={})      # v0.332
     query = parse_qs(split.query)
     refused = _target_refusal(method, path)       # v0.233: a named master is checked before any route runs
     refused = refused or _preview_refusal(path)

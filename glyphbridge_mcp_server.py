@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.181)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.182)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -49,7 +49,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.181"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.182"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -556,6 +556,8 @@ def _do_request(req_or_url, path: str, timeout: float = TIMEOUT_SECONDS) -> dict
         raise ToolError(str(data.get("error")) + ".")
     if isinstance(data.get("masters_match"), list):
         _MATCH_REPLIES.extend(g for g in data["masters_match"] if isinstance(g, dict))
+    if isinstance(data.get("linked_metrics"), dict):           # v0.182 (listener 0.332)
+        _LINK_REPLIES.update(data["linked_metrics"])
     if _TARGET["name"] is not None:
         if data.get("target_master_refused") is True:          # v0.105: refused before anything was read or changed
             raise ToolError(str(data.get("error") or f"The listener refused the master {_TARGET['name']!r}. Nothing was changed."))
@@ -807,6 +809,12 @@ def _match_why(pair: dict, a: str, b: str) -> str:
     return "; ".join(why)
 
 
+_LINK_REPLIES: dict = {}
+_LINKED_NOTE = ("linked_metrics: sidebearings or widths of these glyphs are linked (typed as =name in FontLab). FontLab takes them from the link by itself, also "
+                "after this edit, so where the outline stands and the width can still change from what this reply says: read the glyph again before you "
+                "report them.")
+
+
 def _match_fields(replies: list) -> dict:
     """masters_match ({glyph: {other master: word}}) for one tool call, and masters_note when this edit changed whether they match."""
     if not replies:
@@ -919,6 +927,7 @@ def _with_font_locked(fn: Any, *args: Any) -> Any:
     _MASTER_CALLS.clear()
     _TARGET_REPLIES.clear()                        # v0.105
     _MATCH_REPLIES.clear()                         # v0.148
+    _LINK_REPLIES.clear()                          # v0.182
     _EXPECT["value"] = _expect_header_value()      # v0.101: as the call begins, so a read inside the call cannot confirm its own write
     result = None
     refusal = None
@@ -940,6 +949,9 @@ def _with_font_locked(fn: Any, *args: Any) -> Any:
         _TARGET_REPLIES.clear()
         mfields.update(_match_fields(list(_MATCH_REPLIES)))                       # v0.148
         _MATCH_REPLIES.clear()
+        if _LINK_REPLIES:                                                         # v0.182
+            mfields.update(linked_metrics=dict(list(_LINK_REPLIES.items())[:50]), linked_metrics_note=_LINKED_NOTE)
+            _LINK_REPLIES.clear()
         if refusal is not None and mfields.get("masters_note"):                   # a failed call can still have changed the outline
             refusal.args = (f"{str(refusal).rstrip()} {mfields['masters_note']}",) + refusal.args[1:]
         if refusal is not None:
@@ -3243,6 +3255,9 @@ _COMPOSITES_KEPT_NOTE = (      # v0.178 (LA 4073, 4077-4079)
     "composites_kept: glyphs built from this one keep their look, spacing and width; their component was moved back by the shift, as FontLab "
     "does when a sidebearing is typed there. To give them the new sidebearing too, set theirs.")
 _COMPOSITES_AUTO_NOTE = "composites_automatic: glyphs with an automatic layer; FontLab rebuilds them from their parts, so they follow the change."
+_COMPOSITES_LINKED_NOTE = (      # v0.182 (SK 4181)
+    "composites_linked: glyphs built from this one that have a linked sidebearing or width themselves; their parts keep their places to each other, and "
+    "FontLab sets the linked values, as when a sidebearing is typed there.")
 _COMPOSITES_UNREAD_NOTE = "composites_unread: glyphs whose components could not be read; whether they use the changed glyph is not known. Tell the person."
 
 
@@ -3252,7 +3267,8 @@ def _composites_fields(data: dict) -> dict:
     if data.get("composites_checked") is not True:
         return {"component_note": _SIDEBEARINGS_COMPONENT_NOTE}
     out: dict = {}
-    for key, note in (("composites_kept", _COMPOSITES_KEPT_NOTE), ("composites_automatic", _COMPOSITES_AUTO_NOTE), ("composites_unread", _COMPOSITES_UNREAD_NOTE)):
+    for key, note in (("composites_kept", _COMPOSITES_KEPT_NOTE), ("composites_automatic", _COMPOSITES_AUTO_NOTE), ("composites_linked", _COMPOSITES_LINKED_NOTE),
+                      ("composites_unread", _COMPOSITES_UNREAD_NOTE)):
         if data.get(key):
             out[key] = list(data[key])[:100]
             out[key + "_note"] = note
@@ -5123,6 +5139,9 @@ def write_many_glyphs(glyphs: Any, steps: Any = None, sidebearings: Any = None, 
     if data.get("others_automatic"):
         result["composites_automatic"] = data["others_automatic"][:100]
         result["composites_automatic_note"] = _COMPOSITES_AUTO_NOTE
+    if data.get("others_linked"):
+        result["composites_linked"] = data["others_linked"][:100]
+        result["composites_linked_note"] = _COMPOSITES_LINKED_NOTE
     if data.get("caught_up"):
         result["caught_up_count"] = len(data["caught_up"])
     if data.get("behind"):
@@ -12278,6 +12297,7 @@ def set_glyph_width(name: str, width: float, master: str | None = None, ctx: Con
     require confirmation in FontLab, unlike delete_glyph, since it is a
     reversible value change rather than a destructive one. Success is only
     reported after re-reading the glyph confirms the new width took effect.
+    A width that a link sets (the width or the right sidebearing typed as =name in FontLab) is refused, naming the link (listener 0.332).
     The reply's display_note explains that parts of FontLab's screen (centre info box, grid thumbnail) refresh only when the
     person switches to the grid tab and back; the saved numbers are right.
 
@@ -12763,8 +12783,10 @@ def set_glyph_sidebearings(name: str, left: float, right: float | None = None, m
     FontLab's screen (centre info box, ghost fill, grid thumbnail) refresh only when the person switches to the grid tab and
     back; the saved numbers are right.
     COMPOSITES (listener 0.328): when the left sidebearing changes, glyphs built from this one keep their look, spacing and width, as when
-    it is typed in FontLab (composites_kept); one with an automatic layer is rebuilt by FontLab. A glyph that uses this one beside a
+    it is typed in FontLab (composites_kept); one with an automatic layer and a recipe is rebuilt by FontLab. A glyph that uses this one beside a
     Power Brush shape refuses the call. For many glyphs at once use edit_glyphs.
+    LINKED sidebearings (typed as =name in FontLab; listener 0.332): a value that a link sets is refused, naming the link, since FontLab would
+    put it back; the other side can be set. Glyphs linked to this one follow by themselves. Removing a link is the person's, in FontLab.
     On a layer of plain shapes only (no component, Power Brush shape or element transform) with straight and curved segments
     (listener 0.242 or newer; quadratic, TrueType, curves since 0.323) the outline is
     shifted by whole units and the width is a whole number, taken from the nodes and the curves' own extremes, and every node is
@@ -13191,9 +13213,10 @@ def edit_glyphs(glyphs: list[str], steps: list[dict[str, Any]] | None = None, si
         named. Glyphs outside the list that use a listed one change too (others_that_change). No mirroring of glyphs with components.
       sidebearings: a glyph built from a changed one keeps its look and width (composites_kept). To change both, list both: each gets its
         own change once.
-      A glyph with an automatic layer is never edited: FontLab rebuilds it from its parts.
+      A glyph with an automatic layer is never edited: FontLab rebuilds it from its parts; without a recipe it does not, and the call is refused.
 
-    Every glyph is checked before the first change, and one that cannot take it refuses the whole call: an empty glyph (width works), a
+    Every glyph is checked before the first change, and one that cannot take it refuses the whole call: a sidebearing or width that a link sets
+    (=name; such a glyph follows the one it is linked to), an empty glyph (width works), a
     scaled, rotated or mirrored component, an element transform, a Power Brush shape. A list that would hold FontLab for more than about 40
     seconds is refused, saying how many fit. The same call again on an unchanged result is refused, so a retry never changes twice;
     repeat=true does it on purpose.

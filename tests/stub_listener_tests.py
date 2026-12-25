@@ -8100,6 +8100,7 @@ class TEShape(TESpy):
         return s._composite
     def isComponent(s): return s._component
 class TELayer(TESpy):
+    metricsLeft = metricsRight = metricsWidth = ""          # v0.332: no linked sidebearing or width
     def __init__(s, name, shapes): s.name = name; s._shapes = list(shapes)
     @property
     def shapes(s): return tuple(s._shapes) if TE["mode"].get("shapes_tuple") else list(s._shapes)
@@ -18342,7 +18343,7 @@ class MEShape(TXShape):          # a component shows its source's outline as it 
         if ME["mode"].get("tx_raises"): raise RuntimeError("transform boom")
         s._tx = SHQT(t._m if not ME["mode"].get("tx_wrong") else (1, 0, 0, 1, 7, 7))
 class MELayer(TELayer):
-    def __init__(s, g, shapes, auto=False): TELayer.__init__(s, "test_font", shapes); s.g = g; s.autoLayer = auto; s.recipe = ""
+    def __init__(s, g, shapes, auto=False): TELayer.__init__(s, "test_font", shapes); s.g = g; s.autoLayer = auto; s.recipe = "E+acute" if auto else ""
     def anchors(s): return ME["anchors"].get(s.g, [])
     def guidelines(s): return []
     @property
@@ -18373,7 +18374,7 @@ class MEMod(P72Mod):
 def me_mark(font, name, how, result, no_mark=None):      # the sync: FontLab rebuilds its automatic layers (4078)
     TE["marks"].append((name, how)); ME.setdefault("refresh", []).append(ns["_REFRESH_CURRENT"]["on"]); result["synced_with_fontlab"] = name != ME["mode"].get("unsynced")
     a = P72["layers"].get("Aauto")
-    if a is not None and a.autoLayer is True: a._shapes[1]._tx = SHQT((1, 0, 0, 1, 150 + P72["layers"]["E"].drawn()[0][0] - 100, 0))
+    if a is not None and a.autoLayer is True and str(a.recipe).strip(): a._shapes[1]._tx = SHQT((1, 0, 0, 1, 150 + P72["layers"]["E"].drawn()[0][0] - 100, 0))
 _ME_E, _ME_AC = [(100, 0), (400, 0), (400, 700), (100, 700)], [(50, 750), (150, 750), (150, 850), (50, 850)]
 _me_keep = {k: ns[k] for k in ("_trymetrics_transform", "_guard_mark", "_repaint_viewport")}; _me_fl = _fm.flGlyph
 def me_setup(mode=None, extra=None, anchors=None):
@@ -18636,6 +18637,78 @@ ns.update(_cp_keep); del MELayer.addShape
 for m, a, v in _cp_mods:
     if v is None: delattr(m, a) if hasattr(m, a) else None
     else: setattr(m, a, v)
+# ================= v0.332: linked sidebearings, automatic layers without a recipe =================
+print("\n==== v0.332 linked sidebearings and widths ====")
+LK = {"links": {}, "off": False}
+for _s, _a in (("left", "metricsLeft"), ("right", "metricsRight"), ("width", "metricsWidth")):
+    setattr(MELayer, _a, property(lambda s, k=_s: LK["links"].get(s.g, {}).get(k, "")))
+def _lk_apply(g):          # FontLab at a sync: the links of the glyph itself and of every glyph linked to it (4178)
+    for n, ln in LK["links"].items():
+        if n in P72["layers"] and (n == g or any(v == "=" + g for v in ln.values())):
+            lay = P72["layers"][n]; box = lambda l: (min(x for x, _ in l.drawn()), max(x for x, _ in l.drawn())); val = {}
+            for k, v in ln.items():
+                src = P72["layers"].get(v[1:])
+                if src is not None: val[k] = {"left": box(src)[0], "right": P72["widths"][v[1:]] - box(src)[1], "width": P72["widths"][v[1:]]}[k]
+            rsb = P72["widths"][n] - box(lay)[1]
+            if "left" in val:
+                for sh in lay._shapes:
+                    d = val["left"] - box(lay)[0] if sh is lay._shapes[0] else d
+                    if sh.of is None:
+                        for c in sh._contours:
+                            for r in c.rows: r["x"] += d
+                    else: sh._tx = SHQT(sh._tx._m[:4] + (sh._tx._m[4] + d, sh._tx._m[5]))
+            P72["widths"][n] = val.get("width", box(lay)[1] + val.get("right", rsb))
+def lk_mark(font, name, how, result, no_mark=None):
+    me_mark(font, name, how, result, no_mark); _lk_apply(name)
+    if ME["mode"].get("rebuilt") == name: P72["widths"][name] = 555.0
+def lk(tag, name="E", left=110, right=100, links=None, world=None, show=("E", "Eacute"), many_body=None, width=None, mode=None, prep=None):
+    LK["links"] = {}; me_setup(mode=mode, extra=world() if callable(world) else world); LK["links"] = links or {}; ns["_guard_mark"] = lk_mark
+    if prep: prep()
+    keys = ("set", "changed", "edited", "reason", "link_refused", "put_back", "problems", "composites_kept", "composites_linked", "composites_automatic", "composites_not_kept", "others", "others_linked", "after")
+    path, body = ("/glyphs/edit", many_body) if many_body else ("/glyph/width", {"name": name, "width": width}) if width is not None else ("/glyph/sidebearings", {"name": name, "left": left, "right": right})
+    code, d = sbpost(path, body)
+    print(tag, ":", code, {k: d[k] for k in keys if k in d and d[k] not in (None, [])}, "|", me_world(*show), "| calls", {c: TE["calls"].count(c) for c in ("shift", "setSB", "width", "transform") if c in TE["calls"]}, "| forbidden", TE["forbidden"])
+    return d
+_J = lambda w=240: {"J": ([MEShape([[(100, 0), (140, 0), (140, 700)]])], w)}; _sJ = ("E", "J")
+_iE = {"I": {"left": "=E", "right": "=E"}}; _iL = {"I": {"left": "=E"}}; _iW = {"I": {"width": "=E"}}; _sI = ("E", "I")
+lk("4005 both linked                    ", "I", 30, 30, _iE, show=_sI); lk("4005b left linked, right changed      ", "J", 100, 50, {"J": {"left": "=E"}}, world=_J(), show=_sJ); lk("4005b2 the link was out of date       ", "I", 20, 50, _iL, show=_sI); lk("4005c left linked, left changed       ", "I", 30, 20, _iL, show=_sI)
+lk("4005d width linked                  ", "I", 30, 20, _iW, show=_sI); lk("4005e width linked, it stays          ", "J", 110, 350, {"J": {"width": "=E"}}, world=_J(500), show=_sJ); lk("4005f its source moves: it follows    ", "E", 110, 90, _iE, show=_sI)
+lk("4006 width, right linked            ", "I", width=300, links=_iE, show=_sI); lk("4006b width, width linked            ", "I", width=300, links=_iW, show=_sI); lk("4006c width, left linked: set         ", "J", width=300, links={"J": {"left": "=E"}}, world=_J(), show=_sJ); lk("4006d the width it has               ", "I", width=80, links={"I": {"width": "=I"}}, show=_sI)
+_cl = {"Eacute": {"left": "=E"}}
+lk("4007 a linked composite follows      ", links=_cl); lk("4007b linked on the right only        ", links={"Eacute": {"right": "=E"}}, right=90); lk("4007c linked to another glyph         ", links={"Eacute": {"left": "=Q"}}); lk("4007d the right side alone            ", left=100, right=90, links={"Eacute": {"right": "=E"}})
+lk("4007e linked, and one that is not     ", links=_cl, world=lambda: {"EE": ([MEShape(of="E"), MEShape(of="E", m=(1, 0, 0, 1, 500, 0))], 1000)}, show=("E", "Eacute", "EE")); lk("4007f its component cannot be moved   ", links=_cl, mode={"tx_raises": 1})
+lk("4007g the write itself fails          ", links=_cl, mode={"uneven": 1})
+def _break():
+    _k = ns["_guard_mark"]
+    def m(font, name, how, result, no_mark=None):
+        _k(font, name, how, result, no_mark)
+        if name == "Eacute": P72["layers"]["Eacute"]._shapes[1]._tx = SHQT((1, 0, 0, 1, 7, 0))
+    ns["_guard_mark"] = m
+lk("4007h its parts come apart            ", links=_cl, prep=_break)
+def _more(): lay = P72["layers"]["E"]; lay.applyTransform = lambda q: me_shift(lay, q._m[4] + 1)
+lk("4007i refused after all: undone       ", right=-900, links=_cl)
+lk("4007j a fraction: one move is enough   ", left=110.4, links=_cl); lk("4007k it moved further than planned    ", links={"Eacute": {"left": "=Q"}}, prep=_more)
+lk("4008 put back without a known link    ", "I", 30, 20, mode={"rebuilt": "I"}, show=_sI); lk("4008b the same, width                 ", "I", width=300, mode={"rebuilt": "I"}, show=_sI)
+def _auto_as(recipe):
+    def go(): P72["layers"]["Aauto"].recipe = recipe
+    return go
+_sa = ("E", "Aauto"); _auto = lambda: {"Aauto": ([MEShape(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500)}
+lk("4009 automatic, with a recipe         ", world=_auto, show=_sa, prep=_auto_as("E+acute")); lk("4009b automatic, no recipe: kept      ", world=_auto, show=_sa, prep=_auto_as(" ")); lk("4009c its recipe is unreadable        ", world=_auto, show=_sa, prep=_auto_as(5))
+lk("4009d the automatic glyph itself      ", "Aauto", 130, 100, world=_auto, show=_sa, prep=_auto_as("E+acute"), mode={"rebuilt": "Aauto"})
+lk("4009e the same without a recipe        ", "Aauto", 130, 100, world=_auto, show=_sa, prep=_auto_as(""), mode={"rebuilt": "Aauto"})
+_mb = {"names": ["Aauto"], "sidebearings": _add, "preview": True}
+lk("4010 edit_glyphs, no recipe           ", many_body=_mb, world=_auto, show=_sa, prep=_auto_as("")); lk("4010b with one                        ", many_body=_mb, world=_auto, show=_sa, prep=_auto_as("E+acute"))
+lk("4010c a linked glyph in the list      ", many_body={"names": ["E", "I"], "sidebearings": _add}, links=_iL, show=_sI); lk("4010d widths, a linked one            ", many_body={"names": ["E", "I"], "width": {"value": 10, "add": True}}, links=_iW, show=_sI)
+lk("4010e a linked composite, preview     ", many_body={"names": ["E"], "sidebearings": _add, "preview": True}, links=_cl); lk("4010f done                            ", many_body={"names": ["E"], "sidebearings": _add}, links=_cl)
+LK["links"] = {}; print("4011 unreadable links are left out:", ns["_sb_links"](type("LkBad", (), {"metricsLeft": property(lambda s: 1 / 0), "metricsRight": 5, "metricsWidth": lambda s: " =n "})()))
+# the reply of the other outline edits names the links (the real _guard_mark)
+_lk_real = _me_keep["_guard_mark"]
+def lk2(tag, path, links, how="move_nodes"):
+    me_setup(); LK["links"] = links; ns["_REQUEST_LINKS"].update(on=path in ns["_MATCH_ROUTES"] or path in ("/glyph/move", "/glyphs/edit", "/glyph/copy"), glyphs={})
+    _lk_real(ns["_open_font"](), "I", how, {}); r = ns["_build_response"](200, {"ok": 1}); print(tag, ":", json.loads(r.split(b"\r\n\r\n", 1)[1].decode()), "| left over:", ns["_REQUEST_LINKS"]["glyphs"])
+lk2("4012 an outline edit                ", "/glyph/transform", _iE); lk2("4012b no link                       ", "/glyph/move", {}); lk2("4012c a sidebearing edit            ", "/glyph/transform", _iE, "sidebearings"); lk2("4012d another route                 ", "/glyph/unicode", _iE)
+call("/version"); print("4012e off after a read:", ns["_REQUEST_LINKS"]["on"]); LK["links"] = {}
+for _a in ("metricsLeft", "metricsRight", "metricsWidth"): delattr(MELayer, _a)
 # ================= v0.331: /debug/tryrename (one flPackage.renameGlyph, gated) =================
 print("\n==== v0.331 /debug/tryrename ====")
 RN = {"calls": [], "mode": {}, "code": {}}

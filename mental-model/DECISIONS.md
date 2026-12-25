@@ -226,6 +226,11 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-25: linked sidebearings are refused, not overwritten (listener 0.332 / server 0.182; SL 4181–4191)
+
+- **A sidebearing or width that a link sets is refused with the link named; an automatic layer without a recipe keeps its look.** The user's choice ("Fix both first"). *Reason:* FontLab puts a linked value back; removing a link is a design decision of the person's.
+- **Agent's choices, autonomous mode, not yet reviewed:** the side that is not linked can be set; `set_glyph_width` and `edit_glyphs` follow the same rule; one linked glyph refuses the whole `edit_glyphs` list, as every other case does; a transform or node edit of a linked glyph is done and only warns, or slanting a font with links would be impossible.
+
 ### 2026-12-25: no tool renames a glyph (server 0.181; RG 4135–4148, RP 4169–4173, RS 4174)
 
 - **The person renames in FontLab's own Rename Glyph window; the tool descriptions say how, and what to check before and after.** The user's choice ("Yes, guidance only"). *Reason:* that window carries kerning, groups, recipes, alternates and feature code along. `flPackage.renameGlyph` carries only components, and deletes or renames another glyph that has the name; feature code a tool may not write, so it would have to refuse every glyph a feature names. Open again if many glyphs of fonts without features are to be renamed.

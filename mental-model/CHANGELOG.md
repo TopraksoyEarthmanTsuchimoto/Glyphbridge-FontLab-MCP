@@ -4,6 +4,15 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.332 / server v0.182 (2026-12-25): linked sidebearings, automatic layers without a recipe
+
+- **Fixed, a false success:** a sidebearing or width linked to another glyph (`=name`) was reported as set and verified, then FontLab put the linked value back. `set_glyph_sidebearings`, `set_glyph_width` and `edit_glyphs` now refuse it and name the link; the side that is not linked can be set.
+- **Every such write is read once more after FontLab's sync;** a value put back is reported (`put_back`), also on an automatic glyph, which FontLab rebuilds.
+- **Fixed, a glyph left half moved:** an automatic layer without a recipe is not rebuilt by FontLab, so it is now kept as it is, as an ordinary composite; `edit_glyphs` refuses such a glyph in the list. `edit_anchors` counts it as an ordinary composite too.
+- **Fixed, a shifted accent:** a composite with a link of its own gets its component moved back BEFORE the glyph is synced, as in FontLab's window (`composites_linked`).
+- **Every other outline edit** of a linked glyph says `linked_metrics`: FontLab may still move it.
+- Tests: listener 4005–4012, create_unicode 99; 33 mutations, all caught. Run live as a script 4184–4191.
+
 ## Server v0.181 (2026-12-25): how to rename a glyph
 
 - **No rename tool; the steps are in `create_glyph`'s description:** check that the name is free and read what uses the old one, ask the person for Glyph > Rename Glyph (compiled features first), read the same afterwards. `delete_glyph`, `copy_outline`, `list_glyphs` and `rename_kerning_group` point there, so that no agent copies a glyph and deletes the old one. Reason: [DECISIONS.md](DECISIONS.md).

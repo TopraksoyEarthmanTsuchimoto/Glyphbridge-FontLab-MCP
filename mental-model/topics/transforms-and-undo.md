@@ -76,7 +76,7 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 
 ## 8. Many glyphs in one call, `edit_glyphs`, and composites (listener 0.328 / server 0.178, LA 4072–4103)
 
-**What FontLab does with a composite when the left sidebearing of a part changes** (typed in its window, 4077, twice): the part's component gets the opposite offset, so the composite keeps its look, spacing and width. An automatic layer is rebuilt from its parts and follows (4078), also after a tool's change (4079). New Glyph builds `Aacute` with ordinary components; Glyph > Auto Layer makes it automatic. A right sidebearing touches no composite (4074).
+**What FontLab does with a composite when the left sidebearing of a part changes** (typed in its window, 4077, twice): the part's component gets the opposite offset, so the composite keeps its look, spacing and width. An automatic layer is rebuilt from its parts and follows (4078), also after a tool's change (4079), both sidebearings (4177). Without a recipe FontLab does not rebuild it but keeps its look (4177); the tools do the same since listener 0.332 (4185). New Glyph builds `Aacute` with ordinary components; Glyph > Auto Layer makes it automatic. A right sidebearing touches no composite (4074).
 
 **The tools do the same** (4080–4082, 4088, 4098–4100): `set_glyph_sidebearings` and `edit_glyphs` find every glyph that uses the changed one, set its component's offset back through its own transform (a scaled or mirrored one too), and read each back. Only the master edited is touched.
 
@@ -88,6 +88,8 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 - **What the tool does about it:** each edited source gets the `shape.applyTransform()` of [masters.md](masters.md) §19 on the current master too; then every glyph built from it is checked, and one still behind gets its own width written again. 747 glyphs checked, none behind (4096); on untouched letters none either (4114). Fetching each glyph afresh gave the same outlines but took 19 s instead of 3.4 s (4113).
 - **The tools for one glyph are not concerned:** `move_nodes`, `transform_glyph` and eight others left no composite behind, on a used and on a freshly opened copy of Arial (4104, 4106).
 - **Time:** 177 glyphs: slant 3.4 s; left sidebearing 20 s, since every composite is synced once for each part that changes. FontLab does not answer meanwhile.
+
+**Linked sidebearings** (`=name` typed in FontLab; SL 4181–4191, listener 0.332 / server 0.182): FontLab takes the value from the link at each sync, per master. A write to a linked side does not last, so the tools refuse it; a glyph linked to the changed one follows. A composite with a link of its own first gets its component moved back, then the glyph is synced and the link moves the composite as a whole: in the other order its accent ends up off center (4183). After a transform of a linked glyph the reply can only warn (`linked_metrics`, 4190).
 
 ## 9. Changing anchors, `edit_anchors` (listener 0.329 / server 0.179, AE 4116–4125)
 
