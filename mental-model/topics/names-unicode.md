@@ -4,7 +4,7 @@
 
 > Moved from milestone summary v11 (§8) on 2026-11-01, edited only where the chat-era workflow or a personal path no longer applies. The original section numbers are kept, so older cross-references such as "section 8p" still resolve: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md) lists which file holds each section. Snapshot: [archive/milestone-summary-v11.md](../archive/milestone-summary-v11.md).
 
-## 8. Glyph creation, names and Unicode (live-verified, test font; listener 0.50 / 0.51, server v0.13 to v0.16; server v0.17 and v0.18 are stub-tested only). Sections 8b to 8h below cover the geometry work of v0.52 to v0.82
+## 8. Glyph creation, names and Unicode (live-verified, test font; listener 0.50 / 0.51, server v0.13 to v0.16; server v0.17 and v0.18 stub-tested only at the time, live since, 253–255). Sections 8b to 8h below cover the geometry work of v0.52 to v0.82
 
 **FontLab assigns the codepoint by itself from the name:** `B` 66, `C` 67, `D` 68, `eacute` 233, `uni00E9` 233, `uni0043` 67, `u1F600` 128512, and even LOWERCASE hex: `uni00e8` 232,
 `uni00e7` 231. Made-up and suffixed names (`zzcontrol`, `B.alt`, `A.alt`, `m-n_o.p`, `9lives`, `.hidden`) get none. The codepoint is already readable inside the same create call.

@@ -557,7 +557,7 @@ Condensed on 2026-11-17 from three entries; full text: [archive/DECISIONS-ARCHIV
 - **At most 300 glyphs a call.** *Reason:* agent's choice, autonomous mode, not yet reviewed: R5's times leave room below R2's estimate of 600 for a slow font.
 - **The collision list's picture: every flag in a reply, drawn as a bare pair at its current kerning; a flag in context is drawn with `render_glyph_line` on request. The other two lists keep the 2026-12-12 wording (current and suggested kerning).** *Reason:* the user's choice (B) of 2026-12-14: 50 pairs in context do not fit one picture, a collision has no suggested value, and a picture of 10 of 50 left the rest to be judged from numbers; at 90 px Gabriola's `Q:J` clash was a few pixels wide (2897). Built in server 0.120 (V120 2916–2922).
 
-### 2026-12-12: a kerning scan, the design (the collision list built, server 0.119; the missed and inconsistent lists not built; research R2 2864–2874, R2w 2875)
+### 2026-12-12: a kerning scan, the design (the collision list built, server 0.119, the missed list 0.193, the inconsistent not built; research R2 2864–2874, R2w 2875)
 
 - **The first job is inspecting existing kerning: a scan flags pairs whose kerning disagrees with the designer's own look-alike pairs.** *Reason:* the user's choice (A) over learned values for named pairs (B) and kerning a font not yet kerned (C); R1 supports A best, and C has nothing to learn from.
 - **Two lists, possibly missed and possibly inconsistent; each flag shows its look-alike pairs with their values and the value they suggest.** *Reason:* the user's choice; the person judges the evidence, not only the verdict.
@@ -640,7 +640,7 @@ The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has thr
 
 ### 2026-12-03: a shared file name is written with its path in link text
 
-- **Where several files share a name (four README.md files), link text names the file by its path from the repository root, `/README.md` for the root one; the rule is in MARKDOWN-MAP.md's header.** *Reason:* an agent read the budget of `mental-model/README.md` (700) as the root README's (1,100) and told the user twice that the root README was over budget ([LESSONS.md](LESSONS.md), "Budgets"). The archive keeps its old link texts.
+- **Where several files share a name (seven README.md files), link text names the file by its path from the repository root, `/README.md` for the root one; the rule is in MARKDOWN-MAP.md's header.** *Reason:* an agent read the budget of `mental-model/README.md` (700) as the root README's (1,100) and told the user twice that the root README was over budget ([LESSONS.md](LESSONS.md), "Budgets"). The archive keeps its old link texts.
 
 ### 2026-12-03: the Windows and Mac forks merged; the Mac visit's builds are named "Mac fork"
 

@@ -14,7 +14,7 @@ The agent's ranked list of 2026-12-25, made and saved at the user's request. **A
 | 6 | **Letters with two accents** (Vietnamese) | `build_accented_letters` plans them too: two accents that do not touch stand as in the letters with one, a tone at a circumflex or breve is a draft by a measured rule. Before, it refused them | 60 more letters from one picture | No, but how designers stack accents was measured first | **built** 2026-12-26, server 0.194 ([topics/accented-letters.md](topics/accented-letters.md)) |
 | 7 | **Stem weight, overlaps, components into outlines** | `remove_overlaps` and `adjust_stems` let FontLab's own actions do it, with a picture first. Before, no tool | The large design changes | Yes, done 2026-12-26 | overlaps and stems **built** 2026-12-26, listener 0.346 / server 0.195, italics listener 0.347 / server 0.197 ([topics/font-actions.md](topics/font-actions.md)); components into outlines **built** 2026-12-26, `components_to_outlines`, listener 0.365 / server 0.204 (§8 there) |
 
-**Next:** nothing chosen; the last tool still has to run through Claude Code. FontLab's Undo in the Font window can still throw work away; `restore_lost_work` puts it back ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13, §15).
+**Next:** nothing chosen. FontLab's Undo in the Font window can still throw work away; `restore_lost_work` puts it back ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13, §15).
 
 ## Still open in the built items
 

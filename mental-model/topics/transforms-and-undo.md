@@ -1,6 +1,6 @@
 # Expanding element transforms, FontLab's Undo, and transforms of a whole glyph
 
-What FontLab does when an element transform is expanded, through its GUI and through the API, and how its Edit > Undo relates to edits made through the API. Everything here comes from research probes (listener 0.218–0.220) and FontLab's GUI, one run each, on plain straight shapes in a font with one master, FontLab 8.9.5 in Demo mode. The tool built on it, `expand_transformation` (listener 0.221 / server 0.98), is in §4. The runs: XT, XT2, XT3 and XT4, 1952–1981 in [LIVE-TESTS.md](../LIVE-TESTS.md); the probes: [server-and-endpoints.md](server-and-endpoints.md) §3; the calls' review state: [FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md); what is still open: [WATCH-POINTS.md](../WATCH-POINTS.md).
+What FontLab does when an element transform is expanded, through its GUI and through the API, and how its Edit > Undo relates to edits made through the API. §1–3 come from research probes (listener 0.218–0.220) and FontLab's GUI, one run each, on plain straight shapes in a font with one master, FontLab 8.9.5 in Demo mode; §7–15 describe the tools built since and what their runs showed. The tool built on it, `expand_transformation` (listener 0.221 / server 0.98), is in §4. The runs: XT, XT2, XT3 and XT4, 1952–1981 in [LIVE-TESTS.md](../LIVE-TESTS.md); the probes: [server-and-endpoints.md](server-and-endpoints.md) §3; the calls' review state: [FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md); what is still open: [WATCH-POINTS.md](../WATCH-POINTS.md).
 
 ## 1. Expanding a transform
 
@@ -28,7 +28,7 @@ Glyphbridge's change mark, `flItems.notifyChangesApplied(title, …)`, is what m
 | `(title, <shape>, False)` | the shape only (1976) | **damaging**: the transform is restored but the nodes are not, so the old transform applies to the expanded nodes (1977). Never used in a tool ([FONTLAB-API-RULES.md](../FONTLAB-API-RULES.md) §9) |
 
 - **Undo restores values in single precision:** m11 1.4700000286 for 1.47, x 170.0000029 for 170 (1973), the same after an accidental GUI Undo (1979). The panel then showed a right sidebearing of −465 for 464.0000086.
-- **Why the recursive mark works,** as read from the history values: before the API edit, the shape's current state is the one its last GUI edit recorded (1968, 1969); the recursive mark records the state after the edit on top of it, so Undo has the earlier state to return to. Whether this holds after other writes (widths, drawing, node moves, components, kerning) is untested.
+- **Why the recursive mark works,** as read from the history values: before the API edit, the shape's current state is the one its last GUI edit recorded (1968, 1969); the recursive mark records the state after the edit on top of it, so Undo has the earlier state to return to. Other writes: §14 (edits of one glyph) and §13 (new glyphs and kerning, which Undo does not take back singly).
 
 ## 4. The tool, `expand_transformation`, live (XT5 1982–2024)
 

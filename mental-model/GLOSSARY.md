@@ -20,7 +20,7 @@ The project's short codes and terms, one line each, with a link to where each is
 ## Findings
 
 - **F1:** reading or touching the legacy layer of a Power Brush glyph can make a later write flatten it: [topics/fonts-and-sync.md](topics/fonts-and-sync.md) §8l.
-- **S1:** FontLab does not ask to save a font changed only through the tools: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2.
+- **S1:** FontLab did not ask to save a font changed only through the tools; since listener 0.132–0.134 it does after most writes: [topics/server-and-endpoints.md](topics/server-and-endpoints.md) §2.
 - **Defect A, defect B:** the legacy kerning table can be empty while FontLab applies kerning (A); a glyph name that is also a class name is read as the class (B): [topics/kerning.md](topics/kerning.md) §9.
 
 ## Terms

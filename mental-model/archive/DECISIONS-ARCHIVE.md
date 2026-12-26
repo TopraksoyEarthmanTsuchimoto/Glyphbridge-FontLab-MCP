@@ -397,6 +397,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-26: DECISIONS.md budget 17,500 → 19,000, WHAT-WORKS.md budget 7,750 → 9,250, FONTLAB-API-RULES.md budget 10,500 → 12,000, the root README.md budget 2,100 → 2,200
+
+The user's choice and figures, after the documents health check left the four files close to their limits: 17,403, 7,734, 10,430 and 2,089 words. Reference totals then 42,500 and 40,050.
+
 ### 2026-12-26: the root README.md budget 2,000 → 2,100, CHECKLIST.md budget 3,250 → 3,400, CURRENT-STATUS.md budget 7,700 → 8,000
 
 The user's choice ("moderate amount of budget raises" for the three; the agent chose the figures). The root README, at 1,999 words, needed the warning that FontLab's Undo can delete added glyphs and kerning; CHECKLIST.md stood at 3,244 and CURRENT-STATUS.md at 7,578. Reference totals then 40,900 and 38,550.

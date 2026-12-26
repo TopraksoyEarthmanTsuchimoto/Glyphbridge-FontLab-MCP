@@ -83,7 +83,7 @@ Incidents and method lessons from the chat-era sessions up to v11, plus the migr
 - **Name a FontLab menu item only as seen in the version in use.** A step said "File > Open…", which FontLab 8.9.5 does not have: fonts open with File > Open Fonts…, and File > Open is a submenu (811, [RUNBOOK.md](RUNBOOK.md)). Earlier records that said "File > Open" were corrected.
 - **A settings panel can act on the glyph in front.** Setting the Brush panel's size back resized the stroke of the glyph in front at once, though nothing was selected (821). Change such settings only with an empty glyph in front, and re-read after each GUI change.
 - **Pick a negative value to tell truncation from rounding down.** Positive fractions read the same either way; −38.25 showed −39, and the RUNBOOK's "truncated" was wrong (827).
-- **The expected test files have CRLF line endings.** A plain `diff` of a harness's direct output against them shows every line as changed; use `diff --strip-trailing-cr`. The "Connected at" time differs only in a direct run, since `run_all.py` masks it.
+- **The expected test files had CRLF line endings then** (LF since, `.gitattributes`). A plain `diff` of a harness's direct output against them shows every line as changed; use `diff --strip-trailing-cr`. The "Connected at" time differs only in a direct run, since `run_all.py` masks it.
 
 ## New-font and naming session (2026-11-11)
 

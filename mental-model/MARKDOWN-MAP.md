@@ -14,20 +14,20 @@ Every Markdown file in the repository, its role and, for core files, its word bu
 | [PROJECT.md](PROJECT.md) | goals, scope, non-goals, design rule | 1,000 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | processes, APIs, verification model, tools, layout | 2,600 |
 | [CURRENT-STATUS.md](CURRENT-STATUS.md) | where the project stands and what comes next | 8,000 |
-| [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 17,500 (active part) |
+| [DECISIONS.md](DECISIONS.md) | active decisions with dates and reasons | 19,000 (active part) |
 | [MARKDOWN-MAP.md](MARKDOWN-MAP.md) | this map | 1,750 |
 | [CHECKLIST.md](CHECKLIST.md) | open scenarios | 3,400 |
 
-Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 2,100; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 7,750; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 10,500; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 9,000, `topics/masters.md` 6,500, `topics/kerning.md` 8,250, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000, `topics/masters-all-at-once.md` 2,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
+Not core, but budgeted: the root [/README.md](../README.md), the end-user install guide, 2,200; [WATCH-POINTS.md](WATCH-POINTS.md) 5,000; [WORK-MODES.md](WORK-MODES.md) 750; [WHAT-WORKS.md](WHAT-WORKS.md) 9,250; [GLOSSARY.md](GLOSSARY.md) 600; [FONTLAB-API-RULES.md](FONTLAB-API-RULES.md) 12,000; each file in `topics/` 6,000, `topics/fonts-and-sync.md` 9,000, `topics/reading.md` 9,000, `topics/masters.md` 6,500, `topics/kerning.md` 8,250, `topics/geometry.md` 7,500, `topics/server-and-endpoints.md` 9,000, `topics/masters-all-at-once.md` 2,000 (a file that agents read whole has a budget; a log such as LIVE-TESTS.md or CHANGELOG.md does not).
 
-**Reference totals:** 40,900 words including the root README and icons/LOGO.md, and 38,550 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
+**Reference totals:** 42,500 words including the root README and icons/LOGO.md, and 40,050 for the startup core files. These are reference figures, not caps. The guide's starting budgets totalled 8,500 and 8,000. Every budget change, with its date and reason: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Budget history", which also holds this map's earlier history text, and "Budget changes since 2026-11-13", moved there from DECISIONS.md on 2026-11-20).
 
 ## Linked files (read when the task needs them; no budget unless noted)
 
 | File | Role |
 |---|---|
 | [icons/LOGO.md](../icons/LOGO.md) | the current logo artwork and brand color (budget 250) |
-| [WHAT-WORKS.md](WHAT-WORKS.md) | what is live-proven and which version each feature needs; read on the trigger in AGENTS.md (budget 7,750) |
+| [WHAT-WORKS.md](WHAT-WORKS.md) | what is live-proven and which version each feature needs; read on the trigger in AGENTS.md (budget 9,250) |
 | [HOW-TO-GET-ORGANIZED.md](HOW-TO-GET-ORGANIZED.md) | the workflow guide this repository follows |
 | [WATCH-POINTS.md](WATCH-POINTS.md) | what was seen but is not yet explained or settled, and how an entry is settled or dropped (budget 5,000) |
 | [GLOSSARY.md](GLOSSARY.md) | the project's short codes and terms, one line each, with a link to each one's home (budget 600) |
@@ -56,7 +56,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [topics/accented-letters.md](topics/accented-letters.md) | `build_accented_letters`: how it places an accent or borrows one, the offline research behind it, FontLab's own placement; [how to rerun it](../scripts/accent-research/README.md) |
 | [topics/refusals.md](topics/refusals.md) | every case a tool refuses or no tool supports yet: which tools refuse it, which handle it, what would lift it |
 | [topics/font-actions.md](topics/font-actions.md) | `remove_overlaps`, `adjust_stems` and `components_to_outlines`: FontLab's own actions, how they are previewed and carried out, the research behind them |
-| [topics/transforms-and-undo.md](topics/transforms-and-undo.md) | expanding an element transform (GUI and API, rounding), FontLab's history states, and which change mark lets Edit > Undo reverse an API edit (research only); what FontLab's own transforms do to a whole glyph; the tools for transforms, many glyphs and anchors |
+| [topics/transforms-and-undo.md](topics/transforms-and-undo.md) | expanding an element transform (GUI and API, rounding), FontLab's history states, Edit > Undo and Redo of the tools' edits, `restore_lost_work`; what FontLab's own transforms do to a whole glyph; the tools for transforms, many glyphs and anchors |
 | [tests/README.md](../tests/README.md) | the test harnesses (kept in `tests/` by decision) |
 | `local/LOCAL-MACHINE.md` (not in the repository) | this computer's facts: FontLab version, Demo mode, test files |
 

@@ -103,14 +103,16 @@ Settings: none, `{"id": "decompose"}`. The preview on a temporary layer equals t
 
 Not run: both steps in different requests, as a `take_back` would; Undo after them; own contours beside components, live; an automatic layer, a component at a fraction of a unit, several masters, macOS.
 
-## 8. `components_to_outlines` (listener 0.365 / server 0.204; CO 4652–4663)
+## 8. `components_to_outlines` (listener 0.365 / server 0.204; CO 4652–4663, CC 4664–4668)
 
 **Opening** (`_co_look`, `_co_write`, `_co_finish`): `decompose`, first on a temporary layer, then on the glyph; after it directions, the sources' smooth marks and the anchors are put right, and every point must lie within 0.51 units of where the glyph drew it. Glyphs built from others in the list go first, since they read otherwise once a source is opened. 900 of 900 Arial composites passed the preview (4654).
 - **FontLab's sidebearing fields can change:** it leaves an accent out of a composite's sidebearings ([reading.md](reading.md)), in an outline it counts (`uni1F9B` 764 to 0). Drawing and width stay. The preview names such glyphs (`sidebearings_shown`).
 
 **Putting back** (`_co_back`, `_co_join`), from the plain data of the preview:
 - **All components from one recipe, `a+b`.** Built alone, an accent counts in the sidebearings (4655, 4658); from a joined recipe it is left out, as before. FontLab's sidebearings then decide: when they are not the old ones, or a name holds `_` or `+`, each component is built alone. Both kinds came back (4661).
-- **One change mark per glyph and request.** With two, the older view did not take the components over (`not_synced`), and at the next `create_glyph` they turned into plain contours (4660). With one they stayed, also after a listener restart (4661–4663).
+- **One change mark per glyph and request.** With two, the older view did not take the components over (`not_synced`), and at the next `create_glyph` they turned into plain contours (4660). With one they stayed, also after a listener restart (4661–4663). **The condition** (4672): in one request a plain outline becomes components, then FontLab's `Update` runs twice, each time followed by the guard's full comparison of both views (`_guard_classify`). A light mark (width) before or after does no harm, nor do three marks on a composite that was one before. No other tool does this (4669–4671, 4673, 4674).
 - When building fails, the outline is put back (stub-tested only). A source edited meanwhile shows its new drawing (`drawn_differently`, 4656).
 
-Not run: the tool's own writing and `take_back` (only the listener's route behind them; the tool needs the person's yes), Claude Code, a design file, macOS.
+**Through Claude Code** (4664–4668): the preview, the writing with the user's yes, `take_back` after a base letter was edited, and the components still there after a new glyph.
+
+Not run: more than three glyphs written by the tool itself, a design file, macOS.
