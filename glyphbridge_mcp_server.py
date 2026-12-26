@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.189)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.192)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -50,7 +50,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.189"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.192"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -171,6 +171,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyphs/edit"),      # v0.178 (listener 0.328)
                             ("POST", "/glyph/anchors/edit"),      # v0.179 (listener 0.329)
                             ("POST", "/glyph/copy"),      # v0.180 (listener 0.330)
+                            ("POST", "/glyphs/components/move"),      # v0.191 (listener 0.341)
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.146 (listener 0.290)
                             # v0.147 (listener 0.292)
                             ("GET", "/glyph/table"),      # v0.155 (listener 0.304)
@@ -419,8 +420,9 @@ def _read_launcher() -> str | None:
 
 NOT_REACHABLE = (
     f"Cannot reach the Glyphbridge listener at {BASE_URL}. Make sure FontLab 8 "
-    "is running and that glyphbridge_fontlab_mcp_listener.py has been started from FontLab's "
-    "Scripting panel (it must be started manually each FontLab session)."
+    "is running and that its listener has started. If it is set to start automatically every time FontLab "
+    "starts, it answers a few seconds after FontLab opens. Otherwise run glyphbridge_fontlab_mcp_listener.py from "
+    "FontLab's Scripting panel, once each time FontLab was started."
 )
 NO_FONT = (
     "FontLab is running and the listener answered, but no font is open. "
@@ -10249,6 +10251,32 @@ def _piece_key(piece: tuple) -> tuple:
     return min(tuple(pts), tuple(reversed(pts)))
 
 
+def _pieces_gone(pieces: list, others: list, off: float = 0.5) -> list:
+    """The pieces that do not lie on the others: whole curves, and of a straight one only the stretches that no other straight one covers, so that
+    a stem that gets longer shows its old end alone (v0.190). off: how far, in units, the other line may lie beside it: half a unit, since whole
+    units put the moved end of a slanted stem a little off its old line (Arial Italic, 4378)."""
+    have = {_piece_key(p) for p in others}
+    lines, out = [k for k in have if len(k) == 2], []
+    for piece in pieces:
+        key = _piece_key(piece)
+        if key in have:
+            continue
+        (ax, ay), (bx, by) = key[0], key[-1]
+        length = math.hypot(bx - ax, by - ay)
+        if len(key) > 2 or length == 0:
+            out.append(piece)
+            continue
+        ux, uy = (bx - ax) / length, (by - ay) / length
+        left = [(0.0, length)]
+        for line in lines:
+            if any(abs((x - ax) * uy - (y - ay) * ux) > off for x, y in line):      # both ends must lie on this line
+                continue
+            lo, hi = sorted((x - ax) * ux + (y - ay) * uy for x, y in line)
+            left = [(a, b) for s, e in left for a, b in ((s, min(e, lo)), (max(s, hi), e)) if b - a > 0.01]
+        out += [piece] if left == [(0.0, length)] else [("L", (ax + ux * a, ay + uy * a), (ax + ux * b, ay + uy * b)) for a, b in left]
+    return out
+
+
 def _planned_drawing(contours: Any, advance: Any) -> dict:
     """One outline of a preview reply in the form _shape_picture takes (as read_glyph_shape's "_drawing")."""
     out = []
@@ -10293,11 +10321,11 @@ def read_edit_preview(tool: str, args: dict, height: int, nodes: bool) -> dict:
     rounded = _rounded_list(data.get("coordinates_rounded"))
     if rounded:
         out["coordinates_rounded"] = rounded
-    have = {_piece_key(p) for c in new["contours"] for p in c["pieces"]}
-    red = [dict(c, pieces=[p for p in c["pieces"] if _piece_key(p) not in have]) for c in old["contours"]]
+    was, will = ([p for c in d["contours"] for p in c["pieces"]] for d in (old, new))
+    red = [dict(c, pieces=_pieces_gone(c["pieces"], will)) for c in old["contours"]]
     if out["now"]["advance_width"] == out["after_the_edit"]["advance_width"]:
         old = dict(old, advance=None)
-    if old["advance"] is None and not any(c["pieces"] for c in red) and {_piece_key(p) for c in old["contours"] for p in c["pieces"]} == have:
+    if old["advance"] is None and not _pieces_gone(was, will, 0.01) and not _pieces_gone(will, was, 0.01):
         out["shape_note"] = "The shape stays as it is: only its points change, so nothing is drawn in red."
     if not new["contours"]:
         out["shape_note"] = "The glyph would be empty: only its present outline is drawn, in red."
@@ -10353,7 +10381,7 @@ _PATH_SMOOTH_DEG = 2.0            # as the listener judges a smooth node
 _SHIFT_FACTOR = 5.0              # writing a glyph takes this many times its check at most (200 glyphs of Arial: 4358)
 _SHIFT_TILT = (0.1, 0.5)         # a straight line longer than this share of the em that turns by more than this many degrees is told
 _SHIFT_ZONE = ("above", "below", "left_of", "right_of")
-_SHIFT_SHOWN: dict = {"key": None, "undo": None}      # the plan of the last preview: only that can be carried out, once; the undo last given
+_SHIFT_SHOWN: dict = {"key": None, "undo": None, "follow": None}      # the plan of the last preview: only that can be carried out, once; the undo last given, and the accents and anchors it takes back
 _SHIFT_KINDS = {0: "On", 1: "Curve", 2: "Off"}
 
 
@@ -10362,8 +10390,7 @@ def _sheet_picture(items: list) -> tuple:
     em = max([abs(p[1]) for _n, new, old in items for d in (new, old) for c in d["contours"] for p in c["nodes"]] + [1.0])
     shapes = []
     for number, new, old in items:
-        have = {_piece_key(p) for c in new["contours"] for p in c["pieces"]}
-        red = [p for c in old["contours"] for p in c["pieces"] if _piece_key(p) not in have]
+        red = _pieces_gone([p for c in old["contours"] for p in c["pieces"]], [p for c in new["contours"] for p in c["pieces"]])
         pts = [_mp_point(p, t) for ps in ([p for c in new["contours"] for p in c["pieces"]], red) for p in ps for t in (0.0, *_mp_axis_roots(p, 0), *_mp_axis_roots(p, 1), 1.0)]
         xs, ys = [p[0] for p in pts] + [0.0, new["advance"] or 0.0], [p[1] for p in pts] + [0.0]
         shapes.append((number, [p for c in new["contours"] if c["closed"] for p in c["pieces"]], [p for c in new["contours"] if not c["closed"] for p in c["pieces"]],
@@ -10622,9 +10649,9 @@ def _shift_edges(contours: list, zone: dict, follow: bool, dx: int, dy: int) -> 
     return [v for v in (max((m for m in good if m < edge), default=None), min((m for m in good if m > edge), default=None)) if v is not None]
 
 
-def _shift_same(by: dict, names: list, zone: dict | None, points: dict | None, follow: bool) -> str:
+def _shift_same(by: dict, names: list, zone: dict | None, points: dict | None, follow: bool, accents: bool = True) -> str:
     """A request in one form, to know the undo again."""
-    return json.dumps([by.get("x", 0), by.get("y", 0), sorted(names), zone, points and {n: sorted(list(p) for p in v) for n, v in sorted(points.items())}, follow])
+    return json.dumps([by.get("x", 0), by.get("y", 0), sorted(names), zone, points and {n: sorted(list(p) for p in v) for n, v in sorted(points.items())}, follow, accents])
 
 
 def _shift_undo(names: list, dx: int, dy: int, zone: dict | None, points: dict | None, follow: bool, planned: dict, moved: dict) -> dict:
@@ -10641,13 +10668,255 @@ def _shift_undo(names: list, dx: int, dy: int, zone: dict | None, points: dict |
     return out if follow else dict(out, handles_follow=False)
 
 
+# ---- v0.191 (listener 0.341): accents and anchors follow their letter (the user's go of 2026-12-26). In 222 installed fonts 98 % of the parts
+# beside a letter stand wholly in its upper or its lower half, and second letters (ij) across its middle: so place decides, not names. A part
+# in the upper half follows when the letter's top moves, one in the lower half when its bottom does, by the same amount; so do anchors. A
+# letter's top moves when all its highest points do. Accents on accents follow through the glyph they stand on.
+_FOLLOW_MIN_LISTENER = (0, 341)
+_FOLLOW_GLYPHS, _FOLLOW_PARTS, _FOLLOW_ANCHORS = 400, 4000, 1000      # the listener's limits for one request
+_FOLLOW_SHOWN = 60
+_FOLLOW_AUTO = "its layer is automatic: FontLab rebuilds it by the anchors"
+
+
+def _follow_flags(spots: list) -> tuple:
+    """(lowest, highest, whether the bottom moves, whether the top moves) of [(low, high, its bottom moves, its top moves)]."""
+    lo, hi = min(s[0] for s in spots), max(s[1] for s in spots)
+    return lo, hi, all(s[2] for s in spots if s[0] <= lo + 0.5), all(s[3] for s in spots if s[1] >= hi - 0.5)
+
+
+def _follow_plan(rows: dict, moved: dict, letters: set) -> tuple:
+    """({glyph: [[element, its source glyph, x, y]] that follow}, {glyph: why a part of it stays}, {glyph: (middle, bottom moves, top moves)}).
+    rows: GET /glyph/drawing of every glyph concerned and its sources, as they are now; moved: {glyph: {(contour, node)}}; letters: glyphs that
+    hold a letter's Unicode value: one that stays beside a changed letter is no accent."""
+    parts_of: dict = {}
+    left: dict = {}
+    state: dict = {}
+    ends = lambda s: s is not None and (s["spot"][2] or s["spot"][3])      # its top or its bottom moves
+
+    def look(name: str) -> dict | None:
+        """What a glyph that uses `name` must know: its middle, box and whether its ends move; None when nothing in it moves."""
+        if name in state:
+            return state[name]
+        state[name] = None
+        r = rows.get(name)
+        if r is None or r["state"] != "outline":
+            return None
+        if any(p[3] for p in r["parts"]):
+            if any(p[1] and ends(look(p[1])) for p in r["parts"]):
+                left[name] = "it holds a Power Brush or other composite shape"
+            return None
+        unread: list = []
+        own, at, carry, rest, picks = {c[0]: _dp_nodes(c[2], None) for c in r["contours"]}, 0, [], [], moved.get(name) or set()
+        for k, (count, source, matrix, _brush) in enumerate(r["parts"]):
+            if source is None:
+                here = [(x, y, (c, i) in picks) for c in range(at, at + count) for i, (x, y, _k) in enumerate(own.get(c, []))]
+                if here:
+                    spot = _follow_flags([(y, y, go, go) for _x, y, go in here])
+                    box = {"at": k, "source": None, "spot": spot, "mid": (spot[0] + spot[1]) / 2, "x": (min(h[0] for h in here) + max(h[0] for h in here)) / 2}
+                    (carry if any(h[2] for h in here) else rest).append(box)
+            else:
+                m, inner = matrix if matrix is not None else [1, 0, 0, 1, 0, 0], look(source)
+                if inner is not None and any(abs(a - b) > 1e-6 for a, b in zip(m[:4], (1, 0, 0, 1))):
+                    if ends(inner) and len(r["parts"]) > 1:
+                        left[name] = f"{source} is scaled or turned in it"
+                    return None
+                if inner is not None:
+                    lo, hi, low_moves, top_moves = inner["spot"]
+                    carry.append({"at": k, "source": source, "m": m, "spot": (lo + m[5], hi + m[5], low_moves, top_moves), "mid": inner["mid"] + m[5], "x": inner["x"] + m[4]})
+                else:
+                    drawn = _drawn_contours(rows, source)
+                    spots = [_apply_matrix(m, n["x"], n["y"]) for c in drawn or [] for n in c["nodes"]]
+                    if drawn is None and (source not in rows or rows[source]["state"] not in ("empty", "no layer")):
+                        unread.append(source)
+                    elif spots:
+                        ys, xs = [p[1] for p in spots], [p[0] for p in spots]
+                        rest.append({"at": k, "source": source, "m": m, "spot": (min(ys), max(ys), False, False), "x": (min(xs) + max(xs)) / 2})
+            at += count
+        if not carry:
+            return None
+        go = []
+        for e in rest:
+            base = min(carry, key=lambda c: abs(c["x"] - e["x"]))
+            (lo, hi, _a, _b), (_lo, _hi, low_moves, top_moves) = e["spot"], base["spot"]
+            above, below = lo >= base["mid"], hi <= base["mid"]
+            if (above and top_moves) or (below and low_moves):
+                if e["source"] is not None:
+                    go.append([e["at"], e["source"], float(e["m"][4]), float(e["m"][5])])
+                    e["spot"] = (lo, hi, True, True)
+                elif name not in moved:
+                    left[name] = "its accent is drawn in the glyph itself"
+            elif not above and not below and (low_moves or top_moves) and e["source"] is not None and e["source"] not in letters:
+                left[name] = f"{e['source']} stands across the middle of the letter"
+        if unread and any(ends(c) for c in carry):
+            left[name] = f"the outline of {unread[0]} in it could not be read"
+        if go:
+            parts_of[name] = go
+        first = carry[0]
+        state[name] = {"mid": first["mid"], "x": first["x"], "spot": _follow_flags([e["spot"] for e in carry + rest])}
+        return state[name]
+
+    for n in rows:
+        look(n)
+    return parts_of, left, {n: (s["mid"], s["spot"][2], s["spot"][3]) for n, s in state.items() if s is not None}
+
+
+def _follow_anchors(states: dict, dx: int, dy: int, left: dict) -> list:
+    """[(glyph, anchor, x, y)] of the anchors that follow: those of the glyphs in `states`, by the rule for accents."""
+    out = []
+    rows, _count, at = _read_font_portions("/glyph/anchors", _ANCHOR_COLUMNS, _anchor_row_ok, "anchor list")
+    if at is not None:
+        raise ToolError("Reading the anchors of the font took too long. Nothing was changed. Repeat with accents=false to move the points alone.")
+    for r in rows:
+        if r["name"] not in states:
+            continue
+        mid, low_moves, top_moves = states[r["name"]]
+        if r["anchors"] is None:
+            left.setdefault(r["name"], "its anchors could not be read")
+            continue
+        names = [a[0] for a in r["anchors"]]
+        for name, x, y, fx, fy in r["anchors"]:
+            if mid is not None and not (top_moves if y > mid else low_moves if y < mid else False):
+                continue
+            if names.count(name) > 1:
+                left.setdefault(r["name"], f"it has the anchor {name!r} twice")
+            elif (dx and fx) or (dy and fy):
+                left.setdefault(r["name"], f"a formula places its anchor {name!r}")
+            else:
+                out.append((r["name"], name, float(x), float(y)))
+    return out
+
+
+def _follow_requests(parts: dict, anchors: list, dx: int, dy: int, preview: bool) -> list:
+    """[(route, body, glyph names)] that move the accents and then the anchors, within the listener's limits."""
+    out, names = [], list(parts)
+    for i in range(0, len(names), _FOLLOW_GLYPHS):
+        some = names[i:i + _FOLLOW_GLYPHS]
+        out.append(("/glyphs/components/move", {"glyphs": [{"glyph": n, "parts": parts[n]} for n in some], "by": {"x": dx, "y": dy}, "preview": preview}, some))
+    page: list = []
+    by_glyph: dict = {}
+    for a in anchors:
+        by_glyph.setdefault(a[0], []).append(a)
+    pages, count = [page], 0
+    for n, some in by_glyph.items():
+        if page and (count + len(some) > _FOLLOW_ANCHORS or len({a[0] for a in page}) >= _MANY_MAX):
+            page, count = [], 0
+            pages.append(page)
+        page += some
+        count += len(some)
+    for page in pages:
+        if page:
+            edits = [dict({"glyph": n, "anchor": a}, **{k: {"at": v + d, "plus": 0} for k, v, d in (("x", x, dx), ("y", y, dy)) if d}) for n, a, x, y in page]
+            out.append(("/glyph/anchors/edit", {"edits": edits, "preview": preview}, list(dict.fromkeys(a[0] for a in page))))
+    return out
+
+
+def _follow_check(rows: dict, parts: dict, anchors: list, dx: int, dy: int, left: dict) -> tuple:
+    """(parts, anchors, estimated seconds) that the listener can move, asked with previews; a glyph that cannot is taken out and named in `left`,
+    with those that carry an accent on top of it."""
+    seconds = 0.0
+    for _round in range(2):
+        bad: dict = {"/glyphs/components/move": {}, "/glyph/anchors/edit": {}}
+        seconds = 0.0
+        for path, body, names in _follow_requests(parts, anchors, dx, dy, True):
+            data = _call_listener_post(path, body, timeout=_MANY_WAIT)
+            if not data.get("open"):
+                raise ToolError(NO_FONT)
+            if data.get("master_unconfirmed") is True:
+                raise ToolError(f"{data.get('reason')}. Nothing was changed.")
+            seconds += data["estimated_seconds"] if _num(data.get("estimated_seconds")) else 0.0
+            for n in data.get("automatic") or []:
+                bad[path][n] = _FOLLOW_AUTO
+            for p in data.get("problems") or []:
+                bad[path][p.get("glyph")] = str(p.get("reason"))
+            for n in data.get("not_found") or []:
+                bad[path][n] = "it is not in the font any more"
+            if data.get("check_passed") is not True and not any(n in bad[path] for n in names) and data.get("too_long") is not True:
+                raise ToolError(f"The accents cannot be checked: {data.get('reason') or 'unknown reason'}. Repeat with accents=false to move the points alone. Nothing was changed.")
+        if not any(bad.values()):
+            break
+        for some in bad.values():
+            for n, why in some.items():
+                if left.get(n) != _FOLLOW_AUTO:
+                    left[n] = why
+        stay = {n for n in bad["/glyphs/components/move"] if left.get(n) != _FOLLOW_AUTO}      # an automatic one moves its accent itself
+        while True:                                   # what stands on an accent that stays, stays
+            more = {n: p[1] for n in parts if n not in stay for p in rows[n]["parts"] if p[1] in stay}
+            if not more:
+                break
+            stay |= set(more)
+            for n, source in more.items():
+                left.setdefault(n, f"it stands on an accent of {source}, which stays")
+        parts = {n: p for n, p in parts.items() if n not in stay and n not in bad["/glyphs/components/move"]}
+        anchors = [a for a in anchors if a[0] not in bad["/glyph/anchors/edit"]]
+    return parts, anchors, seconds
+
+
+def _follow_rows(rows: dict, planned: dict, parts: dict, dx: int, dy: int) -> dict:
+    """`rows` as they would be: the letters' points as planned, the accents moved. For the picture."""
+    out = dict(rows)
+    for n, own in planned.items():
+        out[n] = dict(rows[n], contours=[[c[0], c[1], [v for p in own[c[0]] for v in p]] if c[0] in own else c for c in rows[n]["contours"]])
+    for n, some in parts.items():
+        go = {p[0] for p in some}
+        out[n] = dict(out[n], parts=[[p[0], p[1], [*(p[2] or [1, 0, 0, 1, 0, 0])[:4], (p[2] or [0] * 6)[4] + dx, (p[2] or [0] * 6)[5] + dy], p[3]] if k in go else p
+                                     for k, p in enumerate(out[n]["parts"])])
+    return out
+
+
+def _follow_write(parts: dict, anchors: list, dx: int, dy: int, out: dict) -> dict:
+    """Moves the accents, then the anchors, after the letters. Fills `out`; returns what was done, for the way back."""
+    done: dict = {"parts": {}, "anchors": []}
+    stop, unsynced, rounded = None, [], []
+    for path, body, names in _follow_requests(parts, anchors, dx, dy, False):
+        try:
+            data = _write_post(path, body, timeout=_MANY_WAIT)
+        except OutcomeUnknown as exc:
+            stop = (names[0], str(exc), "unknown")
+            break
+        except ToolError as exc:
+            stop = (names[0], str(exc), False)
+            break
+        changed = data.get("changed")
+        if changed is True or changed == "unknown":
+            _note_change(sure=changed is True)
+        whole = data.get("edited") is True
+        if path == "/glyphs/components/move":
+            good = [n for n in names if n in (data.get("done") or [])]
+            done["parts"].update({n: [[i, s, x + dx, y + dy] for i, s, x, y in parts[n]] for n in good})
+        else:
+            states = {r.get("glyph"): r.get("state") for r in data.get("rows") or [] if isinstance(r, dict)}
+            good = [n for n in names if states.get(n) in ("edited", "unchanged")] if whole or changed is not False else []
+            done["anchors"] += [(n, a, float(_rule_b(x + dx)) if dx else x, float(_rule_b(y + dy)) if dy else y) for n, a, x, y in anchors if n in good]
+            rounded += [n for n, _a, x, y in anchors if n in good and ((dx and x != int(x)) or (dy and y != int(y)))]
+        unsynced += (data.get("not_synced") or []) + (data.get("behind") or [])
+        if not whole:
+            stop = (data.get("stopped_at") or names[0], str(data.get("reason") or "it was not confirmed"), changed)
+            break
+    out["accents_moved"] = len(done["parts"])
+    out["anchors_moved"] = len(done["anchors"])
+    if unsynced:
+        out["not_synced_with_fontlab"] = (out.get("not_synced_with_fontlab") or []) + sorted(set(unsynced))
+        out["not_synced_note"] = "FontLab may still show the old outline of these glyphs. " + _GUARD_UNSYNCED_INSTRUCTION
+    if rounded:
+        out["anchors_rounded_in"] = sorted(set(rounded))[:_FOLLOW_SHOWN]
+    if stop is not None:
+        name, why, changed = stop
+        still = [n for n in parts if n not in done["parts"] and n != name]
+        out.update(shifted=False, verified=False, accents_stopped_at=name, reason=why, accents_not_reached=len(still) + len({a[0] for a in anchors} - {a[0] for a in done["anchors"]} - {name}))
+        out["stopped_at_changed"] = "unknown or partly" if changed else False
+        out["agent_instruction"] = ("The points of shifted_glyphs were moved, but not all accents and anchors followed: the call stopped at accents_stopped_at. Nothing was put back. Tell the "
+                                    "person, read that glyph with get_glyph_outline, and ask before going on. " + _SAVE_INSTRUCTION)
+        out["undo_note"] = "undo takes back the points and the accents that did follow, preview first."
+    return done
+
+
 def write_shift(glyphs: Any, by: Any, zone: Any = None, points: Any = None, handles_follow: Any = None, preview: Any = None, confirmed: Any = None,
-                picture_start: Any = None) -> dict:
+                picture_start: Any = None, accents: Any = None) -> dict:
     """shift_points: the preview plans and draws; the real call carries out exactly the plan shown last, glyph by glyph."""
-    for label, flag in (("handles_follow", handles_follow), ("preview", preview), ("confirmed_by_person", confirmed)):
+    for label, flag in (("handles_follow", handles_follow), ("preview", preview), ("confirmed_by_person", confirmed), ("accents", accents)):
         if flag is not None and not isinstance(flag, bool):
             raise ToolError(f"{label} must be true or false (or left out). Nothing was changed.")
-    preview, follow = preview is not False, handles_follow is not False
+    preview, follow, accents = preview is not False, handles_follow is not False, accents is not False
     names, dx, dy, zone, points = _shift_request(glyphs, by, zone, points)
     if not preview and len(names) > _MANY_CONFIRM_ABOVE and confirmed is not True:
         raise ToolError(f"This would change more than {_MANY_CONFIRM_ABOVE} glyphs, so it needs the person's yes to the preview first: nothing was changed. Only after it "
@@ -10686,16 +10955,68 @@ def write_shift(glyphs: Any, by: Any, zone: Any = None, points: Any = None, hand
                 empty.append(n)
     if not moves and not problems:
         raise ToolError("No point of these glyphs lies in the zone, so nothing would move. Nothing was changed.")
-    key = json.dumps([_TARGET["name"], _MASTER_CALLS[-1]["master"] if _MASTER_CALLS else None, _FONT_CALLS[-1][:2] if _FONT_CALLS else None, moves], sort_keys=True)
+    back = _shift_same(by, names, zone, points, follow, accents) == _SHIFT_SHOWN["undo"]      # taking back must not fail on a corner that the shift had made even
+    table: list = []
+    built: list = []
+    left: dict = {}
+    parts, anchors, at, every, kept = {}, [], None, rows, None
+    if moves and (accents or preview):
+        table, _count, at = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+        reach = set(moves)
+        while True:                                   # a glyph built from one that is built from a changed one, too
+            more = [r["name"] for r in table if r["name"] not in reach and any(c in reach for c in r["components"] or [])]
+            if not more:
+                break
+            reach.update(more)
+            built += more
+    if moves and accents and not problems:
+        if at is not None:
+            raise ToolError("The font is too large to find every accented letter in one call. Repeat with accents=false to move the points alone. Nothing was changed.")
+        every = _read_drawn(list(moves) + built, sources=True)
+        letters = {r["name"] for r in table if any(0 <= u < 0x110000 and unicodedata.category(chr(u)).startswith("L") and unicodedata.category(chr(u)) != "Lm" for u in r["unicodes"] or [])}
+        parts, left, states = _follow_plan(every, moved, letters)
+        kept = _SHIFT_SHOWN["follow"] if back else None
+        if kept is not None:                          # the way back: exactly what followed, where it still stands
+            now = {n: {k: (p[1], *[float(v) for v in (p[2] or [0] * 6)[4:]]) for k, p in enumerate(every[n]["parts"] or [])} for n in every if every[n]["state"] == "outline"}
+            parts = {n: some for n, some in kept["parts"].items() if all(now.get(n, {}).get(i) == (s, x, y) for i, s, x, y in some)}
+            anchors = [a for a in _follow_anchors({n: (None, True, True) for n in {a[0] for a in kept["anchors"]}}, dx, dy, left) if a in kept["anchors"]]
+            left = {n: "its accent or anchor is no longer where the shift had put it" for n in [n for n in kept["parts"] if n not in parts] + [a[0] for a in kept["anchors"] if a not in anchors]}
+        else:
+            anchors = _follow_anchors(states, dx, dy, left)
+        if parts or anchors:
+            _require_listener(_FOLLOW_MIN_LISTENER, "shift_points with accents (accents=false moves the points alone)")
+    key_of = lambda: json.dumps([_TARGET["name"], _MASTER_CALLS[-1]["master"] if _MASTER_CALLS else None, _FONT_CALLS[-1][:2] if _FONT_CALLS else None, moves, accents, parts, anchors],
+                                sort_keys=True)
+    seconds = 0.0
+    if parts or anchors:
+        parts, anchors, seconds = _follow_check(every, parts, anchors, dx, dy, left)
+    key, touched = key_of(), len(set(moves) | set(parts) | {a[0] for a in anchors})
     if not preview:
         if problems or key != _SHIFT_SHOWN["key"]:
             raise ToolError("This is not what the last preview of shift_points showed, or it was carried out already: nothing was changed. Call it with preview=true, show the person the "
                             "picture, and then repeat the SAME arguments with preview=false. After a successful call the points have moved: do not repeat it.")
+        if touched > _MANY_CONFIRM_ABOVE and confirmed is not True:
+            raise ToolError(f"With the glyphs in which an accent or anchor follows, this changes {touched} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes to the preview first: nothing was changed. "
+                            "Only after it repeat the call with confirmed_by_person=true. Never set that flag without the person's approval.")
         _SHIFT_SHOWN["key"] = None
-        return _shift_write(moves, _shift_undo(list(moves), dx, dy, zone, points, follow, planned, moved), empty)
+        undo = _shift_undo(list(moves), dx, dy, zone, points, follow, planned, moved)
+        out = _shift_write(moves, undo if accents else dict(undo, accents=False), empty)
+        done = {"parts": {}, "anchors": []}
+        if out["shifted"] and (parts or anchors):
+            done = _follow_write(parts, anchors, dx, dy, out)
+        elif parts or anchors:
+            out["accents_moved"] = 0
+            out["accents_note"] = "The call stopped at a letter, so no accent and no anchor has followed yet: tell the person."
+        if left:
+            out["accents_left"] = dict(list(left.items())[:_FOLLOW_SHOWN])
+        if done["parts"] or done["anchors"]:
+            out["undo_note"] += (" Accents and anchors go back exactly as long as no other shift_points call was made and the AI app was not restarted since; after that the rule "
+                                 "for accents decides again, and a few can differ: look at the preview.")
+        # v0.192: once all is back, the rule decides again; the list of a call that had stopped halfway would leave accents out (live 4401)
+        _SHIFT_SHOWN["follow"] = None if not accents or (kept is not None and out["shifted"]) else done
+        return out
 
     _SHIFT_SHOWN["key"] = None
-    back = _shift_same(by, names, zone, points, follow) == _SHIFT_SHOWN["undo"]      # taking back must not fail on a corner that the shift had made even
     upm, t0, drawn, tilted, edges = _call_listener("/font/current").get("units_per_em"), time.monotonic(), {}, {}, {}
     rounded: dict = {}
     for n, some in moves.items():
@@ -10725,9 +11046,10 @@ def write_shift(glyphs: Any, by: Any, zone: Any = None, points: Any = None, hand
         if tilt > _SHIFT_TILT[1]:
             tilted[n] = _tidy_number(round(tilt, 1))
     spent = time.monotonic() - t0
-    if spent * _SHIFT_FACTOR > _SHIFT_SECONDS and not problems:
-        raise ToolError(f"Changing these {len(moves)} glyphs would take too long for one call, about {spent * _SHIFT_FACTOR:.0f} seconds: split the list, about "
-                        f"{max(1, int(len(moves) * _SHIFT_SECONDS / (spent * _SHIFT_FACTOR)))} at a time. Nothing was changed.")
+    total = spent * _SHIFT_FACTOR + seconds
+    if total > _SHIFT_SECONDS and not problems:
+        raise ToolError(f"Changing these {len(moves)} glyphs{f' and the {touched - len(moves)} built from them' if touched > len(moves) else ''} would take too long for one call, about "
+                        f"{total:.0f} seconds: split the list, about {max(1, int(len(moves) * _SHIFT_SECONDS / total))} at a time. Nothing was changed.")
     edges = {n: v for n, v in edges.items() if v}
     result: dict = {"preview": True, "shifted": False, "font_modified": False, "possible": not problems, "by": {"x": dx, "y": dy},
                     "points_that_move": {n: {"nodes": kinds.count(0), "control_points": len(kinds) - kinds.count(0)}
@@ -10746,15 +11068,26 @@ def write_shift(glyphs: Any, by: Any, zone: Any = None, points: Any = None, hand
         result["edges_that_work"] = {"zone": next(iter(zone)), **edges}
         result["edges_note"] = ("For these glyphs the edge of the zone cuts through a curve. At the numbers given, the nearest on either side, no curve breaks: shift each such glyph "
                                 "in a call of its own with one of them, and look at the picture, since other points move then.")
-    table, _count, at = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
-    reach, built = set(moves), []
-    while True:                                   # a glyph built from one that is built from a changed one, too
-        more = [r["name"] for r in table if r["name"] not in reach and any(c in reach for c in r["components"] or [])]
-        if not more:
-            break
-        reach.update(more)
-        built += more
-    if built:
+    if parts and not problems:
+        result["accents_that_follow"] = {"count": len(parts), "glyphs": list(parts)[:_FOLLOW_SHOWN]}
+        widths, new = {r["name"]: r["width"] for r in table}, _follow_rows(every, planned, parts, dx, dy)
+        for n in parts:
+            both = [_drawn_contours(new, n), _drawn_contours(every, n)]
+            if n not in drawn and all(b is not None for b in both):
+                drawn[n] = tuple(_planned_drawing(b, widths.get(n)) for b in both)
+            elif n in drawn and all(b is not None for b in both):          # a letter with an accent of its own beside its outline
+                drawn[n] = tuple(_planned_drawing(b, d["advance"]) for b, d in zip(both, drawn[n]))
+    if anchors and not problems:
+        result["anchors_that_follow"] = {"count": len(anchors), "glyphs": len({a[0] for a in anchors})}
+    if left and not problems:
+        result["accents_left"] = dict(list(left.items())[:_FOLLOW_SHOWN])
+        result["accents_left_note"] = f"In {len(left)} glyph(s) an accent or anchor does not follow, for the reason given: tell the person."
+    if accents and built and not problems:
+        others = [n for n in built if n not in parts]
+        if others:
+            result["built_from_these"] = {"count": len(others), "glyphs": others[:_FOLLOW_SHOWN]}
+            result["built_from_these_note"] = "These glyphs use a changed one and change with it; no accent in them follows."
+    elif built:
         result["built_from_these"] = {"count": len(built), "glyphs": built[:60]}
         result["built_from_these_note"] = ("These glyphs use a changed one and change with it, but their accents stay where they are: say so, above all when the top or bottom of "
                                            "the letter moves.")
@@ -10770,8 +11103,9 @@ def write_shift(glyphs: Any, by: Any, zone: Any = None, points: Any = None, hand
     _SHIFT_SHOWN["key"] = key
     result["agent_instruction"] = (
         "NOTHING was changed: this is a plan, worked out and drawn by Glyphbridge, not by FontLab. Show the person the picture and say what moves, naming lines_that_turn, "
-        "no_point_there and built_from_these. " + ("Ask, and only after their yes repeat" if len(names) > _MANY_CONFIRM_ABOVE else "When they agree, repeat")
-        + " the same arguments with preview=false" + (" and confirmed_by_person=true" if len(names) > _MANY_CONFIRM_ABOVE else "") + "."
+        "no_point_there" + (", accents_that_follow, accents_left" if accents else "") + " and built_from_these. "
+        + ("Ask, and only after their yes repeat" if max(len(names), touched) > _MANY_CONFIRM_ABOVE else "When they agree, repeat")
+        + " the same arguments with preview=false" + (" and confirmed_by_person=true" if max(len(names), touched) > _MANY_CONFIRM_ABOVE else "") + "."
         + (" The picture shows only some of the glyphs: next_picture_start gives the next page." if result.get("next_picture_start") else ""))
     return result
 
@@ -10835,7 +11169,8 @@ def _shift_write(moves: dict, undo: dict, empty: list) -> dict:
         out["undo_note"] = "To take it back, call shift_points with the arguments in undo, preview first. FontLab's Edit > Undo does not help."
     if done:
         out["undo"] = undo
-        _SHIFT_SHOWN["undo"] = _shift_same(undo["by"], undo.get("glyphs") or list(undo["points"]), undo.get("zone"), undo.get("points"), undo.get("handles_follow") is not False)
+        _SHIFT_SHOWN["undo"] = _shift_same(undo["by"], undo.get("glyphs") or list(undo["points"]), undo.get("zone"), undo.get("points"), undo.get("handles_follow") is not False,
+                                             undo.get("accents") is not False)
         if told["rounded"]:
             out["undo_note"] += " Not exactly in points_rounded_in: points there stood on a fraction of a unit and are on whole units now."
     return out
@@ -14920,7 +15255,7 @@ def edit_glyphs(glyphs: list[str], steps: list[dict[str, Any]] | None = None, si
 @_tool()
 def shift_points(by: dict[str, Any], glyphs: list[str] | None = None, zone: dict[str, Any] | None = None, points: dict[str, Any] | None = None,
                  handles_follow: bool | None = None, preview: bool | None = None, confirmed_by_person: bool | None = None, picture_start: int | None = None,
-                 master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+                 accents: bool | None = None, master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
     """Move chosen points of one or many glyphs by the same amount in the font currently open in FontLab 8: make all descenders 20 units longer,
     raise the top of the small letters, shorten serifs. A picture of all the glyphs comes first.
 
@@ -14936,24 +15271,30 @@ def shift_points(by: dict[str, Any], glyphs: list[str] | None = None, zone: dict
     Control points: with points, those beside a named node go along, as when dragging in FontLab. In a zone a cubic one goes with its node,
     a TrueType one by its own place. handles_follow=false moves only what is named or inside.
 
+    ACCENTS FOLLOW (listener 0.341): in glyphs built from a changed letter, an accent in its upper half moves by the same amount when the
+    letter's top moves, one in its lower half (cedilla, ogonek) when its bottom moves, accents on accents too; so do the letters' anchors.
+    accents_that_follow counts them; accents_left names those that stay, with the reason (drawn into the outline, across the middle, the letter
+    scaled or turned, an automatic layer, which FontLab rebuilds). accents=false leaves accents and anchors where they are. After a large
+    raise tell the person to check the gaps: designers often set an accent closer to a taller letter.
+
     PREVIEW FIRST: without preview=false nothing changes. The reply has a picture (the result in grey, today's outline in red, 60 glyphs;
-    picture_start: the next ones) and says how many points move, lines_that_turn (a diagonal of which only one end moves), no_point_there and
-    built_from_these: accents on these letters do NOT move along. Show it, then repeat the SAME arguments with preview=false; for more than 30
-    glyphs only after the person's yes, with confirmed_by_person=true; never set it on your own. Only what the last preview showed is carried
+    picture_start: the next ones, accented letters last) and says how many points move, lines_that_turn (a diagonal of which only one end moves),
+    no_point_there and built_from_these. Show it, then repeat the SAME arguments with preview=false; when more than 30 glyphs change, those
+    whose accent or anchor follows included, only after the person's yes, with confirmed_by_person=true; never set it on your own. Only what the last preview showed is carried
     out, once: a repeated call is refused, so nothing moves twice.
 
     One glyph that cannot take it refuses the whole call, and nothing changes: an even curve would get a kink (edges_that_work
     names the nearest edges that glyph can take; or name its points), a glyph built only from others (shift those), a scaled or turned component, an element transform, a Power Brush shape.
 
     shifted: true and verified: true mean every glyph was read back as planned. undo holds the arguments that take it back. When one glyph fails
-    the call stops there (stopped_at, not_reached) and nothing is put back. Widths, anchors, guides and Font Info's heights stay as they are.
+    the call stops there (stopped_at, not_reached; accents_stopped_at) and nothing is put back. Widths, guides and Font Info's heights stay.
     It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
     Needs listener 0.336.
 
     MASTER_SHORT
     """
     _note_client(ctx)
-    return _scan_reply(_with_font_master(master, write_shift, glyphs, by, zone, points, handles_follow, preview, confirmed_by_person, picture_start))
+    return _scan_reply(_with_font_master(master, write_shift, glyphs, by, zone, points, handles_follow, preview, confirmed_by_person, picture_start, accents))
 
 
 @_tool()

@@ -18495,7 +18495,7 @@ def me_mark(font, name, how, result, no_mark=None):      # the sync: FontLab reb
     a = P72["layers"].get("Aauto")
     if a is not None and a.autoLayer is True and str(a.recipe).strip(): a._shapes[1]._tx = SHQT((1, 0, 0, 1, 150 + P72["layers"]["E"].drawn()[0][0] - 100, 0))
 _ME_E, _ME_AC = [(100, 0), (400, 0), (400, 700), (100, 700)], [(50, 750), (150, 750), (150, 850), (50, 850)]
-_me_keep = {k: ns[k] for k in ("_trymetrics_transform", "_guard_mark", "_repaint_viewport")}; _me_fl = _fm.flGlyph
+_me_keep = {k: ns[k] for k in ("_trymetrics_transform", "_guard_mark", "_repaint_viewport")}; me_real_mark = _me_keep["_guard_mark"]; _me_fl = _fm.flGlyph
 def me_setup(mode=None, extra=None, anchors=None):
     te_setup(); TS.clear(); P72["layers"].clear(); P72["widths"] = {}; TC["mode"] = {}; TX["mode"] = {}; TX["anchors"] = []; ME.update(mode=dict(mode or {}), anchors=anchors or {})
     ns["_TG_LAST"].clear(); ns["_MANY_LAST"].clear(); ns["_MODERN_CACHE"].clear(); _fm.flGlyph = MEMod; qc.QPointF = GTPoint
@@ -18578,6 +18578,85 @@ print("3979c wired:", ("POST", "/glyphs/edit") in ns["_TARGET_ROUTES"], ns["_ACT
 print("3979e the glyph index is off after a request:", dict(ns["_FIND"]), "| a stale entry is searched for:", (ns["_FIND"].update(map={"E": TS["acute"]}), str(ns["_find_glyph"](TsFont(), "E").name), ns["_FIND"].update(map=None))[1])
 _mes = "\n".join(l for l in (src[src.index("def _sb_uses("):src.index("def _set_sidebearings_run(")] + src[src.index("def _many_order("):src.index("def _whole_in(")]).split("\n") if not l.lstrip().startswith("#"))
 print("3979d static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|\.autoLayer\s*=", _mes))
+# ================= v0.341: POST /glyphs/components/move (accents follow their letter), over the same stand-ins =================
+print("\n==== v0.341 components moved ====")
+CM = "/glyphs/components/move"; _cm_dot = lambda: {"dot": ([MEShape([[(0, 0), (40, 0), (40, 40)]])], 40), "Edot": ([MEShape(of="E"), MEShape(of="dot", m=(1, 0, 0, 1, 200, -90))], 500)}
+_cm_ea = {"glyph": "Eacute", "parts": [[1, "acute", 150, 0]]}
+def cm(tag, glyphs, by=None, setup=True, show=("Eacute",), touch=None, raw=None, preview=None, **kw):
+    if setup: me_setup(**kw)
+    if touch: touch()
+    body = raw if raw is not None else dict({"glyphs": glyphs, "by": by or {"x": 5, "y": 20}}, **({} if preview is None else {"preview": preview}))
+    code, d = sbpost(CM, body)
+    print(tag, ":", code, {k: v for k, v in d.items() if k not in ("open", "seconds", "estimated_seconds", "preview", "glyphs_named") and v not in (None, [])})
+    if show: print("      now :", me_world(*show), "ys", {g: sorted({y for _x, y in P72["layers"][g].drawn()}) for g in show}, "| marks", TE["marks"], "| forbidden", TE["forbidden"])
+    return d
+cm("5050 the accent moves                ", [_cm_ea]); cm("5050b the same request again: refused ", [_cm_ea], setup=False); cm("5050c back                            ", [{"glyph": "Eacute", "parts": [[1, "acute", 155, 20]]}], by={"x": -5, "y": -20}, setup=False)
+cm("5051 a preview changes nothing       ", [_cm_ea], preview=True); cm("5051b two glyphs                      ", [_cm_ea, {"glyph": "Edot", "parts": [[1, "dot", 200, -90]]}], extra=_cm_dot(), show=("Eacute", "Edot"))
+cm("5052 through another: it follows     ", [_cm_ea], extra=_nest, show=("Eacute", "Enest")); cm("5052b a scaled accent keeps its scale  ", [{"glyph": "Es", "parts": [[1, "acute", 150, 30]]}], extra={"Es": ([MEShape(of="E"), MEShape(of="acute", m=(.5, 0, 0, .5, 150, 30))], 500)}, show=("Es",))
+_cm_auto = lambda: {"Aauto": ([MEShape(of="E"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500)}
+_cm_two = lambda: {"Etwo": ([MEShape(of="Eacute"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 120))], 500)}; _cm_tw = {"glyph": "Etwo", "parts": [[1, "acute", 150, 120]]}
+cm("5052c an accent on an accent, both   ", [_cm_ea, _cm_tw], extra=_cm_two(), show=("Eacute", "Etwo")); cm("5052d in the other order              ", [_cm_tw, _cm_ea], extra=_cm_two(), show=("Eacute", "Etwo"))
+def _cm_nudge():          # someone else changes a source between the check and the write
+    keep = ns["_cm_write"]
+    def write(*a): P72["layers"]["acute"]._shapes[0]._contours[0].rows[0]["x"] += 7; ns["_cm_write"] = keep; return keep(*a)
+    ns["_cm_write"] = write
+cm("5052e a source changed by another hand", [_cm_ea], touch=_cm_nudge)
+_cm_deep = lambda: {"Emid": ([MEShape(of="E")], 500), "Elow": ([MEShape(of="Emid"), MEShape(of="acute", m=(1, 0, 0, 1, 150, 0))], 500)}; _cm_low = {"glyph": "Elow", "parts": [[1, "acute", 150, 0]]}
+def me_late(name, by_itself=True):          # v0.342: E has moved, and FontLab shows a glyph built through another one as it was until the next sync of any glyph (4397, NL 4399)
+    me_setup(extra=_cm_deep()); lay = P72["layers"][name]; st = {"on": True}
+    class Late(MELayer):
+        def getContours(s): return [te_contour([(r["x"], r["y"] - (15 if st["on"] and not i else 0)) for r in c.rows]) for i, c in enumerate(MELayer.getContours(s))]
+    lay.__class__ = Late
+    def mark(font, n, how, result, no_mark=None):
+        me_mark(font, n, how, result, no_mark)
+        if n != name or by_itself: st["on"] = False
+    ns["_guard_mark"] = mark
+me_late("Elow"); cm("5052f FontLab catches up on the way  ", [_cm_ea, _cm_low], setup=False, show=("Eacute", "Elow")); me_late("Elow"); cm("5052g the late one alone             ", [_cm_low], setup=False, show=("Elow",))
+me_late("Elow", False); cm("5052h it stays behind                ", [_cm_low], setup=False, show=("Elow",)); me_late("Elow"); cm("5052i its accent changed by another   ", [_cm_low], setup=False, touch=_cm_nudge, show=("Elow",))
+cm("5053 automatic: passed over          ", [_cm_ea, {"glyph": "Aauto", "parts": [[1, "acute", 150, 0]]}], extra=_cm_auto(), show=("Eacute", "Aauto")); cm("5053b nothing but automatic ones      ", [{"glyph": "Aauto", "parts": [[1, "acute", 150, 0]]}], extra=_cm_auto(), show=("Aauto",))
+for _t, _p, _x in (("another place now", [[1, "acute", 150, 1]], None), ("another place sideways", [[1, "acute", 151, 0]], None), ("another source", [[1, "E", 150, 0]], None), ("no such element", [[2, "acute", 150, 0]], None), ("an own shape", [[0, "E", 0, 0]], None)):
+    cm("5054 " + _t, [_cm_ea if _t != "an own shape" else {"glyph": "Eog", "parts": _p}] if _t == "an own shape" else [{"glyph": "Eacute", "parts": _p}], extra={"Eog": ([MEShape([_ME_E])], 500)}, show=("Eacute",))
+cm("5054e one bad glyph stops all        ", [{"glyph": "Edot", "parts": [[1, "dot", 200, -90]]}, {"glyph": "Eacute", "parts": [[1, "acute", 1, 1]]}], extra=_cm_dot(), show=("Eacute", "Edot")); cm("5054f beside a brush                 ", [{"glyph": "Ebr", "parts": [[1, "acute", 0, 0]]}], extra={"Ebr": ([MEShape([_ME_E], brush=True), MEShape(of="acute")], 500)}, show=("Ebr",))
+cm("5055 not in the font                 ", [{"glyph": "nosuch", "parts": [[0, "E", 0, 0]]}], show=None); cm("5055b FontLab does not take it       ", [_cm_ea], mode={"tx_raises": 1}); cm("5055c it lands elsewhere             ", [_cm_ea, {"glyph": "Edot", "parts": [[1, "dot", 200, -90]]}], extra=_cm_dot(), mode={"tx_wrong": 1}, show=("Eacute", "Edot")); cm("5055d not synced                     ", [_cm_ea], mode={"unsynced": "Eacute"})
+_cm_keep = {k: ns[k] for k in ("_MANY_STOP", "_MANY_EACH", "_cm_bad", "_modern_edit_target")}
+ns["_MANY_STOP"] = -1; cm("5056 the time is up                  ", [_cm_ea]); ns["_MANY_STOP"] = _cm_keep["_MANY_STOP"]; ns["_MANY_EACH"] = 100.0; cm("5056b it would take too long          ", [_cm_ea]); ns["_MANY_EACH"] = _cm_keep["_MANY_EACH"]
+ns["_cm_bad"] = lambda f, p: "its width changed" if p["name"] == "Edot" else None; cm("5056c the second is not confirmed     ", [_cm_ea, {"glyph": "Edot", "parts": [[1, "dot", 200, -90]]}, {"glyph": "Eacut2", "parts": [[1, "acute", 0, 0]]}], extra=dict(_cm_dot(), Eacut2=([MEShape(of="E"), MEShape(of="acute")], 500)), show=("Eacute", "Edot", "Eacut2")); ns["_cm_bad"] = _cm_keep["_cm_bad"]
+ns["_modern_edit_target"] = lambda name, create_layer=False, mm=None: (None, {"master_unconfirmed": True, "reason": "FontLab is on Bold"}) if mm == "ok" else _cm_keep["_modern_edit_target"](name, create_layer, mm); cm("5056d the master is not confirmed    ", [_cm_ea]); ns["_modern_edit_target"] = _cm_keep["_modern_edit_target"]
+_cm_mm = []; ns["_modern_edit_target"] = lambda name, create_layer=False, mm=None: (_cm_mm.append(mm), _cm_keep["_modern_edit_target"](name, create_layer, mm))[1]; cm("5056e how the target is asked for     ", [_cm_ea], preview=True, show=None); cm("     and for the change               ", [_cm_ea], show=None); print("      ", _cm_mm); ns["_modern_edit_target"] = _cm_keep["_modern_edit_target"]
+def _cm_width():          # the width changes while the glyph is written
+    def mark(font, n, how, result, no_mark=None): me_mark(font, n, how, result, no_mark); P72["widths"][n] = 1.0
+    ns["_guard_mark"] = mark
+cm("5057 the width changed               ", [_cm_ea], touch=_cm_width)
+me_setup(); me_stale("Eacute"); cm("5057b its outline stays behind       ", [_cm_ea], setup=False); me_setup(extra=_nest, mode={}); me_stale("Enest"); cm("5057c a glyph built from it is behind ", [_cm_ea], setup=False, show=("Eacute",))
+for _t, _b in (("no body", {}), ("a key too many", {"glyphs": [_cm_ea], "by": {"x": 1, "y": 0}, "z": 1}), ("by nothing", {"glyphs": [_cm_ea], "by": {"x": 0, "y": 0}}), ("half a unit", {"glyphs": [_cm_ea], "by": {"x": 0.5, "y": 0}}), ("one axis", {"glyphs": [_cm_ea], "by": {"y": 1}}),
+               ("no glyphs", {"glyphs": [], "by": {"x": 1, "y": 0}}), ("twice", {"glyphs": [_cm_ea, _cm_ea], "by": {"x": 1, "y": 0}}), ("no parts", {"glyphs": [{"glyph": "E", "parts": []}], "by": {"x": 1, "y": 0}}), ("a bad part", {"glyphs": [{"glyph": "E", "parts": [[-1, "a", 0, 0]]}], "by": {"x": 1, "y": 0}}),
+               ("an element twice", {"glyphs": [{"glyph": "E", "parts": [[1, "a", 0, 0], [1, "a", 0, 0]]}], "by": {"x": 1, "y": 0}}), ("preview", {"glyphs": [_cm_ea], "by": {"x": 1, "y": 0}, "preview": 1})):
+    cm("5058 " + _t, None, raw=_b, show=None)
+ns["_CM_MAX_PARTS"] = 0; cm("5058b too many components            ", [_cm_ea], show=None); ns["_CM_MAX_PARTS"] = 4000
+_lt_calls = []; _lt_up = getattr(_fm, "Update", None); _lt_keep = {k: ns[k] for k in ("_guard_mark", "_auto_sync", "_record_changed_mark")}
+def lt(tag, path, body, how=None, up=None, font=True):          # v0.342: the last Update of a request, with the real _guard_mark
+    me_setup(extra=_cm_deep()); _lt_calls.clear(); ns["_guard_mark"] = _lt_real; keep = _fm.CurrentFont
+    def update(w):
+        _lt_calls.append(getattr(w, "name", "?"))
+        if up: raise RuntimeError("no")
+    for m in _tf_mods: m.Update = update
+    ns["_auto_sync"] = lambda f, n: (_lt_calls.append("sync " + n), {"synced": True})[1]; ns["_record_changed_mark"] = lambda *a: None
+    if how: ns["_guard_mark"](None, "E", how, {})
+    code, d = sbpost(path, body) if not how else (ns["_build_response"](200, {})[9:12].decode(), {})
+    print(tag, ":", code, {k: d[k] for k in ("edited", "set", "reason", "error", "check_passed") if k in d}, "| calls", _lt_calls, "| left", ns["_LATE"])
+_lt_real = me_real_mark
+lt("5060 accents moved                   ", CM, {"glyphs": [_cm_ea, _cm_low], "by": {"x": 0, "y": 20}}); lt("5060b a preview                       ", CM, {"glyphs": [_cm_ea], "by": {"x": 0, "y": 20}, "preview": True})
+lt("5060c a width                         ", "/glyph/width", {"name": "E", "width": 510}); lt("5060d Update raises                   ", CM, {"glyphs": [_cm_ea], "by": {"x": 0, "y": 20}}, up=True)
+for _h in ("move_nodes", "sidebearings", "add_component", "remove_component", "move_components", "expand", "transform_glyph", "width", "anchors", "layer_created"): lt("5060e after " + _h, "/nothing", {}, how=_h)
+ns["_LATE"]["glyph"] = "E"; lt("5060g left over from before: not told ", "/nothing", {}); ns["_AUTO_SYNC"] = False; lt("5060f the sync switched off           ", "/nothing", {}, how="move_nodes"); ns["_AUTO_SYNC"] = True
+ns.update(_lt_keep)
+for _m in _tf_mods:
+    if _lt_up is None: delattr(_m, "Update")
+    else: _m.Update = _lt_up
+print("5059 wired:", ("POST", CM) in ns["_TARGET_ROUTES"], ns["_ACT_WRITES"][CM], ns["_MARK_TITLES"]["move_components"], CM in src[:src.index('"""', 10)], "| the index is off:", dict(ns["_FIND"]))
+for _p, _r in ((False, {"open": True, "edited": True, "changed": True}), (True, {"open": True, "check_passed": True, "changed": False}), (False, {"open": True, "edited": False, "changed": True, "reason": "why"}), (False, {"open": True, "edited": True, "changed": True, "not_synced": ["a"]})):
+    print("5059b log line:", ns["_act_describe_write"](CM, {"glyphs": [{"glyph": g} for g in "abcd"], "preview": _p}, 200, _r), ns["_change_verdict"](CM, 200, _r))
+print("5059c static scan:", _re83.findall(r"font\.update|\.save\w*\(|setActive|applyTransform|buildAuto|\.autoLayer\s*=", "\n".join(l for l in src[src.index("_CM_MAX_GLYPHS, _CM_MAX_PARTS"):src.index("def _cm_route(")].split("\n") if not l.lstrip().startswith("#"))))
 # ================= v0.329: POST /glyph/anchors/edit (edit_anchors) =================
 print("\n==== v0.329 edit_anchors ====")
 class ANPin(TXPin):          # style and name as FontLab's flPinPoint has them; point takes whole units

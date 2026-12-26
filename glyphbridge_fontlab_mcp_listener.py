@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.340)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.342)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -196,6 +196,8 @@ v0.337: build_accented_letters: POST /glyphs/build makes a list of new glyphs fr
 v0.338: research probe only: /debug/tryunicode, one call that could remove a Unicode value on a test glyph.
 v0.340: remove_nodes takes one of two nodes in one place away and leaves the curves beside it alone (it could flatten one).
 v0.339: a Unicode value set to 0 is really removed (it left U+0000), and a glyph's further values are read, kept and told.
+v0.341: accents can follow their letter: POST /glyphs/components/move moves named components of many glyphs by one amount.
+v0.342: that call no longer stops at a glyph built through another one (live 4397), and after a change of ink FontLab redraws such glyphs too.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -336,6 +338,9 @@ Routes (GET unless marked POST):
     POST /glyph/anchors/edit    {"edits": [{"glyph", "anchor", and "x" and/or "y" | "rename_to" | "remove": true}], "preview", "all_masters"}
                                 (v0.329): x and y are {"at": a number, or "left"/"center"/"right" and "bottom"/"middle"/"top" of the
                                 glyph's ink, "plus": units}; an anchor of that name is moved, a missing one added; all checked first
+    POST /glyphs/components/move {"glyphs": [{"glyph", "parts": [[element index, source glyph, x, y], ...]}], "by": {"x", "y"}, "preview"} (v0.341):
+                                each component named, now at offset x, y, moves by "by"; everything else in the glyph stays; all glyphs are
+                                checked first; one with an automatic layer is passed over ("automatic"); stops at the first failure
     POST /glyph/copy            {"source", "target", "contours" (as in /glyph/transform) with "expected_contours", "move": {"x", "y"},
                                 "beside" with "target_contours", "kerning_groups", "all_masters"} (v0.330): the outline with its width and
                                 anchors into a missing or empty glyph, or the outline alone beside what the target holds
@@ -686,7 +691,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.340"
+VERSION = "0.342"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1099,6 +1104,7 @@ _TARGET_ROUTES = frozenset({("GET", "/glyph/outline"), ("GET", "/glyph/width"), 
                             ("POST", "/glyphs/edit"),      # v0.328
                             ("POST", "/glyph/anchors/edit"),      # v0.329
                             ("POST", "/glyph/copy"),      # v0.330
+                            ("POST", "/glyphs/components/move"),      # v0.341
                             ("POST", "/glyph/component/remove"), ("POST", "/glyph/expand"),      # v0.290
                             # v0.292, run live 3498-3507
                             ("GET", "/glyph/table"), ("GET", "/glyph/anchors"),      # v0.304, v0.305
@@ -1554,7 +1560,7 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
                 "draw_polygon": "Glyphbridge polygon", "draw_path": "Glyphbridge path", "unicode": "Glyphbridge Unicode", "delete": "Glyphbridge delete",
                 "kerning": "Glyphbridge kerning", "tryedit": "Glyphbridge edit", "move_nodes": "Glyphbridge move nodes", "add_contours": "Glyphbridge add contours",
                 "trycomponent": "Glyphbridge component", "trycomponent_light": "Glyphbridge component", "add_component": "Glyphbridge add component",
-                "remove_component": "Glyphbridge remove component", "kerning_group": "Glyphbridge kerning group",
+                "remove_component": "Glyphbridge remove component", "move_components": "Glyphbridge move components", "kerning_group": "Glyphbridge kerning group",
                 "remove_contours": "Glyphbridge remove contours", "tryexpand": "Glyphbridge expand", "tryanchor": "Glyphbridge anchor", "transform_glyph": "Glyphbridge transform glyph",
                 "reverse_contours": "Glyphbridge reverse contours", "set_start_point": "Glyphbridge set start point",
                 "insert_nodes": "Glyphbridge insert nodes", "remove_nodes": "Glyphbridge remove nodes",
@@ -1853,10 +1859,33 @@ def _refresh_composites(font, name):
     return out
 
 
+# v0.342: after an outline changes, FontLab gives the glyphs built from it their new outline at once, but those built from THESE only at the
+# next fontlab.Update, of any glyph (live 4397-4398, NL 4399). So a request that changed ink ends with one more Update of the glyph it wrote last.
+_LATE_KINDS = _REFRESH_KINDS + ("sidebearings", "add_component", "remove_component", "move_components", "expand")
+_LATE = {"glyph": None}
+
+
+def _late_redraw():
+    """The one more fontlab.Update of a request that changed ink (_build_response). Changes nothing itself. Never raises."""
+    name, _LATE["glyph"] = _LATE["glyph"], None
+    if name is None or not _AUTO_SYNC:
+        return
+    try:
+        import sys as _sys
+        font = _open_font()
+        glyph = _find_glyph(font, name) if font is not None else None
+        if glyph is not None:
+            getattr(_sys.modules.get("fontlab") or fl, "Update")(_modern_wrapper(glyph, font)[0])
+    except Exception:
+        pass
+
+
 def _guard_mark(font, name, how, result, no_mark=None):
     """Register and say so in the reply; v0.89: then ask FontLab to sync the glyph (_AUTO_SYNC); v0.132: then the changed mark. Never raises.
     v0.287: before the sync, _refresh_composites after a confirmed edit of the outline."""
     _guard_register(font, name, how)
+    if how in _LATE_KINDS:                        # v0.342
+        _LATE["glyph"] = name
     if how in _REFRESH_KINDS and no_mark is None:
         refresh = _refresh_composites(font, name)
         if refresh is not None:
@@ -9436,6 +9465,239 @@ def _edit_many_indexed(names, kind, spec, preview, repeat, keep=None):
         out["edited"] = _ks_finish(font, plan, out, stopped, time.perf_counter() + _MANY_SECONDS / 4)
     out["seconds"] = round(time.perf_counter() - t0, 2)
     return out
+
+
+# --------------------------------------------------------------------------
+# v0.341: POST /glyphs/components/move - the accents of many glyphs follow their letters (shift_points; the user's go of 2026-12-26). Which
+# parts follow is the server's to say; here each component named, at the offset the server read, gets ONE shape.transform = <its matrix, the
+# offset moved> (1043, 4051), scaled or turned ones too, since the offset alone is added to. Everything is checked on every glyph before
+# the first change; then glyph by glyph, each read back after its sync: every element, its source, matrix and outline as drawn, and the
+# width. A glyph with an automatic layer is passed over: FontLab rebuilds it from its parts and their anchors (4078). Stops at the first
+# failure and puts nothing back. Glyphs that use a changed one are looked at afterwards, as after a transform (4094). No native object is
+# held across a sync.
+# --------------------------------------------------------------------------
+_CM_MAX_GLYPHS, _CM_MAX_PARTS = 400, 4000
+
+
+def _cm_drawn(layer, name):
+    """The nodes of each element as FontLab draws them, one list per element. Raises when they cannot be read. Read only."""
+    tel, snap = _trycomp_elements(layer), _move_snapshot(name)
+    counts, why = _remove_contour_counts(layer.shapes)
+    if isinstance(tel, dict) or "error" in snap or counts is None or len(counts) != len(tel) or sum(counts) != len(snap["contours"]):
+        raise RuntimeError(f"its elements could not be read ({why or 'they do not add up to the outline'})")
+    out, k = [], 0
+    for e, n in zip(tel, counts):
+        m = e.get("matrix")
+        if not isinstance(m, dict) or "error" in m:
+            raise RuntimeError("the transform of an element could not be read")
+        m = [m[x] for x in ("m11", "m12", "m21", "m22", "dx", "dy")]
+        out.append([_tg_apply(m, nd["x"], nd["y"]) for c in snap["contours"][k:k + n] for nd in c["nodes"]])
+        k += n
+    return out
+
+
+def _cm_judged(font, tel):
+    """Per element: whether its outline as drawn is this glyph's to judge. False for a component whose source is itself built from others (v0.342):
+    that outline is another glyph's, and FontLab brings it up to date at a time it chooses (4389, 4397). Read only."""
+    out = []
+    for e in tel:
+        if e.get("is_component") is True:
+            inner = _trycomp_elements(_sb_layer(font, e["component_glyph"]))
+            out.append(not isinstance(inner, dict) and all(i.get("is_component") is False for i in inner))
+        else:
+            out.append(True)
+    return out
+
+
+def _cm_plan(name, parts, by, mm):
+    """({"name", "keys", "want", "drawn", "after", "picks", "width", "judged"}, None) for one glyph, ("automatic", None), or (None, refusal). mm "read"
+    changes nothing."""
+    ctx, refusal = _modern_edit_target(name, mm=mm)
+    if ctx is None:
+        return None, refusal
+    font = ctx["font"]
+    layer = _sb_layer(font, name)
+    auto = _sb_rebuilt(layer)
+    if auto is None:
+        return None, {"reason": "whether its layer is automatic could not be read"}
+    if auto is not False:
+        return "automatic", None
+    tel = _trycomp_elements(layer)
+    if isinstance(tel, dict):
+        return None, {"reason": "its elements could not be read"}
+    if any(e.get("is_component") is not True and e.get("is_composite") is not False for e in tel):
+        return None, {"reason": "it holds a Power Brush or other composite shape"}
+    keys, picks = [_remove_key(e) for e in tel], {}
+    for i, source, x, y in parts:
+        m = tel[i].get("matrix") if i < len(tel) else None
+        if (m is None or "error" in m or tel[i].get("is_component") is not True or tel[i].get("component_glyph") != source
+                or abs(m["dx"] - x) > 0.001 or abs(m["dy"] - y) > 0.001):
+            return None, {"reason": f"its element {i} is not {source!r} at {_mv_text(x)}, {_mv_text(y)} any more"}
+        picks[i] = dict(m, dx=m["dx"] + by[0], dy=m["dy"] + by[1])
+    drawn = _cm_drawn(layer, name)
+    return {"name": name, "keys": keys, "want": [k[:-1] + (picks[i],) if i in picks else k for i, k in enumerate(keys)], "drawn": drawn,
+            "after": [[(x + by[0], y + by[1]) for x, y in nodes] if i in picks else nodes for i, nodes in enumerate(drawn)],
+            "picks": picks, "width": _num(_call0(layer, "advanceWidth")), "judged": _cm_judged(font, tel)}, None
+
+
+def _cm_bad(font, plan):
+    """Why the glyph does not read as planned, or None. Outlines are compared where _cm_judged says so. Read only."""
+    def look():
+        layer = _sb_layer(font, plan["name"])
+        tel = _trycomp_elements(layer)
+        if isinstance(tel, dict) or not _sb_keys_same([_remove_key(e) for e in tel], plan["want"]):
+            return "its components do not read back as asked"
+        now = _cm_drawn(layer, plan["name"])
+        if len(now) != len(plan["after"]) or not all(_sb_same(a, b) for j, a, b in zip(plan["judged"], plan["after"], now) if j):
+            return "its outline does not read back as planned"
+        if _num(_call0(layer, "advanceWidth")) != plan["width"]:
+            return "its width changed"
+        return None
+    why, err = _tl_call(look)
+    return why if err is None else err
+
+
+def _cm_write(font, plan, parts, by):
+    """One planned glyph. Returns {"done", "changed", "reason", "synced", "master_unconfirmed"}."""
+    now, why = _cm_plan(plan["name"], parts, by, "ok")          # read afresh: nothing may have changed since the check
+    if not isinstance(now, dict):
+        why = why or {}
+        return {"done": False, "changed": False, "reason": str(why.get("reason") or "it is not as it was when it was checked"),
+                "master_unconfirmed": why.get("master_unconfirmed") is True}
+    if (not _sb_keys_same(now["keys"], plan["keys"]) or now["width"] != plan["width"]
+            or not all(_sb_same(a, b) for j, a, b in zip(plan["judged"], plan["drawn"], now["drawn"]) if j)):
+        return {"done": False, "changed": False, "reason": "it is not as it was when it was checked"}
+    touched, error, shapes = False, None, None
+    try:
+        shapes = _sb_layer(font, plan["name"]).shapes
+        if type(shapes) is not list or len(shapes) != len(plan["keys"]):
+            raise RuntimeError("its elements could not be read again")
+        for i, m in plan["picks"].items():
+            made = _tg_qtransform([m[k] for k in ("m11", "m12", "m21", "m22", "dx", "dy")])
+            touched = True
+            shapes[i].transform = made
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+    shapes = None
+    if not touched:
+        return {"done": False, "changed": False, "reason": error}
+    mark = {}
+    _guard_mark(font, plan["name"], "move_components", mark)
+    why = "; ".join(x for x in (error, _cm_bad(font, plan)) if x)
+    return {"done": not why, "changed": True, "reason": why or None, "synced": mark.get("synced_with_fontlab") is not False}
+
+
+def move_components(asked, by, preview):
+    """_cm_run with the glyph index on. `asked`: checked by the route. Never saves."""
+    font = _open_font()
+    if font is None:
+        return {"open": False}
+    mine = _find_indexed(font)
+    try:
+        return _cm_run(font, asked, by, preview)
+    finally:
+        if mine:
+            _FIND["map"] = None
+
+
+def _cm_run(font, asked, by, preview):
+    t0 = time.perf_counter()
+    base = {"open": True, "edited": False, "changed": False, "preview": preview, "glyphs_named": len(asked)}
+    missing = [n for n in asked if n not in _FIND["map"]]
+    if missing:
+        return dict(base, not_found=missing[:50], reason=f"{len(missing)} of the glyphs named are not in the font: nothing was changed")
+    plans, rows, problems = [], {}, []
+    for n, parts in asked.items():
+        got, err = _tl_call(lambda: _cm_plan(n, parts, by, "read"))
+        plan, why = got if err is None else (None, {"reason": err})
+        if plan is None:
+            problems.append({"glyph": n, "reason": str(why.get("reason") or "it could not be read").replace("; nothing was changed", "").replace(": nothing was changed", "")})
+        elif plan == "automatic":
+            rows[n] = "automatic"
+        else:
+            rows[n] = "ready"
+            plans.append(plan)
+    checks = time.perf_counter() - t0
+    estimate = checks + _MANY_FACTOR * checks + _MANY_EACH * len(plans)
+    out = dict(base, automatic=[n for n, s in rows.items() if s == "automatic"], estimated_seconds=round(estimate, 1))
+    if problems:
+        return dict(out, problems=problems, reason=f"{len(problems)} of the {len(asked)} glyphs cannot take this change: nothing was changed")
+    if estimate > _MANY_SECONDS:
+        return dict(out, too_long=True, reason=f"this would hold FontLab for about {round(estimate)} seconds, more than {round(_MANY_SECONDS)}: nothing was changed")
+    if not plans:
+        return dict(out, nothing=True, reason="FontLab rebuilds every glyph named by itself: nothing was changed")
+    if preview:
+        return dict(out, check_passed=True)
+    done, unsynced, stopped = [], [], None
+    for plan in plans:
+        n = plan["name"]
+        if time.perf_counter() - t0 > _MANY_STOP:
+            stopped, out["reason"] = n, f"it took longer than {round(_MANY_STOP)} seconds, so the call stopped before {n!r}"
+            break
+        got, err = _tl_call(lambda: _cm_write(font, plan, asked[n], by))
+        if err is not None:
+            got = {"done": False, "changed": "unknown", "reason": err}
+        if got["changed"] is True or (got["changed"] == "unknown" and out["changed"] is False):
+            out["changed"] = got["changed"]
+        if got.get("synced") is False:
+            unsynced.append(n)
+        if got["done"] is not True:
+            stopped, out["reason"] = n, f"{n!r}: {got['reason']}"
+            if got.get("master_unconfirmed") and not done:
+                out.update(master_unconfirmed=True, reason=got["reason"])
+            out["stopped_at_changed"] = got["changed"]
+            break
+        done.append(n)
+    if done:
+        uses, _parts, _unread = _sb_uses(font)
+        reach, seen = list(done), set()
+        while reach:
+            for u in uses.get(reach.pop(), ()):
+                if u not in seen:
+                    seen.add(u)
+                    reach.append(u)
+        out["caught_up"], out["behind"] = _many_catch_up(font, sorted(seen), t0)
+    out.update(edited=stopped is None, edited_count=len(done), done=done, not_synced=unsynced)
+    if stopped is not None:
+        out.update(stopped_at=stopped, not_reached=[p["name"] for p in plans if p["name"] not in done and p["name"] != stopped])
+    _repaint_viewport()
+    out["seconds"] = round(time.perf_counter() - t0, 2)
+    return out
+
+
+def _cm_route(body):
+    """(status, reply) of POST /glyphs/components/move."""
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, {"error": "request body was not valid JSON"}
+    if not isinstance(payload, dict) or not {"glyphs", "by"} <= set(payload) or set(payload) - {"glyphs", "by", "preview"}:
+        return 400, {"error": 'the body must be an object with "glyphs", "by" and optionally "preview"'}
+    rows, by, preview = payload["glyphs"], payload["by"], payload.get("preview", False)
+    if type(preview) is not bool:
+        return 400, {"error": '"preview" must be true or false'}
+    if (not isinstance(by, dict) or set(by) != {"x", "y"} or not all(_tg_number(v, -20000, 20000) and v == int(v) for v in by.values()) or not any(by.values())):
+        return 400, {"error": '"by" must be {"x", "y"}: whole units within 20000, not both 0'}
+    if not isinstance(rows, list) or not 1 <= len(rows) <= _CM_MAX_GLYPHS:
+        return 400, {"error": f'"glyphs" must be a list of 1 to {_CM_MAX_GLYPHS} entries'}
+    asked, count = {}, 0
+    for r in rows:
+        if not isinstance(r, dict) or set(r) != {"glyph", "parts"} or not _an_name(r["glyph"]) or r["glyph"] in asked or not isinstance(r["parts"], list) or not r["parts"]:
+            return 400, {"error": 'each entry must be {"glyph": a name, once, "parts": a list that is not empty}'}
+        for p in r["parts"]:
+            if (not isinstance(p, list) or len(p) != 4 or type(p[0]) is not int or p[0] < 0 or not _an_name(p[1])
+                    or not all(_tg_number(v, -100000, 100000) for v in p[2:])):
+                return 400, {"error": f'{r["glyph"]!r}: each part must be [element index, source glyph, x, y]'}
+        if len({p[0] for p in r["parts"]}) != len(r["parts"]):
+            return 400, {"error": f'{r["glyph"]!r}: an element is named twice'}
+        asked[r["glyph"]] = [tuple(p) for p in r["parts"]]
+        count += len(r["parts"])
+    if count > _CM_MAX_PARTS:
+        return 400, {"error": f"at most {_CM_MAX_PARTS} components in one request"}
+    try:
+        return 200, move_components(asked, (float(by["x"]), float(by["y"])), preview)
+    except Exception as exc:
+        return 500, {"error": f"{type(exc).__name__}: {exc}"}
 
 
 # --------------------------------------------------------------------------
@@ -29676,6 +29938,7 @@ def changes_report(run=None, since=None, server_run=None, ask_ids=None):
 # --------------------------------------------------------------------------
 
 def _build_response(status, payload):
+    _late_redraw()                                # v0.342
     if _REQUEST_LINKS["glyphs"] and isinstance(payload, dict):      # v0.332
         payload = dict(payload, linked_metrics=_REQUEST_LINKS["glyphs"])
         _REQUEST_LINKS["glyphs"] = {}
@@ -29713,6 +29976,7 @@ def _route(method, full_path, body=b""):
     _forget_request_font()           # v0.113: each request names only the font it used itself
     split = urlsplit(full_path)
     path = split.path
+    _LATE["glyph"] = None            # v0.342
     _REQUEST_MATCH.update(on=method == "POST" and path in _MATCH_ROUTES and not _PLAN["on"], glyphs={})      # v0.294, v0.336
     _REQUEST_LINKS.update(on=method == "POST" and not _PLAN["on"] and (path in _MATCH_ROUTES or path in ("/glyph/move", "/glyphs/edit", "/glyph/copy")), glyphs={})      # v0.332
     query = parse_qs(split.query)
@@ -30843,6 +31107,9 @@ def _route(method, full_path, body=b""):
         if path == "/glyph/anchors/edit":     # v0.329
             return _build_response(*_an_route(body))
 
+        if path == "/glyphs/components/move":     # v0.341
+            return _build_response(*_cm_route(body))
+
         if path == "/glyph/copy":     # v0.330
             return _build_response(*_cp_route(body))
 
@@ -31122,7 +31389,7 @@ _ACT_WRITES = {"/glyph/create": "create", "/glyph/delete": "delete", "/glyph/wid
                "/glyph/contours/add": "add contours", "/glyph/contours/remove": "remove contours", "/glyph/expand": "expand",
                "/glyph/contours/reverse": "reverse contours", "/glyph/contours/start": "set start", "/glyph/contours/replace": "replace contours",
                "/glyph/transform": "transform", "/glyphs/edit": "edit glyphs", "/glyph/anchors/edit": "edit anchors", "/glyph/copy": "copy outline",
-               "/glyphs/build": "build glyphs",
+               "/glyphs/build": "build glyphs", "/glyphs/components/move": "move components",
                "/glyph/nodes/insert": "insert nodes", "/glyph/nodes/remove": "remove nodes",
                "/glyph/nodes/convert": "convert segments", "/glyph/nodes/smooth": "set smooth",
                "/font/intended-collisions": "intended collisions"}
@@ -31257,6 +31524,8 @@ def _act_describe_write(path, payload, code, reply):
         return _act_describe_many(payload, code, reply)
     if kind == "edit anchors":      # v0.329
         return _act_describe_anchors(payload, code, reply)
+    if kind == "move components":      # v0.341
+        return _act_describe_offsets(payload, code, reply)
     if kind == "copy outline":      # v0.330
         return _act_describe_copy(payload, code, reply)
     if kind == "build glyphs":      # v0.337
@@ -31510,6 +31779,26 @@ def _act_describe_anchors(payload, code, reply):
         return f"{head}: nothing changed (preview)", True
     if reply.get("edited") is True:
         return f"{head}: done (verified{', NOT all synced with FontLab' if reply.get('not_synced') else ''})", not reply.get("not_synced")
+    changed = "; glyphs DID change" if reply.get("changed") not in (False, None) else ""
+    return f"NOT DONE {head}: {_act_text(reply.get('reason') or 'not confirmed by the re-read')}{changed}", False
+
+
+def _act_describe_offsets(payload, code, reply):
+    """(line, collapsible) for one /glyphs/components/move request (v0.341)."""
+    rows = payload.get("glyphs") if isinstance(payload, dict) and isinstance(payload.get("glyphs"), list) else []
+    names = [str(r.get("glyph")) for r in rows if isinstance(r, dict)]
+    head = "move accents in " + (", ".join(_act_text(n) for n in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "") or "?")
+    if code != 200 or not isinstance(reply, dict):
+        error = reply.get("error") if isinstance(reply, dict) else None
+        return f"{'REFUSED' if code == 400 else 'FAILED'} {head}: {_act_text(error or f'HTTP {code}')}", False
+    if reply.get("open") is False:
+        return f"REFUSED {head}: no font is open", False
+    head += _act_other_master(reply)
+    if payload.get("preview") is True:
+        return f"{head}: nothing changed (preview)", True
+    if reply.get("edited") is True:
+        bad = reply.get("not_synced") or reply.get("behind")
+        return f"{head}: done (verified{', NOT all synced with FontLab' if bad else ''})", not bad
     changed = "; glyphs DID change" if reply.get("changed") not in (False, None) else ""
     return f"NOT DONE {head}: {_act_text(reply.get('reason') or 'not confirmed by the re-read')}{changed}", False
 

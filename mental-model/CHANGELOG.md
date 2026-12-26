@@ -4,6 +4,28 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.342 / server v0.192 (2026-12-26): letters built from accented or Cyrillic letters too
+
+- **`shift_points` no longer stops at a letter built through another one** (`ѐ` from `е` from `e`, 4397). FontLab redraws such a letter late, and the call took that for another hand's edit. The outline of a component whose source is itself built from others is not compared any more; its source, offset, the glyph's own shapes and its width still are.
+- **FontLab shows those letters up to date after every change of ink:** each such request of any tool ends with one more `fontlab.Update`. Before, they kept the old outline until the next write (4399).
+- **The same shift made again after a stopped one was taken back** moves all accents, not only those of the stopped call (4401; server).
+- The message about more than 30 glyphs says that glyphs with a moved accent or anchor count.
+- Tests: listener 5052f–5052i, 5060–5060g, create_unicode 109k6, 109k7; 14 mutations, all caught. Run live 4400–4405.
+
+## Listener v0.341 / server v0.191 (2026-12-26): accents follow their letter
+
+- **`shift_points` takes accents and anchors along,** by default: a part in the upper half of a letter follows when the letter's top moves, one in the lower half when its bottom moves, by the same amount, accents on accents too. The preview shows the accented letters; `accents=false` leaves them. What stays is named with the reason. More than 30 glyphs, accented ones included, need the person's yes. How it works: [topics/transforms-and-undo.md](topics/transforms-and-undo.md) §12.
+- **New route `POST /glyphs/components/move`:** named components of many glyphs by one offset, checked first, each glyph read back.
+- **Found live and corrected before release:** a glyph built from an accented one stopped the call (4389).
+- Tests: listener 5050–5059c, create_unicode 109a–109q; 31 mutations, all caught in the end. Run live as a script 4388–4395.
+
+## Server v0.190 (2026-12-26): red only where the outline really goes, and a message put right
+
+- **The pictures of `shift_points`, `edit_glyphs` and `preview_edit`:** of a straight line only the stretch that no line of the new outline covers is red, so a stem that gets longer shows its old end alone; before, its sides were red too (4371). A line may lie up to half a unit beside the other, which is what whole units do to a slanted stem. A changed curve stays red as a whole.
+- **`preview_edit`** now says that the shape stays, and draws no red, also when a needless node on a straight line goes.
+- **"Cannot reach the listener"** no longer says that the listener must be started manually each session, wrong since listener 0.244.
+- Tests: create_unicode 108a–108h; 15 mutations: 14 caught in the end, one changes nothing. Run live as a script 4383–4386.
+
 ## Server v0.189 (2026-12-25): the same points moved in many letters, with a picture of all of them
 
 - **New tool `shift_points`** (60 tools): moves chosen points of up to 200 glyphs by the same amount, named by a zone ("below −20") or by number. A picture of all glyphs first; only what was shown is carried out, once; the reply holds the arguments that take it back. How it works: [topics/transforms-and-undo.md](topics/transforms-and-undo.md) §11.

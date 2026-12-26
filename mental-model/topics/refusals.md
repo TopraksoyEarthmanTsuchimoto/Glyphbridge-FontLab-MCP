@@ -64,7 +64,7 @@ Every case a tool refuses, or that no tool supports yet, in one table: which too
 
 **`draw_path`, `draw_polygon` and `add_contours`** draw no quadratic curves (not chosen: the user picked `off` for `replace_contours` only, 2026-12-24; the build of 0.323 would serve them).
 
-**`shift_points` (0.189, listener 0.336)** refuses, before any change: the cases of `move_nodes`; a kink in any glyph (it names edges of the zone that work); a glyph built only from others (shift those); more than 200 points in a glyph; anything but the plan last shown; more than about 40 s. All but the 200 points, the time and the Power Brush run live.
+**`shift_points` (0.189, listener 0.336)** refuses, before any change: the cases of `move_nodes`; a kink in any glyph (it names edges of the zone that work); a glyph built only from others (shift those); more than 200 points in a glyph; anything but the plan last shown; more than about 40 s. All but the 200 points, the time and the Power Brush run live. Accents and anchors that cannot follow (0.191, listener 0.341) do not refuse the call: they stay and are named in `accents_left` ([transforms-and-undo.md](transforms-and-undo.md) §12).
 
 **`remove_nodes`, two nodes in one place (0.340 / 0.188)** refuses: the start point of the pair with a curve beside it (it names the other node, 4334); on a quadratic contour, a pair with a curve without length between the nodes (`convert_segments` first, 4347; lifted by a probe of `removeNodesBetween` up to a control point there); with `all_masters`, a node that stands on its neighbour on some masters only (4345), or whose removal would leave a curve on one master and a line on another (4344), both by design: one master at a time.
 

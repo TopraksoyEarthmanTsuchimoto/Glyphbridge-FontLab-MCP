@@ -226,6 +226,17 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-26: accents and anchors follow their letter in `shift_points` (listener 0.341 / server 0.191; AF 4388–4395)
+
+- **By default a part in the upper half of a letter follows when the letter's top moves, one in the lower half when its bottom moves, by exactly the same amount; accents on accents and the letters' own anchors too; `accents=false` leaves them.** The user's approval of the design ("build it as described"). *Reason:* 98 % of the parts beside a letter stand wholly above or below its middle, and second letters across it (222 installed fonts, 52 families), so place decides and no list of names is needed; the preview shows the accents before anything changes.
+- **What cannot follow is left and named, and does not stop the call.** Part of that design. The person's yes counts the accented letters too.
+- **Agent's choices, autonomous mode, not yet reviewed:** the top moves only when all its highest points do; an accent standing on one that stays, stays; an anchor exactly at the middle stays; the way back uses the list of what followed, kept until the next shift or a restart.
+- **Listener 0.342 / server 0.192, agent's choices, autonomous mode, not yet reviewed:** every request that changed ink ends with one more `fontlab.Update`, in all tools, not only this one (*reason:* FontLab otherwise shows letters built through another letter with the old outline, NL 4399, 4400; it cost no measurable time); the late outline of such a component is not compared; the list of what followed is dropped once all is back.
+
+### 2026-12-26: red in the pictures only where the outline really goes (server 0.190; IT 4383–4385)
+
+- **Of a straight line only the stretch that the new outline does not cover is red, with half a unit allowed; a changed curve is red as a whole.** The user asked for the fix; the form is the agent's choice, autonomous mode, not yet reviewed. *Reason:* a stem that only got longer had red sides (4371), and whole units put a slanted stem about 0.1 off its old line. "The shape stays" is said only when nothing is more than 0.01 off.
+
 ### 2026-12-25: the same points moved in many glyphs, `shift_points` (server 0.189; SP 4351–4364)
 
 - **A zone, or points by number; control points go along; preview first; all or nothing; the person's yes above 30 glyphs; one master.** The user's choice, with a before-and-after picture of all letters ("Add the list picture"). *Reason:* "make all descenders 20 longer" took one hand-worked call per letter.
