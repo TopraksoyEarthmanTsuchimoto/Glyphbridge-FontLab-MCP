@@ -127,6 +127,6 @@ Measured on the 132 installed fonts (36 families) with at least 40 such letters;
 
 Italics do about as well as upright fonts; moving the tone along the slant did not help. A font with U+0000–017F alone gets 24 of the 60 letters; the rest wait for a hook, a dot below, and `Ơ ơ Ư ư`, which have to be drawn.
 
-**Live** (TA 4415–4423, [LIVE-TESTS.md](../LIVE-TESTS.md)): Georgia, 45 letters, every place as planned from its file; 23 letters in 3.0 s. `shift_points` lists the new letters among those whose accents follow (4423, preview only).
+**Live** (TA 4415–4423, [LIVE-TESTS.md](../LIVE-TESTS.md)): Georgia, 45 letters, every place as planned from its file; 23 letters in 3.0 s. `shift_points` lists the new letters among those whose accents follow (4423, preview only). Through Claude Code (TD 4424–4428): a macron over a diaeresis, an acute over a macron, each where a separate calculation from the font file put it; `ǖ` corrected and built, then `ȫ ǟ` ready and `Ǖ` a draft after it.
 
-**Open:** several masters; a cedilla or ogonek with another accent; a rule for the stroke; a design file; an italic; other AI apps. Through Claude Code: 4318–4322.
+**Open:** several masters; a cedilla or ogonek with another accent; a rule for the stroke; a design file; an italic; other AI apps. Letters with one accent through Claude Code: 4318–4322.

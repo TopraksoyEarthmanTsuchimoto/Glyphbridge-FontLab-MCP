@@ -22,7 +22,7 @@ The agent's ranked list of 2026-12-25, made and saved at the user's request. **I
 - **Item 1:** a doubled pair marked smooth on both nodes, and one doubled on every master, were not seen live. A segment of 1 unit has no rule of its own, only advice.
 - **Item 2:** one master per call. Where a zone's edge cuts through a curve the letter refuses, and the tool names edges that work; such letters need a call of their own.
 - **Item 4** ran live as a script and through Claude Code (AF 4388–4395, NL 4396–4406). Accents follow in `shift_points` alone: a letter changed with another tool or by hand leaves them behind. After a large raise the gaps need a look: designers often set an accent closer to a taller letter.
-- **Item 6** ran live as a script only, in one font (TA 4415–4423). Missing: an italic, a design file, Claude Code. Capitals come out taller than many designers', who flatten the accents there.
+- **Item 6** ran live as a script and through Claude Code, in one font (TA 4415–4423, TD 4424–4428). Missing: an italic, a design file, other AI apps. Capitals come out taller than many designers', who flatten the accents there.
 - **Item 5** ran live as a script and through Claude Code (FK 4407–4414). It finds about a third of what was hidden on purpose; values that merely look inconsistent are not searched for.
 - **Item 3:** no picture for sidebearings, widths or anchors. The red line ran along the sides of a stem that only got longer; put right in server 0.190 (4383–4385).
 - **To confirm:** the agent's choices marked "not yet reviewed" in [DECISIONS.md](DECISIONS.md).
