@@ -140,7 +140,7 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 **In the Font window, undoing the first step FontLab has recorded for a font brings back the font's first state,** as it was opened or created. Glyphbridge's writes are not in that history, so they go with it. The usual way there: Glyphbridge adds glyphs or kerning, the person then uses one FontLab command and undoes it.
 
 - **Lost:** every glyph and kerning pair added by our tools; in a font made with `create_font` everything, its name included. **Redo does not bring them back** (4516, 4517, 4521).
-- **Kept:** a new width on a glyph that was there before (4521). Outlines, anchors, Unicode values and kerning groups were not tried.
+- **Kept:** a new width on a glyph that was there before (4521). Also its outline, sidebearings, anchors and Unicode value (4597). **Kerning goes back** to its values before our changes, removed pairs return, our kerning groups go, and a glyph deleted by a tool is back (4598).
 - **Undoing any later step keeps the font's glyphs and kerning,** also what our tools added after it (4527, 4530, 4531); only the glyph that step ran on can go back to an earlier state (4534, 4535).
 - **Not caused by our actions:** FontLab's own Contour > Remove Overlap was enough (4518). `remove_overlaps` and `adjust_stems` lead there too, through the Undo entries they leave (4517).
 - **The order is that of time, not of the selection:** with `ac1x` selected, Undo took back `ac2x` (4517). Until server 0.198 the `undo_note` of `remove_overlaps` said "the letter in front", which holds for a glyph window only.
@@ -153,9 +153,64 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 - **`do_undo` false** for our actions: no entry at all (4526), so they need a `take_back` of their own.
 
 **As built** (`_undo_step` in the listener):
-- After a request that changed the font, once its reply is sent, Adjust Stems runs with a rule no stem meets (`9999-9999=+1`), at most once in 5 seconds per font, **ten times at the first change in a font.** One step would itself be the first one: a single Undo right after our work then lost it (4540), where without steps Undo is greyed out (4541). With ten, nine Undos lose nothing and the tenth everything (4542). The entry reads "Undo Action: Adjust Stems". It succeeded when `currentHistoryState` moved.
+- Adjust Stems runs with a rule no stem meets (`9999-9999=+1`), **until FontLab holds ten states of the font.** One step would itself be the first one: a single Undo right after our work then lost it (4540), where without steps Undo is greyed out (4541). With ten, nine Undos lose nothing and the tenth everything (4542). The entry reads "Undo Action: Adjust Stems". It succeeded when `currentHistoryState` moved.
+- **Since listener 0.354** a person's own commands count too, there are no more than ten (until then one more after every later change), and before an edit that Undo can take back (§14) they are made first, so that the edit is on top. Other writes get them after the reply.
 - **Undoing a step puts the glyph it ran on back as it was at that glyph's step before** (4534, 4535). So the glyph is chosen in this order: `.notdef` and others our tools have not written; one unchanged since its own step; one that never took a step, the one written longest ago first; the rest. In a font drawn wholly with Glyphbridge one glyph can still lose its last edits that way. After a restart of the listener it no longer knows what was written.
+- **Since listener 0.360 never on an empty glyph:** in a new font the first glyph took all ten while it was empty, and one Undo emptied it after it was drawn (4617). Until a glyph has a drawing there is no step.
 - No glyph can take it in a font without one that has a layer; glyphs of components, Power Brushes and automatic layers are passed over. If a step ever changes its glyph, no more are made in that listener run.
 - `/changes` tells the steps, the glyph and the last result (`undo_step`).
 
-**What stays:** the steps only put more presses before the loss; undoing the oldest still removes our work, and that way did not exist in an opened font before 0.350. A real cure would renew FontLab's first state after our work. `flPackage.checkInitHistoryState(uint)` is a candidate by its name alone; never called. `finish_changes` tells the agent never to advise that. Whether saving alone helps is not tested.
+**What stays:** the steps only put more presses before the loss; undoing the oldest still removes our work, and that way did not exist in an opened font before 0.350. A real cure would renew FontLab's first state after our work. `checkInitHistoryState(uint)` was a candidate by its name. FontLab's Python documentation (names, no proof) says it only checks whether a state is the oldest one, and that `notifyChangesApplied` belongs BEFORE a change, where our tools call it after. The first changes nothing, on the font, a glyph, its layer or shape (4552, 4560, 4586), and FontLab drops no old state, at 1,211 of them either (4565): **no cure is known,** but the work can be put back: §15. The second: §14. `finish_changes` tells the agent never to advise that. Whether saving alone helps is not tested.
+
+## 14. Undo and Redo of an edit of one glyph (UN 4553–4579, UB 4580–4595, 2026-12-26; listener 0.357 / server 0.199)
+
+**In the glyph's own window, open before the edit, Edit > Undo takes the edit back exactly and Redo brings it again:** `move_nodes`, `add_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `set_glyph_width`, `set_glyph_sidebearings`, `transform_glyph`, `edit_anchors` on one glyph; `remove_contours` too (4632). The reply then says so (`undo_note`).
+
+**How FontLab does it,** as every run fits: undoing an entry of ours puts the glyph back to the last state recorded before the PREVIOUS entry of that window's list; without a previous entry, to its very oldest state. FontLab's own commands and hand edits do not follow this (4587, 4588).
+
+| Marks | Undo | Redo |
+|---|---|---|
+| plain, after | an entry that changes nothing | – |
+| recursive, after | the outline; **a width never recorded stays** (4566d, 4567b); an earlier edit with a plain mark goes along (4561) | works |
+| recursive, before | exact | nothing comes back (4556) |
+| recursive, before and after | exact, nothing else goes along (4562) | works |
+| plain before, recursive after, the state before recorded | exact, and undoing the entry before changes nothing (4589) | works |
+
+**As built** (`_undo_before`, `_undo_after` in the listener):
+- The server asks with the header `X-Glyphbridge-Undo: window`, for a tool that changes one glyph; `shift_points` never asks. The listener answers `undo_in_window`.
+- Right before the first change, after every refusal: the steps of §13, then an entry "Before Glyphbridge …": plain when the glyph reads as our last recursive mark recorded it, else recursive.
+- **Only on a glyph whose window was opened before** (its shapes hold a state then). A tool's drawing into an empty glyph never counts: its oldest state would be the empty glyph, and one Undo emptied such a glyph (4583, 4584).
+- **Any later write** on a glyph with recorded states gets the recursive mark after it, also from `edit_glyphs`, `remove_component` or FontLab's actions: with a plain one the next Undo would lose it, for Redo too.
+- **Left out, with the plain mark as before:** several masters, Power Brush shapes, automatic layers, calls for several glyphs, sidebearings that also move the accents of composites.
+
+**Limits:**
+- Not in the Font window (4573), nor in another glyph's window, where the entry changes nothing (4574).
+- Each edit leaves one entry more, "Before …", that changes nothing.
+- When FontLab holds states but not the present one, undoing that entry too can lead to an older state; Redo brings it back.
+- **FontLab's two lists collide.** An edit undone and redone in its glyph window is thrown back when a font-wide step is then undone and redone in the Font window, a hand edit too (4576–4578).
+- New and deleted glyphs, kerning, Unicode values are not covered.
+
+## 15. Putting lost work back: `restore_lost_work` (SN 4596–4629, RW 4633–4637, 2026-12-26; listener 0.361 / server 0.203)
+
+**What FontLab's Undo in the Font window threw away (§13) comes back exactly: outline, components, width, Unicode value, anchors, kerning, kerning groups** (4604, 4609, 4610). Undo, then Redo, then a restart of the listener before anyone looked: still noticed (4603).
+
+**Remembered** (`_net_*` in the listener): glyphs made by `create_glyph`, `copy_outline` and `build_accented_letters`; every kerning entry the tools changed, as it was before the first change and as it is now; groups made by `create_kerning_group`. After each change the glyphs are read again, for 0.1 s at most, so that edits by hand come along. In memory only, no file; a listener restart keeps it, closing FontLab does not. At most 500 glyphs and 5,000 kerning entries a font, 8 fonts; more than that is told once.
+
+**How a loss is told from the person's own deleting:** FontLab's position (`currentHistoryState`) only grows with new changes. A glyph deleted by hand records a higher number (4599, 4608); Undo and Redo lead back to an old one (4600).
+- A glyph missing at a position no higher than when it was last seen: lost. Position 0 alone would miss Undo followed by Redo.
+- Everything gone at a higher position, two things at least: lost, "unless the person took it out".
+- Kerning and groups: only when all of them are gone at once, or at position 0.
+- A glyph the tools deleted and made anew is there under its name before and after: it counts for neither (4611). When it alone is lost, only position 0 shows it.
+- Not told: one single glyph, lost and redone, after the person changed something else.
+- **Not told: a glyph that Undo changed without emptying it.**
+
+**A glyph that is still there but empty** (since 0.360; 4613, 4617–4628). Undoing a step that was made while the glyph was empty empties it again, and Redo does not help. For glyphs our tools drew in:
+- Lost: the empty glyph's layer stands at a history number above 0 and no higher than the font's when the drawing was last seen. The font's position alone cannot tell: deleting a drawing by hand in the glyph window does not raise it (4620), but gives the layer a newer number, or none once other windows were opened (4622).
+- Emptied by hand: never told; `restore_lost_work` lists it when nothing else is lost, else names it.
+- **Contours deleted by hand in the glyph window leave an element without contours when another glyph uses this one as a component** (ELEMENTS shows "empty"; without such a use nothing stays, 4640). Until listener 0.361 such a glyph did not count as empty: the tool answered that none was (4635). Now it does, and that element is removed before the drawing comes back (4636). `draw_path` and `draw_polygon` do the same since 0.362; the glyphs that use this one follow the new drawing and later edits, and Undo and Redo work (4641, 4642).
+- The last drawing stays remembered in both cases, unless `remove_contours` or `remove_component` emptied the glyph.
+- Drawing, components, width and anchors come back, only into a glyph that is still empty; the Unicode value stays as it is. Then ten steps: with none the next Undo emptied it again (4621), with ten it stayed for nine (4625).
+
+**Putting back:** base glyphs before the glyphs built from them, then groups, then kerning, each read back; at last one recording step (§13), after which FontLab's Redo is greyed out (4601, 4605). What is in the font again is left alone. 0.1 s for three glyphs in a small font, 2 s a glyph with 4,650 glyphs in the font (4604, 4609); a call takes 45 s at most and then says what is left.
+
+**Not put back, and named:** glyphs with a Power Brush, with scaled or turned components, or built automatically by FontLab; guides; a second Unicode value; changes to groups the font had before; the name of a font made by `create_font` (4610). A glyph deleted by a tool that Undo brought back is named, not deleted again; one deleted and made anew is back in its old version, named and not overwritten. Fonts with several masters are not covered. A font in which the tools only deleted glyphs or changed groups gives no notice.

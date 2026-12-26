@@ -4,6 +4,77 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.365 / server v0.204 (2026-12-26): components into outlines
+
+- **New tool `components_to_outlines`** (65 tools): opens the components of 1 to 200 glyphs by FontLab's Decompose, after a picture and always the person's yes, since the glyphs then no longer follow their base letters. Directions, smooth marks, own anchors and width stay right; rounding and changed sidebearing fields are named. `take_back=true` builds the components again. Fonts with one master ([topics/font-actions.md](topics/font-actions.md) §8).
+- `/glyphs/actions` takes `open_components` and `restore_components`.
+- Found live before the release: accents came back counted in FontLab's sidebearings (4655), and components put back turned into contours at the next refresh, because the glyph was marked twice in one request (4660).
+- FontLab's change mark of the three action tools reads "Glyphbridge stems, overlaps, components".
+- Tests: stub_listener 5206–5217, create_unicode section 114; 20 planted faults, all caught. Live 4652–4663.
+
+## Listener v0.363 and v0.364 (2026-12-26): components opened and put back, for research
+
+- Research only, no tool changes: `/debug/tryactions&action=decompose` takes `then=components` (the opened components built again from plain data) and `then=reverse` (contours that run otherwise than in their source glyph turned round). 0.363 counted mirrorings for that, which was wrong for a mirrored part beside a plain one (4649); 0.364 compares each contour with its source.
+- Tests: stub_listener 5204–5205b; 8 planted faults, all caught after one test was made stronger. Run live 4643–4651 ([topics/font-actions.md](topics/font-actions.md) §7).
+
+## Listener v0.362 (2026-12-26): drawing into a glyph emptied by hand
+
+- **`draw_path` and `draw_polygon` refused a glyph whose drawing had been deleted by hand** when another glyph uses it as a component: FontLab then keeps an element without contours (4638, 4640). It is taken out right before the new drawing goes in, after every check; `empty_element_removed` in the listener's reply. Glyphs built from it follow (4641, 4642).
+- Tests: stub_listener 667a; 5 planted faults, all caught.
+
+## Listener v0.361 (2026-12-26): a drawing deleted by hand
+
+- **`restore_lost_work` missed a drawing deleted by hand in the glyph window:** FontLab keeps an element without contours there, so the glyph did not count as empty, and the reply said that no glyph was (4635). It counts now, and that element is removed before the drawing comes back (4636).
+- **The question of `remove_contours`** said that Edit > Undo cannot bring the contours back. With one master it can, in the glyph's own window when that is open (4632); the question says so (4637). With several masters it is unchanged.
+- Tests: stub_listener 5203–5203d; changed: 2961b; 12 planted faults, 11 caught, the twelfth showed a needless condition, taken out.
+
+## Listener v0.360 / server v0.203 (2026-12-26): a glyph that Undo emptied
+
+- **No safety step on an empty glyph any more:** the ten steps of a new font were made on its first glyph while that was still empty, so one Undo emptied it again after it was drawn (4617, 4619).
+- **An emptied glyph is noticed** (`emptied` in `lost_work`) and its drawing, components, width and anchors come back with `restore_lost_work` (`drawings_of_empty_glyphs`, `drawings_back`), after the preview and the person's yes, only while the glyph is empty. One emptied by hand is not told, but listed when asked and nothing else is lost; beside a loss it is only named (`empty_for_another_reason`).
+- Its last drawing stays remembered through later changes. Ten new steps follow such a restore; `/changes` tells the font's history position (`place`, `seen`).
+- `restore_lost_work` needs listener 0.360. Tests: stub_listener 5201–5202a, create_unicode 113t–113y; changed: 5162e, 5167; 53 planted faults, all caught after twelve got a test of their own. Run live as a script 4617–4629.
+
+## Server v0.202 (2026-12-26): what "nothing lost" means
+
+- `restore_lost_work` said that nothing Glyphbridge added was missing although an Undo had emptied a glyph (4613). The reply and the tool description now say what is looked at: missing glyphs, kerning entries and groups, not a glyph that is still there but emptied or changed. Only words changed. Tests: create_unicode 113n.
+
+## Listener v0.359 / server v0.201 (2026-12-26): lost work, three gaps closed
+
+- **A glyph the tools had deleted and made anew hid a loss:** Undo brings its old version back under the same name, and the remembered kerning was dropped without a word. Now the loss is told, the kerning comes back, and the glyph is named (`old_version_back`), not overwritten (4611).
+- `lost_work_note` says when only a part, or nothing, can come back. `safety_net_note` tells once per font that more than 500 new glyphs or 5,000 kerning entries were added.
+- `restore_lost_work` needs listener 0.359. Tests: stub_listener 5200–5200f, create_unicode 113r, 113s; 53 planted faults, all caught after four got a test of their own.
+
+## Listener v0.358 / server v0.200 (2026-12-26): lost work comes back
+
+- **New tool `restore_lost_work`** (64 tools), over the new route POST `/font/restore`: puts back the glyphs, kerning and kerning groups that FontLab's Undo in the Font window threw away, after a preview and the person's yes ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §15).
+- **The listener remembers** what the tools add, per font and in memory only, also across its own restart, and says `lost_work` in its replies when it is gone; the server tells the agent once per loss (`lost_work_note`), also when the call was refused.
+- `/changes` tells how much is remembered (`safety_net`). A change takes about 0.1 to 0.2 s more after its reply in a font of 4,650 glyphs, nothing measurable in a small one. An older listener or server works as before, without the net.
+- Tests: stub_listener 5199–5199z, create_unicode section 113; changed: 2803 (one more read), 5169; 40 planted faults, all caught after nine got a test of their own. Run live as a script 4602–4610.
+
+## Listener v0.354 to v0.357 / server v0.199 (2026-12-26): Edit > Undo takes back an edit of one glyph
+
+- **FontLab's Edit > Undo and Redo work for the edit tools and the width, sidebearings and anchors of one glyph,** in that glyph's window when it was open before the edit; `undo_note` says when ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §14). Not for several masters, Power Brush shapes, automatic layers, many glyphs in one call.
+- **Fewer safety steps:** ten in a font, not one more after every later change, and made before such an edit, so that the edit is on top of the Undo list.
+- Header `X-Glyphbridge-Undo: window` in the request, `undo_in_window` in the reply. An older listener or server works as before.
+- Corrected, found live before the release: a new font had no safety steps in its first 5 seconds (0.355, 4580); one Undo emptied a glyph the tools had drawn before its window was opened (0.357, 4583). 0.356: `/debug/tryundo&stage=check` takes `&on=glyph|layer|shape`.
+- Tests: stub_listener 5167b, 5170w–z, 5183, 5190–5199, create_unicode section 112; 50 planted faults, all caught after four tests were made stronger. Run live as a script 4580–4595.
+
+## Listener v0.353 (2026-12-26): a mark without an edit, for research
+
+- Research only: `/debug/tryundo&stage=mark` makes one recursive change mark on a test glyph, 20 per listener run. Tests: stub_listener 5182; 3 planted faults, all caught. Run live 4566d–4577b.
+
+## Listener v0.352 (2026-12-26): many steps, and the tools' marks on test glyphs
+
+- Research only: `/debug/tryundo&stage=steps&count=N` (1 to 200, at most 20 s, 6 calls) records steps as `_undo_step` does. `stage=tools&on=yes|no` gives every tool's change mark on glyphs named `ud` and a digit the recursive form, until the listener restarts; off at every start. 40 reads instead of 20.
+- Tests: stub_listener 5179–5181; 17 planted faults, all caught after two limits got a test. Run live 4565–4567b.
+
+## Listener v0.351 (2026-12-26): a research probe for FontLab's Undo
+
+- Research only, no tool changes: `/debug/tryundo` (gated, glyphs named `ud` and a digit, one font, one master). `stage=read`: the history values of the font and one glyph, one `flPackage.hasPackageHistoryStorages` and the type of `historyStack()`. `stage=check`: one `flPackage.checkInitHistoryState(<the current position>)`, the history before and after. `stage=edit&mark=after|after_recursive|both_recursive|before_recursive&what=move` (`&contour=C&node=N&dx=DX&dy=DY`) or `what=contour`: one outline edit with the change mark before it, after it or both. FontLab's documentation says to mark before the change; our tools mark after it.
+- Limits per listener run: 20 reads, 3 checks, 20 edits.
+- Tests: stub_listener 5170–5178; 34 planted faults, all caught, the unchanged copies pass. Run live 4551–4564: with a recursive mark after an edit, Undo and Redo work ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §14).
+
 ## Listener v0.350 / server v0.198 (2026-12-26): FontLab's Undo no longer deletes our work at once
 
 - **A recording step after our changes.** One FontLab command and one Undo in the Font window could delete every glyph and kerning pair Glyphbridge had added, and Redo did not help. Now FontLab records steps of its own ("Undo Action: Adjust Stems") after our changes, ten at the first one in a font, then at most one in 5 seconds, so that its Undo needs that many presses to get there ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13). Undoing the oldest step still does it; undoing another can put one glyph back to an earlier state.

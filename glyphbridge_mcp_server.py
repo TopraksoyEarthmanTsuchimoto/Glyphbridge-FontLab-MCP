@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.198)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.204)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.198"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.204"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -150,6 +150,8 @@ def _client_headers() -> dict:
     headers["X-Glyphbridge-Server-Run"] = SERVER_RUN                  # v0.85: this server process, for the change log
     if _CHANGE_LOG["pending_id"]:
         headers["X-Glyphbridge-Request-Id"] = _CHANGE_LOG["pending_id"]   # v0.85: set by _write_post for one write
+    if _UNDO_CALL["ask"]:
+        headers["X-Glyphbridge-Undo"] = "window"                          # v0.199: set by _write_post for one write
     if _EXPECT["value"] is not None:
         headers["X-Glyphbridge-Expect-Master"] = _EXPECT["value"]         # v0.101: the masters named before this tool call began
     return headers
@@ -495,6 +497,43 @@ def _mark_modified(result: dict, modified: bool) -> None:
             result["save_question_note"] = _SAVE_QUESTION_NOTE
 
 
+# v0.199 (listener 0.354): FontLab's Edit > Undo and Redo take back an edit of one glyph, in that glyph's own window when it was open before the edit.
+# The server asks for it with a header on the routes of the tools that change one glyph; the listener's undo_in_window says that it was done. A tool
+# that sends one glyph after another through these routes (shift_points) does not ask: one Undo would take back one glyph of many.
+_UNDO_ROUTES = frozenset({"/glyph/width", "/glyph/sidebearings", "/glyph/polygon", "/glyph/path", "/glyph/move", "/glyph/contours/add", "/glyph/contours/remove",
+                          "/glyph/contours/reverse", "/glyph/contours/start", "/glyph/contours/replace", "/glyph/nodes/insert", "/glyph/nodes/remove",
+                          "/glyph/nodes/convert", "/glyph/nodes/smooth", "/glyph/transform", "/glyph/anchors/edit", "/glyph/component"})
+_UNDO_CALL = {"ask": False, "never": False, "works": False}      # this request asks; this tool call never does; the last write of the call can be undone
+_UNDO_WINDOW_NOTE = (
+    "FontLab's Edit > Undo takes this change back, and Redo brings it again, but only in this glyph's own window, and only when that window was already open "
+    "when the change was made. Not in the Font window: Undo there does not reach this change and can throw other work away. An extra entry \"Before Glyphbridge ...\" in "
+    "the Undo list changes nothing.")
+
+
+def _undo_way(note: str) -> str:
+    """The way back with a tool, from an older undo_note: what it says about FontLab's Undo is left out."""
+    kept = []
+    for part in re.split(r"(?<=[.])\s+", note):
+        if "Edit > Undo" in part:
+            if ": to " in part:
+                part = "To " + part.split(": to ", 1)[1]
+            elif "; Edit > Undo" in part:
+                part = part.split("; Edit > Undo", 1)[0] + "."
+            else:
+                continue
+        kept.append(part)
+    return " ".join(kept)
+
+
+def _undo_words(result: Any) -> None:
+    """undo_note of a reply whose change FontLab's Undo can take back."""
+    if not _UNDO_CALL["works"] or not isinstance(result, dict) or result.get("font_modified") is False:
+        return
+    old = result.get("undo_note")
+    way = _undo_way(old) if isinstance(old, str) else ""
+    result["undo_note"] = _UNDO_WINDOW_NOTE + (" Otherwise: " + way if way else "")
+
+
 def _write_post(path: str, payload: dict, timeout=None) -> dict:
     """POST a write to the listener; an outcome that cannot be known is counted as an uncertain change and said so. v0.85: each
     write carries a new request ID; an ID whose outcome is unknown is kept, so finish_changes can ask the listener about it.
@@ -507,16 +546,18 @@ def _write_post(path: str, payload: dict, timeout=None) -> dict:
         raise _PreviewStop(data)
     rid = uuid.uuid4().hex
     _CHANGE_LOG["pending_id"] = rid
+    _UNDO_CALL.update(ask=path in _UNDO_ROUTES and not _UNDO_CALL["never"], works=False)
     try:
-        if timeout is None:
-            return _call_listener_post(path, payload)
-        return _call_listener_post(path, payload, timeout=timeout)
+        data = _call_listener_post(path, payload) if timeout is None else _call_listener_post(path, payload, timeout=timeout)
+        _UNDO_CALL["works"] = data.get("undo_in_window") is True
+        return data
     except OutcomeUnknown as exc:
         _note_change(sure=False)
         _CHANGE_LOG["unsure_ids"].append(rid)
         raise OutcomeUnknown(f"{exc} {_UNSURE_NOTE}") from exc
     finally:
         _CHANGE_LOG["pending_id"] = None
+        _UNDO_CALL["ask"] = False
 
 
 # --------------------------------------------------------------------------
@@ -571,6 +612,10 @@ def _do_request(req_or_url, path: str, timeout: float = TIMEOUT_SECONDS) -> dict
         _MATCH_REPLIES.extend(g for g in data["masters_match"] if isinstance(g, dict))
     if isinstance(data.get("linked_metrics"), dict):           # v0.182 (listener 0.332)
         _LINK_REPLIES.update(data["linked_metrics"])
+    if isinstance(data.get("lost_work"), dict):                # v0.200 (listener 0.358)
+        _LOST["now"] = data["lost_work"]
+    if isinstance(data.get("net_full"), str):                  # v0.201 (listener 0.359)
+        _LOST["full"] = data["net_full"]
     if _TARGET["name"] is not None:
         if data.get("target_master_refused") is True:          # v0.105: refused before anything was read or changed
             raise ToolError(str(data.get("error") or f"The listener refused the master {_TARGET['name']!r}. Nothing was changed."))
@@ -823,6 +868,47 @@ def _match_why(pair: dict, a: str, b: str) -> str:
 
 
 _LINK_REPLIES: dict = {}
+_LOST: dict = {"now": None, "full": None, "told": set()}     # v0.200: what the listener says FontLab's Undo threw away, and the losses named to the agent already
+
+
+_FULL_NOTE = ("Glyphbridge remembers at most 500 new glyphs and 5,000 kerning entries of a font, to put them back if FontLab's Undo throws them away. This font has more now: what is "
+              "added from here on it cannot put back. Tell the person once, and suggest saving (File menu or SAVE_KEYS).")
+
+
+def _full_words() -> dict:
+    """v0.201: safety_net_note, once per font."""
+    key, _LOST["full"] = _LOST["full"], None
+    if key is None or ("full", key) in _LOST["told"]:
+        return {}
+    _LOST["told"].add(("full", key))
+    return {"safety_net_note": _FULL_NOTE.replace("SAVE_KEYS", SAVE_SHORTCUT)}
+
+
+def _lost_words(refusal: Any) -> dict:
+    """v0.200: lost_work and lost_work_note for this reply, once per loss; for a refusal the note goes into its text."""
+    lost, _LOST["now"] = _LOST["now"], None
+    if not lost or lost.get("id") in _LOST["told"]:
+        return {}
+    _LOST["told"].add(lost.get("id"))
+    what = [f"{lost[k]} {one if lost[k] == 1 else many}" for k, one, many in (("glyph_count", "glyph", "glyphs"), ("kerning_count", "kerning entry", "kerning entries")) if lost.get(k)]
+    groups = len(lost.get("groups") or [])
+    what += [f"{groups} kerning group{'' if groups == 1 else 's'}"] if groups else []
+    old = len(lost.get("old_version_back") or [])
+    what += [f"the new drawing of {old} glyph{'' if old == 1 else 's'} (the old version is back)"] if old else []
+    bare = lost.get("emptied_count") or 0
+    what += [f"the drawing of {bare} glyph{' (it is still there, but empty)' if bare == 1 else 's (they are still there, but empty)'}"] if bare else []     # v0.203
+    every, can = sum(lost.get(k) or 0 for k in ("glyph_count", "kerning_count")) + groups + old + bare, lost.get("can_come_back")
+    can = every if type(can) is not int else can
+    note = (f"WORK IS MISSING from this font: {', '.join(what)} made or set through Glyphbridge. "
+            + ("FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. " if lost.get("sure")
+               else "FontLab's Edit > Undo in the Font window probably threw it away, unless the person took it out themself. ")
+            + ("Glyphbridge remembers it. Tell the person now, and offer to put it back: restore_lost_work shows what would come back and changes nothing yet." if can >= every
+               else "Glyphbridge CANNOT put it back. Tell the person now; restore_lost_work says why and changes nothing. It has to be made again, or the font closed without saving." if not can
+               else "Glyphbridge can put back only a part of it. Tell the person now: restore_lost_work shows what would come back and what not, and changes nothing yet.") + " This is said once.")
+    if refusal is not None:
+        refusal.args = (f"{str(refusal).rstrip()} {note}",) + refusal.args[1:]
+        return {}
+    return {"lost_work": {k: lost.get(k) for k in ("glyphs", "glyph_count", "emptied", "emptied_count", "kerning_count", "groups", "old_version_back") if lost.get(k)}, "lost_work_note": note}
 _LINKED_NOTE = ("linked_metrics: sidebearings or widths of these glyphs are linked (typed as =name in FontLab). FontLab takes them from the link by itself, also "
                 "after this edit, so where the outline stands and the width can still change from what this reply says: read the glyph again before you "
                 "report them.")
@@ -941,11 +1027,14 @@ def _with_font_locked(fn: Any, *args: Any) -> Any:
     _TARGET_REPLIES.clear()                        # v0.105
     _MATCH_REPLIES.clear()                         # v0.148
     _LINK_REPLIES.clear()                          # v0.182
+    _LOST.update(now=None, full=None)              # v0.200
+    _UNDO_CALL.update(ask=False, never=False, works=False)      # v0.199
     _EXPECT["value"] = _expect_header_value()      # v0.101: as the call begins, so a read inside the call cannot confirm its own write
     result = None
     refusal = None
     try:
         result = fn(*args)
+        _undo_words(result)                        # v0.199
     except ToolError as exc:
         refusal = exc
         raise
@@ -974,6 +1063,10 @@ def _with_font_locked(fn: Any, *args: Any) -> Any:
                     sep = " " if text.rstrip().endswith((".", "!", "?")) else ". "   # v0.88: a full stop before the note (WF 1646 ran them together)
                     refusal.args = (f"{text.rstrip()}{sep}{fields.get(note_key) or mfields.get(note_key)}",) + refusal.args[1:]
         fields.update(mfields)
+        if isinstance(result, dict) or refusal is not None:
+            fields.update(_lost_words(refusal))                                   # v0.200
+        if isinstance(result, dict):
+            fields.update(_full_words())                                          # v0.201
     if isinstance(result, dict) and fields:
         result.update(fields)
     return result
@@ -11151,6 +11244,7 @@ def _shift_write(moves: dict, undo: dict, empty: list) -> dict:
             stopped, why = n, f"the call reached {_SHIFT_SECONDS:g} seconds before this glyph, which was not changed"
             break
         try:
+            _UNDO_CALL["never"] = True             # v0.199: many glyphs, and their accents
             r = write_glyph_moves(n, some)
         except OutcomeUnknown as exc:
             stopped, why, changed = n, str(exc), True
@@ -12616,7 +12710,7 @@ def _scan_reply(reply: dict) -> list:
 # 2026-12-26). FontLab's own actions do the work. The preview runs them on a temporary layer of each glyph and draws what came out; the real
 # call carries out what the last preview showed, once, and the listener compares each glyph with the fingerprints of that preview.
 # --------------------------------------------------------------------------
-_FA_MIN_LISTENER = {"remove_overlaps": (0, 350), "adjust_stems": (0, 350)}      # v0.198: no Undo entry of FontLab, take_back in both
+_FA_MIN_LISTENER = {"remove_overlaps": (0, 350), "adjust_stems": (0, 350), "components_to_outlines": (0, 365)}      # v0.198: no Undo entry of FontLab, take_back in all
 _FA_MAX, _FA_CHUNK = 200, 25
 _FA_SECONDS = 40.0               # a preview, and the writing, each stop here: under the AI apps' 60 s
 _FA_RULES_MAX = 10
@@ -12634,6 +12728,11 @@ def _fa_undo_note(tool: str) -> str:
     """v0.198: FontLab's Undo is no way back: undoing its first step in the Font window drops the glyphs and kerning our tools added (4515-4531)."""
     return (f"{tool} with take_back=true and nothing else puts back every glyph of the last change exactly{', widths included,' if tool == 'adjust_stems' else ''} until another {tool} changes "
             "something, the glyphs are edited or the AI app is restarted. FontLab's Edit > Undo does not cover it.")
+
+
+def _fa_asks(tool: str, count: int) -> bool:
+    """Whether a change of so many glyphs needs the person's yes. v0.204: opened components no longer follow their sources, so that always does."""
+    return count > 0 if tool == "components_to_outlines" else count > _MANY_CONFIRM_ABOVE
 
 
 def _fa_no_way_back(rows: list) -> bool:
@@ -13145,6 +13244,8 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
         return _fa_carry_out(tool, key, keep, confirmed)
     _FA_SHOWN.update(key=None, plan=None)
     every = list(font.get("metrics_masters") or [])
+    if tool == "components_to_outlines" and len(every) > 1:
+        raise ToolError(f"components_to_outlines works in a font with one master only, and this one has {len(every)}. Nothing was changed.")
     em = float(font["units_per_em"]) if _num(font.get("units_per_em")) and font["units_per_em"] > 0 else 1000.0
     if None not in actions:
         wrong = [m for m in actions if m not in every]
@@ -13216,7 +13317,9 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
                 continue
             job["glyphs"][n] = [r["print"], r["after"] if "along" in r else r["print_after"]]      # the points to set, or the fingerprint FontLab's action must give
             job["rows"][n] = (r["before"], r["after"], r["width"], r.get("element_contours"))
-            if _fa_build(r["before"]) != _fa_build(r["after"]) and (_fa_no_way_back(r["before"]) or not isinstance(r.get("element_contours"), list)):
+            if tool == "components_to_outlines":
+                job["rows"][n] += (r["recipe"], r["print_back"], r["print_after"], r["depth"], r.get("margins"))
+            elif _fa_build(r["before"]) != _fa_build(r["after"]) and (_fa_no_way_back(r["before"]) or not isinstance(r.get("element_contours"), list)):
                 stuck.append(tag(m, n))
             if "along" in r:
                 along.append(tag(m, n))
@@ -13231,6 +13334,8 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
                     moved = [[c, [[x + d[0], y, k, s] for x, y, k, s in nodes]] for c, nodes in r["after"]]
                     new = _planned_drawing(_fa_contours(moved), r["width"] + d[0] + d[1])
             drawn[tag(m, n)] = (new, old)
+        if tool == "components_to_outlines":      # one built from another of them goes first: it reads otherwise once that one is opened
+            job["glyphs"] = dict(sorted(job["glyphs"].items(), key=lambda g: -job["rows"][g[0]][7]))
     widened: dict = {}
     fixed: list = []
     behind: list = []
@@ -13262,7 +13367,7 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
         result["current_master"] = current
     if same:
         result["unchanged"] = same
-        result["unchanged_note"] = "Nothing overlaps in these." if tool == "remove_overlaps" else ("FontLab found no stem in these whose thickness a rule covers. It can overlook one with a curved side: when a letter with a stem is among "
+        result["unchanged_note"] = "Nothing overlaps in these." if tool == "remove_overlaps" else "These hold no component." if tool == "components_to_outlines" else ("FontLab found no stem in these whose thickness a rule covers. It can overlook one with a curved side: when a letter with a stem is among "
                                                                                                             "them, tell the person.")
     if left:
         result["left_alone"] = left
@@ -13304,6 +13409,24 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
         result["widened_note"] = "Units added left and right, so that the sidebearings stay as they are now; the letters get that much wider. Kerning stays."
     elif tool == "adjust_stems" and changing:
         result["sidebearings_note"] = "The widths stay, so thicker stems leave less room beside the letters (keep_sidebearings=true keeps the sidebearings and changes the widths): tell the person."
+    if tool == "components_to_outlines" and changing:
+        rows = plan[0]["rows"]
+        result["opened"] = {n: [e["component"] for e in r[4] if "component" in e] for n, r in list(rows.items())[:100]}
+        result["opened_note"] = "These glyphs will no longer follow the glyphs named beside them: a later change of A does not reach an opened Aacute. Tell the person. Glyphs built from an opened one go on following it."
+        beside = {}
+        for n, r in rows.items():
+            ends = _fa_sides(_planned_drawing(_fa_contours(r[1]), r[2])) if r[8] else None
+            now = (round(ends[0], 1), round(r[2] - ends[1], 1)) if ends else None
+            if now and max(abs(now[0] - r[8][0]), abs(now[1] - r[8][1])) > 0.6:
+                beside[n] = {"left": [round(r[8][0], 1), now[0]], "right": [round(r[8][1], 1), now[1]]}
+        if beside:
+            result["sidebearings_shown"] = dict(list(beside.items())[:100])
+            result["sidebearings_shown_note"] = ("[now, afterwards] in FontLab's fields. FontLab leaves an accent out of the sidebearings of a glyph built from components; in an outline it counts. "
+                                                 "Only these numbers change: drawing, width and spacing stay. Tell the person.")
+        off = {n: got[(plan[0]["master"], n)]["rounded"] for n in rows if got[(plan[0]["master"], n)]["rounded"] > 0.005}
+        if off:
+            result["rounded"] = dict(list(off.items())[:100])
+            result["rounded_note"] = "FontLab puts the points of an opened component on whole units: the largest distance from the drawing before, in units. It comes from components that are scaled, turned or stand between units."
     odd = _fa_masters_apart(names, jobs, got, every)
     if odd:
         result["masters_note"] = odd
@@ -13311,7 +13434,7 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
         result["agent_instruction"] = "Nothing would change, and nothing was changed. Tell the person why (unchanged, left_alone)."
         return result
     result.update(_sheet_reply(drawn, _sheet_start(picture_start, len(drawn)), max(em / 1000, 0.75)))
-    asks = len(changing) + len(widened) > _MANY_CONFIRM_ABOVE
+    asks = _fa_asks(tool, len(changing) + len(widened))
     _FA_SHOWN.update(key=key, plan=plan)
     result["undo_note"] = _fa_undo_note(tool)
     if stuck:
@@ -13369,11 +13492,12 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
     """The plan of the last preview, once: master by master, glyphs in portions; the first one that is not confirmed stops the call."""
     if _FA_SHOWN["plan"] is None or key != _FA_SHOWN["key"]:
         raise ToolError(f"This is not what the last preview of {tool} showed, or it was carried out already: nothing was changed. Call it with preview=true, show the person the picture, and then repeat "
-                        "the SAME arguments with preview=false. After a successful call do not repeat it: the stems would change again.")
+                        "the SAME arguments with preview=false. After a successful call do not repeat it" + (": the stems would change again." if tool != "components_to_outlines" else "."))
     plan = _FA_SHOWN["plan"]
     touched = {n for job in plan for n in job["glyphs"]} | {n for job in plan for g in job["widen"] for n in g[2]}
-    if len(touched) > _MANY_CONFIRM_ABOVE and confirmed is not True:
-        raise ToolError(f"This changes {len(touched)} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes to the preview first: nothing was changed. Only after it repeat the call with "
+    if _fa_asks(tool, len(touched)) and confirmed is not True:
+        raise ToolError((f"This changes {len(touched)} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it" if tool != "components_to_outlines" else "Opened components no longer follow their base letters, so this") +
+                        " needs the person's yes to the preview first: nothing was changed. Only after it repeat the call with "
                         "confirmed_by_person=true. Never set that flag without the person's approval.")
     _FA_SHOWN.update(key=None, plan=None)
     many, t0 = len(plan) > 1, time.monotonic()
@@ -13447,8 +13571,8 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
         result["not_synced_with_fontlab"] = unsynced
     if stopped is not None:
         result.update(stopped_at=stopped, reason=why, not_reached=waiting)
-        result["agent_instruction"] = ("NOT everything was done: tell the person which glyphs changed (done), where it stopped and why. Nothing was put back. A new preview shows what is left; glyphs already "
-                                       "done must not go into it again with the same rule, or their stems change twice.")
+        result["agent_instruction"] = ("NOT everything was done: tell the person which glyphs changed (done), where it stopped and why. Nothing was put back. A new preview shows what is left"
+                                       + ("; glyphs already done must not go into it again with the same rule, or their stems change twice." if tool != "components_to_outlines" else "."))
     else:
         result["agent_instruction"] = "Every glyph was read back as the preview showed. Tell the person what changed, and which letters were left as they are."
     result["undo_note"] = _fa_undo_note(tool)
@@ -13561,6 +13685,86 @@ def _fa_take_back(tool: str, confirmed: Any) -> dict:
     result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
     _mark_modified(result, True)
     return result
+
+
+def _co_take_back(confirmed: Any) -> dict:
+    """v0.204. components_to_outlines, take_back=true: the components of the last change again, from what the preview read. Every glyph is checked before the
+    first one is changed; what is done is struck from _FA_LAST, so a call that stopped can be repeated for the rest."""
+    tool = "components_to_outlines"
+    last = _FA_LAST[tool]
+    if confirmed is not None and not isinstance(confirmed, bool):
+        raise ToolError("confirmed_by_person must be true or false (or left out). Nothing was changed.")
+    _require_listener(_FA_MIN_LISTENER[tool], tool)
+    if not _call_listener("/font/current").get("open", True):
+        raise ToolError(NO_FONT)
+    job = next((j for j in last["jobs"] if j["rows"]), None)
+    if job is None:
+        raise ToolError(f"There is no change of {tool} to take back: none was made since the AI app started, or it was taken back already. Nothing was changed.")
+    if last["font"] is None or not _FONT_CALLS or not _same_font(last["font"], _FONT_CALLS[-1][:2]):
+        raise ToolError(f"The last change of {tool} was made in another font ({(last['font'] or ['unknown'])[0]}): bring that font to the front in FontLab first. Nothing was changed.")
+    if len(job["rows"]) > _MANY_CONFIRM_ABOVE and confirmed is not True:
+        raise ToolError(f"Taking this back changes {len(job['rows'])} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes: nothing was changed. Only after it repeat the call with "
+                        "confirmed_by_person=true. Never set that flag without the person's approval.")
+    sent = {n: [r[6], r[4], r[5], r[8]] for n, r in sorted(job["rows"].items(), key=lambda g: g[1][7])}      # a source before the glyphs built from it
+    body = lambda some, look: {"glyphs": {n: sent[n] for n in some}, "action": {"id": "restore_components"}, "master": job["master"], "preview": look}
+    portions = [list(sent)[i:i + _FA_CHUNK] for i in range(0, len(sent), _FA_CHUNK)]
+    no = [r for some in portions for r in _fa_ask(tool, body(some, True))["rows"] if r["state"] != "ready"]
+    if no:
+        raise ToolError("The components cannot be put back: " + "; ".join(f"{r['name']}: {r['reason']}" for r in no[:20]) + ". Nothing was changed.")
+    t0, done, stopped, why, changed, unsynced, other, sides = time.monotonic(), [], None, None, False, [], [], []
+    for some in portions:
+        if time.monotonic() - t0 > _FA_SECONDS:
+            stopped, why = some[0], f"the call reached {_FA_SECONDS:g} seconds before this glyph"
+            break
+        try:
+            data = _write_post("/glyphs/actions", body(some, False), timeout=_MANY_WAIT)
+        except OutcomeUnknown as exc:
+            raise OutcomeUnknown(f"{exc} Confirmed before that: {', '.join(done) or 'none'}. Read the glyphs of this call before anything else is done.") from exc
+        except ToolError as exc:
+            stopped, why = some[0], str(exc)
+            break
+        good = [n for n in data.get("done") or [] if n in some]
+        changed = changed or bool(good) or data.get("changed") is True or data.get("changed") == "unknown"
+        unsynced += data.get("not_synced") or []
+        other += data.get("not_as_before") or []
+        sides += data.get("other_sidebearings") or []
+        for n in good:
+            del job["rows"][n]
+        done += good
+        if data.get("edited") is not True or len(good) != len(some):
+            stopped = data.get("stopped_at") or (data.get("not_as_shown") or [next(n for n in some if n not in good)])[0]
+            why = str(data.get("reason") or "the listener did not confirm it").removeprefix(f"{stopped!r}: ")
+            break
+    if not changed:
+        raise ToolError(f"{tool}, take_back: {stopped}: {why.removesuffix(': nothing was changed')}. Nothing was changed.")
+    result: dict = {"taken_back": stopped is None, "changed": True, "verified": stopped is None, "tool": tool, "done": done}
+    if other:
+        result["drawn_differently"] = other
+        result["drawn_differently_note"] = "Their components are back, but a glyph they are built from was changed meanwhile, so they now show its new drawing: tell the person."
+    if sides:
+        result["other_sidebearings"] = sides
+        result["other_sidebearings_note"] = "Everything of these is as before, but FontLab gives other sidebearings for them now: it counts an accent it left out before, or the other way round. Width and drawing are the same."
+    if unsynced:
+        result["not_synced_with_fontlab"] = unsynced
+    if stopped is not None:
+        result.update(stopped_at=stopped, reason=why, not_reached=[n for n in job["rows"] if n != stopped])
+        result["agent_instruction"] = "NOT everything was put back: tell the person which glyphs were (done), where it stopped and why. The same call goes on with the rest."
+    else:
+        result["agent_instruction"] = "Every glyph is built from its components again, read back" + (", but see drawn_differently" if other else " as it was before") + ". Tell the person."
+    result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
+    _mark_modified(result, True)
+    return result
+
+
+def write_components(glyphs: Any, preview: Any = None, confirmed: Any = None, picture_start: Any = None, take_back: Any = None) -> dict:
+    """v0.204. components_to_outlines: write_font_action, or its own take_back."""
+    if take_back is not None and not isinstance(take_back, bool):
+        raise ToolError("take_back must be true or false (or left out). Nothing was changed.")
+    if take_back:
+        if any(v is not None for v in (glyphs, preview, picture_start)):
+            raise ToolError("take_back=true puts back the last change of components_to_outlines as a whole: give nothing else with it (confirmed_by_person apart). Nothing was changed.")
+        return _co_take_back(confirmed)
+    return write_font_action("components_to_outlines", glyphs, {None: {"id": "open_components"}}, None, preview, confirmed, picture_start)
 
 
 def write_overlaps(glyphs: Any, preview: Any = None, confirmed: Any = None, picture_start: Any = None, master: Any = None, all_masters: Any = None, take_back: Any = None) -> dict:
@@ -16520,8 +16724,8 @@ def move_nodes(name: str, moves: list[dict[str, Any]], master: str | None = None
     If the re-read does NOT match (moved: false with mismatches, before and after), the glyph may be partly moved. Nothing is restored
     automatically: tell the person, and move nodes back only with their agreement.
 
-    FontLab's Edit > Undo does not take a move back (seen live once); moving the nodes back with move_nodes does. When the outline
-    changed, the reply's undo_note says so in plain words: tell the person once per conversation.
+    Moving the nodes back with move_nodes takes a move back. undo_note says whether FontLab's Edit > Undo does too, and in which window:
+    tell the person once per conversation.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
     (File menu or SAVE_KEYS). Do not remind the person after each step: call finish_changes ONCE when the whole task package is finished.
@@ -16631,10 +16835,10 @@ def remove_contours(name: str, expected_contours: int, contours: list[dict[str, 
     and FontLab's advance width; FontLab's own sidebearings can lag for a while (seen live) and are reported apart in
     fontlab_sidebearings with fontlab_sidebearings_current. When they lag, tell the person person_note once.
 
-    FontLab's Edit > Undo cannot bring removed contours back (seen in testing). The reply's removed_contours holds each removed contour
+    undo_note says whether FontLab's Edit > Undo brings removed contours back. The reply's removed_contours holds each removed contour
     as get_glyph_outline shows contours, each with its index from BEFORE the removal, so it can be drawn back with add_contours (or
-    draw_path when the glyph is empty); undo_note says
-    so: tell the person once per conversation. If the re-read does NOT match (removed: false with mismatches, before and after), the glyph
+    draw_path when the glyph is empty): tell
+    the person undo_note once per conversation. If the re-read does NOT match (removed: false with mismatches, before and after), the glyph
     may be partly changed. Nothing is restored automatically: tell the person.
 
     Like every Glyphbridge tool this changes the font in FontLab's memory only and NEVER saves it: the person saves
@@ -16900,6 +17104,37 @@ def remove_overlaps(glyphs: list[str] | None = None, preview: bool | None = None
     """
     _note_client(ctx)
     return _scan_reply(_with_font(write_overlaps, glyphs, preview, confirmed_by_person, picture_start, master, all_masters, take_back))
+
+
+@_tool()
+def components_to_outlines(glyphs: list[str] | None = None, preview: bool | None = None, confirmed_by_person: bool | None = None, picture_start: int | None = None,
+                           take_back: bool | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Turn the components of one or many glyphs (1 to 200) into outlines of their own in the font currently open in FontLab 8, for example to redraw one
+    accented letter apart from its base letter. FontLab's own Decompose does it. All components of a glyph are opened, also those inside a component.
+    The glyph then NO LONGER FOLLOWS its base letters: do it only for glyphs the person names or agrees to, never as a clean-up on your own.
+
+    PREVIEW FIRST: without preview=false nothing changes. FontLab works each glyph out on a temporary layer, which is removed again. Show the person the
+    picture (60 glyphs; picture_start: the next ones) and tell them what the reply says. ONLY after their yes repeat the SAME arguments with preview=false and
+    confirmed_by_person=true; never set it on your own. Only what the last preview showed is carried out, once.
+
+    The reply also says
+      opened        each glyph with the glyphs it is built from now
+      sidebearings_shown  FontLab's sidebearing fields then count an accent they leave out now; drawing, width and spacing stay
+      rounded       glyphs whose points move to whole units, and how far at most (scaled or turned components)
+      unchanged     no component there
+      left_alone    not touched, with the reason: a Power Brush here or in a base letter, an automatic layer, a scaled or turned element of its own, an open contour
+    The drawing, the width, the glyph's own anchors, guides and kerning stay; anchors of the base letters are not added. Contours run as in the base
+    letters, mirrored ones included. Overlaps stay: remove_overlaps joins them afterwards.
+
+    verified: true means every glyph was read back exactly as the preview showed. When one fails the call stops there (stopped_at, not_reached).
+    take_back=true, alone, builds every glyph of the last change from its components again; refused when one was edited since. Later changes of the base
+    letters then show in it (drawn_differently).
+    Fonts with one master only.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.365.
+    """
+    _note_client(ctx)
+    return _scan_reply(_with_font(write_components, glyphs, preview, confirmed_by_person, picture_start, take_back))
 
 
 @_tool()
@@ -17383,7 +17618,7 @@ def add_component(name: str, component: str | None = None, x: int = 0, y: int = 
     unknown, and components_after lists what the glyph holds. Nothing else is restored automatically. Tell the person which
     components are left; repair or repeat only with their agreement.
 
-    Limits seen in testing: FontLab's Edit > Undo offers nothing to take the component back (seen live once: Undo was greyed out).
+    FontLab's Edit > Undo takes the component back only when undo_note says so.
     remove_component removes a component again (listener 0.179). In one unexplained run, two components
     placed by FontLab's recipe build later became plain contours with no request to change them; the reply can only confirm the moment of
     its own call. If it matters, read the glyph again later with get_glyph_outline. In research, components also became plain contours
@@ -17589,6 +17824,159 @@ def set_listener_starts_with_fontlab(on: bool, ctx: Context | None = None) -> di
     return _with_font(set_starts_with_fontlab, on)
 
 
+# v0.200: restore_lost_work, over POST /font/restore (listener 0.358): the glyphs, kerning and kerning groups that FontLab's Undo threw away. Only what the
+# preview of this server process showed is put back (the loss's id and its size), and only after the person's yes.
+_RESTORE_MIN_LISTENER = (0, 360)
+_RESTORE_SHOWN: dict = {"key": None}
+_RESTORE_SECONDS = 25.0             # no new request after this long; the reply then says that more is to come
+
+
+def _restore_key(data: dict) -> tuple:
+    kerning = data.get("kerning") or {}
+    return (data.get("id"), tuple(g.get("name") for g in data.get("glyphs") or []), kerning.get("count"), tuple(g.get("group") for g in data.get("groups") or []),
+            tuple(g.get("name") for g in data.get("emptied") or []))
+
+
+def _restore_facts(data: dict, out: dict) -> None:
+    """What stays away or as it is now, by name."""
+    every = [*(data.get("glyphs") or []), *(data.get("emptied") or [])]
+    cannot = [{"glyph": g["name"], "reason": g.get("reason")} for g in every if g.get("state") in ("cannot", "failed")]
+    if cannot:
+        out["cannot_come_back"] = cannot
+    partly = {g["name"]: g["left_out"] for g in every if g.get("left_out")}
+    if partly:
+        out["comes_back_without"] = partly
+    for key, name in (("came_back", "deleted_glyphs_back"), ("old_version_back", "old_version_back"), ("groups_not_redone", "group_changes_to_check")):
+        if data.get(key):
+            out[name] = data[key]
+    if data.get("emptied_otherwise"):
+        out["empty_for_another_reason"] = data["emptied_otherwise"]
+    if (data.get("kerning") or {}).get("left_alone"):
+        out["kerning_left_out"] = data["kerning"]["left_alone"]
+    short = {g["group"]: g["missing"] for g in data.get("groups") or [] if g.get("missing")}
+    if short:
+        out["group_members_missing"] = short
+    if data.get("uncovered"):
+        out["not_remembered"] = data["uncovered"]
+
+
+_RESTORE_WORDS = {
+    "cannot_come_back": "Name the glyphs in cannot_come_back with their reasons.",
+    "comes_back_without": "Say what is left out (comes_back_without).",
+    "deleted_glyphs_back": "Glyphs deleted through Glyphbridge are in the font again (deleted_glyphs_back): name them; they are not deleted again.",
+    "old_version_back": "The glyphs in old_version_back were deleted and made anew through Glyphbridge; the OLD ones are back, and nothing overwrites them: name them, so that the "
+                        "person can have them made again.",
+    "empty_for_another_reason": "The glyphs in empty_for_another_reason are empty too, but probably emptied by hand: they are left as they are. Name them; if the person wants those "
+                                "drawings back, call restore_lost_work again after this.",
+    "group_changes_to_check": "Changes to kerning groups that the font had before are NOT put back (group_changes_to_check): name them, so that they can be made again.",
+    "kerning_left_out": "The kerning in kerning_left_out stays out, since a glyph or group it names is not there.",
+    "group_members_missing": "Some glyphs of a group are not there (group_members_missing).",
+    "not_remembered": "not_remembered counts changes that Glyphbridge could not remember (too many, or a font with several masters): say so.",
+    "font_name_note": "Pass on font_name_note."}
+
+
+def restore_lost(preview: Any = None, confirmed: Any = None) -> dict:
+    if preview not in (None, True, False) or confirmed not in (None, True, False):
+        raise ToolError("preview and confirmed_by_person must be true or false. Nothing was changed.")
+    if preview is False and confirmed is not True:
+        raise ToolError("Nothing was changed. Show the person what would come back (call it without preview=false), ask, and only after their yes repeat it with preview=false and "
+                        "confirmed_by_person=true. Never set it on your own.")
+    _require_listener(_RESTORE_MIN_LISTENER, "restore_lost_work")
+    data = _call_listener_post("/font/restore", {"preview": True}, timeout=_MANY_WAIT)
+    if not data.get("open"):
+        raise ToolError(NO_FONT)
+    if data.get("nothing") is True:
+        _RESTORE_SHOWN["key"] = None
+        return {"nothing_lost": True, "font_modified": False, "agent_instruction": (
+            "No glyph, kerning entry or kerning group that Glyphbridge made in this font since FontLab was started is missing, apart from what the person deleted by hand, and no glyph that it "
+            "drew in is empty. That is all this looks at: a glyph that an Undo changed without emptying it is NOT noticed, and other work, and work from before that, is not known. Say so if the "
+            "person misses something; read a glyph they name.")}
+    _LOST["told"].add(data.get("id"))
+    ready = [g["name"] for g in data["glyphs"] if g.get("state") == "ready"]
+    kerning = data.get("kerning") or {}
+    if preview is not False:
+        _RESTORE_SHOWN["key"] = _restore_key(data)
+        out: dict = {"preview": True, "would_come_back": {"glyphs": ready, "kerning_entries": kerning.get("count", 0), "kerning_groups": [g["group"] for g in data["groups"]]}}
+        bare = [g for g in data.get("emptied") or [] if g.get("state") == "ready"]
+        if bare:                                       # v0.203
+            out["would_come_back"]["drawings_of_empty_glyphs"] = [dict({k: g[k] for k in ("name", "contours", "components")}, **(
+                {"width_now": g["width_now"], "width_back": g["width"]} if g["width_now"] != g["width"] else {}), **({"anchors_change": g["anchors_change"]} if g["anchors_change"] else {})) for g in bare]
+        if kerning.get("examples"):
+            out["kerning_examples"] = [{"pair": f"{a} : {b}", "now": now, "comes_back_as": want} for a, b, now, want in kerning["examples"]]
+        _restore_facts(data, out)
+        if data.get("font_name_lost"):
+            out["font_name_note"] = "This font was made by create_font: FontLab's Undo can have taken its name too. Compare it, and let the person set it in File > Font Info."
+        say = ["Nothing is changed yet. Tell the person in plain words what is missing" + (" (FontLab's Undo threw it away)" if data.get("sure") else ", probably through FontLab's Undo unless they took it out themself,")
+               + " and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge "
+               "last looked at a glyph is not in the copy."]
+        if bare:
+            say.append("The glyphs in drawings_of_empty_glyphs are still in the font, but empty: their last drawing would come back into them, with the width and anchors it had (width_back, "
+                       "anchors_change: say these too). A glyph that has a drawing by then is left as it is. If the person emptied one on purpose, do not restore: nothing is asked about it again.")
+        say += [text for key, text in _RESTORE_WORDS.items() if key in out]
+        say.append("After their yes: restore_lost_work with preview=false and confirmed_by_person=true.")
+        out.update(font_modified=False, agent_instruction=" ".join(say))
+        return out
+    if _RESTORE_SHOWN["key"] != _restore_key(data):
+        raise ToolError("What is missing is not what the last preview showed, or no preview was shown. Call restore_lost_work without preview=false, show the person the list, and ask. "
+                        "Nothing was changed.")
+    _RESTORE_SHOWN["key"] = None
+    empties = {g["name"]: g for g in data.get("emptied") or []}
+    glyphs, groups, count, changed = {g["name"]: g for g in data["glyphs"]}, {g["group"]: g for g in data["groups"]}, 0, False
+    t0 = time.monotonic()
+    while True:
+        got = _write_post("/font/restore", {"preview": False}, timeout=_MANY_WAIT)
+        if got.get("nothing") is True or not got.get("open"):
+            break
+        glyphs.update({g["name"]: g for g in got["glyphs"]})
+        empties.update({g["name"]: g for g in got.get("emptied") or []})
+        groups.update({g["group"]: g for g in got["groups"]})
+        count, changed = count + ((got.get("kerning") or {}).get("restored") or 0), changed or got.get("changed") is True
+        if got.get("more") is not True or time.monotonic() - t0 > _RESTORE_SECONDS:
+            break
+    out = {"preview": False, "restored": got.get("restored") is True, "glyphs_back": [n for n, g in glyphs.items() if g.get("state") == "restored"], "kerning_entries_back": count,
+           "kerning_groups_back": [n for n, g in groups.items() if g.get("restored") is True]}
+    if empties:
+        out["drawings_back"] = [n for n, g in empties.items() if g.get("state") == "restored"]
+    _restore_facts(dict(data, glyphs=list(glyphs.values()), emptied=list(empties.values()), kerning=dict(kerning, left_alone=(got.get("kerning") or {}).get("left_alone")), groups=list(groups.values())), out)
+    say = ["Tell the person what is back" + (": every glyph and kerning entry was read back as remembered." if out["restored"] else ", and that NOT everything is.")]
+    if got.get("more") is True:
+        _RESTORE_SHOWN["key"] = _restore_key(_call_listener_post("/font/restore", {"preview": True}, timeout=_MANY_WAIT))
+        out["more_to_come"] = sum(1 for g in [*glyphs.values(), *empties.values()] if g.get("state") == "ready")
+        say.append("The time was up before all was back; more_to_come counts the glyphs left, and kerning comes last. Repeat the same call: the person's yes still covers it.")
+    elif got.get("stopped_at"):
+        why = next((g.get("reason") for g in [*glyphs.values(), *empties.values(), *groups.values()] if got["stopped_at"] in (g.get("name"), g.get("group"))), None) or (got.get("kerning") or {}).get("reason")
+        out.update(stopped_at=got["stopped_at"], reason=why)
+        say.append("stopped_at could not be put back (reason); a glyph named there can be half made. Tell the person, and ask before deleting or repeating anything.")
+    say += [text for key, text in _RESTORE_WORDS.items() if key in out]
+    say.append("Suggest saving now (File menu or SAVE_KEYS): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window.")
+    out["agent_instruction"] = " ".join(say).replace("SAVE_KEYS", SAVE_SHORTCUT)
+    _mark_modified(out, changed)
+    return out
+
+
+@_tool()
+def restore_lost_work(preview: bool | None = None, confirmed_by_person: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
+    """Put back glyphs, kerning and kerning groups that Glyphbridge made in the font currently open in FontLab 8 and that FontLab's Edit > Undo threw away.
+    In the Font window one Undo too many takes the font back to its first state, or empties a glyph that Glyphbridge drew, and Redo does not bring that work back.
+
+    Use it when a reply carries lost_work_note, or when the person says that glyphs or kerning are gone after an Undo.
+
+    FIRST without arguments: a list of what is missing and would come back; nothing changes. Show it and ask. Only after the person's yes repeat it with
+    preview=false and confirmed_by_person=true; never set it on your own. Glyphs come back with outline, components, width, Unicode value and anchors, kerning
+    with the last value it had. What is in the font again is left as it is. Every step is read back.
+
+    What it cannot bring back it names: glyphs with a Power Brush, with scaled or turned parts, or that FontLab builds automatically; fonts with several masters;
+    changes to kerning groups that the font had before; a glyph that was deleted and made
+    anew, when its old version is back. Glyphbridge remembers work only while FontLab runs, up to 500 new glyphs and 5,000 kerning entries a
+    font, and writes no file. It does not restore a glyph the person deleted, and does not notice a glyph that Undo
+    changed without emptying it. An empty glyph gets its drawing back only while it is empty.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.360.
+    """
+    _note_client(ctx)
+    return _with_font(restore_lost, preview, confirmed_by_person)
+
+
 @_tool()
 def finish_changes(ctx: Context | None = None) -> dict[str, Any]:
     """Call this ONCE when you have finished a whole package of changes to the font (creations, width or Unicode edits,
@@ -17609,8 +17997,8 @@ def finish_changes(ctx: Context | None = None) -> dict[str, Any]:
     Glyphbridge never saves the font and never opens a dialog for this: saving is the person's job (File menu or SAVE_KEYS),
     and the reminder appears only in the chat. This tool changes nothing in FontLab.
 
-    UNDO: FontLab's Edit > Undo is no way to take Glyphbridge's changes back: never tell a person to use it for that in the Font window. "Undo Action:
-    Adjust Stems" in its menu can be a safety step of Glyphbridge (listener 0.350). Undoing one can put one glyph back to an earlier state;
+    UNDO: FontLab's Edit > Undo takes a Glyphbridge change back only where that change's undo_note says so, in that glyph's own window; never tell a
+    person to use it for that in the Font window. "Undo Action: Adjust Stems" in its menu can be a safety step of Glyphbridge, up to ten in a font. Undoing one can put one glyph back to an earlier state;
     undoing the oldest returns the font to how it was opened or created: glyphs and kerning added since are lost, also for Redo.
     """
     _note_client(ctx)

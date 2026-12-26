@@ -6813,3 +6813,124 @@ print("111M finish_changes on Undo:", "Undo Action: Adjust Stems" in srv.finish_
 print("111x no route of theirs takes a master header:", ("POST", "/glyphs/actions") in s63._TARGET_ROUTES, s63._FA_MIN_LISTENER, s63._FA_CHUNK <= 60, srv.SERVER_VERSION)
 for _k, _v in _keep111.items(): setattr(s63, _k, _v)
 s63._FA_SHOWN.update(key=None, plan=None); [v.update(font=None, jobs=[]) for v in s63._FA_LAST.values()]
+
+# ================= 112. server 0.199 (listener 0.354): FontLab's Edit > Undo takes back an edit of one glyph =================
+print("\n==== 112. server 0.199: Edit > Undo in the glyph's window ====")
+_p112, _uw = srv._call_listener_post, srv._UNDO_CALL; _sent112 = []
+def _post112(path, body, timeout=None):
+    _sent112.append((path, srv._client_headers().get("X-Glyphbridge-Undo")))
+    return dict(_rep112)
+srv._call_listener_post = _post112; _rep112 = {"undo_in_window": True}
+def write112(path, never=False):
+    _uw.update(ask=False, never=never, works=False); _sent112.clear(); srv._write_post(path, {}); return _sent112[0][1], _uw["works"], _uw["ask"], srv._client_headers().get("X-Glyphbridge-Undo")
+print("112a asked for, works, forgotten after:", write112("/glyph/move"), "| a tool that never asks:", write112("/glyph/move", True), "| many glyphs:", write112("/glyphs/edit"), "| kerning:", write112("/kerning/set"))
+for _v in (False, "yes", None): _rep112 = {"undo_in_window": _v}; print("112b the listener says", repr(_v), ":", write112("/glyph/move")[1])
+_rep112 = {}; print("112c an older listener:", write112("/glyph/move")[:2], "| the same routes as the listener:", srv._UNDO_ROUTES == frozenset(re.findall(r'"(/glyph/[a-z/]+)"', _lsn112)) if (_lsn112 := (lambda t: t[t.index("_UNDO_ROUTES = frozenset"):t.index("_UNDO_KINDS = frozenset")])(open(os.path.join(os.path.dirname(os.path.abspath(srv.__file__)), "glyphbridge_fontlab_mcp_listener.py"), encoding="utf-8").read())) else None)
+def _boom112(path, body, timeout=None): raise srv.OutcomeUnknown("lost")
+srv._call_listener_post = _boom112; _uw.update(ask=False, never=False, works=True)
+try: srv._write_post("/glyph/move", {})
+except srv.OutcomeUnknown: print("112d no answer: works", _uw["works"], "| asks", _uw["ask"])
+srv._call_listener_post = _p112
+for _n in ("_MOVE_UNDO_NOTE", "_ADD_UNDO_NOTE", "_TRANSFORM_UNDO_NOTE", "_REPLACE_UNDO_NOTE", "_INSERT_UNDO_NOTE", "_REMOVE_UNDO_NOTE", "_CONVERT_UNDO_NOTE", "_SMOOTH_UNDO_NOTE", "_RMC_UNDO_NOTE"): print("112e", _n, "->", srv._undo_way(getattr(srv, _n)))
+print("112e start point ->", srv._undo_way("To put the old start point back, call set_start_point again with the node given in old_start_nodes; Edit > Undo was not tried."), "| reversed ->", srv._undo_way("Reversing the same contour again takes this back; Edit > Undo was not tried."))
+def words112(result, works=True): _uw["works"] = works; srv._undo_words(result); return result
+print("112f a width:", words112({"name": "a"}) == {"name": "a", "undo_note": srv._UNDO_WINDOW_NOTE}, "| with a way back:", words112({"undo_note": srv._MOVE_UNDO_NOTE})["undo_note"][len(srv._UNDO_WINDOW_NOTE):], "| not marked:", words112({"undo_note": "x"}, False), "| nothing changed:", words112({"font_modified": False}), "| a list:", words112([1]), "| none:", words112(None))
+_fn112 = srv._with_font.__globals__["_with_font_locked"]; _uw.update(never=True, works=True); print("112g every call starts afresh:", srv._with_font(lambda: {"a": 1}).get("undo_note"), _uw["never"], "| the note comes by itself:", str(srv._with_font(lambda: (_uw.update(works=True), {"a": 1})[1]).get("undo_note"))[:44])
+_s112 = open(srv.__file__, encoding="utf-8").read(); print("112h shift_points never asks:", _s112.index('_UNDO_CALL["never"] = True') < _s112.index("            r = write_glyph_moves(n, some)"), "| the note:", srv._UNDO_WINDOW_NOTE); _uw.update(ask=False, never=False, works=False)
+
+# ================= 113. server 0.200 (listener 0.358): the notice of lost work, and restore_lost_work =================
+print("\n==== 113. server 0.200: restore_lost_work ====")
+_p113, _r113 = srv._call_listener_post, srv._require_listener; srv._require_listener = lambda *a: None; _calls113 = []
+LOST113 = {"id": "7-1", "glyphs": ["a1", "b1"], "glyph_count": 2, "kerning_count": 1, "groups": ["g"], "sure": True}
+def _say113(lost, fail=False, out=None):
+    def fn():
+        srv._LOST["now"] = lost
+        if fail: raise srv.ToolError("No such glyph.")
+        return {"a": 1} if out is None else out
+    try: r = srv._with_font(fn); return {k: r.get(k) for k in ("lost_work", "lost_work_note")} if isinstance(r, dict) else r
+    except srv.ToolError as e: return str(e)
+srv._LOST["told"].clear(); print("113a a list first:", _say113(LOST113, out=[1]), "| then:", _say113(LOST113)); print("113b the same loss again:", _say113(LOST113), "| none:", _say113(None))
+srv._LOST["now"] = dict(LOST113, id="7-9"); print("113b a word of an earlier call is not used:", srv._with_font(lambda: {"a": 1}).get("lost_work"))
+print("113c in a refusal, perhaps by hand:", _say113(dict(LOST113, id="7-2", sure=False, glyph_count=1, kerning_count=2, groups=[]), fail=True))
+G113 = lambda n, s="ready", **k: dict({"name": n, "state": s}, **k)
+def data113(**k): return dict({"open": True, "id": "7-1", "sure": True, "glyphs": [G113("a1"), G113("b1")], "kerning": {"count": 2, "left_alone": [], "examples": [["A", "V", -152.0, -99.0], ["A", "W", -76.0, None]]}, "groups": [{"group": "g", "missing": []}], "font_name_lost": False, "came_back": [], "groups_not_redone": [], "uncovered": 0}, **k)
+def _post113(path, body, timeout=None):
+    _calls113.append((path, body["preview"])); return dict(_prev113) if body["preview"] else dict(_done113.pop(0))
+srv._call_listener_post = _post113; _back113 = lambda *n, **k: data113(glyphs=[G113(x, "restored") for x in n], kerning=dict({"restored": 2, "left_alone": []}), groups=[{"group": "g", "restored": True, "missing": []}], changed=True, restored=True, **k)
+def t113(tag, *a):
+    _calls113.clear()
+    try: r = srv.restore_lost_work(*a); print(tag, r)
+    except srv.ToolError as e: print(tag, "REFUSED", e)
+    print("     sent", _calls113)
+_prev113, _done113 = data113(), []; t113("113d without a preview:", False, True); t113("113e preview:"); t113("113f no yes:", False); _done113 = [_back113("a1", "b1")]; t113("113g put back:", False, True); t113("113h once only:", False, True)
+t113("113i preview again:"); _prev113 = data113(id="7-3"); t113("113i another loss since:", False, True)
+_prev113 = data113(sure=False, font_name_lost=True, came_back=["Z"], groups_not_redone=["old (removed)"], uncovered=3, glyphs=[G113("a1", left_out=["guides"]), G113("b1", "cannot", reason="it holds a Power Brush or other composite shape")], groups=[{"group": "g", "missing": ["b1"]}], kerning={"count": 1, "left_alone": [["b1", "V"]], "examples": []}); t113("113j everything to name:")
+_prev113 = data113(); t113("113k preview:"); _done113 = [dict(_back113("a1"), more=True, restored=False, glyphs=[G113("a1", "restored"), G113("b1")], kerning={}, groups=[]), _back113("b1")]; t113("113k in two requests:", False, True)
+t113("113l preview:"); _done113 = [dict(_back113("a1"), restored=False, stopped_at="b1", glyphs=[G113("a1", "restored"), G113("b1", "failed", reason="its width could not be set")])]; t113("113l one fails:", False, True)
+_sec113 = srv._RESTORE_SECONDS; srv._RESTORE_SECONDS = -1.0; t113("113m preview:"); _done113 = [dict(_back113("a1"), more=True, restored=False, glyphs=[G113("a1", "restored"), G113("b1")], kerning={}, groups=[]), _back113("b1")]; t113("113m out of time:", False, True); t113("113m the same call again:", False, True); srv._RESTORE_SECONDS = _sec113
+_prev113 = {"open": True, "nothing": True}; t113("113n nothing lost:"); _prev113 = {"open": False}; t113("113o no font:"); t113("113p a bad value:", "yes")
+E113 = lambda s="ready", **k: dict({"name": "h1", "state": s, "contours": 1, "components": [], "width": 640.0, "width_now": 500.0, "anchors_change": [{"anchor": "top", "now": None, "back": [5.0, 7.0]}], "left_out": []}, **k)
+_none113 = dict(glyphs=[], kerning={"count": 0}, groups=[]); _prev113 = data113(emptied=[E113()], emptied_otherwise=["z1"], **_none113); t113("113t an emptied glyph:")
+_done113 = [data113(emptied=[E113("restored")], restored=True, changed=True, **_none113)]; t113("113t put back:", False, True)
+_prev113 = data113(emptied=[E113(width_now=640.0, anchors_change=[])], **_none113); t113("113u nothing else changes:"); _prev113 = data113(emptied=[E113(name="h2")], **_none113); t113("113u another glyph since:", False, True)
+_prev113 = data113(emptied=[E113()], **_none113); t113("113v preview:"); _done113 = [data113(emptied=[E113("failed", reason="its anchors could not be set")], restored=False, changed=True, stopped_at="h1", **_none113)]; t113("113v it fails:", False, True)
+srv._RESTORE_SECONDS = -1.0; _prev113 = data113(emptied=[E113()], **_none113); t113("113y preview:"); _done113 = [data113(emptied=[E113()], restored=False, changed=True, more=True, **_none113)]; t113("113y out of time:", False, True); srv._RESTORE_SECONDS = _sec113
+_prev113 = data113(emptied=[E113("cannot", reason="a glyph it is built from is missing")], **_none113); t113("113w cannot:")
+srv._call_listener_post, srv._require_listener = _p113, _r113
+for _n, _k in enumerate((dict(can_come_back=0), dict(can_come_back=3), dict(can_come_back=4), dict(can_come_back=0, glyph_count=0, kerning_count=0, groups=[], old_version_back=["V"]))): print("113r what can come back", _k, ":", _say113(dict(LOST113, id=f"8-{_n}", **_k)))
+for _n, _e in enumerate((1, 2)): print("113x none can come back:", _say113({"id": f"9-n{_n}", "sure": True, "can_come_back": 0, "emptied": ["h1"], "emptied_count": 1})["lost_work_note"][150:260]) if _n else None; print("113x told, emptied", _e, ":", _say113({"id": f"9-{_n}", "glyphs": [], "glyph_count": 0, "kerning_count": 0, "groups": [], "sure": _e == 1, "old_version_back": [], "can_come_back": _e, "emptied": ["h1", "h2"][:_e], "emptied_count": _e}))
+def _full113(key): srv._LOST["full"] = key; return {"a": 1}
+print("113s a full memory:", [srv._with_font(lambda k=k: _full113(k)).get("safety_net_note") for k in ("fgId:1", "fgId:1", "fgId:2")])
+print("113q needs:", srv._RESTORE_MIN_LISTENER); srv._LOST.update(now=None); srv._LOST["told"].clear()
+
+print("\n==== 114. server 0.204: components_to_outlines (listener 0.365) ====")
+_keep114 = {k: getattr(s63, k) for k in ("_call_listener", "_call_listener_post", "_require_listener")}
+W114 = {}
+def font114():
+    ink = lambda *boxes: [_box111(*x) for x in boxes]
+    return {"A": {"c": ink((50, 0, 350, 400)), "w": 400.0}, "Aacute": {"c": ink((50, 0, 350, 400), (0, 500, 90, 600)), "w": 400.0, "of": ["A", "acute"], "m": [50.0, 50.0], "depth": 1}, "Aringacute": {"c": ink((50, 0, 350, 400), (100, 500, 190, 600)), "w": 400.0, "of": ["Aring", "acute"], "m": [50.0, 50.0], "depth": 2},
+            "tilted": {"c": ink((50, 0, 350, 400)), "w": 400.0, "of": ["A"], "m": [50.2, 49.8], "depth": 1, "off": 0.482}, "nomargins": {"c": ink((50, 0, 350, 400)), "w": 400.0, "of": ["A"], "m": None, "depth": 1}, "brush": {"left": "it holds a Power Brush or other composite shape"},
+            **{f"g{i}": {"c": ink((50, 0, 350, 400)), "w": 400.0, "of": ["A"], "m": [50.0, 50.0], "depth": 1 + (i == 30)} for i in range(31)}}
+def print114(g): return hashlib.sha1(json.dumps([g["c"], g["w"], g.get("of")]).encode()).hexdigest()
+def get114(path, **k):
+    W114["log"].append(path); s63._FONT_CALLS.append((W114["name"], None, 1)); return {"open": W114.get("open", True), "units_per_em": 1000, **({"metrics_masters": W114["masters"]} if W114.get("masters") else {})}
+def post114(path, body, **k):
+    names, f, a = list(body["glyphs"]), W114["font"], body["action"]["id"]; s63._FONT_CALLS.append((W114["name"], None, 1)); W114["log"].append(f"{a} {'?' if body['preview'] else '!'} {names if len(names) < 6 else len(names)}")
+    base = {"open": True, "preview": body["preview"], "edited": False, "changed": False, "master": "R", "current_master": "R", "master_count": 1, "seconds": 0.01}
+    if a == "restore_components" and body["preview"]: return dict(base, plan=True, rows=[{"name": n, "state": "ready"} if print114(f[n]) == v[0] else {"name": n, "state": "left", "reason": "it was changed since its components were opened"} for n, v in body["glyphs"].items()], next=None)
+    if body["preview"]:
+        rows = []
+        for n in names:
+            g = f[n]
+            if "left" in g: rows.append({"name": n, "state": "left", "reason": g["left"]}); continue
+            row = {"name": n, "width": g["w"], "elements": 1, "element_contours": [1], "print": print114(g), "before": g["c"]}
+            rows.append(dict(row, state="same") if not g.get("of") else dict(row, state="changes", after=g["c"], print_after=print114(dict(g, of=None)), recipe=[{"component": c, "layer": "R", "matrix": [1, 0, 0, 1, 0, 0]} for c in g["of"]], depth=g["depth"], rounded=g.get("off", 0.0), margins=g["m"], print_back="back " + n))
+        return dict(base, plan=True, rows=rows, next=None)
+    if W114.get("lost"): raise s63.OutcomeUnknown("no answer")
+    done = []
+    for n, v in body["glyphs"].items():
+        if n == W114.get("fail"): return dict(base, changed=bool(done), done=done, stopped_at=n, reason=f"{n!r}: no", not_reached=[])
+        if a == "open_components": W114["was"][n] = f[n]["of"]; assert print114(f[n]) == v[0]; f[n]["of"] = None; assert print114(f[n]) == v[1]
+        else: assert len(v) == 4 and v[2] == "back " + n and v[3] == f[n]["m"] and [c["component"] for c in v[1]] == W114["was"][n]; f[n]["of"] = W114["was"][n]
+        done.append(n)
+    return dict(base, edited=True, changed=True, done=done, not_synced=[], not_reached=[], **{k: [n for n in done if n in W114.get(k, [])] for k in ("not_as_before", "other_sidebearings")})
+def set114(**k): W114.clear(); W114.update(dict(font=font114(), log=[], name="T", was={}), **k); s63._FA_SHOWN.update(key=None, plan=None); [v.update(font=None, jobs=[]) for v in s63._FA_LAST.values()]
+def co114(tag, glyphs=None, preview=None, yes=None, back=None, start=None, keep=None):
+    s63._FONT_CALLS.clear(); W114["log"] = []; c = s63._CHANGES["session"]
+    try: r = s63.write_components(glyphs, preview, yes, start, back)
+    except s63.ToolError as e: print(tag, "-> refused:", type(e).__name__, str(e)[:330], "| sent", W114["log"], "| counted", s63._CHANGES["session"] - c); return None
+    print(tag, "->", {q: v for q, v in r.items() if q not in ("_png", "legend", "agent_instruction", "picture", "undo_note", "tile_note") and not q.endswith("_note") and (keep is None or q in keep)}, "| notes", [q for q in r if q.endswith("_note")], "| sent", W114["log"], "| counted", s63._CHANGES["session"] - c); return r
+s63._call_listener, s63._call_listener_post, s63._require_listener = get114, post114, lambda *a: None
+_g114 = ["A", "Aacute", "Aringacute", "tilted", "nomargins", "brush"]; set114(); _r = co114("114a preview", _g114); print("     ", _r["agent_instruction"]); [print("     ", _r[k]) for k in ("opened_note", "sidebearings_shown_note", "rounded_note", "unchanged_note", "undo_note")]
+co114("114b without the yes", _g114, False); co114("114b2 yes: false", _g114, False, False); _was = json.loads(json.dumps(W114["font"])); _r = co114("114c carried out, the deeper one first", _g114, False, True); print("     ", _r["agent_instruction"]); co114("114c2 once only", _g114, False, True)
+co114("114d back, sources first", back=True); print("     ", W114["font"] == _was); co114("114d2 again", back=True)
+def over114(names=("Aacute", "Aringacute"), **k): set114(); co = s63.write_components; co(list(names)); s63._FONT_CALLS.clear(); co(list(names), False, True); W114.update(k)
+over114(); W114["font"]["Aacute"]["w"] += 1; co114("114e edited since", back=True); over114(); W114["name"] = "Other"; co114("114e2 another font", back=True); over114(lost=1); co114("114e3 no answer", back=True); over114(fail="Aacute"); co114("114e4 stops at the first", back=True)
+over114(fail="Aringacute"); co114("114e5 stops at the second", back=True); W114["fail"] = None; co114("114e6 the rest", back=True); over114(not_as_before=["Aacute"], other_sidebearings=["Aringacute"]); _r = co114("114e7 a source changed, other sidebearings", back=True); print("     ", _r["agent_instruction"])
+_many = [f"g{i}" for i in range(31)]; over114(_many); co114("114f 31 back without a yes", back=True); co114("114f2 with it, in portions", back=True, yes=True, keep=("taken_back",)); print("     ", all(g.get("of") for n, g in W114["font"].items() if n[0] == "g"))
+set114(); s63.write_components(_many); s63._FONT_CALLS.clear(); co114("114f3 31 opened, the deep one first", _many, False, True, keep=("verified",)); print("     ", s63._FA_LAST["components_to_outlines"]["jobs"][0]["rows"].keys().__iter__().__next__())
+for _t, _a in (("no glyphs", {}), ("a text", {"glyphs": "Aacute"}), ("take_back with glyphs", {"glyphs": ["Aacute"], "back": True}), ("take_back=1", {"back": 1}), ("take_back and a word", {"back": True, "yes": "yes"}), ("nothing done yet", {"back": True})): set114(); co114("114g " + _t, **_a)
+set114(masters=["R", "B"]); co114("114h two masters", ["Aacute"]); set114(open=False); co114("114h2 no font", ["Aacute"]); co114("114h3 no font, back", back=True); set114(); co114("114h4 nothing to open", ["A", "brush"]); set114(fail="tilted"); s63.write_components(["Aacute", "tilted"]); _r = co114("114h5 stops", ["Aacute", "tilted"], False, True); print("     ", _r["agent_instruction"])
+_d114 = srv.components_to_outlines.__doc__; print("114i description:", len(_d114) < 4096, all(w in _d114 for w in ("NO LONGER FOLLOWS", "take_back=true", "Needs listener 0.365", "NEVER saves", "one master only")), "SAVE_KEYS" in _d114, s63._FA_MIN_LISTENER, "| the others ask above 30 only:", [s63._fa_asks(t, n) for t in ("remove_overlaps", "components_to_outlines") for n in (0, 1, 30, 31)], srv.SERVER_VERSION)
+for _k, _v in _keep114.items(): setattr(s63, _k, _v)
+s63._FA_SHOWN.update(key=None, plan=None); [v.update(font=None, jobs=[]) for v in s63._FA_LAST.values()]

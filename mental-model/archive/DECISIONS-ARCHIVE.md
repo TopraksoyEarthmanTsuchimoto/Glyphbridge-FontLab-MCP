@@ -369,6 +369,22 @@ Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](DECISIO
 - *Reason for all:* the user's answers, one question at a time. The same rules hold for the seven newer edit tools since 0.264 / 0.133.
 - **After MS (listener 0.216 / server 0.95): a component's contour is refused before any other check, naming the source glyph to edit instead; `add_contours` always reports in `shape` the shape that received the contours** (MS 1870, 1871). *Reason:* the stale-request advice sent the agent into a loop of reading and retrying, and the agent should never have to work out where its contours went; the user's choice A, 2026-11-26.
 
+## Moved on 2026-12-26 (budget), still in force
+
+Word for word from DECISIONS.md.
+
+### 2026-11-30: `.mcp.json` keeps the Windows path; a macOS venv gets a link
+
+- **The repository's `.mcp.json` keeps `venv/Scripts/python.exe`. On macOS the venv gets a link at that path, `venv/Scripts/python.exe` → `../bin/python`, made in the README's macOS step 2 and RUNBOOK step 5 (MC 3003).** *Reason:* the user asked for a fix that covers every Mac, not one machine. `.mcp.json` takes one command, and `venv/` is not in git. Rejected: a local-scope entry (one Mac only), an environment variable in the command (apps opened from the Dock may not see it), a system Python (no name is the same on both systems, and it would bypass the venv). Windows is unchanged.
+
+### 2026-11-26: GEMINI.md, notes for Gemini in Antigravity only
+
+A root file beside CLAUDE.md and CODEX.md, named in AGENTS.md's startup line. *Reason:* Antigravity loads AGENTS.md and GEMINI.md by itself and ignores other names such as ANTIGRAVITY.md (its documentation; checked 2026-11-26), so the file needs no import, and one would load AGENTS.md twice; named after the model family, as Gemini CLI's own file is. Rules for every agent stay in AGENTS.md.
+
+### 2026-11-20: CODEX.md, notes for Codex only
+
+A root file beside CLAUDE.md, named in AGENTS.md's startup line. *Reason:* Codex loads only one instruction file per folder (AGENTS.md here) and has no import syntax, per its documentation; named CODEX.md after the agent, not the app. Rules for every agent stay in AGENTS.md.
+
 ## Budget history (moved from MARKDOWN-MAP on 2026-11-17)
 
 The budget history as MARKDOWN-MAP.md held it, moved unchanged except for the link paths. Later changes: [DECISIONS.md](../DECISIONS.md) until 2026-11-20; since then the section "Budget changes since 2026-11-13" at the end of this file.

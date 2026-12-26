@@ -1,6 +1,6 @@
 # FontLab's own actions: overlaps and stems
 
-How `remove_overlaps` and `adjust_stems` (listener 0.346, 0.347, 0.350 / server 0.195–0.198) let FontLab's Tools > Actions do the work, and the research behind them. The decisions: [DECISIONS.md](../DECISIONS.md) (2026-12-26).
+How `remove_overlaps`, `adjust_stems` (listener 0.346, 0.347, 0.350 / server 0.195–0.198) and `components_to_outlines` (0.365 / 0.204, §8) let FontLab's Tools > Actions do the work, and the research behind them. The decisions: [DECISIONS.md](../DECISIONS.md) (2026-12-26).
 
 ## 1. The call
 
@@ -87,8 +87,30 @@ Other AI apps; measuring a letter right after a change (its margins lag, 4507); 
 | Drawing, width | the same | the same |
 | Components in components | all opened | all opened |
 | Elements afterwards | one, with an outline already there; overlaps stay | the same |
-| A mirrored component | **its contours run the wrong way** | direction corrected, another start point |
+| A mirrored component | **its contours run the wrong way**, and unmirrored ones beside it can be turned round too (4649) | direction corrected, another start point |
 | Smooth marks | kept, and more set, as in `clone()` | some lost |
 | Anchors | the sources' anchors come along; the glyph's own wins | the glyph's own only |
 
 Settings: none, `{"id": "decompose"}`. The preview on a temporary layer equals the result (4514), on a font with several masters too. Undo: [transforms-and-undo.md](transforms-and-undo.md) §13. Not run: a Power Brush, an automatic layer, a component at a fraction of a unit, `flatten_glyph` for real.
+
+## 7. Opened components put back, directions put right (CB 4643–4651, by probe: `/debug/tryactions&action=decompose&then=`, listener 0.363, 0.364)
+
+- **The components come back exactly from plain data:** source, its layer, the full matrix, the order, the drawing and the width; shifted, mirrored, scaled and turned ones, and a component in a component. Afterwards they follow edits of their source, through two levels too (4647, 4651).
+- **How:** the opened shapes out with `removeShape`; per component a temporary layer with `recipe` = the source's name, `buildAuto()`, then `transform` and `componentLayer` set, `addShape` to the glyph's layer, the temporary layer removed. One recipe build per component (the tool builds them together, §8); contours of the glyph's own are rebuilt in their place in the order (stub-tested only). `add_component` refuses a source built from components; this way does not need to.
+- **Directions:** turn round every contour that runs otherwise than in the glyph it was drawn in, by the sign of its area. This agreed with `flatten_glyph` on nine glyphs of Arial (4650). Counting mirrorings does not work: in `uni04EC` `decompose` left the mirrored letter and turned its two plain dots (4649). `contour.reverse()` keeps every point and the start point.
+- **`decompose` rounds to whole units:** a component scaled to 80 % and turned by 30° moved by up to 0.49 (4645). A preview should say so.
+- **Anchors** of the sources come along (§6) and stay when the components are put back: a tool has to compare and remove them.
+
+Not run: both steps in different requests, as a `take_back` would; Undo after them; own contours beside components, live; an automatic layer, a component at a fraction of a unit, several masters, macOS.
+
+## 8. `components_to_outlines` (listener 0.365 / server 0.204; CO 4652–4663)
+
+**Opening** (`_co_look`, `_co_write`, `_co_finish`): `decompose`, first on a temporary layer, then on the glyph; after it directions, the sources' smooth marks and the anchors are put right, and every point must lie within 0.51 units of where the glyph drew it. Glyphs built from others in the list go first, since they read otherwise once a source is opened. 900 of 900 Arial composites passed the preview (4654).
+- **FontLab's sidebearing fields can change:** it leaves an accent out of a composite's sidebearings ([reading.md](reading.md)), in an outline it counts (`uni1F9B` 764 to 0). Drawing and width stay. The preview names such glyphs (`sidebearings_shown`).
+
+**Putting back** (`_co_back`, `_co_join`), from the plain data of the preview:
+- **All components from one recipe, `a+b`.** Built alone, an accent counts in the sidebearings (4655, 4658); from a joined recipe it is left out, as before. FontLab's sidebearings then decide: when they are not the old ones, or a name holds `_` or `+`, each component is built alone. Both kinds came back (4661).
+- **One change mark per glyph and request.** With two, the older view did not take the components over (`not_synced`), and at the next `create_glyph` they turned into plain contours (4660). With one they stayed, also after a listener restart (4661–4663).
+- When building fails, the outline is put back (stub-tested only). A source edited meanwhile shows its new drawing (`drawn_differently`, 4656).
+
+Not run: the tool's own writing and `take_back` (only the listener's route behind them; the tool needs the person's yes), Claude Code, a design file, macOS.

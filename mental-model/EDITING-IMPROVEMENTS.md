@@ -1,6 +1,6 @@
 # How Glyphbridge can get better at editing existing fonts
 
-The agent's ranked list of 2026-12-25, made and saved at the user's request. **Items 1 to 6 are built, and of item 7 the overlaps and the stems.** It follows the earlier list in [ROADMAP.md](ROADMAP.md) P2.13. When an item is built or dropped, say so in its row; the details belong in its topic file.
+The agent's ranked list of 2026-12-25, made and saved at the user's request. **All seven items are built.** It follows the earlier list in [ROADMAP.md](ROADMAP.md) P2.13. When an item is built or dropped, say so in its row; the details belong in its topic file.
 
 ## The list
 
@@ -12,9 +12,9 @@ The agent's ranked list of 2026-12-25, made and saved at the user's request. **I
 | 4 | **Accents follow when the letter changes** | `shift_points` moves the accents and the letters' anchors along, in the same picture and call. Before, each accent had to be removed and added again | Raise the x-height and the accents move up by the same amount, keeping your fine placement | No, only a live check once built | **built** 2026-12-26, listener 0.341–0.342 / server 0.191–0.192 ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §12) |
 | 5 | **List of possibly forgotten kerning** | `find_forgotten_kerning` lists pairs whose look-alikes are kerned, and accented letters that miss their base letter's kerning. Before, only the collision list was built | For example, "`Á V` has no kerning, but `A V` does" | No | **built** 2026-12-26, server 0.193 ([topics/spacing.md](topics/spacing.md) §11) |
 | 6 | **Letters with two accents** (Vietnamese) | `build_accented_letters` plans them too: two accents that do not touch stand as in the letters with one, a tone at a circumflex or breve is a draft by a measured rule. Before, it refused them | 60 more letters from one picture | No, but how designers stack accents was measured first | **built** 2026-12-26, server 0.194 ([topics/accented-letters.md](topics/accented-letters.md)) |
-| 7 | **Stem weight, overlaps, components into outlines** | `remove_overlaps` and `adjust_stems` let FontLab's own actions do it, with a picture first. Before, no tool | The large design changes | Yes, done 2026-12-26 | overlaps and stems **built** 2026-12-26, listener 0.346 / server 0.195, italics listener 0.347 / server 0.197 ([topics/font-actions.md](topics/font-actions.md)); components into outlines researched, not designed |
+| 7 | **Stem weight, overlaps, components into outlines** | `remove_overlaps` and `adjust_stems` let FontLab's own actions do it, with a picture first. Before, no tool | The large design changes | Yes, done 2026-12-26 | overlaps and stems **built** 2026-12-26, listener 0.346 / server 0.195, italics listener 0.347 / server 0.197 ([topics/font-actions.md](topics/font-actions.md)); components into outlines **built** 2026-12-26, `components_to_outlines`, listener 0.365 / server 0.204 (§8 there) |
 
-**Next:** turning components into outlines, the last part of item 7 (the user's choice of 2026-12-26). The loss through FontLab's Undo is dealt with in listener 0.350 ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13).
+**Next:** nothing chosen; the last tool still has to run through Claude Code. FontLab's Undo in the Font window can still throw work away; `restore_lost_work` puts it back ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13, §15).
 
 ## Still open in the built items
 

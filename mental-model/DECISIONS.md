@@ -236,7 +236,23 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 - **Listener 0.347 / server 0.197: stems that lean are changed along their lean, by a way of our own over FontLab's action, and `take_back=true` restores the last change.** The user's choice ("Build italic stems"), on the agent's proposal with its trials. *Reason:* an italic could not be served at all, and FontLab's Undo does not cover points we move (4501).
 - **Agent's choices there, autonomous mode, not yet reviewed:** a smooth join may come out bent by at most 3.5 degrees, else the letter is left alone; in an italic a stroke within 1 degree of upright is a stem, one that leans otherwise a diagonal; an old-style italic is served with the middle of its slants and a warning; sidebearings are kept to whole units; `take_back` needs no preview, but the person's yes above 30 glyphs; where FontLab's result differs from its preview, the points are put where the preview showed them.
 - **Listener 0.350 / server 0.198: after our changes FontLab records steps of its own, and the two action tools leave no Undo entry; `remove_overlaps` gets `take_back`.** The user's choice ("Build both"), Power Brush and several masters to be checked later. *Reason:* one Undo of FontLab's own could delete all glyphs and kerning we added, without Redo ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13). Not chosen: a change mark on the font (no effect, 4524, 4525).
-- **Agent's choices there, autonomous mode, not yet reviewed:** ten steps at the first change in a font (one alone made a single Undo fatal, 4540), then at most one in 5 seconds, not one per call as proposed; Adjust Stems with a rule nothing meets; the order of the glyphs it runs on.
+- **Agent's choices there, autonomous mode, not yet reviewed:** ten steps at the first change in a font (one alone made a single Undo fatal, 4540), then at most one in 5 seconds, not one per call as proposed; Adjust Stems with a rule nothing meets; the order of the glyphs it runs on. **Since 0.354:** at most ten in a font, made before an edit that Undo can take back.
+
+### 2026-12-26: `components_to_outlines` (listener 0.365 / server 0.204; CB, CO 4643–4663)
+
+- **Components become outlines after a picture and always the person's yes; directions put right, no anchors added, overlaps left; `take_back` builds the components again; one master only.** The user approved the design. *Reason:* the glyph stops following its base letters.
+- **Agent's choices, autonomous mode, not yet reviewed:** deeper glyphs are opened first; the preview names sidebearings FontLab will show otherwise; an own outline that could not be built again leaves the glyph alone.
+
+### 2026-12-26: `restore_lost_work`, a safety net against Undo in the Font window (listener 0.359 / server 0.201; SN 4596–4611)
+
+- **The listener remembers what the tools added, in memory only; a loss is told once; it comes back after a preview and a yes, never by itself; what is there again stays.** The user approved the design. *Reason:* FontLab offers no cure.
+- **Agent's choices, autonomous mode, not yet reviewed:** a loss is known by FontLab's position, no higher than when the work was last seen, not by 0 alone (4600); "perhaps by hand" where it cannot be told.
+- **Since listener 0.360 / server 0.203 also a drawing that Undo emptied: told once, back only into a glyph that is still empty; no safety step on an empty glyph.** The user approved the design. *Agent's choices, not yet reviewed:* known by the layer's history number, since the approved sign, the font's position moving back, misses Undo followed by Redo (4618, 4620); ten steps after a restore (4621).
+
+### 2026-12-26: Edit > Undo takes back an edit of one glyph (listener 0.357 / server 0.199; UN, UB 4553–4595)
+
+- **The edit tools leave Undo entries that work, and the safety steps get rarer; several masters and Power Brush glyphs stay out.** The user's choice ("Let us do what we can without several-masters and Power Brush checks"). *Reason:* a person expects Ctrl+Z to work where they look.
+- **Agent's choices, autonomous mode, not yet reviewed:** only on a glyph whose window was opened before, since one Undo emptied a glyph drawn earlier (4583); an entry "Before …" at every edit; calls for several glyphs and sidebearings that move accents keep the plain mark; the root README says it.
 
 ### 2026-12-26: letters with two accents in `build_accented_letters` (server 0.194; TA 4415–4423)
 
@@ -630,14 +646,6 @@ The rule against personal data in live files ([AGENTS.md](../AGENTS.md)) has thr
 
 - **A bare version number means the Windows line; the Mac visit's builds are written "Mac fork 0.223", "Mac fork 0.224" and "Mac fork server 0.100". Commit and push before working on another computer.** The merge itself: [CHANGELOG.md](CHANGELOG.md) 0.226; the entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Moved and condensed on 2026-12-04"). *Reason:* both forks had built different code under the same numbers.
 
-### 2026-11-30: `.mcp.json` keeps the Windows path; a macOS venv gets a link
-
-- **The repository's `.mcp.json` keeps `venv/Scripts/python.exe`. On macOS the venv gets a link at that path, `venv/Scripts/python.exe` → `../bin/python`, made in the README's macOS step 2 and RUNBOOK step 5 (MC 3003).** *Reason:* the user asked for a fix that covers every Mac, not one machine. `.mcp.json` takes one command, and `venv/` is not in git. Rejected: a local-scope entry (one Mac only), an environment variable in the command (apps opened from the Dock may not see it), a system Python (no name is the same on both systems, and it would bypass the venv). Windows is unchanged.
-
-### 2026-11-26: GEMINI.md, notes for Gemini in Antigravity only
-
-A root file beside CLAUDE.md and CODEX.md, named in AGENTS.md's startup line. *Reason:* Antigravity loads AGENTS.md and GEMINI.md by itself and ignores other names such as ANTIGRAVITY.md (its documentation; checked 2026-11-26), so the file needs no import, and one would load AGENTS.md twice; named after the model family, as Gemini CLI's own file is. Rules for every agent stay in AGENTS.md.
-
 ### 2026-11-24: refusals tracked in one register
 
 - **Every case a tool refuses, or no tool supports yet, is listed in [topics/refusals.md](topics/refusals.md), with what would lift it. When a case becomes possible in one tool, the agent proposes lifting it in every other tool that refuses it, or says why not ([AGENTS.md](../AGENTS.md)). A shared table in the code of what each edit tool accepts, with a stub test of every tool against every case, was built with the add-contour tool (`_EDIT_ACCEPTS`, listener 0.207).** *Reason:* the user's choice; the add-contour tool is the third edit tool to refuse the same cases, and a lifted case was remembered nowhere.
@@ -645,10 +653,6 @@ A root file beside CLAUDE.md and CODEX.md, named in AGENTS.md's startup line. *R
 ### 2026-11-20: version history lives in WHAT-WORKS.md and CHANGELOG.md
 
 - **Goals, scope, architecture and the map describe the current state; which version brought what is recorded in [WHAT-WORKS.md](WHAT-WORKS.md)'s version table and [CHANGELOG.md](CHANGELOG.md), and moves into the archive are recorded in the archive files themselves.** *Reason:* release-by-release text in PROJECT.md, ARCHITECTURE.md and MARKDOWN-MAP.md grew with every build and pushed them toward their budgets; the user approved removing it from each (2026-11-20). **Since 2026-12-24** (the user's choice) the table's rows for listener 0.104 to 0.224 are in the [archive](archive/WHAT-WORKS-and-others-full-texts-2026-12-23.md): they matter only for a listener older than 0.225.
-
-### 2026-11-20: CODEX.md, notes for Codex only
-
-A root file beside CLAUDE.md, named in AGENTS.md's startup line. *Reason:* Codex loads only one instruction file per folder (AGENTS.md here) and has no import syntax, per its documentation; named CODEX.md after the agent, not the app. Rules for every agent stay in AGENTS.md.
 
 ### 2026-11-19: Glyphbridge Community Source-Available License
 

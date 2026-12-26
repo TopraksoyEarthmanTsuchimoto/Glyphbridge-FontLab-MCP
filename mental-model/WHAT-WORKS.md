@@ -154,10 +154,11 @@ Features that need listener 0.104 to 0.224 have their rows in the [archive](arch
 | `set_glyph_unicode` really removes a value, tells several | 0.339 (live, 4297–4313) | 0.187 (a script; Claude Code, 4315, one value) |
 | `build_accented_letters` | 0.337 (live, 4256–4270) | 0.186 (a script; Claude Code, 4318–4322); two accents 0.194 (a script, 4415–4423; Claude Code, 4424–4428) |
 | `preview_edit` | 0.336 (live, 4238–4249) | 0.185 (a script; Claude Code, 4316, 4317) |
-| `zeros_that_change` in `keep_spacing`; the way to a kerning of 0 in `set_kerning`'s refusal | 0.335 for the refusal (live, 4231) | 0.184 for the list (a script, 4235, 4236) |
 | `edit_glyphs`; composites kept by `set_glyph_sidebearings` | 0.328 (live, 4080–4115) | 0.178 (a script; Claude Code, 4127–4134) |
 | `transform_glyph` | 0.325 (live, 4040–4061) | 0.176 (a script; Claude Code, 4057–4061) |
 | `remove_overlaps`, `adjust_stems` | 0.350 | 0.198 |
+| `components_to_outlines` (4652–4663, a script; its writing by the listener's route) | 0.365 | 0.204 |
+| Undo (one glyph), `restore_lost_work` | 0.361 | 0.203 |
 | `shift_points`; the picture in `edit_glyphs` | 0.336 | 0.189 (a script, 4351–4364; Claude Code, 4370–4382); red only where the outline goes: 0.190 (4383–4387); accents follow: listener 0.341, server 0.191 (a script, 4388–4395; Claude Code, 4396–4403), letters built through another one: 0.342, 0.192 |
 | `find_drawing_problems` | 0.319 | 0.170 (Claude Code, 3854–3868); the `fraction` of a missing extreme 0.188 (a script, 4336, 4337) |
 | `remove_nodes` on a doubled node | 0.340 (live, 4329–4349) | 0.129; the reply names it since 0.188 (a script; Claude Code, 4368) |

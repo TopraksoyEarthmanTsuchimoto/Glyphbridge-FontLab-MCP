@@ -20,7 +20,7 @@
 1u  scan_unicode '66' (ignored)               -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
 1v  scan_unicode 1114112 (ignored)            -> 200 {'created': True, 'unicode': None, 'unicode_status': 'none'}
 1h  no font open                       -> (200, {'open': False})
-1i  /version                           -> {'version': '0.350'}
+1i  /version                           -> {'version': '0.365'}
 
 ==== 2. server create_glyph: fields and agent_instruction (faked listener replies) ====
 2a  'B' assigned 66 (matches)             -> {'unicode': 66, 'unicode_status': 'assigned', 'unicode_assigned_by_fontlab': True, 'unicode_matches_standard': True}
@@ -344,7 +344,7 @@
 9zc width, legacy reply (empty glyph) -> route: legacy_empty_glyph | display_note absent: True | font_modified: True
 9zd tool surface     -> set_glyph_sidebearings: True | get_glyph_sidebearings: True | NEVER saves in set docstring: True | outline moved explained: True | right defaults to left: True | width tool says advance only: True
 9ze signature        -> (name: str, left: float, right: float | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | (name: str, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.198
+9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.204
 9zg 437.5 rounded    -> sent [('/glyph/width', {'name': 'tri', 'width': 438})] | {'width_before': 437, 'width_after': 438, 'width_rounded': {'requested': 437.5, 'written': 438}, 'font_modified': True} | note: FontLab keeps advance widths in whole units, as its own widt | changes 1
 9zh 437.4 rounded    -> sent {'name': 'tri', 'width': 437} | {'requested': 437.4, 'written': 437} | font_modified False
 9zi whole number     -> sent {'name': 'tri', 'width': 700} | width_rounded absent: True | rounding_note absent: True
@@ -529,7 +529,7 @@
 16f instruction keeps the create text and the save reminder: True | True | tail ok True
 16g failed create still raises ToolError: Glyph 'g1' was NOT created: x
 16i a broken reply never raises, adds nothing: {'x': 1}
-16h version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+16h version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 17. server 0.28: stale legacy view answered from the modern layer when the listener (0.88) sends margins_agree false (faked listener replies) ====
 17a stale margins + modern_outline -> source modern layer | verified | legacy_view_was_stale True | stale_legacy_view None | extra sidebearing reads 0
@@ -550,7 +550,7 @@
 17p old listener (no margins_agree): v0.25 behaviour -> unverified | check mismatch | stale_legacy_view True | extra reads 1 | source None
 17q docs                  -> modern answer explained: True | v0.25 text kept: True
 17r no write, no save     -> posts sent: []
-17s version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+17s version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 18. server 0.29: fontlab_sync of listener 0.89 is forwarded, type-checked; the editor-tab advice only when the sync attempt failed (faked listener replies) ====
 18a synced set_glyph_width        : synced_with_fontlab True | fontlab_sync {'attempted': True, 'synced': True, 'verdict': 'synced'} | secret False | failed-sync sentence False | unsynced sentence False | editor advice False
@@ -569,7 +569,7 @@
 18h older listener                  : synced_with_fontlab False | fontlab_sync None | secret False | failed-sync sentence False | unsynced sentence True | editor advice True
 18i synced: no agent_instruction about sync: True | font_modified True
 18j a broken reply never raises  : {'x': 1}
-18k version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+18k version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 19. server 0.30 / 0.31: get_kerning reads selected pairs through POST /kerning/pairs; no upper limit, approval above 750 since 0.125 (faked listener replies) ====
 19a pairs, tidy numbers          : {'mode': 'pairs', 'fonts_open': None, 'matched_by': None, 'family_name': None, 'master': 'Regular', 'master_count': 1, 'units_per_em': 2048, 'table_size': 1370, 'count': 4, 'errors': 0} | instruction True
@@ -742,7 +742,7 @@
 19ck wrapper equals read_kerning (pairs): True
 19cl wrapper equals read_kerning (text) : True | both None -> ToolError: Give exactly one of pairs (a 
 19cl2 wrapper passes the approval flag : refused / 751
-19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.198
+19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.204
 19dn two fonts, matched by path   : {'fonts_open': 2, 'matched_by': 'path', 'family_name': 'Arial'} | names the font: True True | say which: True
 19do one font                     : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Arial'} | names the font: False False | say which: False
 19dp two fonts, no family name    : {'fonts_open': 2, 'matched_by': 'path', 'family_name': None} | names the font: True False | say which: True
@@ -770,7 +770,7 @@
 20c headers, UTF-8 name   -> {'X-Glyphbridge-Client': 'Test%20App%20%C3%A9', 'X-Glyphbridge-Server-Run': '<32 hex digits>'}
 20d sent with name 'claude-code' -> [('GET', '/font/current', 'claude-code', None), ('POST', '/glyph/width', 'claude-code', 'application/json')]
 20d sent with name None          -> [('GET', '/font/current', None, None), ('POST', '/glyph/width', None, 'application/json')]
-20e tools: 53 | every one takes ctx: Context | None = None: True | first statement _note_client(ctx): True
+20e tools: 54 | every one takes ctx: Context | None = None: True | first statement _note_client(ctx): True
 20f --check labels itself: True
 
 ==== 21. server 0.35: launcher names header ====
@@ -838,7 +838,7 @@
 22u same path, renamed: not changed : None
 22v a call outside a tool does not leak into the next tool: {}
 22q finish_changes makes no listener call: no font fields: []
-22r every tool returns through _with_font: 63 [] | through _with_font_master: 42 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
+22r every tool returns through _with_font: 65 [] | through _with_font_master: 42 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
 22r2 render_shape reads through _with_font_master only: 2 | read_glyph_shape named 2
 22r3 edit_preview works through _with_font_master only: 1 | read_edit_preview named 1
 22s headers read inside _do_request    : True
@@ -853,11 +853,11 @@
 
 ==== 23. server 0.40: the save shortcut is read from the system the server runs on ====
 23a win32  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b win32  : tools 63 | descriptions naming it 36 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b win32  : tools 65 | descriptions naming it 38 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a darwin : SAVE_SHORTCUT Cmd+S | reminder: **You must save if you want to keep these changes: use the File menu or press Cmd+S in FontLab.**
-23b darwin : tools 63 | descriptions naming it 36 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b darwin : tools 65 | descriptions naming it 38 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a linux  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b linux  : tools 63 | descriptions naming it 36 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b linux  : tools 65 | descriptions naming it 38 | naming the other 0 | placeholder left 0 | save_note names it: True
 23c the shortcuts are written once each: 1 1 | every tool is registered through _tool(): True
 
 ==== 24. server 0.41: the PostScript names FontLab's Font Info shows (font package), with their source ====
@@ -894,7 +894,7 @@
 25t dx 10 on a square            -> modern layer | verified | y_extent_checked False | box {'box_left': 10, 'lsb': 10, 'box_width': 100, 'ink_width': 100, 'left_ok': True, 'width_ok': True} | reason  | requests ['/glyph/outline?name=A']
 25u GLYPHBRIDGE_MODERN=0        -> ['/glyph/outline?name=grd83a&modern=no'] | F1 note: ["GLYPHBRIDGE_MODERN=0: this outline was read through FontLab'"]
 25v an older listener (no source) -> verified | F1 note: False
-25w version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+25w version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 26. server 0.43: exact quadratic extents; the vertical extent checked against FontLab's ink box (listener 0.121, layer.inkBox()) ====
 26a testglyph3, quadratic (live 525/526) -> verified | y_extent_checked True | bbox {'left': 101.87, 'right': 383, 'bottom': 203.238, 'top': 414} exact True | vs FontLab {'box_bottom': 203.238, 'box_top': 414, 'fontlab_bottom': 203.238, 'fontlab_top': 414, 'y_ok': True} | reason  | y note 
@@ -932,7 +932,7 @@
 26z7 three cubic handles        -> None
 26z8 quad extremes              -> peak [(50.0, 50.0)] | monotonic [] | x only (y linear) [(50.0, 100.0)] | at an end (t=0) []
 26z9 docs                       -> quadratic extents: True | FontLab's ink box: True | old 'quadratic stays unverified' gone: True
-26zz version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+26zz version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 27. server 0.44: set_kerning (faked listener replies) ====
 27a one new pair                 : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
@@ -1018,7 +1018,7 @@
 27zq read refusal: stop added     : Kerning could not be read: 2 fonts are open; close the others.
 27zr read refusal: one stop only  : Kerning could not be read: the table is not reachable.
 27zs read refusal: question mark : Kerning could not be read: was another window brought to the front?
-27zz version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+27zz version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 28. server 0.46: open contours (live 581 / 583) ====
 28a open V (live 581)                -> verified | y_extent_checked True | bbox {'left': 24, 'right': 228, 'bottom': 69, 'top': 482} exact True | vs FontLab {'box_bottom': 69, 'box_top': 482, 'fontlab_bottom': 69, 'fontlab_top': 482, 'y_ok': True} | reason  | y note 
@@ -1063,7 +1063,7 @@
 28n parser, closed flag None       -> None
 28o svg, open / closed            -> M 0 0 L 10 0 | M 0 0 L 10 0 Z
 28p docs                           -> open contours: True | no direction: True
-28z version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+28z version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 29. server 0.47: draw_path with open contours (faked listener replies) ====
 29a open V                     -> {'drawn': True, 'verified': True, 'closed': [False], 'contours': 1, 'nodes': 3} | posts 1
@@ -1099,7 +1099,7 @@
 29ze FontLab closes it on attach -> ToolError: Glyph 'od': something was drawn, but the layer does not match the request: layer contour 0: closed reads True, an open contour was requested. The font HAS been modified by this, so it counts as a change: when your task package is finished, call finish_changes once so the person is reminded to save. | posts 1
 29zf  the change is counted     -> {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 29zg docs                       -> open contours: True | object form: True | listener 0.126: True | export drops them: True | old 'not been tested' gone: True | signature: (name: str, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-29zz version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+29zz version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 30. listener 0.127 / server 0.48: create_glyph gives the new glyph its layer (live 612-619 are the reason; stubs only) ====
 30a one master, layer made -> {'layer_created': 'Regular', 'layer_name_source': 'other glyphs', 'synced_with_fontlab': True} | calls: ['target(g30, create_layer=True)', 'guard(g30, layer_created)']
@@ -1155,7 +1155,7 @@
 31u element list unavailable -> verified | {} | notes: ["FontLab's element transforms could not be read (no list), so none was applied. Whether this glyph contains components is therefore unknown."]
 31v -0 in a description -> offset (0, 30) | offset (40, 0) | scale 200.00% horizontally, 100.00% vertically; offset (-100, 30)
 31w docs -> outline names is_component: True | names source: True | old claim only for legacy: True | draw_polygon corrected: True | still explains layer_created: True
-31z version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+31z version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 32. listener 0.130 / server 0.50: a box per component, an accent inside its base, a composite behind its source (live 633-650 are the reason; stubs only) ====
 32a two components -> [{'ink_box': (50.0, 650.0, 0.0, 700.0), 'source_ink_box': (50.0, 650.0, 0.0, 700.0)}, {'ink_box': (220.0, 480.0, 780.0, 880.0), 'source_ink_box': (70.0, 330.0, 780.0, 880.0)}] | inkBox [(0, ()), (1, ())] | source [('Regular', ()), ('Regular', ())] | forbidden []
@@ -1267,7 +1267,7 @@
 32ay a malformed margins_source -> {'name': 'Iacute', 'left': 60, 'right': 20, 'advance_width': 280, 'ink_width': 200, 'note': "Left, right and advance width are FontLab's exact values; ink_width = advance - left - right. FontLab's editor panel and font grid bar show sidebearings rounded DOWN to whole units (61.75 shows as 61, -38.25 as -39), so a value with a fraction looks lower on screen."}
 32az docs -> sidebearings names margins_source: True | outline names sidebearings_note: True
 32zq docs -> outline names source_in_step: True | element_boxes_checked: True | sidebearings warns: True True | names sidebearings_leave_out: True
-32zr listener / server versions: 0.350 0.198 | MIN_LISTENER_VERSION: (0, 82)
+32zr listener / server versions: 0.365 0.204 | MIN_LISTENER_VERSION: (0, 82)
 
 ==== 33. server 0.51: fontlab_changed_mark and save_question_note (stubs only) ====
 33a confirmed                    -> {'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}, 'font_modified': True}
@@ -1421,7 +1421,7 @@
 37zm3 v0.65 re-read differs    -> display_note: False | undo_note: FontLab's Edit > Undo lists this change as "Glyphbridge Move Nodes", but in testing choosing it did not move the nodes back. To take a move back, ask for the nodes to be moved back to where they were. | instruction ends with it: True | save instruction kept: True | lag instruction first: False
 37zm4 v0.65 outcome unknown    -> display_note: False | undo_note: None | instruction ends with it: False | save instruction kept: True | lag instruction first: False
 37zm5 v0.65 refused            -> ToolError: Glyph 'mna1': nothing was moved: r
-37zm6 docs              -> Edit > Undo named: True | undo_note named: True
+37zm6 docs              -> Edit > Undo named: False | undo_note named: True
 37zl docs              -> tool listed: True | signature: (name: str, moves: list[dict[str, typing.Any]], master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | from explained: True | handles not taken along: True | several shapes (v0.94): True | nothing restored: True | RULE B: True | NEVER saves: True | listener named: True
 
 ==== 38. server 0.66: add_component (faked listener replies) ====
@@ -1448,7 +1448,7 @@
 38u x 10001            -> ToolError: x must be between -10000 and 10000. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 38v y NaN              -> ToolError: y must be a whole number of font units. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 38v2 x infinite        -> ToolError: x must be a whole number of font units. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
-38w docs              -> tool listed: True | signature: (name: str, component: str | None = None, x: int = 0, y: int = 0, components: list | None = None, confirmed_untested_size: bool = False, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | not-empty route (v0.73): True | several masters (0.139): True | width not changed: True | Undo offers nothing: True | no remove tool: False | unexplained run: True | NEVER saves: True | listener named: True | placeholder left: False
+38w docs              -> tool listed: True | signature: (name: str, component: str | None = None, x: int = 0, y: int = 0, components: list | None = None, confirmed_untested_size: bool = False, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | not-empty route (v0.73): True | several masters (0.139): True | width not changed: True | Undo offers nothing: False | no remove tool: False | unexplained run: True | NEVER saves: True | listener named: True | placeholder left: False
 
 ==== 39. server 0.68: add_component's components list (faked listener replies) ====
 39a two placed                   -> {'placed': True, 'verified': True, 'component_count': 2, 'components': [{'component': 'cpasrc', 'x': 0, 'y': 0}, {'component': 'cpabase', 'x': 120, 'y': 40}], 'advance_width': 0, 'timing': {'build_seconds': 0.001, 'elapsed_seconds': 0.006}, 'font_modified': True, 'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -1799,7 +1799,7 @@
 49j no font                    : ToolError: FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent ['/glyph/width?name=g1']
 49k a bool width is no number  : ToolError: The width of glyph 'g1' could not be read: the listener gave no width. This is not a width of 0. | sent ['/glyph/width?name=g1']
 49l docstring                   : []
-49m version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+49m version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 50. server 0.82: rename_kerning_group and remove_kerning_group (faked listener replies) ====
 --- rename
@@ -1956,7 +1956,7 @@
 -- the request ID goes with writes only
 51u (path, ID sent)             -> [('/glyph/create', True), ('/changes', False)] | none pending after: True
 51v descriptions                -> finish_changes: [] | fontlab_status: []
-51w versions                    -> 0.350 0.198 | change log needs (0, 204)
+51w versions                    -> 0.365 0.204 | change log needs (0, 204)
 51x _do_request notes the run   -> ['run51x']
 -- v0.217 / v0.96: rows of fonts with the same name (AG2 1931)
 51y listener: total fields      -> ['changed', 'first', 'font', 'font_key', 'last', 'unknown'] | current_font_key present: True
@@ -2007,7 +2007,7 @@
 52za a point without y       -> ToolError: contour 0 point 0 needs x and y. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zb an open contour, smooth end -> ToolError: contour 0 (open) point 0: an end point cannot be smooth, because it has only one neighbour. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zc docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], shape: int | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
-52zd versions                   -> 0.198 | needs listener (0, 207)
+52zd versions                   -> 0.204 | needs listener (0, 207)
 
 ==== 53. server 0.90: the shared refusal rule; the outline lag note ====
 53a tail                     -> Glyph 'g1': nothing was added: the glyph has 2 shapes
@@ -2025,7 +2025,7 @@
 53l only the vertical differs   -> unverified | top {'left': 100, 'right': -500, 'ink_width': 400} | computed {'bottom': 0, 'top': 200, 'fontlab_bottom': 0, 'fontlab_top': 300, 'source': "the nodes read here (exact curve extents); fontlab_bottom and fontlab_top are FontLab's ink box"} | note FontLab's own ink box for this glyph does not matc | instruction has lag: False
 53m margins unreadable          -> unverified | top {'left': None, 'right': None, 'ink_width': None} | computed None | note  | instruction has lag: False
 53n docs                        -> missing phrases: [] | add_contours reply names new_contour_sizes: True
-53o versions                    -> 0.198
+53o versions                    -> 0.204
 
 ==== 54. server 0.91: remove_contours (faked listener replies) ====
 54a the triangle, FontLab current -> {'removed': True, 'verified': True, 'nodes_match': True, 'contours_removed': [1], 'contours_now': 1, 'glyph_empty': False, 'left': 0, 'right': 100, 'advance_width': 500, 'ink_width': 400, 'fontlab_sidebearings_current': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2064,7 +2064,7 @@
 54zc start without y            -> ToolError: contours entry 0 start must be an object {"x": number, "y": number}. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 54zd docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[dict[str, typing.Any]], master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
 54ze add_contours no longer says no tool removes a contour: True | its texts: [True, True]
-54zf versions                   -> 0.198 | needs listener (0, 210)
+54zf versions                   -> 0.204 | needs listener (0, 210)
 54zg v0.93 a component beside a shape explained in: []
 
 ==== 55. server 0.94: several shapes (faked listener replies) ====
@@ -2088,7 +2088,7 @@
 55q2 a scaled component, in step   -> None | note: False
 55r a plain shape at an offset     -> None | note: False
 55s docs -> move: [] | add: [] | remove: [] | outline: True
-55t versions -> server 0.198 | several shapes need listener (0, 215)
+55t versions -> server 0.204 | several shapes need listener (0, 215)
 
 ==== 56. server 0.95: shape in every add_contours reply; a component's contour (faked listener replies) ====
 56a one plain shape, listener 0.216 sends shape 0 -> {'added': True, 'verified': True, 'new_contour_indices': [1], 'contours_now': 2, 'left': 0, 'right': 100, 'ink_width': 400, 'shape': 0} | posts 1 | shape sent: [(False, None)]
@@ -2144,7 +2144,7 @@
 57s xt6_a's parts (scale x, y, rotation, slant) -> (1.3, 1.4, 15.0, 5.0)
 57t notes                       -> [{'shape': 0, 'kind': 'scale, rotation or slant', 'transform': 'd0'}, {'shape': 3, 'kind': 'offset', 'transform': 'd3'}, {'shape': 4, 'kind': 'offset', 'transform': 'd4'}] | /font/current reads: 1 | instruction kept and added: True
 57u nothing small               -> False READ | no UPM read: 0
-57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.198
+57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.204
 
 ==== 58. server 0.99: the findings of XT5 ====
 58a three glyphs, one request  -> {'preview': False, 'expanded': True, 'stopped_at': None, 'largest_rounding_shift': 0.446, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2243,7 +2243,7 @@
 61c linux  : note: ''
 61d linux  : unanswered reply: X was NOT removed (not_answered_in_time): nobody answered in FontLab within 45 seconds, so the question closed by itself. Nothing was changed. Tell the person that the question closed unanswered and ask in the chat whether they want to try again; if they do, tell them FontLab will give them 45 seconds to click Yes. Do not try again on your own.
 61e apart from the note and the save shortcut, macOS and Windows descriptions are the same: True
-61z version / MIN_LISTENER_VERSION: 0.198 (0, 82)
+61z version / MIN_LISTENER_VERSION: 0.204 (0, 82)
 
 ==== 62. v0.104 (listener 0.232): the Power Brush risk notice in three descriptions; no per-reply warning (v0.103's removed) ====
 62a descriptions with the notice (none since v0.107): [] | placeholder left: 0 | the 0.103 warning left: 0 | per-reply warning gone: True
@@ -2254,7 +2254,7 @@
 62e an older listener (no reason)          -> (0, 1, 1, False, None, None)
 62f another reason      -> (0, 1, 1, False, 'other', None)
 62g not skipped         -> (0, 0, 1, False, 'power_brush_protection', None)
-62z version: 0.198
+62z version: 0.204
 
 ==== 63. v0.105 (listener 0.233): the master parameter of ten tools (design d, second build) ====
 63a the ten and the nine tools take master (default None): True | the note in all: True | placeholder left anywhere: 0
@@ -2346,7 +2346,7 @@
 64g over 250 groups, named Regular : Master Regular has 300 kerning groups, more than the 250-group thresho
 64g over 250 groups, named None : The current master has 300 kerning groups, more than the 250-group thr
 64h described: [(True, False, ['master', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['master', 'ctx'])] | set_kerning's class side: True
-63z versions: 0.198 (0, 239) | routes the same as the listener's: True
+63z versions: 0.204 (0, 239) | routes the same as the listener's: True
 
 ==== 64. v0.106: one tool call at a time (the MCP library runs each call in a thread of its own) ====
 64a requests in order: [('A', 'GET', '/version', None), ('A', 'POST', '/glyph/width', 'Regular'), ('B', 'POST', '/glyph/width', None)]
@@ -2359,13 +2359,13 @@
 64b lock held elsewhere, with a master -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b lock held elsewhere, a read -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b the refusal says nothing changed (so no second sentence is added): True
-64d every tool goes through _with_font or _with_font_master: 63 False | the lock is re-entrant: RLock
-64z versions: 0.198 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
+64d every tool goes through _with_font or _with_font_master: 65 False | the lock is re-entrant: RLock
+64z versions: 0.204 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
 
 ==== 65. v0.107: no Power Brush notice in any tool description; the root README tells the person alone ====
-65a tools: 63 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
-65b the refusal texts that name Power Brush shapes kept: ['add_component', 'add_contours', 'adjust_stems', 'compare_masters', 'convert_segments', 'copy_outline', 'edit_glyphs', 'expand_transformation', 'insert_nodes', 'remove_component', 'remove_contours', 'remove_nodes', 'remove_overlaps', 'replace_contours', 'reverse_contours', 'set_glyph_sidebearings', 'set_smooth', 'set_start_point', 'shift_points', 'transform_glyph']
-65z version: 0.198
+65a tools: 65 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
+65b the refusal texts that name Power Brush shapes kept: ['add_component', 'add_contours', 'adjust_stems', 'compare_masters', 'components_to_outlines', 'convert_segments', 'copy_outline', 'edit_glyphs', 'expand_transformation', 'insert_nodes', 'remove_component', 'remove_contours', 'remove_nodes', 'remove_overlaps', 'replace_contours', 'restore_lost_work', 'reverse_contours', 'set_glyph_sidebearings', 'set_smooth', 'set_start_point', 'shift_points', 'transform_glyph']
+65z version: 0.204
 
 ==== 66. v0.108: a layer that is not the glyph's active one is checked against its own ink box and advance width ====
 66a no layer_metrics (control: the active layer's margins) -> unverified | left right adv ink [100, 239, 639, 300] | margins_source False | lag True 174.466
@@ -2385,7 +2385,7 @@
 66g master named Bold get | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66g master named Bold set | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66h both kerning replies go through the helper: 6
-66z version: 0.198
+66z version: 0.204
 
 ==== 67. v0.113 (listener 0.244): set_listener_starts_with_fontlab and the status fields (faked listener replies) ====
 67a turned on   -> {'listener_starts_with_fontlab': 'on', 'changed': True, 'state_before': 'off', 'path': 'C:/x/startupScript.py', 'backup': 'C:/x/startupScript.py.glyphbridge-backup', 'listener_started_by': 'scripting_panel'}
@@ -2408,8 +2408,8 @@
 67q 0.243         -> {'listener_started_by': 'unknown (needs listener v0.244 or newer)', 'listener_output_route': 'unknown (needs listener v0.244 or newer)', 'listener_starts_with_fontlab': 'unknown (needs listener v0.244 or newer)'}
 67r version unknown -> {'listener_started_by': "unknown (the listener's version could not be read)", 'listener_output_route': "unknown (the listener's version could not be read)", 'listener_starts_with_fontlab': "unknown (the listener's version could not be read)"}
 67s description: placeholder left: False | names the menu entry: True | asks before: True | needs 0.244: True | no finish_changes: True | fontlab_status describes the fields: True
-67t tools: 63 | the new one registered: True
-67z version: 0.198
+67t tools: 65 | the new one registered: True
+67z version: 0.204
 
 ==== 68. server 0.123: create_kerning_group and change_kerning_group_members (faked listener replies) ====
 --- create
@@ -2457,9 +2457,9 @@
 68v3 nothing emptied             : False False
 68v4 texts: no old claim         : False False | new: True
 68s listener refusal           : ToolError: The kerning group was NOT changed: this would leave 'kgcL' with no member; to remove the group, use remove_kerning_group; nothing was changed. | changes (0, 0) | sent [('/kerning/group/members', {'group': 'kgcL', 'remove': ['kgc1', 'kgc3']})]
-68t tools: 63 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
+68t tools: 65 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
 68u descriptions: no placeholder: True | never choose: True | needs 0.248: True | several masters, current one only: True | never saves: True
-68z version: 0.198
+68z version: 0.204
 
 ==== v0.127 reverse_contours, set_start_point ====
 69a reverse                   -> {'reordered': True, 'verified': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2474,7 +2474,7 @@
 69j refused by the listener    -> ToolError: Glyph 'a': nothing was reversed: why | posts 1 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 69k changed, not confirmed     -> {'reordered': False, 'verified': False, 'changed': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 69l descriptions             -> never save: True | needs 0.253: True | placeholder gone: True | several masters described: True
-69z version: 0.198
+69z version: 0.204
 
 ==== v0.129 insert_nodes, remove_nodes ====
 70a insert                     -> {'inserted': True, 'verified': True, 'inserted_nodes': [{'contour': 0, 'node': 4, 'x': 430, 'y': 160, 'smooth': True}], 'left': 0, 'right': 70, 'ink_width': 430, 'fontlab_sidebearings_current': True, 'undo_note': "To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly). FontLab's Edit > Undo is not expected to offer it: it was greyed out after a removal in testing.", 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2619,7 +2619,7 @@
 73h not confirmed, order       -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73i not confirmed, replace     -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73j descriptions             -> several shapes: True | old refusal gone: True | components only refused: True | lengths True
-70z version: 0.198
+70z version: 0.204
 
 74 names from Font Info; fonts told apart by id
 74a unsaved, no switch note needed    -> {'font': 'Unnamed Regular', 'fonts_open': 2, 'font_note': '2 fonts are open in FontLab; this call used Unnamed Regular, the font whose window is in front. Name it when you report.'}
@@ -4408,7 +4408,7 @@
 107z an edge outside the nodes would take the whole glyph: [45] | 1 unit apart leaves no edge: []
 107z2 a glyph that stays has no red: 0 | one that changes: True
 107w description: True True | never saves: True | preview_edit points to it: it has a preview and a picture of its own (preview=true)
-100l descriptions: {'set_glyph_sidebearings': (True, 4051, True), 'edit_glyphs': (True, 3969, True)} 0.198
+100l descriptions: {'set_glyph_sidebearings': (True, 4051, True), 'edit_glyphs': (True, 3969, True)} 0.204
 
 ==== 111. server 0.195 to 0.198: remove_overlaps and adjust_stems (listeners 0.346 to 0.350) ====
 111a rules: ['', '80-100=+20', '80-100=+20', '80-80=90;100-120=-5']
@@ -4613,5 +4613,138 @@
 111L no way back: [False, True, True]
 111L2 said in the preview -> {'cannot_be_taken_back': ['plus']} | notes ['separate_elements_note', 'undo_note', 'cannot_be_taken_back_note'] | sent ['/font/current', "/glyphs/actions ?Regular remove_overlap ['plus']"] | counted 0 | target left None
 111L3 and refused -> refused: ToolError The old outline of plus cannot be built again, as the preview said, so nothing was changed. The way back is the font as it was last saved. | sent ['/font/current', "/glyphs/actions ?Regular remove_overlap ['plus']"] | counted 0 | target left None
-111M finish_changes on Undo: False True
-111x no route of theirs takes a master header: False {'remove_overlaps': (0, 350), 'adjust_stems': (0, 350)} True 0.198
+111M finish_changes on Undo: True True
+111x no route of theirs takes a master header: False {'remove_overlaps': (0, 350), 'adjust_stems': (0, 350), 'components_to_outlines': (0, 365)} True 0.204
+
+==== 112. server 0.199: Edit > Undo in the glyph's window ====
+112a asked for, works, forgotten after: ('window', True, False, None) | a tool that never asks: (None, True, False, None) | many glyphs: (None, True, False, None) | kerning: (None, True, False, None)
+112b the listener says False : False
+112b the listener says 'yes' : False
+112b the listener says None : False
+112c an older listener: ('window', False) | the same routes as the listener: True
+112d no answer: works False | asks False
+112e _MOVE_UNDO_NOTE -> To take a move back, ask for the nodes to be moved back to where they were.
+112e _ADD_UNDO_NOTE -> To take an added contour back, remove it with remove_contours (FontLab asks the person first) or delete it in FontLab.
+112e _TRANSFORM_UNDO_NOTE -> A move is taken back by the opposite move. After other steps, undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed since. That does not bring back the width (set_glyph_width with the old one), the anchors (edit_anchors with the old places in this reply) or the guides, which the person moves in FontLab.
+112e _REPLACE_UNDO_NOTE -> To put the old contours back, call replace_contours again with undo_contours as contours, as long as those contours were not changed since.
+112e _INSERT_UNDO_NOTE -> To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly).
+112e _REMOVE_UNDO_NOTE -> No tool puts a removed node back exactly; removed_nodes lists where the removed nodes and handles were.
+112e _CONVERT_UNDO_NOTE -> convert_segments takes this back: a line made a curve becomes the same line again. For a curve made a line, turn it into a curve again, then move its control points to handles_before with move_nodes, then make the nodes of no_longer_smooth smooth again with set_smooth. A quadratic (TrueType) curve that had more than one control point, or was its contour's last curve, does not come back that way: redraw the contour with replace_contours.
+112e _SMOOTH_UNDO_NOTE -> To take this back, set the node to its old state with set_smooth, then move the control points listed in turned back to their from positions with move_nodes.
+112e _RMC_UNDO_NOTE -> To bring a removed contour back, draw it again from removed_contours with add_contours (or draw_path when the glyph is empty).
+112e start point -> To put the old start point back, call set_start_point again with the node given in old_start_nodes. | reversed -> Reversing the same contour again takes this back.
+112f a width: True | with a way back:  Otherwise: To take a move back, ask for the nodes to be moved back to where they were. | not marked: {'undo_note': 'x'} | nothing changed: {'font_modified': False} | a list: [1] | none: None
+112g every call starts afresh: None False | the note comes by itself: FontLab's Edit > Undo takes this change back
+112h shift_points never asks: True | the note: FontLab's Edit > Undo takes this change back, and Redo brings it again, but only in this glyph's own window, and only when that window was already open when the change was made. Not in the Font window: Undo there does not reach this change and can throw other work away. An extra entry "Before Glyphbridge ..." in the Undo list changes nothing.
+
+==== 113. server 0.200: restore_lost_work ====
+113a a list first: [1] | then: {'lost_work': {'glyphs': ['a1', 'b1'], 'glyph_count': 2, 'kerning_count': 1, 'groups': ['g']}, 'lost_work_note': "WORK IS MISSING from this font: 2 glyphs, 1 kerning entry, 1 kerning group made or set through Glyphbridge. FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. Glyphbridge remembers it. Tell the person now, and offer to put it back: restore_lost_work shows what would come back and changes nothing yet. This is said once."}
+113b the same loss again: {'lost_work': None, 'lost_work_note': None} | none: {'lost_work': None, 'lost_work_note': None}
+113b a word of an earlier call is not used: None
+113c in a refusal, perhaps by hand: No such glyph. WORK IS MISSING from this font: 1 glyph, 2 kerning entries made or set through Glyphbridge. FontLab's Edit > Undo in the Font window probably threw it away, unless the person took it out themself. Glyphbridge remembers it. Tell the person now, and offer to put it back: restore_lost_work shows what would come back and changes nothing yet. This is said once.
+113d without a preview: REFUSED What is missing is not what the last preview showed, or no preview was shown. Call restore_lost_work without preview=false, show the person the list, and ask. Nothing was changed.
+     sent [('/font/restore', True)]
+113e preview: {'preview': True, 'would_come_back': {'glyphs': ['a1', 'b1'], 'kerning_entries': 2, 'kerning_groups': ['g']}, 'kerning_examples': [{'pair': 'A : V', 'now': -152.0, 'comes_back_as': -99.0}, {'pair': 'A : W', 'now': -76.0, 'comes_back_as': None}], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113f no yes: REFUSED Nothing was changed. Show the person what would come back (call it without preview=false), ask, and only after their yes repeat it with preview=false and confirmed_by_person=true. Never set it on your own.
+     sent []
+113g put back: {'preview': False, 'restored': True, 'glyphs_back': ['a1', 'b1'], 'kerning_entries_back': 2, 'kerning_groups_back': ['g'], 'agent_instruction': "Tell the person what is back: every glyph and kerning entry was read back as remembered. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False)]
+113h once only: REFUSED What is missing is not what the last preview showed, or no preview was shown. Call restore_lost_work without preview=false, show the person the list, and ask. Nothing was changed.
+     sent [('/font/restore', True)]
+113i preview again: {'preview': True, 'would_come_back': {'glyphs': ['a1', 'b1'], 'kerning_entries': 2, 'kerning_groups': ['g']}, 'kerning_examples': [{'pair': 'A : V', 'now': -152.0, 'comes_back_as': -99.0}, {'pair': 'A : W', 'now': -76.0, 'comes_back_as': None}], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113i another loss since: REFUSED What is missing is not what the last preview showed, or no preview was shown. Call restore_lost_work without preview=false, show the person the list, and ask. Nothing was changed.
+     sent [('/font/restore', True)]
+113j everything to name: {'preview': True, 'would_come_back': {'glyphs': ['a1'], 'kerning_entries': 1, 'kerning_groups': ['g']}, 'cannot_come_back': [{'glyph': 'b1', 'reason': 'it holds a Power Brush or other composite shape'}], 'comes_back_without': {'a1': ['guides']}, 'deleted_glyphs_back': ['Z'], 'group_changes_to_check': ['old (removed)'], 'kerning_left_out': [['b1', 'V']], 'group_members_missing': {'g': ['b1']}, 'not_remembered': 3, 'font_name_note': "This font was made by create_font: FontLab's Undo can have taken its name too. Compare it, and let the person set it in File > Font Info.", 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing, probably through FontLab's Undo unless they took it out themself, and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. Name the glyphs in cannot_come_back with their reasons. Say what is left out (comes_back_without). Glyphs deleted through Glyphbridge are in the font again (deleted_glyphs_back): name them; they are not deleted again. Changes to kerning groups that the font had before are NOT put back (group_changes_to_check): name them, so that they can be made again. The kerning in kerning_left_out stays out, since a glyph or group it names is not there. Some glyphs of a group are not there (group_members_missing). not_remembered counts changes that Glyphbridge could not remember (too many, or a font with several masters): say so. Pass on font_name_note. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113k preview: {'preview': True, 'would_come_back': {'glyphs': ['a1', 'b1'], 'kerning_entries': 2, 'kerning_groups': ['g']}, 'kerning_examples': [{'pair': 'A : V', 'now': -152.0, 'comes_back_as': -99.0}, {'pair': 'A : W', 'now': -76.0, 'comes_back_as': None}], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113k in two requests: {'preview': False, 'restored': True, 'glyphs_back': ['a1', 'b1'], 'kerning_entries_back': 2, 'kerning_groups_back': ['g'], 'agent_instruction': "Tell the person what is back: every glyph and kerning entry was read back as remembered. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False), ('/font/restore', False)]
+113l preview: {'preview': True, 'would_come_back': {'glyphs': ['a1', 'b1'], 'kerning_entries': 2, 'kerning_groups': ['g']}, 'kerning_examples': [{'pair': 'A : V', 'now': -152.0, 'comes_back_as': -99.0}, {'pair': 'A : W', 'now': -76.0, 'comes_back_as': None}], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113l one fails: {'preview': False, 'restored': False, 'glyphs_back': ['a1'], 'kerning_entries_back': 2, 'kerning_groups_back': ['g'], 'cannot_come_back': [{'glyph': 'b1', 'reason': 'its width could not be set'}], 'stopped_at': 'b1', 'reason': 'its width could not be set', 'agent_instruction': "Tell the person what is back, and that NOT everything is. stopped_at could not be put back (reason); a glyph named there can be half made. Tell the person, and ask before deleting or repeating anything. Name the glyphs in cannot_come_back with their reasons. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False)]
+113m preview: {'preview': True, 'would_come_back': {'glyphs': ['a1', 'b1'], 'kerning_entries': 2, 'kerning_groups': ['g']}, 'kerning_examples': [{'pair': 'A : V', 'now': -152.0, 'comes_back_as': -99.0}, {'pair': 'A : W', 'now': -76.0, 'comes_back_as': None}], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113m out of time: {'preview': False, 'restored': False, 'glyphs_back': ['a1'], 'kerning_entries_back': 0, 'kerning_groups_back': [], 'more_to_come': 1, 'agent_instruction': "Tell the person what is back, and that NOT everything is. The time was up before all was back; more_to_come counts the glyphs left, and kerning comes last. Repeat the same call: the person's yes still covers it. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False), ('/font/restore', True)]
+113m the same call again: {'preview': False, 'restored': True, 'glyphs_back': ['b1'], 'kerning_entries_back': 2, 'kerning_groups_back': ['g'], 'agent_instruction': "Tell the person what is back: every glyph and kerning entry was read back as remembered. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False)]
+113n nothing lost: {'nothing_lost': True, 'font_modified': False, 'agent_instruction': 'No glyph, kerning entry or kerning group that Glyphbridge made in this font since FontLab was started is missing, apart from what the person deleted by hand, and no glyph that it drew in is empty. That is all this looks at: a glyph that an Undo changed without emptying it is NOT noticed, and other work, and work from before that, is not known. Say so if the person misses something; read a glyph they name.'}
+     sent [('/font/restore', True)]
+113o no font: REFUSED FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again.
+     sent [('/font/restore', True)]
+113p a bad value: REFUSED preview and confirmed_by_person must be true or false. Nothing was changed.
+     sent []
+113t an emptied glyph: {'preview': True, 'would_come_back': {'glyphs': [], 'kerning_entries': 0, 'kerning_groups': [], 'drawings_of_empty_glyphs': [{'name': 'h1', 'contours': 1, 'components': [], 'width_now': 500.0, 'width_back': 640.0, 'anchors_change': [{'anchor': 'top', 'now': None, 'back': [5.0, 7.0]}]}]}, 'empty_for_another_reason': ['z1'], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. The glyphs in drawings_of_empty_glyphs are still in the font, but empty: their last drawing would come back into them, with the width and anchors it had (width_back, anchors_change: say these too). A glyph that has a drawing by then is left as it is. If the person emptied one on purpose, do not restore: nothing is asked about it again. The glyphs in empty_for_another_reason are empty too, but probably emptied by hand: they are left as they are. Name them; if the person wants those drawings back, call restore_lost_work again after this. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113t put back: {'preview': False, 'restored': True, 'glyphs_back': [], 'kerning_entries_back': 0, 'kerning_groups_back': [], 'drawings_back': ['h1'], 'empty_for_another_reason': ['z1'], 'agent_instruction': "Tell the person what is back: every glyph and kerning entry was read back as remembered. The glyphs in empty_for_another_reason are empty too, but probably emptied by hand: they are left as they are. Name them; if the person wants those drawings back, call restore_lost_work again after this. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False)]
+113u nothing else changes: {'preview': True, 'would_come_back': {'glyphs': [], 'kerning_entries': 0, 'kerning_groups': [], 'drawings_of_empty_glyphs': [{'name': 'h1', 'contours': 1, 'components': []}]}, 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. The glyphs in drawings_of_empty_glyphs are still in the font, but empty: their last drawing would come back into them, with the width and anchors it had (width_back, anchors_change: say these too). A glyph that has a drawing by then is left as it is. If the person emptied one on purpose, do not restore: nothing is asked about it again. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113u another glyph since: REFUSED What is missing is not what the last preview showed, or no preview was shown. Call restore_lost_work without preview=false, show the person the list, and ask. Nothing was changed.
+     sent [('/font/restore', True)]
+113v preview: {'preview': True, 'would_come_back': {'glyphs': [], 'kerning_entries': 0, 'kerning_groups': [], 'drawings_of_empty_glyphs': [{'name': 'h1', 'contours': 1, 'components': [], 'width_now': 500.0, 'width_back': 640.0, 'anchors_change': [{'anchor': 'top', 'now': None, 'back': [5.0, 7.0]}]}]}, 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. The glyphs in drawings_of_empty_glyphs are still in the font, but empty: their last drawing would come back into them, with the width and anchors it had (width_back, anchors_change: say these too). A glyph that has a drawing by then is left as it is. If the person emptied one on purpose, do not restore: nothing is asked about it again. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113v it fails: {'preview': False, 'restored': False, 'glyphs_back': [], 'kerning_entries_back': 0, 'kerning_groups_back': [], 'drawings_back': [], 'cannot_come_back': [{'glyph': 'h1', 'reason': 'its anchors could not be set'}], 'stopped_at': 'h1', 'reason': 'its anchors could not be set', 'agent_instruction': "Tell the person what is back, and that NOT everything is. stopped_at could not be put back (reason); a glyph named there can be half made. Tell the person, and ask before deleting or repeating anything. Name the glyphs in cannot_come_back with their reasons. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False)]
+113y preview: {'preview': True, 'would_come_back': {'glyphs': [], 'kerning_entries': 0, 'kerning_groups': [], 'drawings_of_empty_glyphs': [{'name': 'h1', 'contours': 1, 'components': [], 'width_now': 500.0, 'width_back': 640.0, 'anchors_change': [{'anchor': 'top', 'now': None, 'back': [5.0, 7.0]}]}]}, 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. The glyphs in drawings_of_empty_glyphs are still in the font, but empty: their last drawing would come back into them, with the width and anchors it had (width_back, anchors_change: say these too). A glyph that has a drawing by then is left as it is. If the person emptied one on purpose, do not restore: nothing is asked about it again. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113y out of time: {'preview': False, 'restored': False, 'glyphs_back': [], 'kerning_entries_back': 0, 'kerning_groups_back': [], 'drawings_back': [], 'more_to_come': 1, 'agent_instruction': "Tell the person what is back, and that NOT everything is. The time was up before all was back; more_to_come counts the glyphs left, and kerning comes last. Repeat the same call: the person's yes still covers it. Suggest saving now (File menu or Ctrl+S): after that, closing the font without saving brings the saved state back. Edit > Undo belongs in a glyph's own window, not in the Font window. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.", 'font_modified': True}
+     sent [('/font/restore', True), ('/font/restore', False), ('/font/restore', True)]
+113w cannot: {'preview': True, 'would_come_back': {'glyphs': [], 'kerning_entries': 0, 'kerning_groups': []}, 'cannot_come_back': [{'glyph': 'h1', 'reason': 'a glyph it is built from is missing'}], 'font_modified': False, 'agent_instruction': "Nothing is changed yet. Tell the person in plain words what is missing (FontLab's Undo threw it away) and what would come back, then ask. In kerning_examples null means no kerning. Glyphs and kerning that are there again stay as they are. A change made by hand after Glyphbridge last looked at a glyph is not in the copy. Name the glyphs in cannot_come_back with their reasons. After their yes: restore_lost_work with preview=false and confirmed_by_person=true."}
+     sent [('/font/restore', True)]
+113r what can come back {'can_come_back': 0} : {'lost_work': {'glyphs': ['a1', 'b1'], 'glyph_count': 2, 'kerning_count': 1, 'groups': ['g']}, 'lost_work_note': "WORK IS MISSING from this font: 2 glyphs, 1 kerning entry, 1 kerning group made or set through Glyphbridge. FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. Glyphbridge CANNOT put it back. Tell the person now; restore_lost_work says why and changes nothing. It has to be made again, or the font closed without saving. This is said once."}
+113r what can come back {'can_come_back': 3} : {'lost_work': {'glyphs': ['a1', 'b1'], 'glyph_count': 2, 'kerning_count': 1, 'groups': ['g']}, 'lost_work_note': "WORK IS MISSING from this font: 2 glyphs, 1 kerning entry, 1 kerning group made or set through Glyphbridge. FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. Glyphbridge can put back only a part of it. Tell the person now: restore_lost_work shows what would come back and what not, and changes nothing yet. This is said once."}
+113r what can come back {'can_come_back': 4} : {'lost_work': {'glyphs': ['a1', 'b1'], 'glyph_count': 2, 'kerning_count': 1, 'groups': ['g']}, 'lost_work_note': "WORK IS MISSING from this font: 2 glyphs, 1 kerning entry, 1 kerning group made or set through Glyphbridge. FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. Glyphbridge remembers it. Tell the person now, and offer to put it back: restore_lost_work shows what would come back and changes nothing yet. This is said once."}
+113r what can come back {'can_come_back': 0, 'glyph_count': 0, 'kerning_count': 0, 'groups': [], 'old_version_back': ['V']} : {'lost_work': {'glyphs': ['a1', 'b1'], 'old_version_back': ['V']}, 'lost_work_note': "WORK IS MISSING from this font: the new drawing of 1 glyph (the old version is back) made or set through Glyphbridge. FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. Glyphbridge CANNOT put it back. Tell the person now; restore_lost_work says why and changes nothing. It has to be made again, or the font closed without saving. This is said once."}
+113x told, emptied 1 : {'lost_work': {'emptied': ['h1'], 'emptied_count': 1}, 'lost_work_note': "WORK IS MISSING from this font: the drawing of 1 glyph (it is still there, but empty) made or set through Glyphbridge. FontLab's Edit > Undo in the Font window threw it away, and Redo does not bring it back. Glyphbridge remembers it. Tell the person now, and offer to put it back: restore_lost_work shows what would come back and changes nothing yet. This is said once."}
+113x none can come back: nt window threw it away, and Redo does not bring it back. Glyphbridge CANNOT put it back. Tell the person now;
+113x told, emptied 2 : {'lost_work': {'emptied': ['h1', 'h2'], 'emptied_count': 2}, 'lost_work_note': "WORK IS MISSING from this font: the drawing of 2 glyphs (they are still there, but empty) made or set through Glyphbridge. FontLab's Edit > Undo in the Font window probably threw it away, unless the person took it out themself. Glyphbridge remembers it. Tell the person now, and offer to put it back: restore_lost_work shows what would come back and changes nothing yet. This is said once."}
+113s a full memory: ["Glyphbridge remembers at most 500 new glyphs and 5,000 kerning entries of a font, to put them back if FontLab's Undo throws them away. This font has more now: what is added from here on it cannot put back. Tell the person once, and suggest saving (File menu or Ctrl+S).", None, "Glyphbridge remembers at most 500 new glyphs and 5,000 kerning entries of a font, to put them back if FontLab's Undo throws them away. This font has more now: what is added from here on it cannot put back. Tell the person once, and suggest saving (File menu or Ctrl+S)."]
+113q needs: (0, 360)
+
+==== 114. server 0.204: components_to_outlines (listener 0.365) ====
+114a preview -> {'preview': True, 'changed': False, 'font_modified': False, 'tool': 'components_to_outlines', 'glyphs_that_change': 4, 'unchanged': ['A'], 'left_alone': {'it holds a Power Brush or other composite shape': ['brush']}, 'opened': {'Aacute': ['A', 'acute'], 'Aringacute': ['Aring', 'acute'], 'tilted': ['A'], 'nomargins': ['A']}, 'sidebearings_shown': {'Aacute': {'left': [50.0, 0.0], 'right': [50.0, 50.0]}}, 'rounded': {'tilted': 0.482}, 'picture_glyphs': ['Aacute', 'Aringacute', 'tilted', 'nomargins'], 'picture_start': 1, 'next_picture_start': None} | notes ['unchanged_note', 'left_alone_note', 'opened_note', 'sidebearings_shown_note', 'rounded_note', 'undo_note'] | sent ['/font/current', 'open_components ? 6'] | counted 0
+      NOTHING was changed: FontLab worked this out on a temporary layer, which is gone again. Show the person the picture and tell them what changes, naming unchanged, left_alone, diagonals, round_sides_missed, masters_note and the other lists when they are there. Ask, and only after their yes repeat the SAME arguments with preview=false and confirmed_by_person=true.
+      These glyphs will no longer follow the glyphs named beside them: a later change of A does not reach an opened Aacute. Tell the person. Glyphs built from an opened one go on following it.
+      [now, afterwards] in FontLab's fields. FontLab leaves an accent out of the sidebearings of a glyph built from components; in an outline it counts. Only these numbers change: drawing, width and spacing stay. Tell the person.
+      FontLab puts the points of an opened component on whole units: the largest distance from the drawing before, in units. It comes from components that are scaled, turned or stand between units.
+      These hold no component.
+      components_to_outlines with take_back=true and nothing else puts back every glyph of the last change exactly until another components_to_outlines changes something, the glyphs are edited or the AI app is restarted. FontLab's Edit > Undo does not cover it.
+114b without the yes -> refused: ToolError Opened components no longer follow their base letters, so this needs the person's yes to the preview first: nothing was changed. Only after it repeat the call with confirmed_by_person=true. Never set that flag without the person's approval. | sent ['/font/current'] | counted 0
+114b2 yes: false -> refused: ToolError Opened components no longer follow their base letters, so this needs the person's yes to the preview first: nothing was changed. Only after it repeat the call with confirmed_by_person=true. Never set that flag without the person's approval. | sent ['/font/current'] | counted 0
+114c carried out, the deeper one first -> {'preview': False, 'changed': True, 'verified': True, 'tool': 'components_to_outlines', 'done': ['Aringacute', 'Aacute', 'tilted', 'nomargins'], 'font_modified': True} | notes ['undo_note', 'tile_note'] | sent ['/font/current', "open_components ! ['Aringacute', 'Aacute', 'tilted', 'nomargins']"] | counted 1
+      Every glyph was read back as the preview showed. Tell the person what changed, and which letters were left as they are. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+114c2 once only -> refused: ToolError This is not what the last preview of components_to_outlines showed, or it was carried out already: nothing was changed. Call it with preview=true, show the person the picture, and then repeat the SAME arguments with preview=false. After a successful call do not repeat it. | sent ['/font/current'] | counted 0
+114d back, sources first -> {'taken_back': True, 'changed': True, 'verified': True, 'tool': 'components_to_outlines', 'done': ['Aacute', 'tilted', 'nomargins', 'Aringacute'], 'font_modified': True} | notes ['tile_note'] | sent ['/font/current', "restore_components ? ['Aacute', 'tilted', 'nomargins', 'Aringacute']", "restore_components ! ['Aacute', 'tilted', 'nomargins', 'Aringacute']"] | counted 1
+      True
+114d2 again -> refused: ToolError There is no change of components_to_outlines to take back: none was made since the AI app started, or it was taken back already. Nothing was changed. | sent ['/font/current'] | counted 0
+114e edited since -> refused: ToolError The components cannot be put back: Aacute: it was changed since its components were opened. Nothing was changed. | sent ['/font/current', "restore_components ? ['Aacute', 'Aringacute']"] | counted 0
+114e2 another font -> refused: ToolError The last change of components_to_outlines was made in another font (T): bring that font to the front in FontLab first. Nothing was changed. | sent ['/font/current'] | counted 0
+114e3 no answer -> refused: OutcomeUnknown no answer The request may or may not have been applied, so the font may have been modified: check its state before repeating the change, and when your task package is finished call finish_changes once so the person is reminded to save. Confirmed before that: none. Read the glyphs of this call before anything else is done. | sent ['/font/current', "restore_components ? ['Aacute', 'Aringacute']", "restore_components ! ['Aacute', 'Aringacute']"] | counted 0
+114e4 stops at the first -> refused: ToolError components_to_outlines, take_back: Aacute: no. Nothing was changed. | sent ['/font/current', "restore_components ? ['Aacute', 'Aringacute']", "restore_components ! ['Aacute', 'Aringacute']"] | counted 0
+114e5 stops at the second -> {'taken_back': False, 'changed': True, 'verified': False, 'tool': 'components_to_outlines', 'done': ['Aacute'], 'stopped_at': 'Aringacute', 'reason': 'no', 'not_reached': [], 'font_modified': True} | notes ['tile_note'] | sent ['/font/current', "restore_components ? ['Aacute', 'Aringacute']", "restore_components ! ['Aacute', 'Aringacute']"] | counted 1
+114e6 the rest -> {'taken_back': True, 'changed': True, 'verified': True, 'tool': 'components_to_outlines', 'done': ['Aringacute'], 'font_modified': True} | notes ['tile_note'] | sent ['/font/current', "restore_components ? ['Aringacute']", "restore_components ! ['Aringacute']"] | counted 1
+114e7 a source changed, other sidebearings -> {'taken_back': True, 'changed': True, 'verified': True, 'tool': 'components_to_outlines', 'done': ['Aacute', 'Aringacute'], 'drawn_differently': ['Aacute'], 'other_sidebearings': ['Aringacute'], 'font_modified': True} | notes ['drawn_differently_note', 'other_sidebearings_note', 'tile_note'] | sent ['/font/current', "restore_components ? ['Aacute', 'Aringacute']", "restore_components ! ['Aacute', 'Aringacute']"] | counted 1
+      Every glyph is built from its components again, read back, but see drawn_differently. Tell the person. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+114f 31 back without a yes -> refused: ToolError Taking this back changes 31 glyphs, more than 30, so it needs the person's yes: nothing was changed. Only after it repeat the call with confirmed_by_person=true. Never set that flag without the person's approval. | sent ['/font/current'] | counted 0
+114f2 with it, in portions -> {'taken_back': True} | notes ['tile_note'] | sent ['/font/current', 'restore_components ? 25', 'restore_components ? 6', 'restore_components ! 25', 'restore_components ! 6'] | counted 1
+      True
+114f3 31 opened, the deep one first -> {'verified': True} | notes ['undo_note', 'tile_note'] | sent ['/font/current', 'open_components ! 25', 'open_components ! 6'] | counted 1
+      g30
+114g no glyphs -> refused: ToolError glyphs must be a list of 1 to 200 different glyph names. Nothing was changed. | sent [] | counted 0
+114g a text -> refused: ToolError glyphs must be a list of 1 to 200 different glyph names. Nothing was changed. | sent [] | counted 0
+114g take_back with glyphs -> refused: ToolError take_back=true puts back the last change of components_to_outlines as a whole: give nothing else with it (confirmed_by_person apart). Nothing was changed. | sent [] | counted 0
+114g take_back=1 -> refused: ToolError take_back must be true or false (or left out). Nothing was changed. | sent [] | counted 0
+114g take_back and a word -> refused: ToolError confirmed_by_person must be true or false (or left out). Nothing was changed. | sent [] | counted 0
+114g nothing done yet -> refused: ToolError There is no change of components_to_outlines to take back: none was made since the AI app started, or it was taken back already. Nothing was changed. | sent ['/font/current'] | counted 0
+114h two masters -> refused: ToolError components_to_outlines works in a font with one master only, and this one has 2. Nothing was changed. | sent ['/font/current'] | counted 0
+114h2 no font -> refused: ToolError FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent ['/font/current'] | counted 0
+114h3 no font, back -> refused: ToolError FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent ['/font/current'] | counted 0
+114h4 nothing to open -> {'preview': True, 'changed': False, 'font_modified': False, 'tool': 'components_to_outlines', 'glyphs_that_change': 0, 'unchanged': ['A'], 'left_alone': {'it holds a Power Brush or other composite shape': ['brush']}} | notes ['unchanged_note', 'left_alone_note'] | sent ['/font/current', "open_components ? ['A', 'brush']"] | counted 0
+114h5 stops -> {'preview': False, 'changed': True, 'verified': False, 'tool': 'components_to_outlines', 'done': ['Aacute'], 'stopped_at': 'tilted', 'reason': 'no', 'not_reached': [], 'font_modified': True} | notes ['undo_note', 'tile_note'] | sent ['/font/current', "open_components ! ['Aacute', 'tilted']"] | counted 1
+      NOT everything was done: tell the person which glyphs changed (done), where it stopped and why. Nothing was put back. A new preview shows what is left. The font was changed in FontLab's memory only: no Glyphbridge tool saves anything, saving is the person's job. Do NOT remind the person after every step. When your whole task package is finished, call finish_changes ONCE and show the person the save_reminder it returns, in bold, exactly as written.
+114i description: True True False {'remove_overlaps': (0, 350), 'adjust_stems': (0, 350), 'components_to_outlines': (0, 365)} | the others ask above 30 only: [False, False, False, True, False, True, True, True] 0.204
