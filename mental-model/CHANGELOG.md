@@ -4,6 +4,22 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.347 / server v0.197 (2026-12-26): stems that lean, and italics
+
+- **`adjust_stems` works along the slant.** A letter with a leaning stem, and in an italic the round ones too, is worked out by FontLab on an upright copy; what each point moved there is added to the letter's own points along its slant. Letters with exactly upright stems go FontLab's way as before ([topics/font-actions.md](topics/font-actions.md) §4).
+- **New: `take_back=true`** puts back every glyph of the last change, widths included; refused when one was edited since. `glyphs` may be left out for it.
+- New in the replies: `along_the_slant`, `round_sides_missed`, `corrected`, `widths_to_check`; `italic_note` no longer advises against it.
+- `/glyphs/actions` takes `outlines` with a preview, and the action `set_points`, which puts a glyph's own points elsewhere.
+- Corrected, found live: widths that were not whole units (10.006) stopped `keep_sidebearings` at an accented letter (4494); a letter whose points had just moved counted as not leaning (4500); a letter mirrored just before came out of FontLab's action otherwise than previewed (4503), now put where the preview showed it.
+- Tests: stub_listener 5143–5149, create_unicode section 111 (111A–111I4); 49 of 50 planted faults caught, the last one changes no result; the unchanged copies pass. Run live as a script 4492–4505.
+
+## Server v0.196 (2026-12-26): stems that lean are left alone
+
+- **`adjust_stems` leaves a letter alone when one of its straight stems would come out bent or not as thick as asked** (`left_alone`, with the reason). FontLab moves only one end of a stem that is a unit off upright, skips one that leans more, and bends leaning stems where a crossbar gets thicker; 0.195 carried that out, `verified`, or said that no stem was in the range (4478–4484, 4488).
+- `italic_note`: the font leans, and the tool does not serve it. `unchanged_note` says that FontLab can overlook a serif stem with a curved side.
+- No listener change, no new tool or parameter.
+- Tests: create_unicode section 111 (111z–111z10); 21 mutations, all caught, the unchanged copy passes. Run live as a script 4485–4491.
+
 ## Listener v0.346 / server v0.195 (2026-12-26): overlaps and stems
 
 - **Two new tools** (63 tools), `remove_overlaps` and `adjust_stems`, over the new route POST `/glyphs/actions`: FontLab's own actions, previewed on a temporary layer and carried out exactly as shown ([topics/font-actions.md](topics/font-actions.md)).

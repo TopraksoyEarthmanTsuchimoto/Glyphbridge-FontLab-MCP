@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.195)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.197)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.195"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.197"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -12616,15 +12616,27 @@ def _scan_reply(reply: dict) -> list:
 # 2026-12-26). FontLab's own actions do the work. The preview runs them on a temporary layer of each glyph and draws what came out; the real
 # call carries out what the last preview showed, once, and the listener compares each glyph with the fingerprints of that preview.
 # --------------------------------------------------------------------------
-_FA_MIN_LISTENER = (0, 346)
+_FA_MIN_LISTENER = {"remove_overlaps": (0, 346), "adjust_stems": (0, 347)}
 _FA_MAX, _FA_CHUNK = 200, 25
 _FA_SECONDS = 40.0               # a preview, and the writing, each stop here: under the AI apps' 60 s
 _FA_RULES_MAX = 10
 _FA_DIAGONAL = (0.15, 15.0)      # a straight line longer than this share of the em, and this many degrees off both axes, is a diagonal
+_FA_LEAN = (5.0, 2.0, 1.0)       # v0.196: a stroke is a stem when it leans less than this, or within this of the font's own slant (degrees); v0.197: in an italic an upright one within this
+_FA_MISSED = "a straight stem of it would come out bent or not as thick as asked"
+_FA_KINKED = "a smooth curve of it would come out with a kink"
+_FA_UNREAD = "its outline does not start with a point on the curve, so its stems cannot be followed"
 _FA_NO_LAYER = "it has no layer on this master"      # as the listener words it (_fa_refusal)
 _FA_SHOWN: dict = {"key": None, "plan": None}      # what the last preview showed: only that can be carried out, once
+_FA_LAST: dict = {"font": None, "jobs": []}      # v0.197: what the last adjust_stems changed, for take_back
 _FA_UNDO = ("In FontLab, Edit > Undo takes the outline of the letter in front back, one letter at a time ({what}). No tool puts a whole list back: before a large "
             "change suggest saving the font first (File menu or {save}).")
+
+
+def _fa_undo_note(tool: str, keep: bool) -> str:
+    if tool == "adjust_stems":
+        return ("adjust_stems with take_back=true and nothing else puts back every glyph of the last change exactly, widths included, until another adjust_stems changes something, the glyphs are edited "
+                "or the AI app is restarted.")
+    return _FA_UNDO.format(what="whether the widths come back too was not tested" if keep else "tested on fonts with one master", save=SAVE_SHORTCUT)
 
 
 def _fa_rules(value: Any, label: str) -> str:
@@ -12661,16 +12673,390 @@ def _fa_sides(drawn: dict) -> tuple | None:
     return (min(xs), max(xs)) if xs else None
 
 
-def _fa_diagonal(drawn: dict, em: float) -> bool:
+def _fa_diagonal(drawn: dict, em: float, slant: float = 0.0) -> bool:
+    """v0.197: judged with the font's slant taken off, so that the stems of an italic are none and its v is one."""
+    t = math.tan(math.radians(slant))
     for c in drawn["contours"]:
         for p in c["pieces"]:
             if p[0] == "L":
                 (ax, ay), (bx, by) = p[1], p[-1]
                 if math.dist((ax, ay), (bx, by)) > _FA_DIAGONAL[0] * em:
-                    lean = math.degrees(math.atan2(abs(bx - ax), abs(by - ay)))
+                    lean = math.degrees(math.atan2(abs(bx - ax - (by - ay) * t), abs(by - ay)))
                     if _FA_DIAGONAL[1] < lean < 90 - _FA_DIAGONAL[1]:
                         return True
     return False
+
+
+def _fa_slant(master: str | None, em: float) -> tuple:
+    """v0.196: (how far the font leans, in degrees, from H, I, l and n; how far a stem may be off it). 0 when it does not lean or they tell nothing.
+    v0.197: in an old-style italic every letter leans a little differently (Caslon 15 to 21): then the middle, and a wider reach. Read from the outlines
+    alone: _dm_measure passes over a glyph whose points were just moved, since FontLab's own margins lag behind (live)."""
+    measured = []
+    with _fa_on_master(master):
+        rows = _read_drawn(list("HIln"), True)
+    for n in "HIln":
+        contours = _drawn_contours(rows, n)
+        if contours and all(c["closed"] for c in contours):
+            measured.append({"strokes": _as_strokes([[True, [[p["x"], p["y"], p["kind"], False] for p in c["nodes"]]] for c in contours], em, 0)})
+    lean = _dm_slant(measured)[0]
+    if lean is not None:
+        return lean, _FA_LEAN[1]
+    some = [(s["lean"], s["length"]) for m in measured for s in m["strokes"]]
+    leans = [a for a, _n in some]
+    if some and (min(leans) >= _FA_LEAN[0] or max(leans) <= -_FA_LEAN[0]) and max(leans) - min(leans) <= 8:
+        return sum(a * n for a, n in some) / sum(n for _a, n in some), (max(leans) - min(leans)) / 2 + 1
+    return 0.0, _FA_LEAN[1]
+
+
+def _fa_is_stem(lean: float, slant: float, reach: float) -> bool:
+    """A stroke is a stem when it leans as the font does, or hardly: in an italic a stroke of w that leans by 3 degrees is a diagonal."""
+    return abs(lean - slant) <= reach or abs(lean) <= (_FA_LEAN[0] if abs(slant) < _FA_LEAN[1] else _FA_LEAN[2])
+
+
+def _fa_stem_missed(old: dict, row: dict, action: dict, em: float, slant: float, reach: float = 2.0, slack: float = 0.5) -> bool:
+    """v0.196: a straight stem in a range would not come out as asked, or any straight stem would be bent. FontLab moves only the outermost point of
+    an edge: a stem that is not exactly upright (or level) grows at one end, or not at all from some lean on (live 4483, 4484); and where a level
+    stroke meets a leaning stem it moves their corner straight up, off the stem's line (4488). The edges are followed by the places of their
+    points; where FontLab changed the number of points that cannot be done, and nothing is said. A stroke counts as a stem when it leans as the
+    font does or hardly; the others are the diagonals, which are named and do not stop a letter. slack: how far an edge's ends may move apart."""
+    before, after = row["before"], row.get("after") or row["before"]
+    if [len(nodes) for _c, nodes in before] != [len(nodes) for _c, nodes in after]:
+        return False
+    moved = {}
+    for (_c, a), (_d, b) in zip(before, after):
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            moved[(float(a[i][0]), float(a[i][1])), (float(a[j][0]), float(a[j][1]))] = [(b[k][0] - a[k][0], b[k][1] - a[k][1]) for k in (i, j)]
+    pieces = [p for c in old["contours"] for p in c["pieces"]]
+    for axis, key in enumerate(("vertical", "horizontal")):
+        rules = [(int(lo), int(hi), sign, int(n)) for lo, hi, sign, n in re.findall(r"(\d+)-(\d+)=([+-]?)(\d+)", action[key])]
+        flip = (lambda q: q[::-1]) if axis else (lambda q: q)
+        for s in _dm_strokes(_dm_subs([(p[0], *map(flip, p[1:])) for p in pieces]), em):
+            rule = next((r for r in rules if r[0] <= s["width"] <= r[1]), None)
+            if not _fa_is_stem(s["lean"], 0.0 if axis else slant, reach):
+                continue
+            want = None if rule is None else float(f"{rule[2]}{rule[3]}") if rule[2] else rule[3] - s["width"]
+            for pair in s["edges"]:
+                left, right = (moved.get(tuple(map(flip, p[1:]))) for p in pair)
+                if left is None or right is None:
+                    continue
+                # how far each end moved off its edge's old line, sideways
+                (a, b), (c, d) = ([e[axis] - e[1 - axis] * math.tan(math.radians(s["lean"])) for e in ends] for ends in (left, right))
+                if abs(a - b) > slack or abs(c - d) > slack or want is not None and abs((c + d - a - b) / 2 - want) > min(1.0, abs(want) / 2):
+                    return True
+    return False
+
+
+# --------------------------------------------------------------------------
+# v0.197: stems that lean (listener 0.347; the user's go of 2026-12-26). FontLab adjusts exactly upright and level stems only (4478-4488), so it
+# works on a copy: the letter without its slant, every stem edge set exactly upright (level strokes exactly level), and, in the copy alone,
+# extra points where a curve runs upright, since FontLab finds a round side by its outermost point. What is taken from FontLab's result is how
+# far each point moved; that is added to the letter's own points, along the slant. So the letter keeps its points, its lean and its taper.
+# --------------------------------------------------------------------------
+_AS_JOIN = 2.0          # degrees: a join of a curve bent by no more than this counts as smooth and is kept so
+_AS_KINK = 3.5          # degrees: a smooth join that comes out bent by more leaves the letter alone
+_AS_CUT = (0.03, 0.97)  # no extra point closer than this to the end of a curve
+_AS_SLACK = 1.05        # units an edge may leave its old line where it is moved along the slant: whole units on both ends
+
+
+def _as_lean(rows: list, em: float, slant: float, reach: float) -> float | None:
+    """The lean a letter's copy is freed of: the font's slant, or 0 when its straight strokes stand upright. None: its outline cannot be used."""
+    if not rows or any(not nodes or nodes[0][2] != "On" for _c, nodes in rows):
+        return None
+    strokes = _as_strokes(rows, em, 0)
+    if any(abs(s["lean"] - slant) <= reach for s in strokes):
+        return slant
+    return 0.0 if any(_fa_is_stem(s["lean"], slant, reach) for s in strokes) else slant
+
+
+def _as_strokes(rows: list, em: float, axis: int) -> list:
+    """The straight strokes of an outline; axis 1: the level ones, with x and y exchanged."""
+    pieces = [p for c in _planned_drawing(_fa_contours(rows), 0)["contours"] for p in c["pieces"]]
+    return _dm_strokes(_dm_subs([(p[0], *(q[::-1] for q in p[1:])) for p in pieces] if axis else pieces), em)
+
+
+def _as_upright(rows: list, em: float, lean: float, slant: float, reach: float) -> list:
+    """[[[x, y], ...] per contour]: the points without the slant, in whole units, the edges of the stems exactly upright or level."""
+    t = math.tan(math.radians(lean))
+    new = [[[n[0] - n[1] * t, float(n[1])] for n in nodes] for _c, nodes in rows]
+    at = {}
+    for c, (_c, nodes) in enumerate(rows):
+        for i, n in enumerate(nodes):
+            j = (i + 1) % len(nodes)
+            at.setdefault((float(n[0]), float(n[1]), float(nodes[j][0]), float(nodes[j][1])), (c, i, j))
+    for axis in (0, 1):
+        groups: list = []                       # points of one edge, over the points that lie on it
+        for s in _as_strokes(rows, em, axis):
+            if not (_fa_is_stem(s["lean"], 0.0, reach) if axis else abs(s["lean"] - lean) <= (reach if lean else _FA_LEAN[0] if abs(slant) < _FA_LEAN[1] else _FA_LEAN[2])):
+                continue
+            for edge in {e for pair in s["edges"] for e in pair}:
+                (a, b), (d, e) = (q[::-1] if axis else q for q in edge[1:])
+                hit = at.get((a, b, d, e))
+                if hit:
+                    mine = {(hit[0], hit[1]), (hit[0], hit[2])}
+                    for g in [g for g in groups if g & mine]:
+                        groups.remove(g)
+                        mine |= g
+                    groups.append(mine)
+        for g in groups:
+            mean = float(math.floor(sum(new[c][i][axis] for c, i in g) / len(g) + 0.5))
+            for c, i in g:
+                new[c][i][axis] = mean
+    return [[[float(math.floor(v + 0.5)) for v in p] for p in c] for c in new]
+
+
+def _as_split(p: list, t: float) -> tuple:
+    """A curve of any degree cut in two at t."""
+    left, right = [p[0]], [p[-1]]
+    while len(p) > 1:
+        p = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(p, p[1:])]
+        left.append(p[0])
+        right.append(p[-1])
+    return left, right[::-1]
+
+
+def _as_runs(nodes: list) -> list:
+    """The segments of a contour: [the numbers of their points], from a point on the curve to the next."""
+    n = len(nodes)
+    on = [i for i in range(n) if nodes[i][2] == "On"]
+    return [[k % n for k in range(a, (b if b > a else b + n) + 1)] for a, b in zip(on, on[1:] + on[:1])]
+
+
+def _as_parts(run: list, quad: bool) -> list:
+    """The curves a segment is made of, each control point as {position in the segment: share}: one cubic, or TrueType curves that meet halfway."""
+    if not quad:
+        return [[{k: 1.0} for k in range(len(run))]]
+    last = len(run) - 1
+    joint = lambda k: {0: 1.0} if k == 0 else {last: 1.0} if k == last - 1 else {k: 0.5, k + 1: 0.5}
+    return [[joint(k), {k + 1: 1.0}, joint(k + 1)] for k in range(last - 1)]
+
+
+def _as_mix(shares: dict, values: Any) -> tuple:
+    return tuple(sum(w * values[k][a] for k, w in shares.items()) for a in (0, 1))
+
+
+def _as_copy(rows: list, em: float, lean: float, extra: bool, slant: float, reach: float) -> tuple:
+    """(the copy for FontLab, plan). plan per contour: per segment (its points, where it starts in the copy, None or its pieces), a piece
+    (curve of the segment, from t, to t, its control points as {point of the copy: share})."""
+    out, plan = [], []
+    whole = lambda p: (float(math.floor(p[0] + 0.5)), float(math.floor(p[1] + 0.5)))
+    for (_c, nodes), base in zip(rows, _as_upright(rows, em, lean, slant, reach)):
+        new: list = []
+        segments = []
+        for run in _as_runs(nodes):
+            start = len(new)
+            new.append((*base[run[0]], "On"))
+            inner = run[1:-1]
+            quad = bool(inner) and nodes[inner[0]][2] == "Off"
+            parts = _as_parts(run, quad) if inner else []
+            curves = [[_as_mix(c, [base[k] for k in run]) for c in part] for part in parts]
+            cuts = [[t for t in _mp_axis_roots(("Q" if quad else "C", *c), 0) if _AS_CUT[0] < t < _AS_CUT[1]] if extra else [] for c in curves]
+            if not any(cuts):
+                new += [(*base[k], nodes[k][2]) for k in inner]
+                segments.append((run, start, None))
+                continue
+            pieces, held = [], {start: 1.0}
+            for i, (curve, ts) in enumerate(zip(curves, cuts)):
+                edges, rest = [0.0, *ts, 1.0], curve
+                for j in range(len(ts) + 1):
+                    piece, rest = _as_split(rest, (edges[j + 1] - edges[j]) / (1 - edges[j])) if j < len(ts) else (rest, None)
+                    some = [whole(p) for p in piece]
+                    if j:                                                    # exactly upright at the new point
+                        some[1] = (whole(piece[0])[0], some[1][1])
+                    if j < len(ts):
+                        some[-2] = (some[-1][0], some[-2][1])
+                    first = len(new)
+                    new += [(*p, "Off" if quad else "Curve") for p in some[1:-1]]
+                    shares = [held, *({first + k: 1.0} for k in range(len(some) - 2))]
+                    if j == len(ts) and i == len(curves) - 1:
+                        held = {-1: 1.0}                                     # the start of the next segment
+                    elif j < len(ts) or ts or cuts[i + 1]:
+                        held = {len(new): 1.0}
+                        new.append((*some[-1], "On"))
+                    else:
+                        held = {first: 0.5, first + 1: 0.5}                  # two TrueType points meet halfway, as in the letter
+                    pieces.append((i, edges[j], edges[j + 1], [*shares, held]))
+            segments.append((run, start, pieces))
+        out.append([True, [[x, y, k, False] for x, y, k in new]])
+        plan.append(segments)
+    return out, plan
+
+
+def _as_solve(a: list, b: list) -> list:
+    """The small linear system of _as_fit, by elimination."""
+    n = len(a)
+    m = [row[:] + list(rhs) for row, rhs in zip(a, b)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(m[r][i]))
+        m[i], m[p] = m[p], m[i]
+        for r in range(n):
+            if r != i:
+                f = m[r][i] / m[i][i]
+                m[r] = [u - f * v for u, v in zip(m[r], m[i])]
+    return [tuple(m[i][n + k] / m[i][i] for k in range(len(b[0]))) for i in range(n)]
+
+
+def _as_fit(run: list, quad: bool, pieces: list, moved: Any, first: tuple, last: tuple) -> list:
+    """How far the control points of a segment move so that the curve follows the copy's, by least squares; its ends move as given."""
+    basis = lambda d, t: [math.comb(d, k) * (1 - t) ** (d - k) * t ** k for k in range(d + 1)]
+    parts, size = _as_parts(run, quad), len(run)
+    a = [[1e-9 if i == j else 0.0 for j in range(size - 2)] for i in range(size - 2)]
+    b = [[0.0, 0.0] for _ in range(size - 2)]
+    for i, lo, hi, shares in pieces:
+        ends = [_as_mix(s, moved) for s in shares]
+        for k in range(1, 9):
+            weight = 6.0 if k == 8 and hi < 1 else 1.0                       # the places where the curve runs upright count most
+            goal = [sum(f * e[x] for f, e in zip(basis(len(ends) - 1, k / 8), ends)) for x in (0, 1)]
+            row = [0.0] * size
+            for f, part in zip(basis(len(parts[i]) - 1, lo + (hi - lo) * k / 8), parts[i]):
+                for n, share in part.items():
+                    row[n] += f * share
+            goal = [g - row[0] * first[x] - row[-1] * last[x] for x, g in enumerate(goal)]
+            for u in range(1, size - 1):
+                for v in range(1, size - 1):
+                    a[u - 1][v - 1] += weight * row[u] * row[v]
+                for x in (0, 1):
+                    b[u - 1][x] += weight * row[u] * goal[x]
+    return _as_solve(a, b)
+
+
+def _as_bend(a: Any, b: Any, c: Any) -> float | None:
+    """By how many degrees the way a, b, c turns at b; None when two of them lie on one place."""
+    u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+    if u == (0, 0) or v == (0, 0):
+        return None
+    return math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]))
+
+
+def _as_joins(nodes: list) -> list:
+    """(before, at, after): the smooth joins of a contour in which a curve takes part."""
+    n, out = len(nodes), []
+    for j in range(n):
+        i, k = (j - 1) % n, (j + 1) % n
+        if nodes[j][2] == "On" and (nodes[i][2] != "On" or nodes[k][2] != "On"):
+            bend = _as_bend(nodes[i], nodes[j], nodes[k])
+            if bend is not None and abs(bend) <= _AS_JOIN:
+                out.append((i, j, k))
+    return out
+
+
+def _as_put_back(rows: list, plan: list, before: list, after: list, lean: float) -> list | None:
+    """The letter's own points, moved as FontLab moved those of the copy, along the slant. None when FontLab changed the copy's points."""
+    if [[n[2] for n in c[1]] for c in before] != [[n[2] for n in c[1]] for c in after]:
+        return None
+    t, out = math.tan(math.radians(lean)), []
+    for (closed, nodes), segments, (_c, b), (_d, a) in zip(rows, plan, before, after):
+        moved = [(q[0] - p[0], q[1] - p[1]) for p, q in zip(b, a)]
+        far: list = [(0.0, 0.0)] * len(nodes)
+        for run, start, _pieces in segments:
+            far[run[0]] = moved[start]
+        for k, (run, start, pieces) in enumerate(segments):
+            if pieces is None:
+                for i, n in enumerate(run[1:-1]):
+                    far[n] = moved[start + 1 + i]
+            else:
+                there = dict(enumerate(moved))
+                there[-1] = moved[segments[(k + 1) % len(segments)][1]]
+                for n, d in zip(run[1:-1], _as_fit(run, nodes[run[1]][2] == "Off", pieces, there, far[run[0]], far[run[-1]])):
+                    far[n] = d
+        still = [abs(d[0]) < 0.01 and abs(d[1]) < 0.01 for d in far]
+        new = [(n[0] + d[0] + d[1] * t, n[1] + d[1]) for n, d in zip(nodes, far)]
+        joins = [j for j in _as_joins(nodes) if not all(still[i] for i in j)]
+        for _again in range(3 if any(n[2] == "Off" for n in nodes) else 1):      # a TrueType point can belong to two joins
+            for i, j, k in joins:
+                u, v = (new[j][0] - new[i][0], new[j][1] - new[i][1]), (new[k][0] - new[j][0], new[k][1] - new[j][1])
+                lu, lv = math.hypot(*u), math.hypot(*v)
+                if min(lu, lv) < 1e-6:
+                    continue
+                turn = math.radians((_as_bend(new[i], new[j], new[k]) or 0.0) - (_as_bend(nodes[i], nodes[j], nodes[k]) or 0.0))      # back to the letter's own bend
+                one = 0.0 if nodes[i][2] == "On" else 1.0 if nodes[k][2] == "On" else lv / (lu + lv)                              # the shorter one turns more
+                if one > 0:
+                    way = math.atan2(u[1], u[0]) + turn * one
+                    new[i] = (new[j][0] - lu * math.cos(way), new[j][1] - lu * math.sin(way))
+                if one < 1:
+                    way = math.atan2(v[1], v[0]) - turn * (1 - one)
+                    new[k] = (new[j][0] + lv * math.cos(way), new[j][1] + lv * math.sin(way))
+        loose = {i for join in joins for i in join if nodes[i][2] != "On"}
+        done = [(n[0], n[1]) if s and i not in loose else (float(math.floor(p[0] + 0.5)), float(math.floor(p[1] + 0.5))) for i, (n, s, p) in enumerate(zip(nodes, still, new))]
+        was = {j: abs(_as_bend(*(nodes[i] for i in j)) or 0.0) for j in joins}
+        for _again in range(3):                                                  # whole units: of the nine nearest places the one that bends no more than before
+            for h in loose:
+                mine = [j for j in joins if h in j]
+
+                def cost(p: tuple) -> float:
+                    return sum(max(0.0, abs(_as_bend(*(p if i == h else done[i] for i in j)) or 0.0) - was[j]) for j in mine) + 0.4 * math.dist(p, new[h])
+                x, y = math.floor(new[h][0] + 0.5), math.floor(new[h][1] + 0.5)
+                done[h] = min(((float(x + dx), float(y + dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1)), key=cost)
+        out.append([closed, [[p[0], p[1], n[2], n[3]] for p, n in zip(done, nodes)]])
+    return out
+
+
+def _as_kink(old: list, new: list) -> float:
+    """The largest bend, in degrees, of a join that was smooth; 0 when all stayed so."""
+    worst = 0.0
+    for (_c, a), (_d, b) in zip(old, new):
+        for i, j, k in _as_joins(a):
+            if (a[i], a[j], a[k]) != (b[i], b[j], b[k]):
+                bend = _as_bend(b[i], b[j], b[k])
+                worst = max(worst, 180.0 if bend is None else abs(bend))
+    return worst
+
+
+def _as_thin(old: list, new: list, action: dict, em: float, lean: float) -> bool:
+    """A round side in a range that got less than half of what was asked: FontLab did not find it."""
+    t = math.tan(math.radians(lean))
+    rules = [(int(lo), int(hi), sign, int(n)) for lo, hi, sign, n in re.findall(r"(\d+)-(\d+)=([+-]?)(\d+)", action["vertical"])]
+    sides = []
+    for rows in (old, new):
+        pieces = [(p[0], *((q[0] - q[1] * t, q[1]) for q in p[1:])) for c in _planned_drawing(_fa_contours(rows), 0)["contours"] for p in c["pieces"]]
+        sides.append(_dm_rounds(pieces, _dm_subs(pieces), em))
+    if [s[0] for s in sides[0]] != [s[0] for s in sides[1]]:
+        return False
+    for (_s, a, _y), (_t, b, _z) in zip(*sides):
+        rule = next((r for r in rules if r[0] <= a <= r[1]), None)
+        want = 0.0 if rule is None else float(f"{rule[2]}{rule[3]}") if rule[2] else rule[3] - a
+        if want and (b - a) / want < 0.5:
+            return True
+    return False
+
+
+def _as_letters(names: list, rows: dict, action: dict, em: float, slant: float, reach: float, ask: Any) -> dict:
+    """{glyph: its row}: the letters FontLab's action alone would bend or miss, worked out along the slant; in an italic the round ones too, since
+    the sides of a round letter lie elsewhere there. ask(glyphs, outlines) gives FontLab's preview on other outlines. rows: FontLab's own previews."""
+    italic, todo, out = abs(slant) >= _FA_LEAN[1], {}, {}
+    missed = lambda r, slack=0.5: _fa_stem_missed(_planned_drawing(_fa_contours(r["before"]), 0), r, action, em, slant, reach, slack)
+    plain = lambda r, **k: {**{q: v for q, v in r.items() if q not in ("after", "print_after")}, **k}
+    for n in names:
+        r = rows[n]
+        if r["state"] == "left" or not italic and not missed(r):
+            continue
+        lean = _as_lean(r["before"], em, slant, reach)
+        if lean is None:
+            out[n] = plain(r, state="left", reason=_FA_UNREAD)
+        elif lean or not italic or missed(r):
+            todo[n] = lean
+    for extra in (True, False):                          # without the extra points FontLab finds a stem it overlooks beside them (i, j)
+        copies = {n: _as_copy(rows[n]["before"], em, lean, extra, slant, reach) for n, lean in todo.items()}
+        for n, got in (ask(list(todo), {n: c[0] for n, c in copies.items()}) if todo else {}).items():
+            r = rows[n]
+            if got["state"] == "left":
+                out[n] = plain(r, state="left", reason=got["reason"])
+                continue
+            if got.get("print") != r["print"]:
+                raise ToolError(f"The glyph {n!r} changed while its preview was worked out. Nothing was changed by this call; call it again.")
+            new = None if got["state"] == "same" else _as_put_back(r["before"], copies[n][1], got["before"], got["after"], todo[n])
+            if new is None and got["state"] != "same":
+                out[n] = plain(r, state="left", reason=_FA_MISSED)
+                continue
+            row = plain(r, state="same") if new is None or new == r["before"] else plain(r, state="changes", after=new, along=todo[n])
+            if missed(row, _AS_SLACK):
+                out[n] = plain(r, state="left", reason=_FA_MISSED)
+            elif row["state"] == "changes" and _as_kink(r["before"], new) > _AS_KINK:
+                out[n] = plain(r, state="left", reason=_FA_KINKED)
+            else:
+                out[n] = row
+                del todo[n]
+    return out
 
 
 def _fa_build(rows: list) -> list:
@@ -12720,6 +13106,22 @@ def _fa_sidebearings(tool: str, master: str | None, left: float, right: float, n
         return _call_listener_post("/glyphs/edit", body, timeout=_MANY_WAIT) if preview else _write_post("/glyphs/edit", body, timeout=_MANY_WAIT)
 
 
+def _fa_ask(tool: str, body: dict) -> dict:
+    """One preview of POST /glyphs/actions; whatever cannot be used is refused here."""
+    data = _call_listener_post("/glyphs/actions", {**body, "preview": True}, timeout=_MANY_WAIT)
+    if data.get("open") is False:
+        raise ToolError(NO_FONT)
+    if data.get("not_found"):
+        raise ToolError(f"Not in the font: {', '.join(data['not_found'][:20])}. Nothing was changed.")
+    if data.get("not_put_back"):
+        raise ToolError(f"The preview could not be taken back completely: {data.get('reason')}. The glyph {data['not_put_back']!r} may hold an extra layer named gb_temp_action, or have changed. "
+                        "Tell the person to look at that glyph in FontLab's Layers & Masters panel, and at Edit > Undo, before anything else is done.")
+    if data.get("plan") is not True or not isinstance(data.get("rows"), list) or not data["rows"]:
+        raise ToolError(f"{tool}: {str(data.get('reason') or 'the listener gave no answer that can be used').removesuffix(': nothing was changed')}. Nothing was changed."
+                        + (f" The font's masters: {', '.join(data['masters'])}." if data.get("masters") else ""))
+    return data
+
+
 def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, preview: Any = None, confirmed: Any = None, picture_start: Any = None,
                       master: Any = None, all_masters: Any = None) -> dict:
     """remove_overlaps and adjust_stems. actions: {master name, or None for the master asked for: FontLab's action}."""
@@ -12732,7 +13134,7 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
         raise ToolError(f"glyphs must be a list of 1 to {_FA_MAX} different glyph names. Nothing was changed.")
     if master is not None and (all_masters or None not in actions):
         raise ToolError(f"Give master or {'all_masters' if all_masters else 'per_master'}, not both. Nothing was changed.")
-    _require_listener(_FA_MIN_LISTENER, tool)
+    _require_listener(_FA_MIN_LISTENER[tool], tool)
     font = _call_listener("/font/current")
     if not font.get("open", True):
         raise ToolError(NO_FONT)
@@ -12753,38 +13155,47 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
 
     t0, got, spent = time.monotonic(), {}, 0.0
     current = None
+
+    def in_time() -> None:
+        if time.monotonic() - t0 > _FA_SECONDS:
+            raise ToolError(f"The preview takes too long for one call ({len(got)} of {len(names) * len(jobs)} done): name fewer glyphs{' or one master at a time' if len(jobs) > 1 else ''}. "
+                            "Nothing was changed.")
     for i, (m, action) in enumerate(jobs):
         todo = list(names)
         while todo:
-            if time.monotonic() - t0 > _FA_SECONDS:
-                raise ToolError(f"The preview takes too long for one call ({len(got)} of {len(names) * len(jobs)} done): name fewer glyphs{' or one master at a time' if len(jobs) > 1 else ''}. "
-                                "Nothing was changed.")
+            in_time()
             some = todo[:_FA_CHUNK]
-            data = _call_listener_post("/glyphs/actions", {"glyphs": some, "action": action, "master": m, "preview": True}, timeout=_MANY_WAIT)
-            if data.get("open") is False:
-                raise ToolError(NO_FONT)
-            if data.get("not_found"):
-                raise ToolError(f"Not in the font: {', '.join(data['not_found'][:20])}. Nothing was changed.")
-            if data.get("not_put_back"):
-                raise ToolError(f"The preview could not be taken back completely: {data.get('reason')}. The glyph {data['not_put_back']!r} may hold an extra layer named gb_temp_action, or have changed. "
-                                "Tell the person to look at that glyph in FontLab's Layers & Masters panel, and at Edit > Undo, before anything else is done.")
-            if data.get("plan") is not True or not isinstance(data.get("rows"), list) or not data["rows"]:
-                raise ToolError(f"{tool}: {str(data.get('reason') or 'the listener gave no answer that can be used').removesuffix(': nothing was changed')}. Nothing was changed."
-                                + (f" The font's masters: {', '.join(data['masters'])}." if data.get("masters") else ""))
+            data = _fa_ask(tool, {"glyphs": some, "action": action, "master": m})
             m = data.get("master") if data.get("master_count", 1) > 1 else None
             jobs[i], current = (m, action), data.get("current_master")
             spent += float(data.get("seconds") or 0.0)
             for r in data["rows"]:
                 got[(m, r["name"])] = r
             todo = todo[len(data["rows"]):]
+    slants = {m: _fa_slant(m, em) if tool == "adjust_stems" else (0.0, _FA_LEAN[1]) for m, _a in jobs}
+    if tool == "adjust_stems":
+        for m, action in jobs:
+            def ask(some: list, outlines: dict, m: Any = m, action: dict = action) -> dict:
+                rows: dict = {}
+                while some:
+                    in_time()
+                    now = some[:_FA_CHUNK]
+                    data = _fa_ask(tool, {"glyphs": now, "outlines": {n: outlines[n] for n in now}, "action": action, "master": m})
+                    rows.update({r["name"]: r for r in data["rows"]})
+                    some = some[len(data["rows"]):]
+                return rows
+            got.update({(m, n): r for n, r in _as_letters(names, {n: got[(m, n)] for n in names}, action, em, *slants[m], ask).items()})
     many = len(jobs) > 1
     tag = lambda m, n: f"{n} ({m})" if many else n
     left: dict = {}
     absent: dict = {}
-    same, diagonal, apart, drawn, deltas = [], [], [], {}, {}
-    plan: list = [{"master": m, "action": a, "glyphs": {}, "widen": []} for m, a in jobs]
+    same, diagonal, apart, italic, along, thin, drawn, deltas = [], [], [], [], [], [], {}, {}
+    plan: list = [{"master": m, "action": a, "glyphs": {}, "widen": [], "rows": {}} for m, a in jobs]
     for job in plan:
         m = job["master"]
+        slant, reach = slants[m]
+        if abs(slant) >= _FA_LEAN[1]:
+            italic.append(slant)
         for n in names:
             r = got[(m, n)]
             if r["state"] == "left" and many and r["reason"] == _FA_NO_LAYER:
@@ -12794,18 +13205,23 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
                 left.setdefault(r["reason"], []).append(tag(m, n))
                 continue
             old = _planned_drawing(_fa_contours(r["before"]), r["width"])
-            if tool == "adjust_stems" and _fa_diagonal(old, em) and n not in diagonal:
+            if tool == "adjust_stems" and _fa_diagonal(old, em, slant) and n not in diagonal:
                 diagonal.append(n)
             if tool == "remove_overlaps" and r.get("elements", 1) > 1:
                 apart.append(tag(m, n))
             if r["state"] == "same":
                 same.append(tag(m, n))
                 continue
-            job["glyphs"][n] = [r["print"], r["print_after"]]
+            job["glyphs"][n] = [r["print"], r["after"] if "along" in r else r["print_after"]]      # the points to set, or the fingerprint FontLab's action must give
+            job["rows"][n] = (r["before"], r["after"], r["width"])
+            if "along" in r:
+                along.append(tag(m, n))
+                if _as_thin(r["before"], r["after"], job["action"], em, r["along"]):
+                    thin.append(tag(m, n))
             new = _planned_drawing(_fa_contours(r["after"]), r["width"])
             if keep:
                 (la, ra), (lb, rb) = _fa_sides(old), _fa_sides(new)
-                d = (_tidy_number(round(la - lb, 3)), _tidy_number(round(rb - ra, 3)))
+                d = (math.floor(la - lb + 0.5), math.floor(rb - ra + 0.5))      # whole units: an accented letter does not take 10.006 (v0.197, live)
                 if any(d):
                     deltas.setdefault(m, {})[n] = d
                     moved = [[c, [[x + d[0], y, k, s] for x, y, k, s in nodes]] for c, nodes in r["after"]]
@@ -12842,10 +13258,23 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
         result["current_master"] = current
     if same:
         result["unchanged"] = same
-        result["unchanged_note"] = "Nothing overlaps in these." if tool == "remove_overlaps" else "No stem of these has a thickness that a rule covers."
+        result["unchanged_note"] = "Nothing overlaps in these." if tool == "remove_overlaps" else ("FontLab found no stem in these whose thickness a rule covers. It can overlook one with a curved side: when a letter with a stem is among "
+                                                                                                            "them, tell the person.")
     if left:
         result["left_alone"] = left
         result["left_alone_note"] = "These glyphs are not touched, for the reason given: tell the person."
+    if italic:
+        result["italic_note"] = (f"This font leans by {abs(max(italic, key=abs)):.0f} degrees. Its stems are made thicker or thinner along the slant, so they go on leaning as they do; "
+                                 "a stem whose lean differs clearly from the others' counts as a diagonal."
+                                 + (" Its letters lean by different amounts, as in old-style italics: there FontLab often finds only some of a letter's stems, so tell the person to look at every letter in the picture for one that "
+                                    "came out uneven, and to leave those out." if any(r > _FA_LEAN[1] for _l, r in slants.values()) else ""))
+    if along:
+        result["along_the_slant"] = along
+        result["along_the_slant_note"] = ("Stems that lean, or curves in an italic: FontLab worked these out on an upright copy, and Glyphbridge moves the letters' own points by the same amounts. FontLab's Edit > Undo does "
+                                          "not cover them; adjust_stems with take_back=true does.")
+    if thin:
+        result["round_sides_missed"] = thin
+        result["round_sides_missed_note"] = "FontLab did not find a round side of these letters, so that side stays about as it is: tell the person to look at them in the picture."
     if absent:
         result["not_drawn_on"] = absent
         result["not_drawn_on_note"] = "Masters on which a glyph has no layer: FontLab works its shape out there, so nothing has to be done."
@@ -12880,10 +13309,10 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
     result.update(_sheet_reply(drawn, _sheet_start(picture_start, len(drawn)), max(em / 1000, 0.75)))
     asks = len(changing) + len(widened) > _MANY_CONFIRM_ABOVE
     _FA_SHOWN.update(key=key, plan=plan)
-    result["undo_note"] = _FA_UNDO.format(what="whether the widths come back too was not tested" if keep else "tested on fonts with one master", save=SAVE_SHORTCUT)
+    result["undo_note"] = _fa_undo_note(tool, keep)
     result["agent_instruction"] = (
         "NOTHING was changed: FontLab worked this out on a temporary layer, which is gone again. Show the person the picture and tell them what changes, naming unchanged, left_alone, diagonals, "
-        "masters_note and the other lists when they are there. " + ("Ask, and only after their yes repeat" if asks else "When they agree, repeat") + " the SAME arguments with preview=false"
+        "round_sides_missed, masters_note and the other lists when they are there. " + ("Ask, and only after their yes repeat" if asks else "When they agree, repeat") + " the SAME arguments with preview=false"
         + (" and confirmed_by_person=true" if asks else "") + "." + (" The picture shows only some of the glyphs: next_picture_start gives the next page." if result.get("next_picture_start") else ""))
     return result
 
@@ -12914,6 +13343,21 @@ def _fa_masters_apart(names: list, jobs: list, got: dict, every: list) -> str | 
     return " ".join(notes) or None
 
 
+def _fa_as_shown(tool: str, master: str | None, job: dict, name: str) -> bool:
+    """v0.197: FontLab's action can give another result on the glyph than on the copy of the preview, seen right after an edit of its outline (live). The
+    points then go where the preview showed them. False when that is not confirmed."""
+    try:
+        now = _fa_ask(tool, {"glyphs": [name], "action": job["action"], "master": master})["rows"][0]
+        if now["state"] == "left" or _fa_build(now["before"]) != _fa_build(job["rows"][name][1]):
+            return False
+        data = _write_post("/glyphs/actions", {"glyphs": {name: [now["print"], job["rows"][name][1]]}, "action": {"id": "set_points"}, "master": master, "preview": False}, timeout=_MANY_WAIT)
+    except OutcomeUnknown:
+        raise
+    except ToolError:
+        return False
+    return data.get("edited") is True
+
+
 def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
     """The plan of the last preview, once: master by master, glyphs in portions; the first one that is not confirmed stops the call."""
     if _FA_SHOWN["plan"] is None or key != _FA_SHOWN["key"]:
@@ -12926,18 +13370,25 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
                         "confirmed_by_person=true. Never set that flag without the person's approval.")
     _FA_SHOWN.update(key=None, plan=None)
     many, t0 = len(plan) > 1, time.monotonic()
+    if tool == "adjust_stems":
+        _FA_LAST.update(font=_FONT_CALLS[-1][:2] if _FONT_CALLS else None, jobs=[])
     done: dict = {}
     stopped, why, changed, unsynced, waiting, wide = None, None, False, [], [], []
+    corrected: list = []
     for job in plan:
-        m, todo = job["master"], dict(job["glyphs"])
+        m, todo = job["master"], dict(sorted(job["glyphs"].items(), key=lambda g: isinstance(g[1][1], list)))      # v0.197: FontLab's own first
         label = m or "the font"
+        last: dict = {"master": m, "action": job["action"], "rows": {}, "wide": [], "unsure": []}
+        if tool == "adjust_stems":
+            _FA_LAST["jobs"].append(last)
         while todo and stopped is None:
-            some = dict(list(todo.items())[:_FA_CHUNK])
+            along = isinstance(next(iter(todo.values()))[1], list)
+            some = dict([g for g in todo.items() if isinstance(g[1][1], list) == along][:_FA_CHUNK])
             if time.monotonic() - t0 > _FA_SECONDS:
                 stopped, why = next(iter(todo)), f"the call reached {_FA_SECONDS:g} seconds before this glyph, which was not changed"
                 break
             try:
-                data = _write_post("/glyphs/actions", {"glyphs": some, "action": job["action"], "master": m, "preview": False}, timeout=_MANY_WAIT)
+                data = _write_post("/glyphs/actions", {"glyphs": some, "action": {"id": "set_points"} if along else job["action"], "master": m, "preview": False}, timeout=_MANY_WAIT)
             except OutcomeUnknown as exc:
                 raise OutcomeUnknown(f"{exc} Confirmed before that: {', '.join(n for v in done.values() for n in v) or 'none'}. Read the glyphs of this call before anything else is done.") from exc
             except ToolError as exc:
@@ -12949,10 +13400,17 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
             unsynced += data.get("not_synced") or []
             for n in good:
                 todo.pop(n)
+                last["rows"][n] = job["rows"][n]
             if data.get("edited") is not True or len(good) != len(some):
                 stopped = data.get("stopped_at") or (data.get("not_as_shown") or [next(iter(some))])[0]
                 why = str(data.get("reason") or "the listener did not confirm it").removesuffix(": nothing was changed").removeprefix(f"{stopped!r}: ")
                 changed = changed or (data.get("changed") if data.get("changed") == "unknown" else False)
+                if tool == "adjust_stems" and not along and stopped in job["rows"] and data.get("stopped_at_changed") is True and _fa_as_shown(tool, m, job, stopped):
+                    done[label].append(stopped)
+                    corrected.append(f"{stopped} ({m})" if many else stopped)
+                    last["rows"][stopped] = job["rows"][stopped]
+                    todo.pop(stopped)
+                    stopped, why = None, None
         if stopped is not None:
             waiting += [f"{n} ({m})" if many else n for n in todo if n != stopped]
             continue
@@ -12968,13 +13426,18 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
                 data = {"edited": False, "reason": str(exc)}
             if data.get("edited") is True:
                 wide += some
+                last["wide"].append((a, b, some))
             else:
+                last["unsure"] = some if data.get("changed") is not False else []
                 stopped, why = some[0], f"its outline is changed, but its sidebearings were not kept: {data.get('reason') or 'not confirmed'}"
     if not changed:
         raise ToolError(f"{tool}: {stopped}: {why}. Nothing was changed.")
     result: dict = {"preview": False, "changed": changed, "verified": stopped is None, "tool": tool, "done": done if many else next(iter(done.values()), [])}
     if wide:
         result["sidebearings_kept"] = wide
+    if corrected:
+        result["corrected"] = corrected
+        result["corrected_note"] = "In these FontLab's action came out differently than in its preview, so Glyphbridge put their points where the preview showed them, and read them back."
     if unsynced:
         result["not_synced_with_fontlab"] = unsynced
     if stopped is not None:
@@ -12983,15 +13446,123 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
                                        "done must not go into it again with the same rule, or their stems change twice.")
     else:
         result["agent_instruction"] = "Every glyph was read back as the preview showed. Tell the person what changed, and which letters were left as they are."
-    result["undo_note"] = _FA_UNDO.format(what="whether the widths come back too was not tested" if keep else "tested on fonts with one master", save=SAVE_SHORTCUT)
+    result["undo_note"] = _fa_undo_note(tool, keep)
+    result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
+    _mark_modified(result, True)
+    return result
+
+
+def _fa_take_back(confirmed: Any) -> dict:
+    """v0.197. adjust_stems(take_back=true): the glyphs of the last change get their points and widths back. Every one must still be as that change
+    left it, else nothing is touched. What is done is struck from _FA_LAST, so a call that stopped can be repeated for the rest."""
+    if confirmed is not None and not isinstance(confirmed, bool):
+        raise ToolError("confirmed_by_person must be true or false (or left out). Nothing was changed.")
+    _require_listener(_FA_MIN_LISTENER["adjust_stems"], "adjust_stems")
+    if not _call_listener("/font/current").get("open", True):
+        raise ToolError(NO_FONT)
+    jobs = [j for j in _FA_LAST["jobs"] if j["rows"] or j["wide"]]
+    if not jobs:
+        raise ToolError("There is no change of adjust_stems to take back: none was made since the AI app started, or it was taken back already. Nothing was changed.")
+    if _FA_LAST["font"] is None or not _FONT_CALLS or not _same_font(_FA_LAST["font"], _FONT_CALLS[-1][:2]):
+        raise ToolError(f"The last change of adjust_stems was made in another font ({(_FA_LAST['font'] or ['unknown'])[0]}): bring that font to the front in FontLab first. Nothing was changed.")
+    touched = {n for j in jobs for n in j["rows"]} | {n for j in jobs for g in j["wide"] for n in g[2]}
+    if len(touched) > _MANY_CONFIRM_ABOVE and confirmed is not True:
+        raise ToolError(f"Taking this back changes {len(touched)} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes: nothing was changed. Only after it repeat the call with "
+                        "confirmed_by_person=true. Never set that flag without the person's approval.")
+    many, t0, done, stopped, why, changed, unsynced = len(jobs) > 1, time.monotonic(), [], None, None, False, []
+    tag = lambda m, n: f"{n} ({m})" if many else n
+
+    def now(job: dict) -> tuple:
+        """({glyph: its fingerprint}, [glyphs that are not as the change left them])"""
+        prints, other, todo = {}, [], list(job["rows"])
+        while todo:
+            data = _fa_ask("adjust_stems", {"glyphs": todo[:_FA_CHUNK], "action": job["action"], "master": job["master"]})
+            for r in data["rows"]:
+                _before, after, width = job["rows"][r["name"]]
+                a, b = next(((a, b) for a, b, some in job["wide"] if r["name"] in some), (0, 0))
+                want = [[c, [[x + a, y, k, s] for x, y, k, s in nodes]] for c, nodes in after]
+                near = r["state"] != "left" and _fa_build(r["before"]) == _fa_build(want) and abs(r["width"] - width - a - b) < 0.01 and all(
+                    abs(p[0] - q[0]) < 0.01 and abs(p[1] - q[1]) < 0.01 and p[3] == q[3] for c, d in zip(r["before"], want) for p, q in zip(c[1], d[1]))
+                if near:
+                    prints[r["name"]] = r["print"]
+                else:
+                    other.append(r["name"])
+            todo = todo[len(data["rows"]):]
+        return prints, other
+    seen = [now(j) for j in jobs]
+    other = [tag(j["master"], n) for j, s in zip(jobs, seen) for n in s[1]]
+    if other:
+        raise ToolError(f"These glyphs were changed after adjust_stems, so putting them back would throw that away: {', '.join(other[:20])}. Nothing was changed.")
+    apart = [tag(j["master"], n) for j in jobs for n, r in j["rows"].items() if _fa_build(r[0]) != _fa_build(r[1])]
+    if apart:
+        raise ToolError(f"FontLab changed the number of points in {', '.join(apart[:20])}, so they cannot be put back this way: use Edit > Undo in FontLab. Nothing was changed.")
+    for job, (prints, _other) in zip(jobs, seen):
+        m = job["master"]
+        try:
+            moved = bool(job["wide"])
+            while job["wide"] and stopped is None:
+                a, b, some = job["wide"][0]
+                data = _fa_sidebearings("adjust_stems", m, -a, -b, some, False)
+                if data.get("edited") is True:
+                    job["wide"].pop(0)
+                    changed = True
+                    done += [tag(m, n) for n in some if n not in job["rows"]]
+                else:
+                    stopped, why = tag(m, some[0]), f"its width could not be put back: {data.get('reason') or 'not confirmed'}"
+                    changed = changed or data.get("changed") is True
+            if moved and stopped is None:
+                prints, odd = now(job)
+                if odd:
+                    stopped, why = tag(m, odd[0]), "it did not read as expected once its width was back"
+            while job["rows"] and stopped is None:
+                some = list(job["rows"])[:_FA_CHUNK]
+                if time.monotonic() - t0 > _FA_SECONDS:
+                    stopped, why = tag(m, some[0]), f"the call reached {_FA_SECONDS:g} seconds before this glyph"
+                    break
+                data = _write_post("/glyphs/actions", {"glyphs": {n: [prints[n], job["rows"][n][0]] for n in some}, "action": {"id": "set_points"}, "master": m, "preview": False}, timeout=_MANY_WAIT)
+                good = [n for n in data.get("done") or [] if n in some]
+                changed = changed or bool(good) or data.get("changed") is True
+                unsynced += data.get("not_synced") or []
+                for n in good:
+                    del job["rows"][n]
+                    done.append(tag(m, n))
+                if data.get("edited") is not True or len(good) != len(some):
+                    stopped = tag(m, data.get("stopped_at") or (data.get("not_as_shown") or [next(n for n in some if n not in good)])[0])
+                    why = str(data.get("reason") or "the listener did not confirm it")
+        except OutcomeUnknown as exc:
+            raise OutcomeUnknown(f"{exc} Confirmed before that: {', '.join(done) or 'none'}. Read the glyphs of this call before anything else is done.") from exc
+        except ToolError as exc:
+            stopped, why = stopped or tag(m, next(iter(job["rows"]), "?")), str(exc)
+        if stopped is not None:
+            break
+    if not changed:
+        raise ToolError(f"adjust_stems, take_back: {stopped}: {why}. Nothing was changed.")
+    result: dict = {"taken_back": stopped is None, "changed": True, "verified": stopped is None, "tool": "adjust_stems", "done": done}
+    unsure = [tag(j["master"], n) for j in _FA_LAST["jobs"] for n in j["unsure"]]
+    if unsure:
+        result["widths_to_check"] = unsure
+        result["widths_to_check_note"] = "adjust_stems stopped while it widened these glyphs, so their widths may not be as they were: tell the person and read them (get_glyph_table)."
+    if unsynced:
+        result["not_synced_with_fontlab"] = unsynced
+    if stopped is not None:
+        result.update(stopped_at=stopped, reason=why, not_reached=[tag(j["master"], n) for j in jobs for n in j["rows"] if tag(j["master"], n) != stopped])
+        result["agent_instruction"] = "NOT everything was put back: tell the person which glyphs were (done), where it stopped and why. The same call goes on with the rest."
+    else:
+        result["agent_instruction"] = "Every glyph was read back as it was before adjust_stems. Tell the person."
     result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
     _mark_modified(result, True)
     return result
 
 
 def write_stems(glyphs: Any, vertical: Any = None, horizontal: Any = None, per_master: Any = None, keep: Any = None, preview: Any = None, confirmed: Any = None,
-                picture_start: Any = None, master: Any = None) -> dict:
+                picture_start: Any = None, master: Any = None, take_back: Any = None) -> dict:
     """adjust_stems: its rules in FontLab's form, then write_font_action."""
+    if take_back is not None and not isinstance(take_back, bool):
+        raise ToolError("take_back must be true or false (or left out). Nothing was changed.")
+    if take_back:
+        if any(v is not None for v in (glyphs, vertical, horizontal, per_master, keep, preview, picture_start, master)):
+            raise ToolError("take_back=true puts back the last change of adjust_stems as a whole: give nothing else with it (confirmed_by_person apart). Nothing was changed.")
+        return _fa_take_back(confirmed)
     form = lambda v, h, where="": {"id": "adjust_stems", "horizontal": _fa_rules(h, where + "horizontal"), "vertical": _fa_rules(v, where + "vertical")}
     if per_master is not None:
         if vertical is not None or horizontal is not None:
@@ -13409,7 +13980,7 @@ def _dm_strokes(subs: list, upm: float) -> list:
             return x0 + (at - y0) * (x1 - x0) / (y1 - y0)
         left, right = x_at(subs[i], mid), x_at(subs[j], mid)
         parts.append({"width": right - left, "lean": (_dm_lean(subs[i]) + _dm_lean(subs[j])) / 2, "y0": lo, "y1": hi, "length": hi - lo,
-                      "mid": (left + right) / 2, "at": mid, "best": hi - lo})
+                      "mid": (left + right) / 2, "at": mid, "best": hi - lo, "edges": [(subs[i][0], subs[j][0])]})
     strokes: list = []
     for p in parts:
         for q in strokes:
@@ -13418,6 +13989,7 @@ def _dm_strokes(subs: list, upm: float) -> list:
                 if p["best"] > q["best"]:
                     q.update({k: p[k] for k in ("width", "lean", "mid", "at", "best")})
                 q["length"] += p["length"]
+                q["edges"] += p["edges"]
                 q["y0"], q["y1"] = min(q["y0"], p["y0"]), max(q["y1"], p["y1"])
                 break
         else:
@@ -16310,42 +16882,44 @@ def remove_overlaps(glyphs: list[str], preview: bool | None = None, confirmed_by
 
 
 @_tool()
-def adjust_stems(glyphs: list[str], vertical: list[dict[str, Any]] | None = None, horizontal: list[dict[str, Any]] | None = None,
+def adjust_stems(glyphs: list[str] | None = None, vertical: list[dict[str, Any]] | None = None, horizontal: list[dict[str, Any]] | None = None,
                  per_master: dict[str, Any] | None = None, keep_sidebearings: bool | None = None, preview: bool | None = None,
-                 confirmed_by_person: bool | None = None, picture_start: int | None = None, master: str | None = None,
+                 confirmed_by_person: bool | None = None, picture_start: int | None = None, master: str | None = None, take_back: bool | None = None,
                  ctx: Context | None = None) -> list[TextContent | Image]:
     """Make the stems of one or many glyphs (1 to 200) thicker or thinner in the font currently open in FontLab 8, with FontLab's own Adjust Stems: every
-    stem whose thickness lies in a range. Round sides count too. A picture of the glyphs comes first.
+    stem whose thickness lies in a range. Round sides count too. Italics as well. A picture of the glyphs comes first.
 
-    vertical    rules for upright stems (n, H, the sides of o): [{"from": 80, "to": 100, "add": 20}], 20 units thicker, -20 thinner; or
-                [{"from": 80, "to": 100, "set": 110}], all of them 110
+    vertical    rules for upright stems (n, H, the sides of o), in an italic those that lean: [{"from": 80, "to": 100, "add": 20}], 20 units thicker,
+                -20 thinner; or [{"from": 80, "to": 100, "set": 110}], all of them 110. Thickness is measured level, also in an italic
     horizontal  the same for level ones: crossbars, serifs, the top and bottom of o. Give one of the two or both, up to 10 rules each
     Measure first (get_design_measurements): capitals, small letters and figures usually have stems of their own, so give each its range. A stem outside every
     range stays.
     keep_sidebearings  a stem grows on both sides while the width stays, so letters come closer together. true widens or narrows each letter, and the accented
                 letters built on it, so that the sidebearings stay as they are. Ask the person which they want.
 
-    DIAGONALS STAY: FontLab adjusts upright and level stems only. diagonals names the letters with slanted strokes (v w x y k A V W), which then look too light
-    or too heavy beside the others: tell the person before anything changes. In an italic look at the preview closely.
+    DIAGONALS STAY: diagonals names the letters with slanted strokes (v w x y k A V W), which then look too light or too heavy beside the others: tell the
+    person before anything changes. Stems that lean are changed along their lean (along_the_slant). A letter that would come out bent, kinked or not as
+    thick as asked is left alone; in an old-style italic, whose letters each lean differently, that can be many.
 
     PREVIEW FIRST: without preview=false nothing changes. FontLab works each glyph out on a temporary layer, which is removed again. The picture shows the
     result in grey and today's outline in red, 60 glyphs (picture_start: the next ones). Show it, then repeat the SAME arguments with preview=false; when more
     than 30 glyphs change, only after the person's yes, with confirmed_by_person=true; never set it on your own. Only what the last preview showed is
     carried out, once, so no stem changes twice.
-    unchanged: no stem in a range. left_alone: not touched, with the reason (built from other glyphs, components beside an outline, a scaled or turned element,
-    a Power Brush, an open contour, an automatic layer). Glyphs built from a changed one follow it.
+    unchanged: no stem in a range. left_alone: not touched, with the reason (also: built from other glyphs, components beside an outline, a scaled or turned
+    element, a Power Brush, an open contour, an automatic layer). Glyphs built from a changed one follow it.
 
     verified: true means every glyph was read back exactly as the preview showed. When one fails the call stops there (stopped_at, not_reached) and nothing
-    is put back. undo_note says how to take it back.
+    is put back.
+    take_back=true, alone, puts every glyph of the last change back exactly as it was, widths included, unless one was edited since.
     It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
-    Needs listener 0.346.
+    Needs listener 0.347.
 
     master (optional): the font master to work on, by name; left out, FontLab's current one. FontLab stays on its own master.
     per_master (optional, in place of vertical and horizontal): each master's own rules, since their stems differ:
       {"Light": {"vertical": [...]}, "Bold": {"vertical": [...], "horizontal": [...]}}
     """
     _note_client(ctx)
-    return _scan_reply(_with_font(write_stems, glyphs, vertical, horizontal, per_master, keep_sidebearings, preview, confirmed_by_person, picture_start, master))
+    return _scan_reply(_with_font(write_stems, glyphs, vertical, horizontal, per_master, keep_sidebearings, preview, confirmed_by_person, picture_start, master, take_back))
 
 
 @_tool()

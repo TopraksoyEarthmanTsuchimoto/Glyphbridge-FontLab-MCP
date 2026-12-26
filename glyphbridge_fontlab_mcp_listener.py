@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.346)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.347)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -202,6 +202,7 @@ v0.343: research probe only: /debug/tryactions, one of FontLab's own actions (ov
 v0.344: the same probe can run the action on copies in memory that belong to no font, on up to 10 glyphs, and on several masters.
 v0.345: the same probe can run the action on a temporary layer of the glyph, a copy of its layer that is removed again.
 v0.346: POST /glyphs/actions removes overlaps and adjusts stems with FontLab's own actions, previewed on a temporary layer first.
+v0.347: that preview can work on another outline than the glyph's own (a leaning letter set upright), and the route can set a glyph's points.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -349,6 +350,9 @@ Routes (GET unless marked POST):
                                 "adjust_stems", "horizontal": rules, "vertical": rules}, "master": name|null, "preview"} (v0.346): FontLab's own
                                 action; "preview": true shows each result on a temporary layer that is removed again, with fingerprints; false
                                 carries out what the fingerprints say; a rule is "90-110=+15" or "90-110=120", several with ;
+                                v0.347: "outlines": {name: contours} beside a preview's glyphs: the action works on these instead of the
+                                glyph's own; {"glyphs": {name: [fingerprint before, contours]}, "action": {"id": "set_points"}, "preview": false}
+                                puts the same points of each glyph elsewhere and gives the new fingerprints ("prints")
     POST /glyph/copy            {"source", "target", "contours" (as in /glyph/transform) with "expected_contours", "move": {"x", "y"},
                                 "beside" with "target_contours", "kerning_groups", "all_masters"} (v0.330): the outline with its width and
                                 anchors into a missing or empty glyph, or the outline alone beside what the target holds
@@ -702,7 +706,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.346"
+VERSION = "0.347"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -26434,8 +26438,15 @@ def debug_try_lib(stage, store, go):
 # A glyph the action cannot do right is left alone, with the reason, and never handed to FontLab (_fa_refusal). FontLab's action records
 # its own Undo step and its own change (4440, 4446, 4457), so no change mark of ours. Not in _TARGET_ROUTES: the masters are named in the body.
 # No layer, shape or contour object is held across the call.
+# v0.347, for stems that lean (the user's go of 2026-12-26):
+#   "outlines"        with a preview: the temporary layer gets this outline (as many contours as the glyph; <contour>.assign, as
+#                     replace_contours does) before the action runs, and "before" in the reply is that outline. The glyph is not written.
+#   "set_points"      the glyph's own points, same number and kinds, put where the server says: smooth marks, then x / y of every point that
+#                     differs. Not an action of FontLab, so it leaves no Undo step and gets our change mark, as move_nodes does.
 # --------------------------------------------------------------------------
 _FA_MAX = 60
+_FA_POINTS_MAX = 5000       # points in one outline sent
+_FA_MAX_CONTOURS = 500
 _FA_SECONDS = 15.0          # a request stops here and says where to go on
 _FA_IDS = ("remove_overlap", "adjust_stems")
 _FA_RULES = r"^$|^[0-9]{1,4}-[0-9]{1,4}=[+-]?[0-9]{1,4}(;[0-9]{1,4}-[0-9]{1,4}=[+-]?[0-9]{1,4}){0,9}$"
@@ -26513,16 +26524,36 @@ def _fa_run(w, spec, undo):
     return err
 
 
-def _fa_look(mod, w, master, spec):
-    """One glyph's plan: {"state": "changes" | "same" | "left" | "not_put_back", ...}. The glyph's own layers are only read."""
+def _fa_draw(mod, w, rows):
+    """v0.347. Another outline on the temporary layer. (its reading, None) or (None, why it is not there). Only that layer is written."""
+    qp = getattr(QtCore, "QPointF", None)
+    try:
+        contours = w.findLayer(_TRYACTIONS_TEMP).getContours()
+        if len(contours) != len(rows):
+            return None, f"the glyph has {len(contours)} contours, the outline sent {len(rows)}"
+        for old, (closed, nodes) in zip(contours, rows):
+            old.assign(_cp_build(mod, qp, [dict({"x": x, "y": y, "on": k == "On", "smooth": s}, **({"off": True} if k == "Off" else {})) for x, y, k, s in nodes], closed))
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    got = _fa_read(w, _TRYACTIONS_TEMP)
+    if "error" in got or _fa_rows(got) != rows:
+        return None, "the outline sent does not read back as it was sent"
+    return got, None
+
+
+def _fa_look(mod, w, master, spec, drawn=None):
+    """One glyph's plan: {"state": "changes" | "same" | "left" | "not_put_back", ...}. The glyph's own layers are only read.
+    v0.347: drawn is the outline the action works on instead of the glyph's own; "print" stays the glyph's."""
     before, layers = _fa_read(w, master), _tryactions_layers(w)
     why = _fa_refusal(before, layers)
     if why is not None:
         return {"state": "left", "reason": why}
-    after = None
+    after, start = None, before
     why = _tryactions_temp_on(mod, w, master, layers, "")
-    if why is None:
+    if why is None and drawn is None:
         why = _fa_marks(w, before)
+    elif why is None:
+        start, why = _fa_draw(mod, w, drawn)
     if why is None:
         why = _fa_run(w, spec, False)
         after = _fa_read(w, _TRYACTIONS_TEMP)
@@ -26534,7 +26565,9 @@ def _fa_look(mod, w, master, spec):
         return {"state": "left", "reason": f"the preview could not be made ({why or (after or {}).get('error')})"}
     if any(e["is_component"] is not False or any(abs(e["matrix"].get(k, 9.0) - v) > 1e-9 for k, v in _MOVE_IDENTITY.items()) for e in after["elements"]):
         return {"state": "left", "reason": "FontLab's result is not a plain outline"}
-    out = {"state": "same", "before": before, "print": _fa_stamp(before)}
+    out = {"state": "same", "before": start, "print": _fa_stamp(before)}
+    if drawn is not None:
+        return out if _fa_rows(after) == _fa_rows(start) else dict(out, state="changes", after=after, print_after=None)
     return out if _fa_stamp(after) == out["print"] else dict(out, state="changes", after=after, print_after=_fa_stamp(after))
 
 
@@ -26575,11 +26608,67 @@ def _fa_write(font, name, w, master, spec, prints):
     return {"done": why is None, "changed": changed, "reason": why, "synced": mark.get("synced_with_fontlab") is not False}
 
 
+def _fa_mark(font, name, master):
+    """v0.347. The change mark of move_nodes for a glyph whose points were set, on the master written: glyphs built from it follow (3464, 4104)."""
+    mark, was = {}, (_REQUEST_TARGET["master"], _REFRESH_CURRENT["on"])
+    _REQUEST_TARGET["master"], _REFRESH_CURRENT["on"] = master, True
+    try:
+        _guard_mark(font, name, "move_nodes", mark)
+    finally:
+        _REQUEST_TARGET["master"], _REFRESH_CURRENT["on"] = was
+    return mark
+
+
+def _fa_place(font, name, w, master, rows, stamp):
+    """v0.347. The points of one glyph put where `rows` says, as many and of the same kinds as it has. {"done", "changed", "reason", "synced", "print"}."""
+    layers, before = _tryactions_layers(w), _fa_read(w, master)
+    no = {"done": False, "changed": False}
+    if "error" in layers or "error" in before or _fa_stamp(before) != stamp:
+        return dict(no, reason="it is not as it was in the preview")
+    why = _fa_refusal(before, layers)
+    if why is not None:
+        return dict(no, reason=why)
+    if [[c["closed"], [n["kind"] for n in c["nodes"]]] for c in before["contours"]] != [[closed, [n[2] for n in nodes]] for closed, nodes in rows]:
+        return dict(no, reason="its points are not the ones sent")
+    others = [n for n in layers["names"] if n != (master or layers["active"]) and not n.startswith("#")]
+    was = {n: _fa_read(w, n) for n in others}
+    want = _fa_stamp(dict(before, contours=[{"closed": closed, "nodes": [{"x": x, "y": y, "kind": k, "smooth": s} for x, y, k, s in nodes]} for closed, nodes in rows]))
+
+    def put():
+        for c, old, (_closed, nodes) in zip(_tryactions_layer(w, master).getContours(), before["contours"], rows):
+            for i, (n, new) in enumerate(zip(old["nodes"], nodes)):
+                if new[2] == "On" and (n["smooth"] is True) != new[3]:
+                    c.getNodeAt(i).smooth = new[3]
+            for on in (True, False):          # smooth may turn handles: the points are placed after it, the handles last
+                for i, new in enumerate(nodes):
+                    if (new[2] == "On") is on:
+                        node = c.getNodeAt(i)
+                        if (_num(_call0(node, "x")), _num(_call0(node, "y"))) != (new[0], new[1]):
+                            node.x = new[0]
+                            node.y = new[1]
+    _v, why = _tl_call(put)
+    after = _fa_read(w, master)
+    changed = "unknown" if "error" in after else _fa_stamp(after) != stamp
+    mark = {}
+    if changed is not False:
+        mark = _fa_mark(font, name, master)
+        after = _fa_read(w, master)
+    if why is None and ("error" in after or _fa_stamp(after) != want):
+        why = "it does not read back as asked"
+    if why is None and _tryactions_layers(w) != layers:
+        why = "its layers are not as before"
+    if why is None:
+        odd = [n for n, r in was.items() if not (_tryactions_same(_fa_read(w, n), r) or "error" in r and "error" in _fa_read(w, n))]
+        if odd:
+            why = f"another of its layers changed too: {odd[0]!r}"
+    return {"done": why is None, "changed": changed, "reason": why, "synced": mark.get("synced_with_fontlab") is not False, "print": want}
+
+
 def _fa_rows(r):
     return [[c["closed"] is True, [[n["x"], n["y"], n["kind"], n["smooth"] is True] for n in c["nodes"]]] for c in r["contours"]]
 
 
-def run_font_action(names, spec, master, preview, prints=None):
+def run_font_action(names, spec, master, preview, prints=None, outlines=None):
     """remove_overlaps / adjust_stems on glyphs of one master (None: FontLab's current one). Checked by the route. Never saves."""
     import sys as _sys
     font = _open_font()
@@ -26616,7 +26705,7 @@ def run_font_action(names, spec, master, preview, prints=None):
             for at, n in enumerate(names):
                 if rows and time.perf_counter() - t0 > _FA_SECONDS:
                     break
-                got, err = _tl_call(lambda: _fa_look(mod, found[n], master, spec))
+                got, err = _tl_call(lambda: _fa_look(mod, found[n], master, spec, (outlines or {}).get(n)))
                 if err is not None:
                     got = {"state": "not_put_back", "reason": err}
                 if got["state"] == "not_put_back":
@@ -26630,9 +26719,12 @@ def run_font_action(names, spec, master, preview, prints=None):
         stale = [n for n in names if (lambda r: "error" in r or _fa_stamp(r) != prints[n][0])(_fa_read(found[n], master))]
         if stale:
             return dict(base, not_as_shown=stale[:50], reason=f"{len(stale)} of these glyphs changed since the preview: nothing was changed")
-        done, unsynced, stopped = [], [], None
+        done, unsynced, stopped, placed = [], [], None, {}
         for n in names:
-            got, err = _tl_call(lambda: _fa_write(font, n, found[n], master, spec, prints[n]))
+            if spec["id"] == "set_points":
+                got, err = _tl_call(lambda: _fa_place(font, n, found[n], master, prints[n][1], prints[n][0]))
+            else:
+                got, err = _tl_call(lambda: _fa_write(font, n, found[n], master, spec, prints[n]))
             if err is not None:
                 got = {"done": False, "changed": "unknown", "reason": err}
             if got["changed"] is True or (got["changed"] == "unknown" and base["changed"] is False):
@@ -26644,12 +26736,26 @@ def run_font_action(names, spec, master, preview, prints=None):
                 base.update(reason=f"{n!r}: {got['reason']}", stopped_at=n, stopped_at_changed=got["changed"])
                 break
             done.append(n)
+            if "print" in got:
+                placed[n] = got["print"]
         _repaint_viewport()
-        return dict(base, edited=stopped is None, done=done, not_synced=unsynced, not_reached=[n for n in names if n not in done and n != stopped],
+        return dict(base, **({"prints": placed} if spec["id"] == "set_points" else {}), edited=stopped is None, done=done, not_synced=unsynced, not_reached=[n for n in names if n not in done and n != stopped],
                     seconds=round(time.perf_counter() - t0, 3))
     finally:
         if mine:
             _FIND["map"] = None
+
+
+def _fa_outline(value):
+    """v0.347. The contours of a request, [[closed, [[x, y, kind, smooth], ...]], ...], with numbers as floats, or None."""
+    ok = isinstance(value, list) and 1 <= len(value) <= _FA_MAX_CONTOURS and all(isinstance(c, list) and len(c) == 2 and c[0] is True and isinstance(c[1], list) and len(c[1]) >= 2 for c in value)
+    if not ok or sum(len(c[1]) for c in value) > _FA_POINTS_MAX:
+        return None
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= 32000        # false for NaN too
+    for _closed, nodes in value:
+        if not all(isinstance(n, list) and len(n) == 4 and number(n[0]) and number(n[1]) and n[2] in ("On", "Curve", "Off") and type(n[3]) is bool and (n[2] == "On" or not n[3]) for n in nodes):
+            return None
+    return [[True, [[float(x), float(y), k, s] for x, y, k, s in nodes]] for _closed, nodes in value]
 
 
 def _fa_route(body):
@@ -26659,11 +26765,21 @@ def _fa_route(body):
         payload = json.loads(body.decode("utf-8")) if body else {}
     except (UnicodeDecodeError, json.JSONDecodeError):
         return 400, {"error": "request body was not valid JSON"}
-    if not isinstance(payload, dict) or not {"glyphs", "action"} <= set(payload) or set(payload) - {"glyphs", "action", "master", "preview"}:
-        return 400, {"error": 'the body must be an object with "glyphs", "action" and optionally "master" and "preview"'}
+    if not isinstance(payload, dict) or not {"glyphs", "action"} <= set(payload) or set(payload) - {"glyphs", "action", "master", "preview", "outlines"}:
+        return 400, {"error": 'the body must be an object with "glyphs", "action" and optionally "master", "preview" and "outlines"'}
     glyphs, action, master, preview = payload["glyphs"], payload["action"], payload.get("master"), payload.get("preview", True)
     if type(preview) is not bool or not (master is None or isinstance(master, str) and master):
         return 400, {"error": '"preview" must be true or false, "master" a name or null'}
+    outlines = payload.get("outlines")
+    if action == {"id": "set_points"}:                       # v0.347
+        ok = preview is False and "outlines" not in payload and isinstance(glyphs, dict) and 1 <= len(glyphs) <= _FA_MAX and all(_an_name(n) for n in glyphs)
+        rows = {n: _fa_outline(p[1]) if isinstance(p, list) and len(p) == 2 and isinstance(p[0], str) and _re.match(r"^[0-9a-f]{40}$", p[0]) else None for n, p in glyphs.items()} if ok else {}
+        if not ok or None in rows.values():
+            return 400, {"error": f'"set_points" needs "preview": false and "glyphs" as an object of 1 to {_FA_MAX} entries {{name: [fingerprint before, contours]}}'}
+        try:
+            return 200, run_font_action(list(glyphs), dict(action), master, False, {n: [p[0], rows[n]] for n, p in glyphs.items()})
+        except Exception as exc:
+            return 500, {"error": f"{type(exc).__name__}: {exc}"}
     keys = {"remove_overlap": {"id"}, "adjust_stems": {"id", "horizontal", "vertical"}}
     if not isinstance(action, dict) or action.get("id") not in _FA_IDS or set(action) != keys[action["id"]]:
         return 400, {"error": '"action" must be {"id": "remove_overlap"} or {"id": "adjust_stems", "horizontal": rules, "vertical": rules}'}
@@ -26678,8 +26794,12 @@ def _fa_route(body):
                                               and all(isinstance(v, str) and _re.match(r"^[0-9a-f]{40}$", v) for v in p) for n, p in glyphs.items())
     if not ok or not 1 <= len(glyphs) <= _FA_MAX:
         return 400, {"error": f'"glyphs" must be a list of 1 to {_FA_MAX} different names; to change them, an object {{name: [fingerprint before, fingerprint after]}} from the preview'}
+    if "outlines" in payload:                                # v0.347
+        outlines = {n: _fa_outline(v) for n, v in outlines.items()} if preview and isinstance(outlines, dict) and set(outlines) == set(glyphs) else None
+        if not outlines or None in outlines.values():
+            return 400, {"error": '"outlines" goes with a preview: an object with the closed contours of every glyph named, {name: [[true, [[x, y, "On"|"Curve"|"Off", smooth], ...]], ...]}'}
     try:
-        return 200, run_font_action(list(glyphs), dict(action), master, preview, None if preview else glyphs)
+        return 200, run_font_action(list(glyphs), dict(action), master, preview, None if preview else glyphs, outlines)
     except Exception as exc:
         return 500, {"error": f"{type(exc).__name__}: {exc}"}
 
@@ -32458,7 +32578,7 @@ def _act_describe_action(payload, code, reply):
     """(line, collapsible) for one /glyphs/actions request (v0.346)."""
     payload = payload if isinstance(payload, dict) else {}
     names = [str(n) for n in payload.get("glyphs") or []] if isinstance(payload.get("glyphs"), (list, dict)) else []
-    what = {"remove_overlap": "remove overlaps", "adjust_stems": "adjust stems"}.get((payload.get("action") or {}).get("id") if isinstance(payload.get("action"), dict) else None, "action")
+    what = {"remove_overlap": "remove overlaps", "adjust_stems": "adjust stems", "set_points": "adjust stems along the slant (points set)"}.get((payload.get("action") or {}).get("id") if isinstance(payload.get("action"), dict) else None, "action")
     head = f"{what} in " + (", ".join(_act_text(n) for n in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "") or "?")
     if code != 200 or not isinstance(reply, dict):
         error = reply.get("error") if isinstance(reply, dict) else None

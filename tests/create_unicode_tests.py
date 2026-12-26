@@ -6589,7 +6589,7 @@ print("107w description:", len(srv.shift_points.__doc__) < 4096, len(srv.edit_gl
 for _k, _v in _keep107.items(): setattr(s63, _k, _v)
 print("100l descriptions:", {f: ("keep_spacing" in _doc98(getattr(s63, f)), len(getattr(srv, f).__doc__), len(getattr(srv, f).__doc__) < 4096) for f in ("set_glyph_sidebearings", "edit_glyphs")}, srv.SERVER_VERSION)
 
-print("\n==== 111. server 0.195: remove_overlaps and adjust_stems (listener 0.346) ====")
+print("\n==== 111. server 0.195 to 0.197: remove_overlaps and adjust_stems (listeners 0.346, 0.347) ====")
 import hashlib
 _keep111 = {k: getattr(s63, k) for k in ("_call_listener", "_call_listener_post", "_require_listener")}
 W111 = {}
@@ -6603,21 +6603,34 @@ def sha111(g): return hashlib.sha1(json.dumps([g["c"], g["w"]]).encode()).hexdig
 def act111(g, a):
     c = json.loads(json.dumps(g["c"]))
     if a["id"] == "remove_overlap": return c if len(c) < 2 or c[0][1][1][0] < c[1][1][0][0] else [[True, [[float(x), float(y), "On", False] for x, y in ((100, 0), (300, 0), (300, 300), (500, 300), (500, 400), (300, 400), (300, 700), (100, 700))]]]
-    for rule in filter(None, a["vertical"].split(";")):
+    for rule in filter(None, a.get("vertical", "").split(";")):
         span, to = rule.split("="); lo, hi = map(int, span.split("-"))
         for closed, p in c:
+            if any(q[2] != "On" for q in p):      # a round shape, as FontLab finds it: by points that lie at its widest places, where its curve runs upright
+                x = [q[0] for q in p]; w = max(x) - min(x); far = [[i for i, q in enumerate(p) if q[2] == "On" and q[0] == v and p[i - 1][0] == v == p[(i + 1) % len(p)][0]] for v in (min(x), max(x))]
+                if lo <= w <= hi and all(far):
+                    d = (int(to) if to[0] in "+-" else int(to) - w) / 2; mid = (min(x) + max(x)) / 2
+                    for q in p: q[0] += (q[0] - mid) / (w / 2) * d
+                continue
             w = p[1][0] - p[0][0]
+            if len(p) == 4 and lo <= w <= hi and p[0][0] != p[3][0]:      # as FontLab does it (live 4483): only the outermost point of each edge
+                d = (int(to) if to[0] in "+-" else int(to) - w) / 2; p[min((0, 3), key=lambda i: p[i][0])][0] -= d; p[max((1, 2), key=lambda i: p[i][0])][0] += d; continue
             if len(p) == 4 and lo <= w <= hi:
                 d = (int(to) if to[0] in "+-" else int(to) - w) / 2; p[0][0] -= d; p[3][0] -= d; p[1][0] += d; p[2][0] += d
     return c
 def get111(path, **k):
     W111["log"].append(path.split("?")[0] + (f" on {s63._TARGET['name']}" if s63._TARGET["name"] else "")); s63._FONT_CALLS.append((W111["name"], None, 1))
     if path == "/font/current": return {"open": W111.get("open", True), "units_per_em": 1000, **({"metrics_masters": list(W111["font"])} if len(W111["font"]) > 1 else {})}
+    if path.startswith("/glyph/drawing"):      # H, I, l, n of a font that leans by "slant" degrees, or each by its own
+        rows = []
+        for n in re.findall("name=([^&]+)", path):
+            a = W111.get("leans", {}).get(n, W111.get("slant", 0.0)); x = 700 * math.tan(math.radians(a)); rows.append([n, "outline", [[1, None, None, False]], [[0, True, [100, 0, 0, 180, 0, 0, 180 + x, 700, 0, 100 + x, 700, 0]]], {}, None])
+        return {"open": True, "glyph_count": 9, "named": len(rows), "start": 0, "next_start": None, "columns": list(s63._DP_COLUMNS), "rows": rows}
     f = W111["font"][s63._TARGET["name"] or next(iter(W111["font"]))]
     return {"open": True, "glyph_count": len(f), "start": 0, "next_start": None, "columns": list(s63._TABLE_COLUMNS), "rows": [[n, [], g["w"], "outline", 1, 0, g.get("parts") or [], False, None] for n, g in f.items()]}
 def post111(path, body, **k):
     m = body.get("master") or s63._TARGET["name"] or next(iter(W111["font"])); f = W111["font"].get(m); s63._FONT_CALLS.append((W111["name"], None, 1)); W111["clock"] = W111.get("clock", 0) + W111.get("slow", 0)
-    W111["log"].append(f"{path} {'?' if body['preview'] else '!'}{m} {body.get('action', {}).get('vertical') or body.get('action', {}).get('id') or body['sidebearings']} {list(body.get('glyphs') or body.get('names'))}")
+    W111["log"].append(f"{path} {'?' if body['preview'] else '!'}{m} {body.get('action', {}).get('vertical') or body.get('action', {}).get('id') or body['sidebearings']} {list(body.get('glyphs') or body.get('names'))}{' on other outlines' if body.get('outlines') else ''}")
     if path == "/glyphs/edit":
         d = body["sidebearings"]
         if W111.get("no_sides"): return {"open": True, "changed": False, "check_passed": False, "edited": False, "reason": "1 glyph cannot take this", "problems": [{"name": body["names"][0], "reason": "its width is linked"}]}
@@ -6640,6 +6653,14 @@ def post111(path, body, **k):
         for n in list(body["glyphs"])[:W111.get("portion", 99)]:
             g = f[n]; why = g.get("left") or (f"it is built from other glyphs alone ({', '.join(g['parts'])}) and follows them" if g.get("parts") else None)
             if why: rows.append({"name": n, "state": "left", "reason": why}); continue
+            if body.get("outlines"):
+                if W111.get("no_copy"): rows.append({"name": n, "state": "left", "reason": "the preview could not be made (the outline sent does not read back as it was sent)"}); continue
+                start = body["outlines"][n]; new = act111({"c": start}, body["action"]); W111.setdefault("copies", []).append(start)
+                if W111.get("overlooks") and sum(len(c[1]) for c in start) > W111["overlooks"]: new = start      # extra points hide a stem from FontLab (i, j)
+                if W111.get("adds_point"): new = [[c, [*p, p[-1]]] for c, p in new]
+                if W111.get("kinks"): new = json.loads(json.dumps(new)); new[0][1][W111["kinks"]][0] += 60
+                row = {"name": n, "state": "same" if new == start else "changes", "width": g["w"], "elements": 1, "print": "x" if W111.get("moves_on") else sha111(g), "before": start}
+                rows.append(row if new == start else dict(row, after=new, print_after=None)); continue
             new = act111(g, body["action"]); row = {"name": n, "state": "same" if new == g["c"] else "changes", "width": g["w"], "elements": g.get("elements", 1), "print": sha111(g), "before": g["c"]}
             rows.append(row if new == g["c"] else dict(row, after=new, print_after=sha111(dict(g, c=new))))
         return dict(base, plan=True, rows=rows, next=None)
@@ -6649,12 +6670,20 @@ def post111(path, body, **k):
     done = []
     for n in body["glyphs"]:
         if n == W111.get("fail"): return dict(base, changed=W111.get("fail_changed", bool(done)) or bool(done), done=done, stopped_at=n, reason=f"{n!r}: it does not read back as the preview showed", not_reached=[])
-        f[n]["c"] = act111(f[n], body["action"]); done.append(n)
+        if n == W111.get("fail_later") and len(done): return dict(base, changed=True, done=done, stopped_at=n, reason=f"{n!r}: no", not_reached=[], prints={})
+        if body["action"]["id"] == "set_points":
+            assert [[c, [q[2] for q in p]] for c, p in f[n]["c"]] == [[c, [q[2] for q in p]] for c, p in body["glyphs"][n][1]]
+            f[n]["c"] = json.loads(json.dumps(body["glyphs"][n][1])); done.append(n); continue
+        f[n]["c"] = act111(f[n], body["action"])
+        if n == W111.get("differs"):
+            f[n]["c"][0][1][0][0] += 5
+            return dict(base, changed=True, done=done, stopped_at=n, stopped_at_changed=True, reason=f"{n!r}: it does not read back as the preview showed", not_reached=[])
+        done.append(n)
     return dict(base, edited=True, changed=True, done=done, not_synced=[n for n in done if n == W111.get("unsynced")], not_reached=[])
-def set111(masters=("Regular",), **k): W111.clear(); W111.update(dict(font={m: font111() for m in masters}, log=[], name="T"), **k); s63._FA_SHOWN.update(key=None, plan=None); s63._TARGET.update(value=None, name=None)
+def set111(masters=("Regular",), **k): W111.clear(); W111.update(dict(font={m: font111() for m in masters}, log=[], name="T"), **k); s63._FA_SHOWN.update(key=None, plan=None); s63._FA_LAST.update(font=None, jobs=[]); s63._TARGET.update(value=None, name=None)
 def fa111(tag, tool, *a, keep=None, show_log=True, **k):
     s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); W111["log"] = []; c = s63._CHANGES["session"]
-    fn = {"stems": lambda: s63.write_stems(a[0], k.get("vertical"), k.get("horizontal"), k.get("per_master"), k.get("sides"), k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master")),
+    fn = {"stems": lambda: s63.write_stems(a[0], k.get("vertical"), k.get("horizontal"), k.get("per_master"), k.get("sides"), k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master"), k.get("back")),
           "overlaps": lambda: s63.write_font_action("remove_overlaps", a[0], {None: {"id": "remove_overlap"}}, None, k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master"), k.get("all_masters"))}[tool]
     try: r = fn()
     except s63.ToolError as e: print(tag, "-> refused:", type(e).__name__, str(e)[:560], "| sent", W111["log"] if show_log else len(W111["log"]), "| counted", s63._CHANGES["session"] - c, "| target left", s63._TARGET["name"]); return None
@@ -6677,7 +6706,7 @@ set111(); fa111("111i", "stems", ["n"], vertical=_v111); W111["name"] = "Other";
 set111(); fa111("111i2", "stems", ["n"], vertical=_v111); W111["font"]["Regular"]["n"]["w"] = 600.0; fa111("111i3 edited since", "stems", ["n"], vertical=_v111, preview=False)
 set111(); fa111("111j overlaps", "overlaps", ["plus", "n", "nacute"]); fa111("111j2 carried out", "overlaps", ["plus", "n", "nacute"], preview=False); fa111("111j3 nothing left", "overlaps", ["plus", "n"]); fa111("111j4 so nothing to carry out", "overlaps", ["plus", "n"], preview=False)
 set111(); _r = fa111("111k sidebearings kept", "stems", ["n", "l", "plus"], vertical=_v111, sides=True); fa111("111k2 carried out", "stems", ["n", "l", "plus"], vertical=_v111, sides=True, preview=False); print("111k3", {n: (g["w"], [c[1][0][0] for c in g.get("c", [])]) for n, g in W111["font"]["Regular"].items() if n in ("n", "l", "nacute", "nacutedot", "nl")})
-set111(no_sides=1); fa111("111l a linked width", "stems", ["n"], vertical=_v111, sides=True); fa111("111l2 so nothing is carried out", "stems", ["n"], vertical=_v111, sides=True, preview=False); set111(); _rp111 = s63._read_font_portions; s63._read_font_portions = lambda *a, **k: ([], 0, 5000); fa111("111l3 the table is too large", "stems", ["n"], vertical=_v111, sides=True); s63._read_font_portions = _rp111
+set111(no_sides=1); fa111("111l a linked width", "stems", ["n"], vertical=_v111, sides=True); fa111("111l2 so nothing is carried out", "stems", ["n"], vertical=_v111, sides=True, preview=False); set111(); _rp111 = s63._read_font_portions; s63._read_font_portions = lambda *a, **k: ([], 0, 5000) if a[0] == "/glyph/table" else _rp111(*a, **k); fa111("111l3 the table is too large", "stems", ["n"], vertical=_v111, sides=True); s63._read_font_portions = _rp111
 for _t, _m in (("the widths fail", {"fail_sides": 1}), ("their answer is lost", {"lost_sides": 1})): set111(); fa111("111m", "stems", ["n", "l"], vertical=_v111, sides=True, show_log=False, keep=("changed",)); W111.update(_m); _r = fa111("111m " + _t, "stems", ["n", "l"], vertical=_v111, sides=True, preview=False)
 for _t, _m in (("the second glyph fails", {"fail": "l"}), ("the first fails, nothing changed", {"fail": "n"}), ("the first fails, changed", {"fail": "n", "fail_changed": True}), ("whether it changed is not known", {"fail": "n", "fail_changed": "unknown"}), ("the answer is lost", {"lost": 1}), ("one is not synced", {"unsynced": "l"})):
     set111(); fa111("111n", "stems", ["n", "l"], vertical=_v111, show_log=False, keep=("changed",)); W111.update(_m); _r = fa111("111n " + _t, "stems", ["n", "l"], vertical=_v111, preview=False); print("      told:", _r and _r["agent_instruction"][:109])
@@ -6694,7 +6723,7 @@ _mono = s63.time.monotonic; set111(slow=30); s63.time.monotonic = lambda: 1000.0
 set111(); W111["font"]["Regular"].update({f"g{i}": font111()["l"] for i in range(60)}); fa111("111t2", "stems", [f"g{i}" for i in range(60)], vertical=_v111, show_log=False, keep=("changed",)); W111["slow"] = 30; _r = fa111("111t3 the writing takes too long", "stems", [f"g{i}" for i in range(60)], vertical=_v111, preview=False, confirmed=True, show_log=False, keep=("verified", "stopped_at", "reason")); print("     ", len(_r["done"]), len(_r["not_reached"])); s63.time.monotonic = _mono
 set111(seconds=30.0); fa111("111t4 the change would take too long", "stems", ["n"], vertical=_v111, show_log=False)
 print("111u diagonals:", [s63._fa_diagonal(s63._planned_drawing(s63._fa_contours([[True, [[0.0, 0.0, "On", False], [x, y, "On", False], [x + 300.0, y, "On", False]]]]), 500.0), 1000.0) for x, y in ((200.0, 500.0), (100.0, 500.0), (60.0, 90.0), (500.0, 100.0))])
-for _f in ("remove_overlaps", "adjust_stems"): _d = getattr(srv, _f).__doc__; print("111w", _f, len(_d) < 4096, "| never saves:", "NEVER saves" in _d, "| left alone explained:", "left_alone" in _d, "| listener named:", "0.346" in _d, "| wired:", _f in open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
+for _f in ("remove_overlaps", "adjust_stems"): _d = getattr(srv, _f).__doc__; print("111w", _f, len(_d) < 4096, "| never saves:", "NEVER saves" in _d, "| left alone explained:", "left_alone" in _d, "| listener named:", "Needs listener %d.%d." % s63._FA_MIN_LISTENER[_f] in _d, "| take_back explained:", "take_back=true" in _d, "| wired:", _f in open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
 set111(_M3); W111["font"]["Light"]["plus"]["left"] = s63._FA_NO_LAYER; fa111("111r5 not drawn on Light", "overlaps", ["plus", "nacute"], all_masters=True, keep=("not_drawn_on", "left_alone", "glyphs_that_change")); W111["font"] = {"Regular": W111["font"]["Light"]}; fa111("111r6 on the only master", "overlaps", ["plus"], keep=("not_drawn_on", "left_alone"))
 print("111r7 the listener words it so:", s63._FA_NO_LAYER in open(find("glyphbridge_fontlab_mcp_listener.py"), encoding="utf-8").read())
 _c111 = ("C", (0.0, 0.0), (0.0, 55.0), (45.0, 100.0), (100.0, 100.0)); _h111 = [("C", (0.0, 0.0), (0.0, 27.5), (11.25, 52.5), (30.3, 70.6)), ("C", (30.3, 70.6), (47.5, 88.75), (72.5, 100.0), (100.0, 100.0))]; _f111 = lambda p: (len(p), {q[0] for q in p})
@@ -6703,6 +6732,68 @@ print("111y2 inside the other's box, but not on it:", len(s63._curves_left([_c11
 _d111 = lambda cs: s63._planned_drawing([{"closed": True, "nodes": [{"x": x, "y": y, "kind": k, "smooth": False} for x, y, k in cs]}], 120.0); _one111 = _d111([(0, 0, "On"), (0, 55, "Curve"), (45, 100, "Curve"), (100, 100, "On"), (100, 0, "On")]); _two111 = _d111([(0, 0, "On"), (0, 27.5, "Curve"), (11.25, 52.5, "Curve"), (30.3, 70.6, "On"), (47.5, 88.75, "Curve"), (72.5, 100, "Curve"), (100, 100, "On"), (100, 0, "On")])
 _red111 = lambda **q: sum(1 for c in _px104(s63._sheet_picture([(1, _two111, _one111)], **q)[0])[2] if c[0] > 190 and c[1] < 90); print("111y3 red in the picture of a curve cut in two:", _red111() > 100, _red111(near=1.0))
 set111(); _s111 = s63._sheet_picture; _n111 = []; s63._sheet_picture = lambda items, near=0.0: _n111.append(near) or _s111(items, near); fa111("111y4 the tools ask for it", "stems", ["n"], vertical=_v111, keep=()); s63._sheet_picture = _s111; print("     ", _n111)
+# v0.196: a stem that FontLab would bend or leave out (live 4478-4484)
+_q111 = lambda pts, kinds=None: [[True, [[float(x), float(y), "On", False] for x, y in pts]]]
+_lean111 = lambda d, w=83, x=100: [(x, 0), (x + w, 0), (x + w + d, 674), (x + d, 674)]
+def missed111(before, after, v="75-95=+20", h="", slant=0.0):
+    b, a = _q111(before), _q111(after) if after else None
+    return s63._fa_stem_missed(s63._planned_drawing(s63._fa_contours(b), 600.0), {"before": b, **({"after": a} if a else {})}, {"vertical": v, "horizontal": h}, 1000.0, slant)
+print("111z one stem: exact", missed111(_lean111(0), [(90, 0), (193, 0), (193, 674), (90, 674)]), "| all on one side", missed111(_lean111(0), [(80, 0), (183, 0), (183, 674), (80, 674)]), "| a unit of rounding", missed111(_lean111(0), [(90, 0), (194, 0), (194, 674), (90, 674)]),
+      "| 1 off upright, one end moved", missed111(_lean111(1), [(100, 0), (193, 0), (184, 674), (91, 674)]), "| leaning, both ends moved alike", missed111(_lean111(3), [(90, 0), (193, 0), (196, 674), (93, 674)]), "| even, but half the amount", missed111(_lean111(0), [(95, 0), (188, 0), (188, 674), (95, 674)]),
+      "| not moved", missed111(_lean111(20), None), "| not moved, outside the range", missed111(_lean111(20), None, v="40-60=+20"), "| to a thickness", missed111(_lean111(0), [(90, 0), (193, 0), (193, 674), (90, 674)], v="75-95=103"), missed111(_lean111(0), [(90, 0), (193, 0), (193, 674), (90, 674)], v="75-95=110"), "| thinner", missed111(_lean111(0), [(110, 0), (173, 0), (173, 674), (110, 674)], v="75-95=-20"))
+print("111z2 6 to 14 degrees: a diagonal in an upright font", missed111(_lean111(100), None), missed111(_lean111(160), None), "| a stem in one that leans so", missed111(_lean111(129), None, slant=10.8), "| not in one that leans otherwise", missed111(_lean111(129), None, slant=-10.8), "| 4 degrees, splayed, is a stem", missed111(_lean111(45), None))
+_t111 = lambda pts: [(y, x) for x, y in pts]
+print("111z3 level strokes: exact", missed111(_t111(_lean111(0)), _t111([(80, 0), (183, 0), (183, 674), (80, 674)]), v="", h="75-95=+20"), "| 2 off, one end moved", missed111(_t111(_lean111(2)), _t111([(80, 0), (183, 0), (185, 674), (102, 674)]), v="", h="75-95=+20"), "| a slanted one in an italic is no stem", missed111(_t111(_lean111(129)), None, v="", h="75-95=+20", slant=10.8),
+      "| no rule for them, but one end moved", missed111(_t111(_lean111(2)), _t111([(80, 0), (183, 0), (185, 674), (102, 674)])), "| another number of points: nothing is said", missed111(_lean111(1), [(100, 0), (193, 0), (190, 300), (184, 674), (91, 674)]))
+print("111z3b a thicker crossbar moves a stem's corner 10 up: upright", missed111(_lean111(0, 200), [(100, 0), (300, 0), (300, 684), (100, 674)]), "| leaning 11 degrees", missed111(_lean111(129, 200), [(100, 0), (300, 0), (429, 684), (229, 674)], slant=10.8), "| along the stem's own line", missed111(_lean111(129, 200), [(100, 0), (300, 0), (431, 684), (229, 674)], slant=10.8), "| a level stroke whose end moves with its stem", missed111(_t111(_lean111(0, 200)), _t111([(100, 0), (300, 0), (300, 684), (100, 684)])))
+set111(overlooks=3); W111["font"]["Regular"].update({"M": {"c": _q111(_lean111(2, 90)), "w": 300.0}, "o": {"c": [_box111(66, 0, 154, 519)], "w": 400.0}, "Macute": {"parts": ["M", "dot"], "w": 300.0}})
+_r = fa111("111z4 a leaning stem FontLab does not find on the copy either is left alone, the others go on", "stems", ["n", "M", "o"], vertical=_v111, sides=True); print("     ", _r.get("italic_note"), "|", _r["left_alone_note"]); fa111("111z5 carried out", "stems", ["n", "M", "o"], vertical=_v111, sides=True, preview=False); print("     ", W111["font"]["Regular"]["M"]["c"][0][1][0], W111["font"]["Regular"]["M"]["w"])
+set111(slant=10.8); W111["font"]["Regular"].update({"H": {"c": _q111(_lean111(129, 90)), "w": 300.0}}); _r = fa111("111z6 an italic", "stems", ["H", "n"], vertical=_v111, keep=("left_alone", "glyphs_that_change")); print("     ", _r["italic_note"]); _r = fa111("111z7 overlaps in it", "overlaps", ["plus"], keep=("glyphs_that_change",)); print("     ", "italic_note" in _r)
+set111(slant=-1.5); _r = fa111("111z8 hardly leaning", "stems", ["n"], vertical=_v111, keep=("glyphs_that_change",)); set111(overlooks=3); W111["font"]["Regular"]["M"] = {"c": _q111(_lean111(2, 90)), "w": 300.0}; _r = fa111("111z9 only such ones", "stems", ["M"], vertical=_v111); print("     ", _r["agent_instruction"]); fa111("111z10 nothing to carry out", "stems", ["M"], vertical=_v111, preview=False)
+# v0.197: stems that lean (the method: FontLab's action on an upright copy, its movements put on the letter's own points along the slant)
+def ell111(cx, cy, rx, ry, lean=0.0, quad=False):      # an ellipse of four curves, points at its widest places, then slanted: no point lies there any more
+    k = 0.5523; tan = math.tan(math.radians(lean))
+    p = [(cx + rx, cy, "On")]
+    for (ax, ay), (bx, by) in (((1, 0), (0, 1)), ((0, 1), (-1, 0)), ((-1, 0), (0, -1)), ((0, -1), (1, 0))):
+        mid = [(ax + bx * (0.414 if quad else k), ay + by * (0.414 if quad else k)), (bx + ax * (0.414 if quad else k), by + ay * (0.414 if quad else k))]
+        p += [(cx + x * rx, cy + y * ry, "Off" if quad else "Curve") for x, y in mid] + [(cx + bx * rx, cy + by * ry, "On")]
+    return [[True, [[float(round(x + y * tan)), float(round(y)), kind, False] for x, y, kind in p[:-1]]]]
+def wide111(rows, lean):      # the width of a shape once its slant is taken off, and its largest bend at a smooth join against the shape before
+    t = math.tan(math.radians(lean)); xs = [s63._mp_point(q, v)[0] for c in s63._planned_drawing(s63._fa_contours([[c, [[x - y * t, y, k, s] for x, y, k, s in p]] for c, p in rows]), 0)["contours"] for q in c["pieces"] for v in (0.0, *s63._mp_axis_roots(q, 0), 1.0)]
+    return round(max(xs) - min(xs), 1)
+print("111A slants:", [tuple(round(v, 1) for v in s63._fa_slant(None, 1000.0)) for W111["slant"], W111["leans"] in ((0.0, {}), (12.0, {}), (-9.0, {}), (0.0, {"H": 15.0, "I": 17.0, "l": 19.0, "n": 21.0}), (0.0, {"H": 15.0, "I": 17.0, "l": 25.0, "n": 21.0}), (0.0, {"H": 3.0, "I": 6.0, "l": 0.0, "n": 9.0}))])
+print("111A2 stems (lean, slant):", {(a, b): s63._fa_is_stem(a, b, 2.0) for a, b in ((4.0, 0.0), (6.0, 0.0), (11.0, 12.0), (9.0, 12.0), (0.5, 12.0), (3.0, 12.0), (-4.0, 1.5))}, "| diagonals in an italic:", [s63._fa_diagonal(s63._planned_drawing(s63._fa_contours(_q111([(0, 0), (x, 500), (x + 80, 500)])), 0), 1000.0, 16.0) for x in (143, 0, 420)])
+def italic111(**k): set111(slant=12.0, **k); W111["font"]["Regular"].update({"H": {"c": _q111(_lean111(143, 88)), "w": 300.0}, "o": {"c": ell111(100, 250, 44, 260, 12.0), "w": 300.0}, "q": {"c": ell111(100, 250, 44, 260, 12.0, True), "w": 300.0}, "Hacute": {"parts": ["H", "dot"], "w": 300.0}})
+italic111(); _was = json.loads(json.dumps(W111["font"])); _r = fa111("111B an italic", "stems", ["H", "o", "q", "v"], vertical=_v111); print("     ", _r["italic_note"], "|", _r["along_the_slant_note"], "| copies upright:", all(c[0][1][0][0] == c[0][1][3][0] for c in W111["copies"][:1]), [len(c[0][1]) for c in W111["copies"]])
+_r = fa111("111B2 carried out", "stems", ["H", "o", "q", "v"], vertical=_v111, preview=False); _f = W111["font"]["Regular"]; print("     ", _r["undo_note"], "|", _f["H"]["c"][0][1], "| widths", {n: (wide111(_was["Regular"][n]["c"], 12.0), wide111(_f[n]["c"], 12.0)) for n in "Hoq"}, "| bend", {n: round(s63._as_kink(_was["Regular"][n]["c"], _f[n]["c"]), 1) for n in "oq"}, "| kinds kept", all([p[2] for p in _was["Regular"][n]["c"][0][1]] == [p[2] for p in _f[n]["c"][0][1]] for n in "Hoq"))
+fa111("111B3 taken back", "stems", None, back=True); print("     ", W111["font"] == _was); fa111("111B4 again", "stems", None, back=True)
+fa111("111C with an argument", "stems", ["H"], back=True); fa111("111C2 take_back=1", "stems", None, back=1); fa111("111C3 confirmed: text", "stems", None, back=True, confirmed="yes")
+def done111(names, tag="", **k): s63._FONT_CALLS.clear(); s63.write_stems(names, _v111, None, None, k.get("sides")); return s63.write_stems(names, _v111, None, None, k.get("sides"), False, True)
+italic111(); _was = json.loads(json.dumps(W111["font"])); done111(["H", "o"], sides=True); print("111D sidebearings kept:", {n: W111["font"]["Regular"][n]["w"] for n in ("H", "o", "Hacute")}); fa111("111D2 taken back", "stems", None, back=True); print("     ", W111["font"] == _was)
+italic111(); done111(["H", "o"]); W111["name"] = "Other"; fa111("111E another font in front", "stems", None, back=True); W111["name"] = "T"; W111["open"] = False; fa111("111E2 no font", "stems", None, back=True); W111["open"] = True; W111["font"]["Regular"]["o"]["c"][0][1][0][0] += 1; fa111("111E3 one edited since", "stems", None, back=True); print("     ", W111["font"]["Regular"]["H"]["c"][0][1][0])
+W111["font"]["Regular"]["o"]["c"][0][1][0][0] -= 1; W111["font"]["Regular"]["H"]["w"] += 1; fa111("111E4 a width since", "stems", None, back=True); W111["font"]["Regular"]["H"]["w"] -= 1; W111["fail_later"] = "o"; fa111("111E5 it stops at the second", "stems", None, back=True); W111["fail_later"] = None; fa111("111E6 the same call goes on", "stems", None, back=True)
+italic111(); done111(["H", "o"]); W111["lost"] = 1; fa111("111E7 no answer", "stems", None, back=True); italic111(); done111(["H"], sides=True); W111["fail_sides"] = 1; fa111("111E8 a width cannot be put back", "stems", None, back=True)
+italic111(); W111["font"]["Regular"].update({f"g{i}": {"c": _q111(_lean111(143, 88)), "w": 300.0} for i in range(31)}); done111([f"g{i}" for i in range(31)]); fa111("111E9 31 glyphs, no yes", "stems", None, back=True, show_log=False); fa111("111E10 with it", "stems", None, back=True, confirmed=True, show_log=False, keep=("taken_back",))
+italic111(); s63.write_stems(["H"], _v111, None, None, True); W111["fail_sides"] = 1; _w = s63._call_listener_post; s63._call_listener_post = lambda p, b, **k: dict(_w(p, b, **k), changed=True) if p == "/glyphs/edit" and not b["preview"] else _w(p, b, **k); s63.write_stems(["H"], _v111, None, None, True, False); s63._call_listener_post = _w; fa111("111E11 a width is in doubt", "stems", None, back=True)
+for _t, _k in (("FontLab cannot use the copy", {"no_copy": 1}), ("another number of points", {"adds_point": 1}), ("the glyph changed meanwhile", {"moves_on": 1})): italic111(**_k); fa111("111F " + _t, "stems", ["o"], vertical=_v111, keep=("left_alone", "along_the_slant"))
+_kk = s63._AS_KINK; s63._AS_KINK = -1.0; italic111(); fa111("111F a kink", "stems", ["o"], vertical=_v111, keep=("left_alone", "along_the_slant")); s63._AS_KINK = _kk
+_k1 = ell111(100, 250, 44, 260); _k2 = json.loads(json.dumps(_k1)); _k2[0][1][1][0] += 20; print("111F6 bends:", round(s63._as_kink(_k1, _k1), 1), round(s63._as_kink(_k1, _k2), 1), "| a corner is none:", s63._as_kink(_q111(_lean111(0)), _q111(_lean111(40))))
+italic111(overlooks=4); W111["font"]["Regular"]["H"]["c"].append(_q111(_lean111(143, 88, 400))[0]); fa111("111F2 hidden from FontLab in both tries", "stems", ["H"], vertical=_v111, keep=("left_alone", "along_the_slant", "unchanged"))
+# round shapes as italics have them: their points lie where the slanted curve turns, not where the upright one does
+_wide = [{"from": 130, "to": 150, "add": 20}]
+for _q in (False, True):
+    italic111(); W111["font"]["Regular"]["o"]["c"] = _o1 = ell111(200, 250, 44, 260, 0.0, _q); _o1 = json.loads(json.dumps(_o1)); s63.write_stems(["o"], _wide); s63._FONT_CALLS.clear(); s63.write_stems(["o"], _wide, preview=False); _o2 = W111["font"]["Regular"]["o"]["c"]
+    print("111B5 round, TrueType:" if _q else "111B5 round, cubic:", "points in the copy", len(W111["copies"][0][0][1]), "of", len(_o1[0][1]), "| width", wide111(_o1, 12.0), "->", wide111(_o2, 12.0), "| bend", round(s63._as_kink(_o1, _o2), 1), "|", _o2[0][1][:4])
+    italic111(overlooks=12); W111["font"]["Regular"]["o"]["c"] = ell111(200, 250, 44, 260, 0.0, _q); fa111("111B6 its extra points hide it, without them there is nothing", "stems", ["o"], vertical=_wide, keep=("unchanged", "left_alone"))
+italic111(); W111["font"]["Regular"]["o"]["c"][0][1] = W111["font"]["Regular"]["o"]["c"][0][1][1:] + W111["font"]["Regular"]["o"]["c"][0][1][:1]; fa111("111F3 it starts off the curve", "stems", ["o"], vertical=_v111, keep=("left_alone",))
+italic111(); W111["font"]["Regular"]["bar"] = {"c": [_box111(66, 0, 154, 519)], "w": 220.0}; fa111("111F4 an upright bar in an italic: FontLab's own way", "stems", ["bar", "H"], vertical=_v111, keep=("along_the_slant", "glyphs_that_change")); fa111("111F5 FontLab's first, then ours", "stems", ["bar", "H"], vertical=_v111, preview=False)
+set111(); W111["font"]["Regular"]["le"] = {"c": _q111(_lean111(3, 88)), "w": 300.0}; fa111("111G an upright font, a stem 3 off", "stems", ["le", "n"], vertical=_v111, keep=("along_the_slant", "left_alone")); s63.write_stems(["le", "n"], _v111, preview=False); print("     ", W111["font"]["Regular"]["le"]["c"][0][1])
+set111(differs="n"); _was = json.loads(json.dumps(W111["font"])); fa111("111H", "stems", ["n", "l"], vertical=_v111, keep=()); _want = s63._FA_SHOWN["plan"][0]["rows"]["n"][1]; _r = fa111("111H FontLab's result differs from the preview", "stems", ["n", "l"], vertical=_v111, preview=False); print("     ", W111["font"]["Regular"]["n"]["c"] == _want, _r["corrected_note"]); fa111("111H2 taken back", "stems", None, back=True); print("     ", W111["font"] == _was)
+print("111I round sides missed:", [s63._as_thin(ring, new, {"vertical": "80-100=+20"}, 1000.0, 0.0) for ring in (ell111(300, 250, 240, 260) + [[True, ell111(300, 250, 150, 180)[0][1][::-1]]],) for new in (ring, ell111(300, 250, 250, 260) + [[True, ell111(300, 250, 140, 180)[0][1][::-1]]])])
+_c, _p = s63._as_copy(ell111(100, 250, 44, 260, 12.0), 1000.0, 12.0, True, 12.0, 2.0); print("111I2 the copy moved by 7, 3: every point follows", s63._as_put_back(ell111(100, 250, 44, 260, 12.0), _p, _c, [[c, [[x + 7, y + 3, k, s] for x, y, k, s in p]] for c, p in _c], 12.0) == [[c, [[x + 8, y + 3, k, s] for x, y, k, s in p]] for c, p in ell111(100, 250, 44, 260, 12.0)], "| nothing moved:", s63._as_put_back(ell111(100, 250, 44, 260, 12.0), _p, _c, _c, 12.0) == ell111(100, 250, 44, 260, 12.0))
+_j = [[True, [[0.0, 0.0, "On", False], [0.0, 60.0, "Curve", False], [80.0, 100.0, "Curve", False], [100.0, 100.0, "On", False], [180.0, 100.0, "Curve", False], [200.0, 60.0, "Curve", False], [200.0, 0.0, "On", False]]]]
+print("111I4 a point 10 lower than its two control points: the shorter one turns more:", s63._as_put_back(_j, s63._as_copy(_j, 1000.0, 0.0, False, 0.0, 2.0)[1], _j, [[True, [[x, y - (10 if i == 3 else 0), k, z] for i, (x, y, k, z) in enumerate(_j[0][1])]]], 0.0)[0][1][2:5])
+_e = [[True, [[100.0, 0.0, "On", False], [188.0, 0.0, "On", False], [236.0, 200.0, "On", False], [337.0, 700.0, "On", False], [249.0, 700.0, "On", False]]]]; print("111I3 an edge in two pieces is one upright line:", s63._as_upright(_e, 1000.0, 12.0, 12.0, 2.0)[0], "| a bar's corner goes along the stem:", s63._as_put_back(_e, s63._as_copy(_e, 1000.0, 12.0, False, 12.0, 2.0)[1], s63._as_copy(_e, 1000.0, 12.0, False, 12.0, 2.0)[0], [[True, [[x, y + (20 if y == 200 else 0), k, z] for x, y, k, z in s63._as_copy(_e, 1000.0, 12.0, False, 12.0, 2.0)[0][0][1]]]], 12.0)[0][1][2])
 print("111x no route of theirs takes a master header:", ("POST", "/glyphs/actions") in s63._TARGET_ROUTES, s63._FA_MIN_LISTENER, s63._FA_CHUNK <= 60, srv.SERVER_VERSION)
 for _k, _v in _keep111.items(): setattr(s63, _k, _v)
-s63._FA_SHOWN.update(key=None, plan=None)
+s63._FA_SHOWN.update(key=None, plan=None); s63._FA_LAST.update(font=None, jobs=[])
