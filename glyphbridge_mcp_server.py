@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.197)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.198)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.197"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.198"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -12616,7 +12616,7 @@ def _scan_reply(reply: dict) -> list:
 # 2026-12-26). FontLab's own actions do the work. The preview runs them on a temporary layer of each glyph and draws what came out; the real
 # call carries out what the last preview showed, once, and the listener compares each glyph with the fingerprints of that preview.
 # --------------------------------------------------------------------------
-_FA_MIN_LISTENER = {"remove_overlaps": (0, 346), "adjust_stems": (0, 347)}
+_FA_MIN_LISTENER = {"remove_overlaps": (0, 350), "adjust_stems": (0, 350)}      # v0.198: no Undo entry of FontLab, take_back in both
 _FA_MAX, _FA_CHUNK = 200, 25
 _FA_SECONDS = 40.0               # a preview, and the writing, each stop here: under the AI apps' 60 s
 _FA_RULES_MAX = 10
@@ -12627,16 +12627,18 @@ _FA_KINKED = "a smooth curve of it would come out with a kink"
 _FA_UNREAD = "its outline does not start with a point on the curve, so its stems cannot be followed"
 _FA_NO_LAYER = "it has no layer on this master"      # as the listener words it (_fa_refusal)
 _FA_SHOWN: dict = {"key": None, "plan": None}      # what the last preview showed: only that can be carried out, once
-_FA_LAST: dict = {"font": None, "jobs": []}      # v0.197: what the last adjust_stems changed, for take_back
-_FA_UNDO = ("In FontLab, Edit > Undo takes the outline of the letter in front back, one letter at a time ({what}). No tool puts a whole list back: before a large "
-            "change suggest saving the font first (File menu or {save}).")
+_FA_LAST: dict = {tool: {"font": None, "jobs": []} for tool in _FA_MIN_LISTENER}      # v0.197, per tool v0.198: what its last change was, for take_back
 
 
-def _fa_undo_note(tool: str, keep: bool) -> str:
-    if tool == "adjust_stems":
-        return ("adjust_stems with take_back=true and nothing else puts back every glyph of the last change exactly, widths included, until another adjust_stems changes something, the glyphs are edited "
-                "or the AI app is restarted.")
-    return _FA_UNDO.format(what="whether the widths come back too was not tested" if keep else "tested on fonts with one master", save=SAVE_SHORTCUT)
+def _fa_undo_note(tool: str) -> str:
+    """v0.198: FontLab's Undo is no way back: undoing its first step in the Font window drops the glyphs and kerning our tools added (4515-4531)."""
+    return (f"{tool} with take_back=true and nothing else puts back every glyph of the last change exactly{', widths included,' if tool == 'adjust_stems' else ''} until another {tool} changes "
+            "something, the glyphs are edited or the AI app is restarted. FontLab's Edit > Undo does not cover it.")
+
+
+def _fa_no_way_back(rows: list) -> bool:
+    """v0.198: an outline that take_back could not build again: a contour that does not start on the curve, or mixes cubic and TrueType points."""
+    return any(not nodes or nodes[0][2] != "On" or {"Curve", "Off"} <= {n[2] for n in nodes} for _closed, nodes in rows)
 
 
 def _fa_rules(value: Any, label: str) -> str:
@@ -13189,7 +13191,7 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
     tag = lambda m, n: f"{n} ({m})" if many else n
     left: dict = {}
     absent: dict = {}
-    same, diagonal, apart, italic, along, thin, drawn, deltas = [], [], [], [], [], [], {}, {}
+    same, diagonal, apart, italic, along, thin, stuck, drawn, deltas = [], [], [], [], [], [], [], {}, {}
     plan: list = [{"master": m, "action": a, "glyphs": {}, "widen": [], "rows": {}} for m, a in jobs]
     for job in plan:
         m = job["master"]
@@ -13213,7 +13215,9 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
                 same.append(tag(m, n))
                 continue
             job["glyphs"][n] = [r["print"], r["after"] if "along" in r else r["print_after"]]      # the points to set, or the fingerprint FontLab's action must give
-            job["rows"][n] = (r["before"], r["after"], r["width"])
+            job["rows"][n] = (r["before"], r["after"], r["width"], r.get("element_contours"))
+            if _fa_build(r["before"]) != _fa_build(r["after"]) and (_fa_no_way_back(r["before"]) or not isinstance(r.get("element_contours"), list)):
+                stuck.append(tag(m, n))
             if "along" in r:
                 along.append(tag(m, n))
                 if _as_thin(r["before"], r["after"], job["action"], em, r["along"]):
@@ -13309,7 +13313,10 @@ def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, pr
     result.update(_sheet_reply(drawn, _sheet_start(picture_start, len(drawn)), max(em / 1000, 0.75)))
     asks = len(changing) + len(widened) > _MANY_CONFIRM_ABOVE
     _FA_SHOWN.update(key=key, plan=plan)
-    result["undo_note"] = _fa_undo_note(tool, keep)
+    result["undo_note"] = _fa_undo_note(tool)
+    if stuck:
+        result["cannot_be_taken_back"] = stuck
+        result["cannot_be_taken_back_note"] = f"The old outline of these glyphs cannot be built again, so take_back would refuse: tell the person, and suggest saving the font first (File menu or {SAVE_SHORTCUT})."
     result["agent_instruction"] = (
         "NOTHING was changed: FontLab worked this out on a temporary layer, which is gone again. Show the person the picture and tell them what changes, naming unchanged, left_alone, diagonals, "
         "round_sides_missed, masters_note and the other lists when they are there. " + ("Ask, and only after their yes repeat" if asks else "When they agree, repeat") + " the SAME arguments with preview=false"
@@ -13370,8 +13377,7 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
                         "confirmed_by_person=true. Never set that flag without the person's approval.")
     _FA_SHOWN.update(key=None, plan=None)
     many, t0 = len(plan) > 1, time.monotonic()
-    if tool == "adjust_stems":
-        _FA_LAST.update(font=_FONT_CALLS[-1][:2] if _FONT_CALLS else None, jobs=[])
+    _FA_LAST[tool].update(font=_FONT_CALLS[-1][:2] if _FONT_CALLS else None, jobs=[])
     done: dict = {}
     stopped, why, changed, unsynced, waiting, wide = None, None, False, [], [], []
     corrected: list = []
@@ -13379,8 +13385,7 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
         m, todo = job["master"], dict(sorted(job["glyphs"].items(), key=lambda g: isinstance(g[1][1], list)))      # v0.197: FontLab's own first
         label = m or "the font"
         last: dict = {"master": m, "action": job["action"], "rows": {}, "wide": [], "unsure": []}
-        if tool == "adjust_stems":
-            _FA_LAST["jobs"].append(last)
+        _FA_LAST[tool]["jobs"].append(last)
         while todo and stopped is None:
             along = isinstance(next(iter(todo.values()))[1], list)
             some = dict([g for g in todo.items() if isinstance(g[1][1], list) == along][:_FA_CHUNK])
@@ -13446,25 +13451,27 @@ def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
                                        "done must not go into it again with the same rule, or their stems change twice.")
     else:
         result["agent_instruction"] = "Every glyph was read back as the preview showed. Tell the person what changed, and which letters were left as they are."
-    result["undo_note"] = _fa_undo_note(tool, keep)
+    result["undo_note"] = _fa_undo_note(tool)
     result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
     _mark_modified(result, True)
     return result
 
 
-def _fa_take_back(confirmed: Any) -> dict:
-    """v0.197. adjust_stems(take_back=true): the glyphs of the last change get their points and widths back. Every one must still be as that change
-    left it, else nothing is touched. What is done is struck from _FA_LAST, so a call that stopped can be repeated for the rest."""
+def _fa_take_back(tool: str, confirmed: Any) -> dict:
+    """v0.197. take_back=true: the glyphs of the tool's last change get their points and widths back. Every one must still be as that change left it, else
+    nothing is touched. What is done is struck from _FA_LAST, so a call that stopped can be repeated for the rest. v0.198: also for remove_overlaps, and
+    where the number of contours or points changed: such an outline is put back as a whole ("set_outline")."""
+    last = _FA_LAST[tool]
     if confirmed is not None and not isinstance(confirmed, bool):
         raise ToolError("confirmed_by_person must be true or false (or left out). Nothing was changed.")
-    _require_listener(_FA_MIN_LISTENER["adjust_stems"], "adjust_stems")
+    _require_listener(_FA_MIN_LISTENER[tool], tool)
     if not _call_listener("/font/current").get("open", True):
         raise ToolError(NO_FONT)
-    jobs = [j for j in _FA_LAST["jobs"] if j["rows"] or j["wide"]]
+    jobs = [j for j in last["jobs"] if j["rows"] or j["wide"]]
     if not jobs:
-        raise ToolError("There is no change of adjust_stems to take back: none was made since the AI app started, or it was taken back already. Nothing was changed.")
-    if _FA_LAST["font"] is None or not _FONT_CALLS or not _same_font(_FA_LAST["font"], _FONT_CALLS[-1][:2]):
-        raise ToolError(f"The last change of adjust_stems was made in another font ({(_FA_LAST['font'] or ['unknown'])[0]}): bring that font to the front in FontLab first. Nothing was changed.")
+        raise ToolError(f"There is no change of {tool} to take back: none was made since the AI app started, or it was taken back already. Nothing was changed.")
+    if last["font"] is None or not _FONT_CALLS or not _same_font(last["font"], _FONT_CALLS[-1][:2]):
+        raise ToolError(f"The last change of {tool} was made in another font ({(last['font'] or ['unknown'])[0]}): bring that font to the front in FontLab first. Nothing was changed.")
     touched = {n for j in jobs for n in j["rows"]} | {n for j in jobs for g in j["wide"] for n in g[2]}
     if len(touched) > _MANY_CONFIRM_ABOVE and confirmed is not True:
         raise ToolError(f"Taking this back changes {len(touched)} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes: nothing was changed. Only after it repeat the call with "
@@ -13476,9 +13483,9 @@ def _fa_take_back(confirmed: Any) -> dict:
         """({glyph: its fingerprint}, [glyphs that are not as the change left them])"""
         prints, other, todo = {}, [], list(job["rows"])
         while todo:
-            data = _fa_ask("adjust_stems", {"glyphs": todo[:_FA_CHUNK], "action": job["action"], "master": job["master"]})
+            data = _fa_ask(tool, {"glyphs": todo[:_FA_CHUNK], "action": job["action"], "master": job["master"]})
             for r in data["rows"]:
-                _before, after, width = job["rows"][r["name"]]
+                _before, after, width, _counts = job["rows"][r["name"]]
                 a, b = next(((a, b) for a, b, some in job["wide"] if r["name"] in some), (0, 0))
                 want = [[c, [[x + a, y, k, s] for x, y, k, s in nodes]] for c, nodes in after]
                 near = r["state"] != "left" and _fa_build(r["before"]) == _fa_build(want) and abs(r["width"] - width - a - b) < 0.01 and all(
@@ -13492,17 +13499,18 @@ def _fa_take_back(confirmed: Any) -> dict:
     seen = [now(j) for j in jobs]
     other = [tag(j["master"], n) for j, s in zip(jobs, seen) for n in s[1]]
     if other:
-        raise ToolError(f"These glyphs were changed after adjust_stems, so putting them back would throw that away: {', '.join(other[:20])}. Nothing was changed.")
-    apart = [tag(j["master"], n) for j in jobs for n, r in j["rows"].items() if _fa_build(r[0]) != _fa_build(r[1])]
-    if apart:
-        raise ToolError(f"FontLab changed the number of points in {', '.join(apart[:20])}, so they cannot be put back this way: use Edit > Undo in FontLab. Nothing was changed.")
+        raise ToolError(f"These glyphs were changed after {tool}, so putting them back would throw that away: {', '.join(other[:20])}. Nothing was changed.")
+    rebuilt = lambda r: _fa_build(r[0]) != _fa_build(r[1])
+    stuck = [tag(j["master"], n) for j in jobs for n, r in j["rows"].items() if rebuilt(r) and (_fa_no_way_back(r[0]) or not isinstance(r[3], list))]
+    if stuck:
+        raise ToolError(f"The old outline of {', '.join(stuck[:20])} cannot be built again, as the preview said, so nothing was changed. The way back is the font as it was last saved.")
     for job, (prints, _other) in zip(jobs, seen):
         m = job["master"]
         try:
             moved = bool(job["wide"])
             while job["wide"] and stopped is None:
                 a, b, some = job["wide"][0]
-                data = _fa_sidebearings("adjust_stems", m, -a, -b, some, False)
+                data = _fa_sidebearings(tool, m, -a, -b, some, False)
                 if data.get("edited") is True:
                     job["wide"].pop(0)
                     changed = True
@@ -13515,11 +13523,12 @@ def _fa_take_back(confirmed: Any) -> dict:
                 if odd:
                     stopped, why = tag(m, odd[0]), "it did not read as expected once its width was back"
             while job["rows"] and stopped is None:
-                some = list(job["rows"])[:_FA_CHUNK]
+                whole = rebuilt(next(iter(job["rows"].values())))
+                some = [n for n, r in job["rows"].items() if rebuilt(r) is whole][:_FA_CHUNK]
                 if time.monotonic() - t0 > _FA_SECONDS:
                     stopped, why = tag(m, some[0]), f"the call reached {_FA_SECONDS:g} seconds before this glyph"
                     break
-                data = _write_post("/glyphs/actions", {"glyphs": {n: [prints[n], job["rows"][n][0]] for n in some}, "action": {"id": "set_points"}, "master": m, "preview": False}, timeout=_MANY_WAIT)
+                data = _write_post("/glyphs/actions", {"glyphs": {n: [prints[n], job["rows"][n][0], *([job["rows"][n][3]] if whole else [])] for n in some}, "action": {"id": "set_outline" if whole else "set_points"}, "master": m, "preview": False}, timeout=_MANY_WAIT)
                 good = [n for n in data.get("done") or [] if n in some]
                 changed = changed or bool(good) or data.get("changed") is True
                 unsynced += data.get("not_synced") or []
@@ -13536,22 +13545,33 @@ def _fa_take_back(confirmed: Any) -> dict:
         if stopped is not None:
             break
     if not changed:
-        raise ToolError(f"adjust_stems, take_back: {stopped}: {why}. Nothing was changed.")
-    result: dict = {"taken_back": stopped is None, "changed": True, "verified": stopped is None, "tool": "adjust_stems", "done": done}
-    unsure = [tag(j["master"], n) for j in _FA_LAST["jobs"] for n in j["unsure"]]
+        raise ToolError(f"{tool}, take_back: {stopped}: {why}. Nothing was changed.")
+    result: dict = {"taken_back": stopped is None, "changed": True, "verified": stopped is None, "tool": tool, "done": done}
+    unsure = [tag(j["master"], n) for j in last["jobs"] for n in j["unsure"]]
     if unsure:
         result["widths_to_check"] = unsure
-        result["widths_to_check_note"] = "adjust_stems stopped while it widened these glyphs, so their widths may not be as they were: tell the person and read them (get_glyph_table)."
+        result["widths_to_check_note"] = f"{tool} stopped while it widened these glyphs, so their widths may not be as they were: tell the person and read them (get_glyph_table)."
     if unsynced:
         result["not_synced_with_fontlab"] = unsynced
     if stopped is not None:
         result.update(stopped_at=stopped, reason=why, not_reached=[tag(j["master"], n) for j in jobs for n in j["rows"] if tag(j["master"], n) != stopped])
         result["agent_instruction"] = "NOT everything was put back: tell the person which glyphs were (done), where it stopped and why. The same call goes on with the rest."
     else:
-        result["agent_instruction"] = "Every glyph was read back as it was before adjust_stems. Tell the person."
+        result["agent_instruction"] = f"Every glyph was read back as it was before {tool}. Tell the person."
     result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
     _mark_modified(result, True)
     return result
+
+
+def write_overlaps(glyphs: Any, preview: Any = None, confirmed: Any = None, picture_start: Any = None, master: Any = None, all_masters: Any = None, take_back: Any = None) -> dict:
+    """v0.198. remove_overlaps: write_font_action, or take_back."""
+    if take_back is not None and not isinstance(take_back, bool):
+        raise ToolError("take_back must be true or false (or left out). Nothing was changed.")
+    if take_back:
+        if any(v is not None for v in (glyphs, preview, picture_start, master, all_masters)):
+            raise ToolError("take_back=true puts back the last change of remove_overlaps as a whole: give nothing else with it (confirmed_by_person apart). Nothing was changed.")
+        return _fa_take_back("remove_overlaps", confirmed)
+    return write_font_action("remove_overlaps", glyphs, {None: {"id": "remove_overlap"}}, None, preview, confirmed, picture_start, master, all_masters)
 
 
 def write_stems(glyphs: Any, vertical: Any = None, horizontal: Any = None, per_master: Any = None, keep: Any = None, preview: Any = None, confirmed: Any = None,
@@ -13562,7 +13582,7 @@ def write_stems(glyphs: Any, vertical: Any = None, horizontal: Any = None, per_m
     if take_back:
         if any(v is not None for v in (glyphs, vertical, horizontal, per_master, keep, preview, picture_start, master)):
             raise ToolError("take_back=true puts back the last change of adjust_stems as a whole: give nothing else with it (confirmed_by_person apart). Nothing was changed.")
-        return _fa_take_back(confirmed)
+        return _fa_take_back("adjust_stems", confirmed)
     form = lambda v, h, where="": {"id": "adjust_stems", "horizontal": _fa_rules(h, where + "horizontal"), "vertical": _fa_rules(v, where + "vertical")}
     if per_master is not None:
         if vertical is not None or horizontal is not None:
@@ -16850,8 +16870,8 @@ def shift_points(by: dict[str, Any], glyphs: list[str] | None = None, zone: dict
 
 
 @_tool()
-def remove_overlaps(glyphs: list[str], preview: bool | None = None, confirmed_by_person: bool | None = None, picture_start: int | None = None,
-                    master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+def remove_overlaps(glyphs: list[str] | None = None, preview: bool | None = None, confirmed_by_person: bool | None = None, picture_start: int | None = None,
+                    master: str | None = None, all_masters: bool | None = None, take_back: bool | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
     """Join overlapping contours of one or many glyphs (1 to 200) into one clean outline in the font currently open in FontLab 8, with FontLab's own
     Remove Overlap. A picture of the glyphs comes first. Use it before an export that needs clean outlines. In a variable font, or
     while a design is still being worked on, overlaps are often there on purpose: ask first.
@@ -16870,15 +16890,16 @@ def remove_overlaps(glyphs: list[str], preview: bool | None = None, confirmed_by
     Glyphs built from a changed one show its new outline. Widths, anchors, guides and kerning stay.
 
     verified: true means every glyph was read back exactly as the preview showed. When one fails the call stops there (stopped_at, not_reached) and nothing
-    is put back. undo_note says how to take it back.
+    is put back.
+    take_back=true, alone, puts every glyph of the last change back exactly as it was, unless one was edited since; cannot_be_taken_back names any it cannot.
     It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
-    Needs listener 0.346.
+    Needs listener 0.350.
 
     master (optional): the font master to work on, by name; left out, FontLab's current one. FontLab stays on its own master.
     all_masters (optional): true cleans every master the glyphs are drawn on. In a font with several masters suggest it, so that they go on matching.
     """
     _note_client(ctx)
-    return _scan_reply(_with_font(write_font_action, "remove_overlaps", glyphs, {None: {"id": "remove_overlap"}}, None, preview, confirmed_by_person, picture_start, master, all_masters))
+    return _scan_reply(_with_font(write_overlaps, glyphs, preview, confirmed_by_person, picture_start, master, all_masters, take_back))
 
 
 @_tool()
@@ -16912,7 +16933,7 @@ def adjust_stems(glyphs: list[str] | None = None, vertical: list[dict[str, Any]]
     is put back.
     take_back=true, alone, puts every glyph of the last change back exactly as it was, widths included, unless one was edited since.
     It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
-    Needs listener 0.347.
+    Needs listener 0.350.
 
     master (optional): the font master to work on, by name; left out, FontLab's current one. FontLab stays on its own master.
     per_master (optional, in place of vertical and horizontal): each master's own rules, since their stems differ:
@@ -17587,6 +17608,10 @@ def finish_changes(ctx: Context | None = None) -> dict[str, Any]:
 
     Glyphbridge never saves the font and never opens a dialog for this: saving is the person's job (File menu or SAVE_KEYS),
     and the reminder appears only in the chat. This tool changes nothing in FontLab.
+
+    UNDO: FontLab's Edit > Undo is no way to take Glyphbridge's changes back: never tell a person to use it for that in the Font window. "Undo Action:
+    Adjust Stems" in its menu can be a safety step of Glyphbridge (listener 0.350). Undoing one can put one glyph back to an earlier state;
+    undoing the oldest returns the font to how it was opened or created: glyphs and kerning added since are lost, also for Redo.
     """
     _note_client(ctx)
     return _with_font(finish_change_package)

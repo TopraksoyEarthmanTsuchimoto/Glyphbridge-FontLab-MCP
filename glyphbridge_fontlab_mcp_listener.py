@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.347)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.350)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -203,6 +203,11 @@ v0.344: the same probe can run the action on copies in memory that belong to no 
 v0.345: the same probe can run the action on a temporary layer of the glyph, a copy of its layer that is removed again.
 v0.346: POST /glyphs/actions removes overlaps and adjusts stems with FontLab's own actions, previewed on a temporary layer first.
 v0.347: that preview can work on another outline than the glyph's own (a leaning letter set upright), and the route can set a glyph's points.
+v0.348: research probe only: /debug/tryactions also runs decompose and flatten_glyph; on a temporary layer it takes any glyph name.
+v0.349: research probe only: /debug/trynotify can mark the whole font recursively, against the loss through FontLab's Undo (4515-4522).
+v0.350: after a change FontLab records steps of its own (_undo_step), ten at the first change and one at later ones, so that a few Edit > Undo in
+the Font window do not throw away the glyphs and kerning our tools added (undoing the oldest step still does); the actions of remove_overlaps and adjust_stems leave no Undo entry any more, and the route can put
+an outline back with its old number of contours and points ("set_outline").
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -706,7 +711,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.347"
+VERSION = "0.350"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -1580,7 +1585,8 @@ _MARK_TITLES = {"layer_created": "Glyphbridge create", "width": "Glyphbridge wid
                 "reverse_contours": "Glyphbridge reverse contours", "set_start_point": "Glyphbridge set start point",
                 "insert_nodes": "Glyphbridge insert nodes", "remove_nodes": "Glyphbridge remove nodes",
                 "replace_contours": "Glyphbridge replace contours", "convert_segments": "Glyphbridge convert segments", "set_smooth": "Glyphbridge set smooth",
-                "expand": "Glyphbridge expand transformation", "intended": "Glyphbridge intended collisions", "anchors": "Glyphbridge anchors"}
+                "expand": "Glyphbridge expand transformation", "intended": "Glyphbridge intended collisions", "anchors": "Glyphbridge anchors",
+                "font_action": "Glyphbridge stems and overlaps"}
 # v0.221: kinds whose mark is recursive, notifyChangesApplied(title, <glyph>, True): FontLab then records a history state on the glyph,
 # its layer and its shapes, so Edit > Undo can reverse the API change (an expansion: 1972-1974). Every other kind keeps the standard
 # mark (False) until its own live check.
@@ -1810,7 +1816,7 @@ def _refresh_kerning_panel(pkg, results):
 
 # v0.287: the outline edits after which composites keep the old outline when the master written is not FontLab's current one
 _REFRESH_KINDS = ("draw_polygon", "draw_path", "move_nodes", "add_contours", "remove_contours", "replace_contours", "reverse_contours",
-                  "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "transform_glyph")
+                  "set_start_point", "insert_nodes", "remove_nodes", "convert_segments", "set_smooth", "transform_glyph", "font_action")
 
 
 _REFRESH_CURRENT = {"on": False}      # v0.328: edit_glyphs, on the current master too, because of its glyph index (_FIND)
@@ -1876,7 +1882,7 @@ def _refresh_composites(font, name):
 
 # v0.342: after an outline changes, FontLab gives the glyphs built from it their new outline at once, but those built from THESE only at the
 # next fontlab.Update, of any glyph (live 4397-4398, NL 4399). So a request that changed ink ends with one more Update of the glyph it wrote last.
-_LATE_KINDS = _REFRESH_KINDS + ("sidebearings", "add_component", "remove_component", "move_components", "expand", "font_action")
+_LATE_KINDS = _REFRESH_KINDS + ("sidebearings", "add_component", "remove_component", "move_components", "expand")
 _LATE = {"glyph": None}
 
 
@@ -26433,16 +26439,19 @@ def debug_try_lib(stage, store, go):
 #                     smooth marks of the glyph are put back on it, since clone() sets marks of its own (4453, 4457); the action runs on it,
 #                     undo off; it is read and removed. The glyph must read as before afterwards, or the request stops and says so.
 #   "preview": false  every glyph must still have the fingerprint the preview gave (its outline, marks, width, anchors and guides); then
-#                     glyph by glyph the same action, undo on, and the result must have the second fingerprint. On a master that is not the
+#                     glyph by glyph the same action, and the result must have the second fingerprint. On a master that is not the
 #                     glyph's active layer, that layer is active for the call. Stops at the first glyph that is not confirmed.
-# A glyph the action cannot do right is left alone, with the reason, and never handed to FontLab (_fa_refusal). FontLab's action records
-# its own Undo step and its own change (4440, 4446, 4457), so no change mark of ours. Not in _TARGET_ROUTES: the masters are named in the body.
+# A glyph the action cannot do right is left alone, with the reason, and never handed to FontLab (_fa_refusal). Not in _TARGET_ROUTES: the masters are named in the body.
 # No layer, shape or contour object is held across the call.
 # v0.347, for stems that lean (the user's go of 2026-12-26):
 #   "outlines"        with a preview: the temporary layer gets this outline (as many contours as the glyph; <contour>.assign, as
 #                     replace_contours does) before the action runs, and "before" in the reply is that outline. The glyph is not written.
 #   "set_points"      the glyph's own points, same number and kinds, put where the server says: smooth marks, then x / y of every point that
 #                     differs. Not an action of FontLab, so it leaves no Undo step and gets our change mark, as move_nodes does.
+# v0.350 (the user's go of 2026-12-26): the action itself runs with undo off too and gets our change mark: undoing FontLab's first recorded step
+# throws away the glyphs and kerning added through the API (4515-4522), and undo off leaves no such step (4526).
+#   "set_outline"     a glyph gets back an outline of another number of contours or points, {name: [fingerprint, contours, contours per element]}:
+#                     what take_back sends after an overlap was removed. Contours in place are assigned, the others added at the end or removed.
 # --------------------------------------------------------------------------
 _FA_MAX = 60
 _FA_POINTS_MAX = 5000       # points in one outline sent
@@ -26586,7 +26595,7 @@ def _fa_write(font, name, w, master, spec, prints):
             error = "its layer on this master could not be made active"
     ran = error is None
     if ran:
-        error = _fa_run(w, spec, True)
+        error = _fa_run(w, spec, False)       # v0.350: no Undo entry
     if _layer_name(w.activeLayer) != home:
         _v, err = _tl_call(lambda: w.findLayer(home).setActive())
         error = error or err
@@ -26594,7 +26603,7 @@ def _fa_write(font, name, w, master, spec, prints):
     changed = "unknown" if "error" in after else _fa_stamp(after) != prints[0]
     mark = {}
     if ran and changed is not False:
-        _guard_mark(font, name, "font_action", mark, no_mark="FontLab's action records its own change and its own Undo step")
+        mark = _fa_mark(font, name, master)
         after = _fa_read(w, master)
     why = error
     if why is None and ("error" in after or _fa_stamp(after) != prints[1]):
@@ -26609,18 +26618,44 @@ def _fa_write(font, name, w, master, spec, prints):
 
 
 def _fa_mark(font, name, master):
-    """v0.347. The change mark of move_nodes for a glyph whose points were set, on the master written: glyphs built from it follow (3464, 4104)."""
+    """v0.347. Sync and change mark of a glyph written here, on the master written: glyphs built from it follow (3464, 4104)."""
     mark, was = {}, (_REQUEST_TARGET["master"], _REFRESH_CURRENT["on"])
     _REQUEST_TARGET["master"], _REFRESH_CURRENT["on"] = master, True
     try:
-        _guard_mark(font, name, "move_nodes", mark)
+        _guard_mark(font, name, "font_action", mark)
     finally:
         _REQUEST_TARGET["master"], _REFRESH_CURRENT["on"] = was
     return mark
 
 
-def _fa_place(font, name, w, master, rows, stamp):
-    """v0.347. The points of one glyph put where `rows` says, as many and of the same kinds as it has. {"done", "changed", "reason", "synced", "print"}."""
+def _fa_put_outline(mod, w, master, rows, counts):
+    """v0.350. The layer's elements get the contours `rows`, `counts` of them each. None, or why not; every contour is built before the first call."""
+    qp = getattr(QtCore, "QPointF", None)
+    shapes = _tryactions_layer(w, master).shapes
+    now, why = _remove_contour_counts(shapes)
+    if now is None:
+        return why
+    if len(now) != len(counts):
+        return f"it has {len(now)} element(s), {len(counts)} expected"
+    built = [_cp_build(mod, qp, [dict({"x": x, "y": y, "on": k == "On", "smooth": s}, **({"off": True} if k == "Off" else {})) for x, y, k, s in nodes], closed) for closed, nodes in rows]
+    at = 0
+    for sh, have, want in zip(shapes, now, counts):
+        mine, own, sd = built[at:at + want], list(sh.getContours()), sh.shapeData
+        at += want
+        if len(own) != have:
+            return "an element does not give the contours it counts"
+        for old, new in zip(own, mine):
+            old.assign(new)
+        for new in mine[have:]:
+            sd.addContour(new)
+        for old in reversed(own[want:]):
+            sd.removeContour(old)
+    return None
+
+
+def _fa_place(font, name, w, master, rows, stamp, counts=None):
+    """v0.347. The points of one glyph put where `rows` says, as many and of the same kinds as it has. {"done", "changed", "reason", "synced", "print"}.
+    v0.350: with `counts` (contours per element) the whole outline is put back instead, whatever number of contours and points it has now."""
     layers, before = _tryactions_layers(w), _fa_read(w, master)
     no = {"done": False, "changed": False}
     if "error" in layers or "error" in before or _fa_stamp(before) != stamp:
@@ -26628,7 +26663,7 @@ def _fa_place(font, name, w, master, rows, stamp):
     why = _fa_refusal(before, layers)
     if why is not None:
         return dict(no, reason=why)
-    if [[c["closed"], [n["kind"] for n in c["nodes"]]] for c in before["contours"]] != [[closed, [n[2] for n in nodes]] for closed, nodes in rows]:
+    if counts is None and [[c["closed"], [n["kind"] for n in c["nodes"]]] for c in before["contours"]] != [[closed, [n[2] for n in nodes]] for closed, nodes in rows]:
         return dict(no, reason="its points are not the ones sent")
     others = [n for n in layers["names"] if n != (master or layers["active"]) and not n.startswith("#")]
     was = {n: _fa_read(w, n) for n in others}
@@ -26646,7 +26681,12 @@ def _fa_place(font, name, w, master, rows, stamp):
                         if (_num(_call0(node, "x")), _num(_call0(node, "y"))) != (new[0], new[1]):
                             node.x = new[0]
                             node.y = new[1]
-    _v, why = _tl_call(put)
+    if counts is None:
+        _v, why = _tl_call(put)
+    else:
+        import sys as _sys
+        told, why = _tl_call(lambda: _fa_put_outline(_sys.modules.get("fontlab") or fl, w, master, rows, counts))
+        why = why or told
     after = _fa_read(w, master)
     changed = "unknown" if "error" in after else _fa_stamp(after) != stamp
     mark = {}
@@ -26711,7 +26751,7 @@ def run_font_action(names, spec, master, preview, prints=None, outlines=None):
                 if got["state"] == "not_put_back":
                     return dict(base, changed="unknown", not_put_back=n, reason=f"{n!r}: {got['reason']}")
                 rows.append({"name": n, "state": got["state"], **({"reason": got["reason"]} if got["state"] == "left" else {
-                    "width": got["before"]["advance_width"], "elements": len(got["before"]["elements"]), "print": got["print"], "before": _fa_rows(got["before"]),
+                    "width": got["before"]["advance_width"], "elements": len(got["before"]["elements"]), "element_contours": _remove_contour_counts(_tryactions_layer(found[n], master).shapes)[0], "print": got["print"], "before": _fa_rows(got["before"]),
                     **({"after": _fa_rows(got["after"]), "print_after": got["print_after"]} if got["state"] == "changes" else {})})})
             else:
                 at = len(names)
@@ -26721,8 +26761,8 @@ def run_font_action(names, spec, master, preview, prints=None, outlines=None):
             return dict(base, not_as_shown=stale[:50], reason=f"{len(stale)} of these glyphs changed since the preview: nothing was changed")
         done, unsynced, stopped, placed = [], [], None, {}
         for n in names:
-            if spec["id"] == "set_points":
-                got, err = _tl_call(lambda: _fa_place(font, n, found[n], master, prints[n][1], prints[n][0]))
+            if spec["id"] in ("set_points", "set_outline"):
+                got, err = _tl_call(lambda: _fa_place(font, n, found[n], master, prints[n][1], prints[n][0], prints[n][2] if spec["id"] == "set_outline" else None))
             else:
                 got, err = _tl_call(lambda: _fa_write(font, n, found[n], master, spec, prints[n]))
             if err is not None:
@@ -26739,7 +26779,7 @@ def run_font_action(names, spec, master, preview, prints=None, outlines=None):
             if "print" in got:
                 placed[n] = got["print"]
         _repaint_viewport()
-        return dict(base, **({"prints": placed} if spec["id"] == "set_points" else {}), edited=stopped is None, done=done, not_synced=unsynced, not_reached=[n for n in names if n not in done and n != stopped],
+        return dict(base, **({"prints": placed} if spec["id"] in ("set_points", "set_outline") else {}), edited=stopped is None, done=done, not_synced=unsynced, not_reached=[n for n in names if n not in done and n != stopped],
                     seconds=round(time.perf_counter() - t0, 3))
     finally:
         if mine:
@@ -26780,6 +26820,16 @@ def _fa_route(body):
             return 200, run_font_action(list(glyphs), dict(action), master, False, {n: [p[0], rows[n]] for n, p in glyphs.items()})
         except Exception as exc:
             return 500, {"error": f"{type(exc).__name__}: {exc}"}
+    if action == {"id": "set_outline"}:                      # v0.350
+        whole = lambda v: isinstance(v, list) and all(type(k) is int and k >= 0 for k in v)
+        ok = preview is False and "outlines" not in payload and isinstance(glyphs, dict) and 1 <= len(glyphs) <= _FA_MAX and all(_an_name(n) for n in glyphs)
+        rows = {n: _fa_outline(p[1]) if isinstance(p, list) and len(p) == 3 and isinstance(p[0], str) and _re.match(r"^[0-9a-f]{40}$", p[0]) and whole(p[2]) else None for n, p in glyphs.items()} if ok else {}
+        if not ok or None in rows.values() or any(sum(p[2]) != len(rows[n]) or any(c[1][0][2] != "On" for c in rows[n]) for n, p in glyphs.items()):
+            return 400, {"error": f'"set_outline" needs "preview": false and "glyphs" as an object of 1 to {_FA_MAX} entries {{name: [fingerprint before, contours, contours per element]}}, each contour starting on the curve'}
+        try:
+            return 200, run_font_action(list(glyphs), dict(action), master, False, {n: [p[0], rows[n], p[2]] for n, p in glyphs.items()})
+        except Exception as exc:
+            return 500, {"error": f"{type(exc).__name__}: {exc}"}
     keys = {"remove_overlap": {"id"}, "adjust_stems": {"id", "horizontal", "vertical"}}
     if not isinstance(action, dict) or action.get("id") not in _FA_IDS or set(action) != keys[action["id"]]:
         return 400, {"error": '"action" must be {"id": "remove_overlap"} or {"id": "adjust_stems", "horizontal": rules, "vertical": rules}'}
@@ -26809,7 +26859,8 @@ def _fa_route(body):
 # the call as FontLab's help prints it, the settings as FontLab 8.9.5 saves them in an action set (exported 2026-12-26).
 #   name     one glyph, ac and a digit, 4 to 40 characters; never a list, never none: an empty list may mean every glyph
 #   action   remove_overlap | adjust_stems (h, v: rules such as 90-110=+15;145-155=130) | change_weight (simple=yes&parameter=20, or
-#            simple=no&hw=14&vw=33, with keep_vertical, keep_proportions, adjust_sidebearings, round_corners yes or no)
+#            simple=no&hw=14&vw=33, with keep_vertical, keep_proportions, adjust_sidebearings, round_corners yes or no) |
+#            decompose | flatten_glyph (v0.348: the ids in the example of FontLab's help, no settings)
 #   undo     yes (default) or no, FontLab's do_undo
 #   watch    up to 3 other ac glyphs, read before and after: they should stay as they are, or show what follows
 #   also     v0.344: up to 9 more ac glyphs in the same call
@@ -26820,7 +26871,8 @@ def _fa_route(body):
 #            pick=active (default): it is the active layer, layer_mode 0; pick=visible: every other layer is hidden for the call, layer_mode 1.
 #            It is read before and after the action; then, whatever happened, the layers are shown as before, the earlier layer is made
 #            active and the temporary one removed (restored: names, order, active layer and visibility read back as before). Anchors,
-#            guides, contours, elements and width of every master are compared afterwards. Nothing of the glyph's own layers is written.
+#            guides, contours, elements and width of every master are compared afterwards. Nothing of the glyph's own layers is written,
+#            so since v0.348 any glyph name is allowed here (installed fonts hold the nested, scaled and mirrored components).
 #            source=<master>: copy that master's layer instead of the current one's, on a font with several.
 #   masters  v0.344: one (default, a font with one master); current (layer_mode 0) or all (layer_mode 2) on a font with several
 # Gates: go=yes; exactly one font (_trysync_target), masters as said; no autoLayer, no Power Brush or other composite shape; at most 30 calls per listener run, counted
@@ -26833,8 +26885,10 @@ _TRYACTIONS_TEMP = "gb_temp_action"
 _TRYACTIONS_FLAGS = (("keep_vertical", True), ("keep_proportions", True), ("adjust_sidebearings", True), ("round_corners", False))
 
 
-def _tryactions_name_ok(name):
+def _tryactions_name_ok(name, temp=False):
     import re as _re
+    if temp:                                                 # v0.348
+        return isinstance(name, str) and 1 <= len(name) <= 63 and all(ch in _TRYCREATE_NAME_CHARS for ch in name)
     return (isinstance(name, str) and 4 <= len(name) <= 40 and _re.match(r"ac[0-9]", name) is not None
             and all(ch in _TRYCREATE_NAME_CHARS for ch in name))
 
@@ -26850,7 +26904,7 @@ def _tryactions_spec(q):
         return int(text) if _re.match(r"^[+-]?[0-9]{1,3}$", text) and abs(int(text)) <= 200 else None
     def flag(key, default):
         return {"": default, "yes": True, "no": False}.get(q.get(key, ""))
-    if action == "remove_overlap":
+    if action in ("remove_overlap", "decompose", "flatten_glyph"):
         return {"id": action}, None
     if action == "adjust_stems":
         rules = {k: q.get(short, "") for k, short in (("horizontal", "h"), ("vertical", "v"))}
@@ -26866,7 +26920,7 @@ def _tryactions_spec(q):
         spec.update({k: flag(k, d) for k, d in _TRYACTIONS_FLAGS})
         bad = sorted(k for k, v in spec.items() if v is None)
         return (None, f"not usable: {', '.join(bad)} (numbers are whole, -200 to 200; the others yes or no)") if bad else (spec, None)
-    return None, "action must be remove_overlap, adjust_stems or change_weight"
+    return None, "action must be remove_overlap, adjust_stems, change_weight, decompose or flatten_glyph"
 
 
 def _tryactions_package(pkg):
@@ -27007,13 +27061,14 @@ def debug_try_actions(q):
     import time as _time
     name = q.get("name", "")
     result = {"name": name, "call": "flPackage.runActions", "calls_so_far": _TRYACTIONS["calls"], "max_calls": _TRYACTIONS_MAX, "performed": False}
-    if not _tryactions_name_ok(name):
+    temp = q.get("on", "") == "temp"
+    if not _tryactions_name_ok(name, temp):
         return dict(result, refused=True, error="name must be 4 to 40 characters and start with ac and a digit")
     also, watch = ([n for n in q.get(k, "").split(",") if n] for k in ("also", "watch"))
     names = [name] + also
-    if len(names) > 10 or len(set(names)) != len(names) or not all(_tryactions_name_ok(n) for n in also):
+    if len(names) > 10 or len(set(names)) != len(names) or not all(_tryactions_name_ok(n, temp) for n in also):
         return dict(result, refused=True, error="also takes up to 9 other glyphs whose names start with ac and a digit, each once")
-    if len(watch) > 3 or set(names) & set(watch) or not all(_tryactions_name_ok(n) for n in watch):
+    if len(watch) > 3 or set(names) & set(watch) or not all(_tryactions_name_ok(n, temp) for n in watch):
         return dict(result, refused=True, error="watch takes up to 3 other glyphs whose names start with ac and a digit")
     for key, allowed in (("undo", ("yes", "no")), ("on", ("glyph", "clone", "layer", "temp")), ("pick", ("active", "visible")), ("masters", ("one", "current", "all"))):
         if q.get(key, "") not in ("",) + allowed:
@@ -27663,11 +27718,14 @@ def _tryrefresh_unicode(upd, font, name, codepoint):
 #                            flWorkspace.findPackageId(n) for each package number that fits a uint and, on an object that is not null, ONE isEqual
 #   id_from=object|fg (v0.135)  which id a call that takes one passes: id, or fgId and fgGlyphId. A number that is not a plain integer fitting a uint
 #                            is refused before anything is called
+#   which=package_recursive (v0.349)  RESEARCH for 4515-4522: Edit > Undo in the Font window returns the font to a state from before our writes, and
+#                            the plain mark on the package does not change that (its history position stays 0). Does the recursive one record the font?
+#                            "seconds" is the time of the ONE call: it may record every glyph
 # Never called by this probe: restoreHistoryState, clearAboveHistory, historyStates, blockUpdate, unblockUpdate, release, remove, save, close,
 # export, update, changed, font.update().
 # --------------------------------------------------------------------------
 
-_TRYNOTIFY_WHICH = ("changes_applied", "workspace_has_changes", "package_updated", "package_content", "glyph_updated", "font_selected")
+_TRYNOTIFY_WHICH = ("changes_applied", "workspace_has_changes", "package_updated", "package_content", "glyph_updated", "font_selected", "package_recursive")
 _TRYNOTIFY_TAKES_ID = ("package_content", "glyph_updated", "font_selected")
 _TRYNOTIFY_ID_FROM = {"object": ("id", "id"), "fg": ("fgId", "fgGlyphId")}     # (the package's member, the glyph's member)
 _TRYNOTIFY_UINT_MAX = 4294967295
@@ -27676,7 +27734,7 @@ _TRYNOTIFY_MAX_STATE = 20
 _TRYNOTIFY_MAX_CALL = 3
 _TRYNOTIFY_MAX_IDS = 3
 _TRYNOTIFY = {"state": 0, "changes_applied": 0, "workspace_has_changes": 0, "package_updated": 0, "package_content": 0, "glyph_updated": 0,
-              "font_selected": 0, "ids": 0}
+              "font_selected": 0, "package_recursive": 0, "ids": 0}
 _TRYNOTIFY_TITLE = "Glyphbridge test"
 _TRYNOTIFY_READS = ("isChanged", "hasChanges", "hasHistoryStates", "currentHistoryState", "initialHistoryState")
 _TRYNOTIFY_NOTE = ("RESEARCH: a notification may change FontLab's display or its history. Look at the icon before the font's name and at Edit > Undo; "
@@ -27767,6 +27825,8 @@ def _trynotify_plan(which, pkg, w, id_from="object"):
     """(function of the flItems target, text naming the call, None), or (None, None, reason) when nothing may be called."""
     if which == "changes_applied":
         return (lambda t: t.notifyChangesApplied(_TRYNOTIFY_TITLE, w, False)), f"notifyChangesApplied({_TRYNOTIFY_TITLE!r}, <flGlyph>, False)", None
+    if which == "package_recursive":        # v0.349
+        return (lambda t: t.notifyChangesApplied(_TRYNOTIFY_TITLE, pkg, True)), f"notifyChangesApplied({_TRYNOTIFY_TITLE!r}, <flPackage>, True)", None
     if which == "workspace_has_changes":
         return (lambda t: t.notifyWorkspaceHasChanges(True)), "notifyWorkspaceHasChanges(True)", None
     if which == "package_updated":
@@ -27787,6 +27847,7 @@ def _trynotify_plan(which, pkg, w, id_from="object"):
 
 def debug_try_notify(stage, which, on, name, go, id_from="object"):
     import sys as _sys
+    import time as _time
     if stage not in ("state", "ids", "call"):
         return {"error": 'stage must be "state", "ids" or "call"'}
     if stage == "call" and which not in _TRYNOTIFY_WHICH:
@@ -27842,13 +27903,15 @@ def debug_try_notify(stage, which, on, name, go, id_from="object"):
     _TRYNOTIFY[key] += 1         # counted BEFORE the first read and the call under test: whatever happens, it is on record
     before = _trynotify_snapshot(ws, pkg, w)
     returned, call_error = None, None
+    started = _time.time()
     try:
         returned = _tryfont_plain(make_call(items if on == "class" else items.instance()))
     except Exception as exc:
         call_error = f"{type(exc).__name__}: {exc}"
+    seconds = round(_time.time() - started, 3)
     after = _trynotify_snapshot(ws, pkg, w)
     return {"stage": stage, "which": which, "on": on, "id_from": id_from, "name": name, "call": ("flItems." if on == "class" else "flItems.instance().") + text,
-            "return_value": returned, "call_error": call_error, "state_before": before, "state_after": after,
+            "return_value": returned, "call_error": call_error, **({"seconds": seconds} if which == "package_recursive" else {}), "state_before": before, "state_after": after,
             "changed_readings": _trynotify_changes(before, after), "side_effect_detected": _trynotify_side_effect(before, after),
             "calls_so_far": dict(_TRYNOTIFY), "note": _TRYNOTIFY_NOTE}
 
@@ -30603,8 +30666,114 @@ def _change_target(path, payload):
     return None
 
 
+# v0.350: FontLab's Edit > Undo in the Font window. Undoing the FIRST step FontLab has recorded for a font brings back the font as it was opened or
+# created, without the glyphs and kerning our tools added since; undoing any later step does not (4515-4531). A change mark, recursive or not, does not
+# count as a step (4524, 4525); one of FontLab's own actions with Undo on does, also where it changes nothing (4529, 4530). So after a change of ours
+# FontLab runs one: Adjust Stems with a rule no stem meets, at most once in _UNDO_STEP_EVERY seconds, after the reply was sent. The first time in a font
+# it runs _UNDO_STEP_FIRST times: a single step would itself be the first one, and one Undo right after our work would throw it away, where
+# without any step Undo is greyed out (live, Arial). Undoing the oldest step still does; the steps only put more presses before it. It leaves an
+# entry "Undo Action: Adjust Stems". Undoing it puts the glyph it ran on back as it was at that glyph's earlier step (live: a glyph drawn between
+# two steps on it was empty again), so the order is: .notdef and other glyphs our tools have not written; one that took a step and was not written
+# since; one that never took a step, the one written longest ago first; then the rest. Never raises; a step that changed its glyph switches the steps off for this listener run.
+_UNDO_STEP_EVERY = 5.0
+_UNDO_STEP_FIRST = 10
+_UNDO_STEP_TRIES = 40                 # glyphs looked at for one that can take the step
+_UNDO_STEP_SPEC = {"id": "adjust_stems", "horizontal": "", "vertical": "9999-9999=+1"}
+_UNDO_STEP = {"font": None, "at": None, "glyph": None, "steps": 0, "off": None, "last": None}
+_UNDO_WRITTEN = {}                    # font key -> {"n": requests so far, "wrote": {name: the last request that wrote it}, "took": {name: the last that made a step on it}}
+
+
+def _undo_step_names(body):
+    """The glyph names a write request names, as far as they can be told."""
+    try:
+        payload = json.loads(body.decode("utf-8")) if body else {}
+    except Exception:
+        return []
+    out = []
+    for key in ("name", "names", "glyphs", "target"):
+        v = payload.get(key) if isinstance(payload, dict) else None
+        out += [v] if isinstance(v, str) else [k for k in v if isinstance(k, str)] if isinstance(v, (list, dict)) else []
+    return out
+
+
+def _undo_step_order(names, known):
+    """`names` in the order in which they should take a step (see above), at most _UNDO_STEP_TRIES of each kind."""
+    wrote, took = known["wrote"], known["took"]
+    fresh = [n for n in names if n not in wrote]
+    still = [n for n in names if n in wrote and took.get(n, -1) >= wrote[n]]
+    never = sorted((n for n in names if n in wrote and n not in took), key=lambda n: wrote[n])
+    rest = sorted((n for n in names if n in wrote and n in took and took[n] < wrote[n]), key=lambda n: wrote[n])
+    fresh.sort(key=lambda n: (n not in took, n != ".notdef"))          # the one of the last step again, else .notdef; the others stay in font order
+    return [some[:_UNDO_STEP_TRIES] for some in (fresh, still, never, rest)]
+
+
+def _undo_step_glyph(font, known):
+    """(the flGlyph the step can run on, its name, its reading), or (None, None, None): one with an outline before an empty one."""
+    def look(name, glyph, empty):
+        w, _how = _modern_wrapper(glyph, font)
+        if _pkg_get(w, "activeLayer")[0] is None:
+            return None
+        r, layers = _fa_read(w, None), _tryactions_layers(w)
+        why = _fa_refusal(r, layers)
+        return (w, name, r) if why is None or empty and why == "it has no outline" else None
+    glyphs = {}
+    for g in font.glyphs:
+        glyphs.setdefault(str(g.name), g)
+    order = _undo_step_order(list(glyphs), known)
+    for some, empty in [(some, empty) for part in (order[:3], order[3:]) for empty in (False, True) for some in part]:
+        for n in some:
+            got, err = _tl_call(lambda: look(n, glyphs[n], empty))
+            if err is None and got is not None:
+                return got
+    return None, None, None
+
+
+def _undo_step(body):
+    """Recording steps in the font just written, ten the first time, then one, unless the last one there is recent. Returns what was done, for /changes. Never raises."""
+    out = {"recorded": False}
+    try:
+        font = _open_font()
+        key = _change_key(font) if font is not None else None
+        if key is None:
+            return out
+        known = _UNDO_WRITTEN.setdefault(key, {"n": 0, "wrote": {}, "took": {}, "steps": 0})
+        known["n"] += 1
+        for name in _undo_step_names(body):
+            known["wrote"][name] = known["n"]
+        same = _UNDO_STEP["font"] == key
+        if _UNDO_STEP["off"] or (same and _UNDO_STEP["at"] is not None and 0 <= _clock() - _UNDO_STEP["at"] < _UNDO_STEP_EVERY):
+            return out
+        w, name, before = _undo_step_glyph(font, known)
+        if w is None:
+            out["reason"] = "no glyph that can take the step"
+        else:
+            pkg, _err = _pkg_get(w, "package")
+            place = lambda: _num(_pkg_get(pkg, "currentHistoryState")[0])
+            was = at = place()
+            for _i in range(1 if known["steps"] else _UNDO_STEP_FIRST):
+                why, now = _fa_run(w, _UNDO_STEP_SPEC, True), place()
+                if why is not None or at is None or now is None or now == at:
+                    break
+                out["recorded"], known["steps"], at = True, known["steps"] + 1, now
+            after = _fa_read(w, None)
+            out["glyph"], out["before"], out["after"] = name, was, now
+            if why is not None:
+                out["reason"] = why
+            if "error" in after or _fa_stamp(after) != _fa_stamp(before):
+                _UNDO_STEP["off"] = out["reason"] = f"the step changed {name!r}, so no more are made"
+            if out["recorded"]:
+                known["took"][name] = known["n"]
+                _UNDO_STEP["steps"] = known["steps"]
+                _UNDO_STEP["font"], _UNDO_STEP["at"], _UNDO_STEP["glyph"] = key, _clock(), name
+        _UNDO_STEP["last"] = dict(out, font_key=key)
+    except Exception as exc:
+        out["reason"] = f"{type(exc).__name__}: {exc}"
+        _UNDO_STEP["last"] = dict(out)
+    return out
+
+
 def _change_log_note(method, path, body, response, headers):
-    """Log one served product write (called by _handle with the reply about to be sent). Never raises."""
+    """Log one served product write (called by _handle with the reply about to be sent). Never raises. v0.350: returns the verdict, or None."""
     try:
         path = urlsplit(path).path
         if method != "POST" or path not in _ACT_WRITES or path in _CHANGE_EXCLUDED:
@@ -30620,7 +30789,7 @@ def _change_log_note(method, path, body, response, headers):
         verdict = _change_verdict(path, code, reply)
         rid = _change_id(headers.get("x-glyphbridge-request-id")) if isinstance(headers, dict) else None
         if verdict == "no" and rid is None:
-            return                                  # nothing to count and nobody can ask about it
+            return verdict                          # nothing to count and nobody can ask about it
         try:
             payload = json.loads(body.decode("utf-8")) if body else {}
         except Exception:
@@ -30644,6 +30813,7 @@ def _change_log_note(method, path, body, response, headers):
             gone = _CHANGE_LOG.pop(0)
             _CHANGE_STATE["dropped"] += 1
             _CHANGE_STATE["dropped_upto"] = gone["seq"]
+        return verdict
     except Exception:
         pass
 
@@ -30690,7 +30860,8 @@ def changes_report(run=None, since=None, server_run=None, ask_ids=None):
     return {"run": _CHANGE_RUN, "run_started": _CHANGE_STATE["started"], "same_run": same_run, "since_used": since_used,
             "newest": _CHANGE_STATE["seq"], "log_limit": _CHANGE_LOG_MAX, "entries_kept": len(_CHANGE_LOG),
             "dropped_after_since": dropped_after, "groups": list(groups.values()), "asked": asked,
-            "totals": [dict(v, font_key=k) for k, v in _CHANGE_TOTALS.items()], "current_font_key": _change_current_key()}
+            "totals": [dict(v, font_key=k) for k, v in _CHANGE_TOTALS.items()], "current_font_key": _change_current_key(),
+            "undo_step": dict({k: _UNDO_STEP[k] for k in ("steps", "glyph", "off", "last")})}
 
 
 # --------------------------------------------------------------------------
@@ -32578,7 +32749,7 @@ def _act_describe_action(payload, code, reply):
     """(line, collapsible) for one /glyphs/actions request (v0.346)."""
     payload = payload if isinstance(payload, dict) else {}
     names = [str(n) for n in payload.get("glyphs") or []] if isinstance(payload.get("glyphs"), (list, dict)) else []
-    what = {"remove_overlap": "remove overlaps", "adjust_stems": "adjust stems", "set_points": "adjust stems along the slant (points set)"}.get((payload.get("action") or {}).get("id") if isinstance(payload.get("action"), dict) else None, "action")
+    what = {"remove_overlap": "remove overlaps", "adjust_stems": "adjust stems", "set_points": "adjust stems along the slant (points set)", "set_outline": "put outlines back"}.get((payload.get("action") or {}).get("id") if isinstance(payload.get("action"), dict) else None, "action")
     head = f"{what} in " + (", ".join(_act_text(n) for n in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "") or "?")
     if code != 200 or not isinstance(reply, dict):
         error = reply.get("error") if isinstance(reply, dict) else None
@@ -32909,9 +33080,11 @@ def _handle(conn):
         _note_request_target(headers.get("x-glyphbridge-target-master"))     # v0.233
         response = _route(method, path, body)
         # before sending: a change is logged even if the client is gone
-        _change_log_note(method, path, body, response, headers)     # v0.204; never raises
+        verdict = _change_log_note(method, path, body, response, headers)     # v0.204; never raises
         _activity_note(method, path, body, response, headers.get("x-glyphbridge-client"), headers.get("x-glyphbridge-launcher"))
         conn.sendall(response)
+        if verdict in ("yes", "unknown"):
+            _undo_step(body)                 # v0.350; after the reply, so that it costs the caller nothing; never raises
         if method == "GET" and path == "/shutdown":
             stop()
         elif method == "GET" and path == "/restart" and _RESTART["code"] is not None:

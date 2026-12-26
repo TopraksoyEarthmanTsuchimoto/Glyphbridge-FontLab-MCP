@@ -381,6 +381,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-26: the root README.md budget 2,000 → 2,100, CHECKLIST.md budget 3,250 → 3,400, CURRENT-STATUS.md budget 7,700 → 8,000
+
+The user's choice ("moderate amount of budget raises" for the three; the agent chose the figures). The root README, at 1,999 words, needed the warning that FontLab's Undo can delete added glyphs and kerning; CHECKLIST.md stood at 3,244 and CURRENT-STATUS.md at 7,578. Reference totals then 40,900 and 38,550.
+
 ### 2026-12-25: DECISIONS.md budget 16,000 → 17,500
 
 The user's request ("Raise the budget of DECISIONS.md +1500"), after a health check of the documents found the file at 15,904 of 16,000 words. Nothing was trimmed or moved. DECISIONS.md is a startup core file, so the reference totals become 40,350 and 38,100.

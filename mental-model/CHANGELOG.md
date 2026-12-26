@@ -4,6 +4,21 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.350 / server v0.198 (2026-12-26): FontLab's Undo no longer deletes our work at once
+
+- **A recording step after our changes.** One FontLab command and one Undo in the Font window could delete every glyph and kerning pair Glyphbridge had added, and Redo did not help. Now FontLab records steps of its own ("Undo Action: Adjust Stems") after our changes, ten at the first one in a font, then at most one in 5 seconds, so that its Undo needs that many presses to get there ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §13). Undoing the oldest step still does it; undoing another can put one glyph back to an earlier state.
+- **`remove_overlaps` has `take_back=true`,** as `adjust_stems`; `cannot_be_taken_back` names outlines that could not be built again. `glyphs` may be left out for it.
+- `remove_overlaps` and `adjust_stems` leave no entry in FontLab's Undo menu; `undo_note` says so. It had said that Undo takes back the letter in front, which is wrong in the Font window.
+- `/glyphs/actions` takes the action `set_outline`; `/changes` has `undo_step`. Both tools need listener 0.350.
+
+## Listener v0.349 (2026-12-26): a mark on the whole font, for research
+
+- Research only, no tool changes: `/debug/trynotify` takes `which=package_recursive`, one recursive change mark on the whole font. It does not stop FontLab's Undo from deleting what our tools added (4525).
+
+## Listener v0.348 (2026-12-26): the actions probe takes apart components
+
+- Research only, no tool changes: `/debug/tryactions` also runs FontLab's `decompose` and `flatten_glyph`. On a temporary layer, where nothing of the glyph is written, it takes any glyph name, since only installed fonts hold nested, scaled and mirrored components.
+
 ## Listener v0.347 / server v0.197 (2026-12-26): stems that lean, and italics
 
 - **`adjust_stems` works along the slant.** A letter with a leaning stem, and in an italic the round ones too, is worked out by FontLab on an upright copy; what each point moved there is added to the letter's own points along its slant. Letters with exactly upright stems go FontLab's way as before ([topics/font-actions.md](topics/font-actions.md) §4).

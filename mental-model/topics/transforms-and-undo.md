@@ -134,3 +134,28 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 - **The listener** sets each component's offset (`shape.transform`, scale and turn kept) and reads the glyph back. The outline of a component whose source is itself built from others is not compared (4389, 4397).
 - **FontLab redraws in two steps** (4399, 4400): after an outline changes on the current master, glyphs built from it show it at once, those built from these, at any depth, only at the next `fontlab.Update` of any glyph. So since listener 0.342 every request of any tool that changed ink ends with one more `Update` of the glyph it wrote last.
 - **Time:** the lowercase of Arial with 171 accented letters and 987 anchors, 9 s.
+
+## 13. FontLab's Undo can delete what Glyphbridge added (DC 4515–4522, UL 4524–4531, US 4532–4542, 2026-12-26)
+
+**In the Font window, undoing the first step FontLab has recorded for a font brings back the font's first state,** as it was opened or created. Glyphbridge's writes are not in that history, so they go with it. The usual way there: Glyphbridge adds glyphs or kerning, the person then uses one FontLab command and undoes it.
+
+- **Lost:** every glyph and kerning pair added by our tools; in a font made with `create_font` everything, its name included. **Redo does not bring them back** (4516, 4517, 4521).
+- **Kept:** a new width on a glyph that was there before (4521). Outlines, anchors, Unicode values and kerning groups were not tried.
+- **Undoing any later step keeps the font's glyphs and kerning,** also what our tools added after it (4527, 4530, 4531); only the glyph that step ran on can go back to an earlier state (4534, 4535).
+- **Not caused by our actions:** FontLab's own Contour > Remove Overlap was enough (4518). `remove_overlaps` and `adjust_stems` lead there too, through the Undo entries they leave (4517).
+- **The order is that of time, not of the selection:** with `ac1x` selected, Undo took back `ac2x` (4517). Until server 0.198 the `undo_note` of `remove_overlaps` said "the letter in front", which holds for a glyph window only.
+- **How to see it:** `flPackage.currentHistoryState` is 0 until FontLab has recorded a step.
+
+**What does not help:** a change mark on the whole font, plain or recursive. The menu shows it, but the position stays 0 (4524, 4525).
+
+**What helps** (built in listener 0.350 / server 0.198):
+- **A recording step:** one of FontLab's own actions with Undo on, on a glyph where it changes nothing. The person's own Undo then no longer reaches the first state (4529, 4530; 0.04 s with 4,653 glyphs). The step shows as "Undo Action: Remove Overlap"; undoing the only one still empties the font, several give as many harmless presses (4531).
+- **`do_undo` false** for our actions: no entry at all (4526), so they need a `take_back` of their own.
+
+**As built** (`_undo_step` in the listener):
+- After a request that changed the font, once its reply is sent, Adjust Stems runs with a rule no stem meets (`9999-9999=+1`), at most once in 5 seconds per font, **ten times at the first change in a font.** One step would itself be the first one: a single Undo right after our work then lost it (4540), where without steps Undo is greyed out (4541). With ten, nine Undos lose nothing and the tenth everything (4542). The entry reads "Undo Action: Adjust Stems". It succeeded when `currentHistoryState` moved.
+- **Undoing a step puts the glyph it ran on back as it was at that glyph's step before** (4534, 4535). So the glyph is chosen in this order: `.notdef` and others our tools have not written; one unchanged since its own step; one that never took a step, the one written longest ago first; the rest. In a font drawn wholly with Glyphbridge one glyph can still lose its last edits that way. After a restart of the listener it no longer knows what was written.
+- No glyph can take it in a font without one that has a layer; glyphs of components, Power Brushes and automatic layers are passed over. If a step ever changes its glyph, no more are made in that listener run.
+- `/changes` tells the steps, the glyph and the last result (`undo_step`).
+
+**What stays:** the steps only put more presses before the loss; undoing the oldest still removes our work, and that way did not exist in an opened font before 0.350. A real cure would renew FontLab's first state after our work. `flPackage.checkInitHistoryState(uint)` is a candidate by its name alone; never called. `finish_changes` tells the agent never to advise that. Whether saving alone helps is not tested.

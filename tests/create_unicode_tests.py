@@ -6589,7 +6589,7 @@ print("107w description:", len(srv.shift_points.__doc__) < 4096, len(srv.edit_gl
 for _k, _v in _keep107.items(): setattr(s63, _k, _v)
 print("100l descriptions:", {f: ("keep_spacing" in _doc98(getattr(s63, f)), len(getattr(srv, f).__doc__), len(getattr(srv, f).__doc__) < 4096) for f in ("set_glyph_sidebearings", "edit_glyphs")}, srv.SERVER_VERSION)
 
-print("\n==== 111. server 0.195 to 0.197: remove_overlaps and adjust_stems (listeners 0.346, 0.347) ====")
+print("\n==== 111. server 0.195 to 0.198: remove_overlaps and adjust_stems (listeners 0.346 to 0.350) ====")
 import hashlib
 _keep111 = {k: getattr(s63, k) for k in ("_call_listener", "_call_listener_post", "_require_listener")}
 W111 = {}
@@ -6661,7 +6661,7 @@ def post111(path, body, **k):
                 if W111.get("kinks"): new = json.loads(json.dumps(new)); new[0][1][W111["kinks"]][0] += 60
                 row = {"name": n, "state": "same" if new == start else "changes", "width": g["w"], "elements": 1, "print": "x" if W111.get("moves_on") else sha111(g), "before": start}
                 rows.append(row if new == start else dict(row, after=new, print_after=None)); continue
-            new = act111(g, body["action"]); row = {"name": n, "state": "same" if new == g["c"] else "changes", "width": g["w"], "elements": g.get("elements", 1), "print": sha111(g), "before": g["c"]}
+            new = act111(g, body["action"]); row = {"name": n, "state": "same" if new == g["c"] else "changes", "width": g["w"], "elements": g.get("elements", 1), "element_contours": g.get("counts", [len(g["c"])]), "print": sha111(g), "before": g["c"]}
             rows.append(row if new == g["c"] else dict(row, after=new, print_after=sha111(dict(g, c=new))))
         return dict(base, plan=True, rows=rows, next=None)
     if W111.get("lost"): raise s63.OutcomeUnknown("no answer")
@@ -6674,17 +6674,20 @@ def post111(path, body, **k):
         if body["action"]["id"] == "set_points":
             assert [[c, [q[2] for q in p]] for c, p in f[n]["c"]] == [[c, [q[2] for q in p]] for c, p in body["glyphs"][n][1]]
             f[n]["c"] = json.loads(json.dumps(body["glyphs"][n][1])); done.append(n); continue
+        if body["action"]["id"] == "set_outline":          # server 0.198: a whole outline, with the contours of each element
+            assert len(body["glyphs"][n]) == 3 and sum(body["glyphs"][n][2]) == len(body["glyphs"][n][1]); W111.setdefault("counts", []).append(body["glyphs"][n][2])
+            f[n]["c"] = json.loads(json.dumps(body["glyphs"][n][1])); done.append(n); continue
         f[n]["c"] = act111(f[n], body["action"])
         if n == W111.get("differs"):
             f[n]["c"][0][1][0][0] += 5
             return dict(base, changed=True, done=done, stopped_at=n, stopped_at_changed=True, reason=f"{n!r}: it does not read back as the preview showed", not_reached=[])
         done.append(n)
     return dict(base, edited=True, changed=True, done=done, not_synced=[n for n in done if n == W111.get("unsynced")], not_reached=[])
-def set111(masters=("Regular",), **k): W111.clear(); W111.update(dict(font={m: font111() for m in masters}, log=[], name="T"), **k); s63._FA_SHOWN.update(key=None, plan=None); s63._FA_LAST.update(font=None, jobs=[]); s63._TARGET.update(value=None, name=None)
+def set111(masters=("Regular",), **k): W111.clear(); W111.update(dict(font={m: font111() for m in masters}, log=[], name="T"), **k); s63._FA_SHOWN.update(key=None, plan=None); [v.update(font=None, jobs=[]) for v in s63._FA_LAST.values()]; s63._TARGET.update(value=None, name=None)
 def fa111(tag, tool, *a, keep=None, show_log=True, **k):
     s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); W111["log"] = []; c = s63._CHANGES["session"]
     fn = {"stems": lambda: s63.write_stems(a[0], k.get("vertical"), k.get("horizontal"), k.get("per_master"), k.get("sides"), k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master"), k.get("back")),
-          "overlaps": lambda: s63.write_font_action("remove_overlaps", a[0], {None: {"id": "remove_overlap"}}, None, k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master"), k.get("all_masters"))}[tool]
+          "overlaps": lambda: s63.write_overlaps(a[0], k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master"), k.get("all_masters"), k.get("back"))}[tool]
     try: r = fn()
     except s63.ToolError as e: print(tag, "-> refused:", type(e).__name__, str(e)[:560], "| sent", W111["log"] if show_log else len(W111["log"]), "| counted", s63._CHANGES["session"] - c, "| target left", s63._TARGET["name"]); return None
     print(tag, "->", {q: v for q, v in r.items() if q not in ("_png", "legend", "agent_instruction", "picture", "undo_note", "tile_note") and not q.endswith("_note") and (keep is None or q in keep)}, "| notes", [q for q in r if q.endswith("_note")], "| sent", W111["log"] if show_log else len(W111["log"]),
@@ -6794,6 +6797,19 @@ _c, _p = s63._as_copy(ell111(100, 250, 44, 260, 12.0), 1000.0, 12.0, True, 12.0,
 _j = [[True, [[0.0, 0.0, "On", False], [0.0, 60.0, "Curve", False], [80.0, 100.0, "Curve", False], [100.0, 100.0, "On", False], [180.0, 100.0, "Curve", False], [200.0, 60.0, "Curve", False], [200.0, 0.0, "On", False]]]]
 print("111I4 a point 10 lower than its two control points: the shorter one turns more:", s63._as_put_back(_j, s63._as_copy(_j, 1000.0, 0.0, False, 0.0, 2.0)[1], _j, [[True, [[x, y - (10 if i == 3 else 0), k, z] for i, (x, y, k, z) in enumerate(_j[0][1])]]], 0.0)[0][1][2:5])
 _e = [[True, [[100.0, 0.0, "On", False], [188.0, 0.0, "On", False], [236.0, 200.0, "On", False], [337.0, 700.0, "On", False], [249.0, 700.0, "On", False]]]]; print("111I3 an edge in two pieces is one upright line:", s63._as_upright(_e, 1000.0, 12.0, 12.0, 2.0)[0], "| a bar's corner goes along the stem:", s63._as_put_back(_e, s63._as_copy(_e, 1000.0, 12.0, False, 12.0, 2.0)[1], s63._as_copy(_e, 1000.0, 12.0, False, 12.0, 2.0)[0], [[True, [[x, y + (20 if y == 200 else 0), k, z] for x, y, k, z in s63._as_copy(_e, 1000.0, 12.0, False, 12.0, 2.0)[0][0][1]]]], 12.0)[0][1][2])
+# server 0.198: take_back of remove_overlaps, whose glyph gets another number of contours and points back
+set111(); _was = json.loads(json.dumps(W111["font"])); fa111("111J nothing done yet", "overlaps", None, back=True); fa111("111J1", "overlaps", ["plus", "n"], keep=("glyphs_that_change",)); _r = fa111("111J2 carried out", "overlaps", ["plus", "n"], preview=False); print("     ", len(W111["font"]["Regular"]["plus"]["c"]), _r["undo_note"])
+fa111("111J3 taken back", "overlaps", None, back=True); print("     ", W111["font"] == _was, W111["counts"]); fa111("111J4 again", "overlaps", None, back=True); fa111("111J5 with glyphs", "overlaps", ["plus"], back=True); fa111("111J6 take_back=1", "overlaps", None, back=1)
+def over111(**k): set111(**k); s63.write_overlaps(["plus"]); s63._FONT_CALLS.clear(); s63.write_overlaps(["plus"], False)
+over111(); W111["font"]["Regular"]["plus"]["c"][0][1][0][0] += 1; fa111("111J7 edited since", "overlaps", None, back=True); over111(); W111["name"] = "Other"; fa111("111J8 another font", "overlaps", None, back=True); over111(); W111["lost"] = 1; fa111("111J9 no answer", "overlaps", None, back=True); over111(); W111["fail"] = "plus"; fa111("111J10 not confirmed", "overlaps", None, back=True)
+over111(); s63.write_stems(["n"], _v111); s63.write_stems(["n"], _v111, preview=False); _n = json.loads(json.dumps(W111["font"]["Regular"]["n"])); fa111("111K each tool takes back its own", "overlaps", None, back=True); print("     ", W111["font"]["Regular"]["n"] == _n, W111["font"]["Regular"]["plus"] == _was["Regular"]["plus"]); fa111("111K2 then the stems", "stems", None, back=True); print("     ", W111["font"] == _was)
+set111(_M3); _was = json.loads(json.dumps(W111["font"])); s63.write_overlaps(["plus"], all_masters=True); s63._FONT_CALLS.clear(); s63.write_overlaps(["plus"], False, all_masters=True); fa111("111K3 on every master", "overlaps", None, back=True); print("     ", W111["font"] == _was)
+set111(); W111["font"]["Regular"]["plus"].update(elements=2, counts=[1, 1]); s63.write_overlaps(["plus"]); s63._FONT_CALLS.clear(); s63.write_overlaps(["plus"], False); fa111("111K4 two elements", "overlaps", None, back=True); print("     ", W111["counts"])
+set111(); s63.write_stems(["n", "l"], _v111); s63._FONT_CALLS.clear(); s63.write_stems(["n", "l"], _v111, preview=False); _j = s63._FA_LAST["adjust_stems"]["jobs"][0]["rows"]; _o = json.loads(json.dumps(_j["n"])); _o[0][0][1].append([90.0, 90.0, "On", False]); _j["n"] = tuple(_o)
+fa111("111K5 one glyph by its points, one as a whole", "stems", None, back=True); print("     ", W111["counts"], len(W111["font"]["Regular"]["n"]["c"][0][1]))
+print("111L no way back:", [s63._fa_no_way_back(c) for c in (_was["Regular"]["plus"]["c"], [[True, [[0, 0, "Off", False], [9, 9, "On", False]]]], [[True, [[0, 0, "On", False], [9, 9, "Off", False], [9, 0, "Curve", False]]]])])
+_nb = s63._fa_no_way_back; s63._fa_no_way_back = lambda rows: True; set111(); fa111("111L2 said in the preview", "overlaps", ["plus"], keep=("cannot_be_taken_back",)); s63._FONT_CALLS.clear(); s63.write_overlaps(["plus"], False); fa111("111L3 and refused", "overlaps", None, back=True); s63._fa_no_way_back = _nb
+print("111M finish_changes on Undo:", "Undo Action: Adjust Stems" in srv.finish_changes.__doc__, len(srv.finish_changes.__doc__) < 4096)
 print("111x no route of theirs takes a master header:", ("POST", "/glyphs/actions") in s63._TARGET_ROUTES, s63._FA_MIN_LISTENER, s63._FA_CHUNK <= 60, srv.SERVER_VERSION)
 for _k, _v in _keep111.items(): setattr(s63, _k, _v)
-s63._FA_SHOWN.update(key=None, plan=None); s63._FA_LAST.update(font=None, jobs=[])
+s63._FA_SHOWN.update(key=None, plan=None); [v.update(font=None, jobs=[]) for v in s63._FA_LAST.values()]
