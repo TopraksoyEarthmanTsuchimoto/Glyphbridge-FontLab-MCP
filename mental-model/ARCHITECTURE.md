@@ -95,7 +95,8 @@ install.py      the installer (v1.0.2; ROADMAP P8)
 glyphbridge_letter_pairs.json   letter-pair counts the scan ranks by (scripts/build_letter_pairs.py; server 0.120)
 tests/          run_all.py, five harnesses, expected_*.txt, README.md
 scripts/        capture-fontlab.ps1, fontlab-window.ps1 (Windows; RUNBOOK.md), build_letter_pairs.py,
-                kerning-research/, drawing-problems-research/, accent-research/ (research only)
+                kerning-research/, drawing-problems-research/, accent-research/,
+                missing-glyph-research/ (research only)
 icons/          the logo and LOGO.md
 mental-model/   all other documentation (map: MARKDOWN-MAP.md)
 venv/           local only, ignored by git

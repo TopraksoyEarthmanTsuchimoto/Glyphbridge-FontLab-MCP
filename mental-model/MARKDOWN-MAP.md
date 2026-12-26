@@ -1,6 +1,6 @@
 # Markdown map
 
-Every Markdown file in the repository, its role and, for core files, its word budget. When a file is added, moved or archived, update this map and the links that point to the file ([AGENTS.md](../AGENTS.md)). Seven files are named README.md (the root, `mental-model/`, `mental-model/archive/`, `tests/`, three under `scripts/`). Where a file name is used more than once, link text names the file by its path from the repository root, with `/README.md` for the root one.
+Every Markdown file in the repository, its role and, for core files, its word budget. When a file is added, moved or archived, update this map and the links that point to the file ([AGENTS.md](../AGENTS.md)). Eight files are named README.md (the root, `mental-model/`, `mental-model/archive/`, `tests/`, four under `scripts/`). Where a file name is used more than once, link text names the file by its path from the repository root, with `/README.md` for the root one.
 
 ## Startup core files (read at the start of every session)
 
@@ -54,6 +54,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [scripts/kerning-research/README.md](../scripts/kerning-research/README.md) | how to rerun the kerning research scripts; not part of the product |
 | [topics/drawing-problems.md](topics/drawing-problems.md) | `find_drawing_problems`: its rules, the scan of installed fonts behind them, what was checked; [how to rerun the scan](../scripts/drawing-problems-research/README.md) |
 | [topics/accented-letters.md](topics/accented-letters.md) | `build_accented_letters`: how it places an accent or borrows one, the offline research behind it, FontLab's own placement; [how to rerun it](../scripts/accent-research/README.md) |
+| [topics/missing-glyphs.md](topics/missing-glyphs.md) | drawing missing glyphs as the designer would: the research, what was dropped, the planned design; nothing built; [how to rerun it](../scripts/missing-glyph-research/README.md) |
 | [topics/refusals.md](topics/refusals.md) | every case a tool refuses or no tool supports yet: which tools refuse it, which handle it, what would lift it |
 | [topics/font-actions.md](topics/font-actions.md) | `remove_overlaps`, `adjust_stems` and `components_to_outlines`: FontLab's own actions, how they are previewed and carried out, the research behind them |
 | [topics/transforms-and-undo.md](topics/transforms-and-undo.md) | expanding an element transform (GUI and API, rounding), FontLab's history states, Edit > Undo and Redo of the tools' edits, `restore_lost_work`; what FontLab's own transforms do to a whole glyph; the tools for transforms, many glyphs and anchors |
