@@ -4,6 +4,20 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.194 (2026-12-26): letters with two accents
+
+- **`build_accented_letters` plans letters with two accents** (`ấ ậ ớ ǖ`), with the letter that carries one of them planned along when the font lacks it. Places, sizes and what they were measured on: [topics/accented-letters.md](topics/accented-letters.md). `ḉ`, `ǭ` and the like stay refused.
+- New in the reply: `adjusted_along`, the letters that took over a correction. "made of" lists every part of such a letter.
+- `ơ` in a font without a horn is listed under `draw_with_the_person`; before, the tool asked for a horn glyph, which would not have helped.
+- No listener change, no new tool or parameter.
+- Tests: create_unicode section 110; 48 mutations, 47 caught, one without effect (it makes the same copy twice). Run live as a script 4415–4423. Research scripts: `stacks.py`, `stacks_rules.py`, `stacks_judge.py` in `scripts/accent-research/`.
+
+## Server v0.193 (2026-12-26): a list of possibly forgotten kerning
+
+- **New tool `find_forgotten_kerning`** (61 tools), reads only: pairs without a kerning entry although a look-alike pair of the same font has one, with those pairs, a suggested value and a picture of each pair in a short line with and without it; and accented letters that lack kerning their base letter has, with the base letter's kerning group. How it works and what it was measured on: [topics/spacing.md](topics/spacing.md) §11.
+- No listener change.
+- Tests: server_analysis f1–f15c; 24 mutations, all caught in the end. Run live as a script 4407–4411. The research scripts are in `scripts/kerning-research/` (`fk_*.py`).
+
 ## Listener v0.342 / server v0.192 (2026-12-26): letters built from accented or Cyrillic letters too
 
 - **`shift_points` no longer stops at a letter built through another one** (`ѐ` from `е` from `e`, 4397). FontLab redraws such a letter late, and the call took that for another hand's edit. The outline of a component whose source is itself built from others is not compared any more; its source, offset, the glyph's own shapes and its width still are.

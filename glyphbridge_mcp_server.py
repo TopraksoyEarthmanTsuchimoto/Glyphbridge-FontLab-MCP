@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.192)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.194)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -30,6 +30,7 @@ import logging
 import math
 import os
 import re
+import statistics  # v0.193: find_forgotten_kerning
 import struct     # v0.117: the PNG of render_glyph_line
 import sys
 import threading
@@ -50,7 +51,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.192"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.194"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -11214,6 +11215,13 @@ _BA_NAMED = frozenset((*range(0xC0, 0x180), *range(0x1E80, 0x1E86), 0x1E6, 0x1E7
 _BA_WEAK = "ŗťĽę"                # where the general rule was least often right
 _BA_NEW = {0x30B: (38, 0), 0x304: (0, 18), 0x307: (0, 11)}      # how far an accent not in use yet stands off the average of the others
 _BA_PREFER = ("top", "bottom", "ogonek", "cedilla")      # of several anchor pairs
+# Letters with two accents (v0.194, the user's go of 2026-12-26). (inner accent, tone): (which side of the inner accent the tone's near edge or middle is counted from,
+# how far off it, how far its foot stands over the inner accent's top, whether it is the smaller one): medians of 34 families, scripts/accent-research/stacks_rules.py
+_BA_HORN = "\u031b"
+_BA_TONE = {(0x302, 0x301): ("right", -36, -50, True), (0x302, 0x300): ("left", 55, -50, True), (0x302, 0x309): ("right", -55, -68, False), (0x302, 0x303): ("middle", 5, 21, False),
+            (0x306, 0x301): ("middle", 41, -3, True), (0x306, 0x300): ("middle", -39, -3, True), (0x306, 0x309): ("middle", 8, -20, False), (0x306, 0x303): ("middle", 5, 27, False)}
+_BA_OVER = ("middle", 0, 30, False)      # two other accents above
+_BA_SMALLER, _BA_SMALL, _BA_SMALL_SCALE = (0x300, 0x301), ".small", (0.8, 0.77)
 _BA_SHOWN: dict = {"font": None, "letters": {}}
 _BA_COLOURS = {"letter": (60, 60, 66), "borrowed": (222, 92, 10), "line": (170, 195, 215), "text": (0, 0, 0), "look": (205, 40, 60)}
 _BA_COLUMNS = ["number in the picture", "character", "Unicode value", "glyph name", "made of", "accent moved by [x, y]", "advance width", "place rests on", "look closely because"]
@@ -11226,7 +11234,7 @@ _BA_INSTRUCTION = (
     "exactly the letters they agreed to; also_made comes along with the letters that need it: say so.")
 _BA_DRAW = (
     "For each letter in draw_with_the_person: copy the base and add the stroke as a contour of its own. No rule for the stroke was measured: take its thickness from the "
-    "hyphen, choose the place by eye, and show it first with preview_edit(tool='add_contours') on the BASE glyph, which changes nothing. After the person's yes: "
+    "hyphen, choose the place by eye (a horn, as in ơ, grows out of the upper right), and show it first with preview_edit(tool='add_contours') on the BASE glyph, which changes nothing. After the person's yes: "
     "copy_outline(source=base, target=name), then at once add_contours on the copy. If the second step fails, delete the copy: the bare base must not stay under this "
     "letter's name.")
 
@@ -11576,24 +11584,204 @@ def _ba_lacking(font: _AccentFont, kind: str, mark: int) -> dict:
     return {"name": name, "unicode": _ba_code(spacing)}
 
 
-def _ba_plan(font: _AccentFont, ch: str) -> dict:
-    """One letter: {"state": "ready" | "draft" | "draw" | "mark" | "there" | "no", ...}; see build_accented_letters."""
+def _ba_two(ch: str) -> tuple | None:
+    """(how, letter with the inner accent, outer mark, letter with the outer mark alone or None) of a letter with two accents, or None.
+    how: "apart" (a horn, or one accent above and one below: they do not touch each other), "tone" (Vietnamese: a tone at a circumflex or breve), "over" (others above)."""
+    d = unicodedata.normalize("NFD", ch)
+    if len(d) != 3 or not d[0].isalpha():
+        return None
+    one = lambda mark: next((c for c in [unicodedata.normalize("NFC", d[0] + mark)] if len(c) == 1), None)
+    classes = [unicodedata.combining(c) for c in d[1:]]
+    if d[1] == _BA_HORN and classes[1] in (220, 230):
+        how, inner, outer = "apart", d[1], d[2]
+    elif sorted(classes) == [220, 230]:               # Unicode names the mark below first; the letter with the one above is the one fonts have
+        how, (outer, inner) = "apart", sorted(d[1:], key=unicodedata.combining)
+        if one(inner) is None:
+            inner, outer = outer, inner
+    elif classes == [230, 230]:
+        how, inner, outer = "tone" if (ord(d[1]), ord(d[2])) in _BA_TONE else "over", d[1], d[2]
+    else:
+        return None
+    return None if one(inner) is None else (how, one(inner), ord(outer), one(outer))
+
+
+def _ba_kin(font: _AccentFont, ch: str) -> list:
+    """The letters of the font with the same two accents, those of the same case first."""
+    marks = unicodedata.normalize("NFD", ch)[1:]
+    got = [c for c in map(chr, sorted(font.by_code)) if c != ch and ord(c) < 0x2000 and unicodedata.normalize("NFD", c)[1:] == marks and _ba_two(c)]
+    return sorted(got, key=lambda c: c.isupper() != ch.isupper())
+
+
+def _ba_seat(font: _AccentFont, name: str, base: str, above: bool) -> tuple | None:
+    """(base glyph, where it stands, the contours that are left) in an accented letter that holds its base unchanged, or None."""
+    for b in dict.fromkeys(_ba_bases(font, base, above) + font.coded(ord(base))):
+        got = _ba_fit(font.shape(name) or [], font.shape(b) or [])
+        if got:
+            return b, got[0], got[1]
+    return None
+
+
+def _ba_apart(font: _AccentFont, ch: str, two: tuple, under: dict) -> dict:
+    """Where the second accent stands when the two do not touch: as in the letter that has it alone."""
+    base, alone = unicodedata.normalize("NFD", ch)[0], two[3]
+    above = unicodedata.combining(chr(two[2])) == 230
+    have = next(iter(font.coded(ord(alone))), None) if alone else None
+    seen = _ba_donor(font, ord(alone), have) if have in font.drawn else None
+    if seen and seen["m"] in font.rows:
+        got = {"state": "ready", "base": seen["b"], "mark": seen["m"], "at": seen["o"], "basis": f"the font's own {alone}", "look": [], "anchors": []}
+    elif alone:
+        got = _ba_plan(font, alone, None, True)
+        if got["state"] not in ("ready", "draft"):
+            return got
+        got["basis"] += f", as for {alone}"
+    else:
+        return {"state": "no", "why": f"Unicode has no {base} with its second accent alone to take the place from"}
+    seat = (0.0, 0.0)
+    if under["glyph"]:
+        s = _ba_seat(font, under["glyph"], base, above)
+        bare = font.box(got["base"])
+        seat = s[1] if s else (font.box(under["glyph"])[0] - bare[0], 0.0)      # a letter drawn as one with its horn: level with the base's left side
+    return dict(got, at=(got["at"][0] + seat[0], got["at"][1] + seat[1]))
+
+
+def _ba_smaller(font: _AccentFont, mark: str) -> str:
+    """The smaller acute or grave beside or over another accent, one new glyph for all letters; the mark itself when it cannot be copied."""
+    leaf = font.leaves(mark)
+    source = leaf[0][0] if leaf and len(leaf) == 1 else mark
+    if source.endswith(_BA_SMALL):
+        return source
+    made = source + _BA_SMALL
+    if made in font.helpers or (made in font.rows and font.leaves(made)):
+        return made
+    return made if made not in font.rows and _ba_copy(font, made, source, None, _BA_SMALL_SCALE, None) else mark
+
+
+def _ba_pair_seen(font: _AccentFont, ch: str, side: str, first: list) -> dict | None:
+    """The place of the second accent from a letter of the font with the same two accents; `first` is the box of this letter's inner accent,
+    side the one of its sides a tone is counted from."""
+    for c in _ba_kin(font, ch):
+        name, (_h, inner, _o, _a) = font.coded(ord(c))[:1], _ba_two(c)
+        base, held = unicodedata.normalize("NFD", c)[0], font.coded(ord(inner))[:1]
+        if not name or not held or not font.shape(name[0]) or not font.shape(held[0]):
+            continue
+        whole, one = _ba_seat(font, name[0], base, True), _ba_seat(font, held[0], base, True)
+        if not whole or not one or not one[2] or len(whole[2]) <= len(one[2]):
+            continue
+        was = [v - one[1][i % 2] for i, v in enumerate(_ba_box(one[2]))]      # the inner accent of that letter alone, from its base
+        by = (_ba_middle(first) - _ba_middle(was) - whole[1][0], first[1] - was[1] - whole[1][1])
+        same, bases = c.isupper() == ch.isupper(), {whole[0]} | {n for n, _x, _y in font.leaves(whole[0])}
+        marks = [q for q in font.leaves(name[0]) if q[0] not in bases]
+        if same and marks and len(marks) < len(font.leaves(name[0])):          # its accents are parts: the very same ones, as they stand there
+            marks = [(n, x + by[0], y + by[1]) for n, x, y in marks]
+            if len(marks) == 2:
+                marks.sort(key=lambda q: sum(abs(a - b) for a, b in zip(_ba_box(_ba_moved(font.shape(q[0]), q[1], q[2])), first)))
+            return {"state": "ready", "keep": marks[:-1], "moving": marks[-1:], "basis": f"the same two accents on the font's own {c}"}
+        near = _ba_fit(whole[2], one[2])                                       # drawn in one piece, or the other case: its size and place
+        rest = near[1] if near else sorted(whole[2], key=lambda k: _ba_box([k])[1])[len(one[2]):]
+        if rest:                                                               # measured as the rule does, so that a capital follows a small letter alike
+            box = [v - whole[1][i % 2] for i, v in enumerate(_ba_box(rest))]
+            off = {"right": box[0] - was[2], "left": box[2] - was[0], "middle": _ba_middle(box) - _ba_middle(was)}[side]
+            return {"state": "ready" if same else "draft", "off": off, "up": box[1] - was[3], "wide": box[2] - box[0],
+                    "basis": f"the same two accents on the font's own {c}"}
+    return None
+
+
+def _ba_stack(font: _AccentFont, ch: str, two: tuple, under: dict) -> dict:
+    """Where the second accent stands when both are above: as on another letter of the font, else by the rule measured on designers' letters. Anchors are
+    not asked: they stack the tone in the middle, where designers set it beside the circumflex."""
+    if under["glyph"]:
+        s = _ba_seat(font, under["glyph"], unicodedata.normalize("NFD", ch)[0], True)
+        if not s or not s[2]:
+            return {"state": "no", "why": f"the accent of its {two[1]} cannot be told from the letter: it is drawn in one piece with it, or its base differs from the plain letter"}
+        first = _ba_box(s[2])
+    else:
+        first = _ba_box([c for n, x, y in under["moving"] for c in _ba_moved(font.shape(n), x, y)])
+    how, off, up, small = _BA_TONE.get((ord(unicodedata.normalize("NFD", ch)[1]), two[2]), _BA_OVER)
+    seen = _ba_pair_seen(font, ch, how, first)
+    if seen and "moving" in seen:
+        return dict(seen, whole=True, copied=True)
+    kin = [d["m"] for d in font.donors if d["mark"] == two[2] and d["kind"] == "accent" and d["upper"] == ch.isupper()]
+    marks = [m for m in dict.fromkeys(sorted(kin, key=lambda m: -kin.count(m)) + _ba_marks(font, "accent", two[2], ch.isupper())) if font.leaves(m)]
+    if not marks:
+        return {"state": "mark", "needs": _ba_lacking(font, "accent", two[2])}
+    mark, off, up = marks[0], off * font.em, up * font.em
+    if seen:
+        off, up, small = seen["off"], seen["up"], seen["wide"] < 0.9 * (font.box(mark)[2] - font.box(mark)[0])
+    if small and two[2] in _BA_SMALLER:
+        mark = _ba_smaller(font, mark)
+    box = font.box(mark)
+    at = ({"right": first[2] - box[0], "left": first[0] - box[2], "middle": _ba_middle(first) - _ba_middle(box)}[how] + off, first[3] + up - box[1])
+    look = [] if two[0] == "tone" or seen else ["the general rule is weak for this pair of accents"]
+    return {"state": seen["state"] if seen else "draft", "mark": mark, "at": at, "look": look, "anchors": [], "copied": bool(seen),
+            "basis": seen["basis"] if seen else "a general rule for a second accent"}
+
+
+def _ba_plan_two(font: _AccentFont, ch: str, out: dict, two: tuple, moves: dict) -> dict:
+    """A letter with two accents: the letter with the inner one, kept as it is or planned along, and the outer accent."""
+    how, inner, outer, _alone = two
+    held, base = font.by_code.get(ord(inner)), unicodedata.normalize("NFD", ch)[0]
+    if held:
+        leaves = font.leaves(held[0])
+        if not leaves:
+            return dict(out, why=f"its {inner} ({held[0]!r}) cannot serve as a component: it is empty, holds a brush, a scaled or turned part, or could not be read")
+        under = {"glyph": held[0], "leaves": leaves, "moving": [], "width": font.drawn[held[0]][0], "state": "ready", "look": [], "anchors": []}
+    else:
+        p = _ba_plan(font, inner)
+        if p["state"] == "draw":
+            return dict(out, state="mark", needs={"name": p["name"], "unicode": _ba_code(ord(inner))})
+        if p["state"] not in ("ready", "draft"):
+            return dict(out, state=p["state"], **({"needs": p["needs"]} if "needs" in p else {"why": f"it needs {inner}, which cannot be planned: {p['why']}"}))
+        p = _ba_finish(font, p, moves.get(inner))
+        under = {"glyph": None, "leaves": p["leaves"] + p["borrowed"], "moving": p["borrowed"], "width": p["width"], "state": p["state"], "look": p["look"], "anchors": p["anchors"]}
+    got = _ba_apart(font, ch, two, under) if how == "apart" else _ba_stack(font, ch, two, under)
+    if got["state"] not in ("ready", "draft"):
+        return dict(out, **{k: got[k] for k in ("state", "needs", "why") if k in got})
+    whole = lambda parts, x=0.0, y=0.0: [(n, math.floor(a + x + 0.5), math.floor(b + y + 0.5)) for n, a, b in parts]
+    if got.get("whole"):                              # both accents as another letter has them, on this base
+        bare = _ba_seat(font, under["glyph"], base, True)[:2] if under["glyph"] else (p["base"], (0.0, 0.0))
+        fixed, (tone, *at) = whole(font.leaves(bare[0]), *bare[1]) + whole(got["keep"]), whole(got["moving"])[0]
+        moving, at = [(tone, 0, 0)], tuple(at)
+        under.update(state="ready", look=[], anchors=[])
+    else:
+        fixed, moving, at = under["leaves"], font.leaves(got["mark"]), whole([(None, *got["at"])])[0][1:]
+    basis = got["basis"] + ("" if under["glyph"] or got.get("whole") else f"; its {inner}, which the font lacks: {p['basis']}")
+    return dict(out, state="draft" if "draft" in (got["state"], under["state"]) else "ready", base=under["glyph"] or p["base"], mark=got.get("mark") or tone, whole=bool(got.get("whole")),
+                at=at, width=math.floor(under["width"] + 0.5), basis=basis, look=list(dict.fromkeys(under["look"] + got.get("look", []))),
+                anchors=under["anchors"] + got.get("anchors", []), fixed=fixed, moving=moving, copied=got.get("copied", False))
+
+
+def _ba_carried(ch: str, moves: dict) -> str | None:
+    """The letter whose correction this one takes over: the same two accents, one above the other or side by side, on another letter of its case, else on a small letter."""
+    two = _ba_two(ch)
+    if ch in moves or not two or two[0] == "apart":
+        return None
+    marks = unicodedata.normalize("NFD", ch)[1:]
+    like = [c for c, m in moves.items() if ("x" in m or "y" in m) and unicodedata.normalize("NFD", c)[1:] == marks and _ba_two(c)]
+    return next((c for c in like if c.isupper() == ch.isupper()), next((c for c in like if ch.isupper()), None))
+
+
+def _ba_plan(font: _AccentFont, ch: str, moves: dict | None = None, again: bool = False) -> dict:
+    """One letter: {"state": "ready" | "draft" | "draw" | "mark" | "there" | "no", ...}; see build_accented_letters. moves: the person's corrections, for the inner letter
+    of one with two accents. again: plan it even when the font has it, for where its accent stands."""
     cp = ord(ch)
     kind, base_char, mark_code = _ba_kind(ch)
     out: dict = {"char": ch, "kind": kind, "state": "no"}
     held = font.by_code.get(cp)
-    if held:
+    if held and not again:
         state = font.rows[held[0]]["state"]
         return dict(out, state="there", glyph=held[0]) if state == "outline" else dict(out, why=f"its glyph {held[0]!r} is there but has no outline ({state}): delete it, then preview again")
-    if kind == "several":
-        return dict(out, why="it carries more than one accent, which this tool does not build yet: add_component places the parts one by one")
+    two = _ba_two(ch) if kind == "several" else None
+    if kind == "several" and two is None:
+        return dict(out, why="this tool has no rule for these accents together: add_component places the parts one by one")
     if kind == "none" and not unicodedata.category(ch).startswith("L"):
         return dict(out, why="it is not a letter")
     name = out["name"] = _ba_name(font, ch, kind, base_char, mark_code)
-    if name in font.rows:
+    if name in font.rows and not again:
         other = font.rows[name]["unicodes"]
         return dict(out, why=f"the font has a glyph named {name!r} " + (f"that holds {_uni_text(other)}, not U+{cp:04X}: look at it with the person; set_glyph_unicode would replace the first value" if other else
                                                                        "without a Unicode value: look at it; set_glyph_unicode gives it the value"))
+    if two:
+        return _ba_plan_two(font, ch, out, two, moves or {})
     if kind == "none":
         return dict(out, state="draw", base=None, why="Unicode gives it no parts, so it has to be drawn")
     if kind == "same" and font.coded(ord(base_char)):
@@ -11634,6 +11822,8 @@ def _ba_plan(font: _AccentFont, ch: str) -> dict:
         source = next((s[0][0] for s in (font.leaves(n) for n in font.coded(*codes)) if s and len(s) == 1), None)
         if made in font.helpers or (made not in font.rows and source and _ba_copy(font, made, source, None, scale, None if font.by_code.get(value) else value)):
             marks = [made]
+    if not marks and kind == "attached":
+        return dict(out, state="draw", base=bases[0], why="its accent grows out of the letter, and the font has none to use")
     if not marks:
         return dict(out, state="mark", needs=_ba_lacking(font, kind, mark_code))
 
@@ -11684,8 +11874,8 @@ def _ba_finish(font: _AccentFont, plan: dict, move: dict | None) -> dict:
         plan["moved"] = {k: v for k, v in move.items() if k != "character"}
     if plan["mark"] is not None:
         x, y = plan["at"]
-        plan["leaves"] = font.leaves(plan["base"])
-        plan["borrowed"] = [(n, a + x, b + y) for n, a, b in font.leaves(plan["mark"])]
+        plan["leaves"] = plan["fixed"] if "fixed" in plan else font.leaves(plan["base"])
+        plan["borrowed"] = [(n, a + x, b + y) for n, a, b in (plan["moving"] if "moving" in plan else font.leaves(plan["mark"]))]
     names = [n for n, _x, _y in (plan["leaves"] or []) + plan["borrowed"]]
     plan["helpers"] = list(dict.fromkeys([n for n in names if n in font.helpers] + ([plan["name"]] if plan["leaves"] is None else [])))
     needs = dict.fromkeys([n for n in names + [plan["base"], plan["mark"]] if n is not None and n not in font.helpers] + [font.helpers[h]["from"] for h in plan["helpers"]])
@@ -11811,10 +12001,16 @@ def _ba_read(asked: list) -> _AccentFont:
                     font.drawn[r["name"]] = (widths[r["name"]], r["parts"], r["contours"])
             todo = [n for n in todo[len(some):] if n not in font.drawn]
 
+    pairs = {unicodedata.normalize("NFD", ch)[1:] for ch in asked if _ba_two(ch)}
+    twos = [c for c in dict.fromkeys(asked + [chr(c) for c in font.by_code if 0xC0 <= c < 0x2000]) if unicodedata.normalize("NFD", c)[1:] in pairs and _ba_two(c)]
+    parts = [c for ch in twos for c in (_ba_two(ch)[1], _ba_two(ch)[3]) if c]      # the letters with one of their accents
     letters = {c: n for c, names in font.by_code.items() if 0xC0 <= c < 0x250 or 0x1E00 <= c < 0x1F00 for n in names[:1]
                if _ba_kind(chr(c))[0] in ("accent", "comma", "cedilla", "ogonek", "beside", "turned")}
-    want = set(letters.values()) | set(font.coded(0x49, 0x6C, 0x48))
-    for ch in asked + [chr(c) for c in letters]:
+    want = set(letters.values()) | set(font.coded(0x49, 0x6C, 0x48, *map(ord, twos + parts)))
+    for ch in twos:
+        want.update(n for mark in unicodedata.normalize("NFD", ch)[1:] for n in _ba_marks(font, "accent", ord(mark), True))
+    want.update(font.named(*[n + _BA_SMALL for n in want]) if twos else ())
+    for ch in asked + parts + [chr(c) for c in letters]:
         kind, base, mark = _ba_kind(ch)
         if base:
             want.update(font.coded(ord(base)))
@@ -11838,8 +12034,11 @@ def _ba_front() -> tuple | None:
 def accented_letters_preview(asked: list, moves: dict) -> dict:
     """The plan and its picture ("_png"). Changes nothing."""
     font = _ba_read(asked)
-    plans = [_ba_plan(font, ch) for ch in asked]
-    good = [_ba_finish(font, p, moves.get(p["char"])) for p in plans if p["state"] in ("ready", "draft")]
+    plans = [_ba_plan(font, ch, moves) for ch in asked]
+    good = [p for p in plans if p["state"] in ("ready", "draft")]
+    follows = {p["char"]: _ba_carried(p["char"], moves) for p in good if "fixed" in p and not p["copied"]}
+    follows = {ch: c for ch, c in follows.items() if c}
+    good = [_ba_finish(font, p, moves.get(p["char"]) or ({k: v for k, v in moves[follows[p["char"]]].items() if k != "width"} if p["char"] in follows else None)) for p in good]
     good.sort(key=lambda p: p["state"] != "ready")
     pick = lambda state: [p for p in plans if p["state"] == state]
     idle = [ch for ch in moves if ch not in {p["char"] for p in good}]
@@ -11849,12 +12048,15 @@ def accented_letters_preview(asked: list, moves: dict) -> dict:
     if good:
         out["columns"] = _BA_COLUMNS
         for i, p in enumerate(good):
-            made = " + ".join([p["base"]] + ([p["mark"]] if p["mark"] else [])) if p["leaves"] else f"contours of {p['base']}"
+            made = " + ".join(n for n, _x, _y in p["leaves"] + p["borrowed"]) if "fixed" in p else " + ".join([p["base"]] + ([p["mark"]] if p["mark"] else [])) if p["leaves"] else f"contours of {p['base']}"
             row = [i + 1, p["char"], _ba_code(ord(p["char"])), p["name"], made, list(p["at"]), _tidy_number(p["width"]), p["basis"], "; ".join(p["look"]) or None]
             out.setdefault("ready_letters" if p["state"] == "ready" else "draft_letters", []).append(row)
-        adjusted = {p["char"]: p["moved"] for p in good if p.get("moved")}
+        adjusted = {p["char"]: p["moved"] for p in good if p.get("moved") and p["char"] not in follows}
         if adjusted:
             out["adjusted"] = adjusted
+        if follows:
+            out["adjusted_along"] = {c: "".join(ch for ch, of in follows.items() if of == c) for c in dict.fromkeys(follows.values())}
+            out["adjusted_along_note"] = "These letters carry the same two accents and took over that letter's correction. One that should differ gets its own entry in adjust, x 0 and y 0 for none."
         names = {p["name"] for p in good}
         extra: dict = {}
         for p in good:
@@ -11864,7 +12066,7 @@ def accented_letters_preview(asked: list, moves: dict) -> dict:
         if extra:
             out["also_made"] = [{"glyph": h, "from": font.helpers[h]["from"], "scaled_to": None if font.helpers[h]["scale"] == [1, 1] else font.helpers[h]["scale"],
                                  "unicode": None if font.helpers[h]["unicode"] is None else _ba_code(font.helpers[h]["unicode"]), "needed_for": "".join(cs)} for h, cs in extra.items()]
-            out["also_made_note"] = ("New glyphs that come along. A borrowed accent is a smaller copy of the font's own comma or quote, once, for all letters that use it: when the person "
+            out["also_made_note"] = ("New glyphs that come along. A borrowed accent is a smaller copy of the font's own comma, quote, acute or grave, once, for all letters that use it: when the person "
                                      "redraws it in FontLab, those letters follow.")
     say = [_BA_INSTRUCTION] if good else ["NOTHING was changed, and there is nothing to build in this call: tell the person why, letter by letter."]
     if pick("draw"):
@@ -11875,8 +12077,8 @@ def accented_letters_preview(asked: list, moves: dict) -> dict:
         for p in pick("mark"):
             lack.setdefault(p["needs"]["name"], dict(p["needs"], letters=""))["letters"] += p["char"]
         out["one_mark_first"] = sorted(lack.values(), key=lambda v: -len(v["letters"]))
-        say.append("one_mark_first: the font has no accent to use or borrow for these letters. Once that one glyph is drawn, by the person in FontLab or with your drawing tools after "
-                   "their yes, preview again: every letter it is listed for can then be built.")
+        say.append("one_mark_first: the font has no accent to use or borrow for these letters, or lacks the letter they start from (ơ for ớ), which has to be drawn. Once that one glyph is "
+                   "drawn, by the person in FontLab or with your drawing tools after their yes, preview again: the letters it is listed for can then be built, or the next glyph they need is named.")
     if pick("there"):
         out["already_in_the_font"] = {p["char"]: p["glyph"] for p in pick("there")}
     if pick("no"):
@@ -12381,6 +12583,329 @@ def _scan_reply(reply: dict) -> list:
     if "_png" in reply:
         return _picture_reply(reply)
     return [TextContent(type="text", text=json.dumps(reply, ensure_ascii=False, indent=2))]
+
+
+# --------------------------------------------------------------------------
+# v0.193: find_forgotten_kerning (DECISIONS.md 2026-12-12, the missed list, and 2026-12-26; the user's go of 2026-12-26). Reads only, no
+# listener route of its own. A pair without a kerning entry is listed when a pair of look-alikes has one: a2:b2, a2's right side among the 8
+# most like a's, b2's left side among the 8 most like b's, both differences together at most 1 % of the em (sides as white space every 2 %
+# of the em, cut at 25 %). Measured on 59 font families (topics/spacing.md §10). Accented letters are compared with their base letter.
+# --------------------------------------------------------------------------
+_FK_MIN_LISTENER = (0, 304)      # GET /glyph/table
+_FK_ROWS = tuple((-250 + 20 * i + 0.37) / 1000 for i in range(63))      # heights, in ems
+_FK_CUT, _FK_NEAR = 250.0, 10.0  # thousandths of the em: how deep white space counts; how far look-alike sides may differ, both together
+_FK_SIDES, _FK_EVIDENCE, _FK_AGREE = 8, 5, 0.8
+_FK_MAX_ACCENTED = 600           # accented letters compared with their base letters in one call
+_FK_MAX_OUTLINES = 300           # outlines read in one call; accented letters past it are listed without the collision check
+_FK_SECONDS = 40.0               # no further accented outline is read after this
+_FK_NAMES, _FK_PAIRS = 40, 60    # names and pairs written out in one accented entry
+_FK_PICTURE = (100, 3)           # pixels a line, flags a line
+_FK_INSTRUCTION = (
+    "These lists are COMPUTED by Glyphbridge from FontLab's outlines and kerning; FontLab itself does not report forgotten kerning, so say 'possibly "
+    "forgotten': the designer may have left a pair alone on purpose. Nothing was written. pairs: each pair has no kerning entry, while the pairs in "
+    "look_alikes, whose sides facing each other look nearly the same, have one (their kerning as FontLab applies it, with the kerning groups it comes "
+    "from); suggested is the middle of their values, a starting point the person judges by eye in the picture, not a rule. Largest value first; values "
+    "under about 1 % of the em are weak hints. accented: accented letters that lack kerning their base letter has on that side (side 'left': the letter "
+    "stands left in the pair): missing of base_pairs, with the base letter's values in pairs. When all_missing is true for every entry, sum it up in a "
+    "sentence instead of reading out the list. group names the base letter's kerning group on that side: adding the accented letters to it with "
+    "change_kerning_group_members gives them all its pairs at once and is usually better than single values; when a letter is already in another group "
+    "on that side, that group is the thing to look at. Without a group, set_kerning can give the values, or a group can be made. would_collide: with the "
+    "value the outlines would leave no gap at some height, so do not propose it as it is. set_to_zero counts pairs left out because they hold an entry "
+    "of 0, which FontLab keeps only when someone chose it. not_checked: glyphs that could not be read or measured, which is not the same as nothing "
+    "forgotten. The lists do not find everything: in tests on font files about a third of the pairs hidden on purpose were found. Tell the person both "
+    "totals, show the picture, and ask which pairs to kern; write only after their yes. Ask before showing more (first_flag with "
+    "confirmed_more_flags=true); never set that flag on your own.")
+
+
+def _fk_base(cp: Any) -> str | None:
+    """The base letter of an accented letter's codepoint, or None. A horn changes the letter's own side, so such letters are left out."""
+    if not isinstance(cp, int) or not 0 <= cp < 0x110000:
+        return None
+    parts = unicodedata.normalize("NFD", chr(cp))
+    if len(parts) < 2 or not unicodedata.category(parts[0]).startswith("L") or "\u031b" in parts[1:] or any(unicodedata.category(c) != "Mn" for c in parts[1:]):
+        return None
+    return parts[0]
+
+
+def _fk_sides(g: dict, upm: float) -> tuple:
+    """(left, right): the white space of each side in thousandths of the em, height by height; None where the glyph has no ink."""
+    cuts = [_mp_slice(g, y * upm) for y in _FK_ROWS]
+    clip = lambda v: max(-_FK_CUT, min(_FK_CUT, v * 1000.0 / upm))
+    return [None if c is None else clip(c[0]) for c in cuts], [None if c is None else clip(g["advance"] - c[1]) for c in cuts]
+
+
+def _fk_near(sides: dict) -> dict:
+    """{glyph: [(difference, glyph)]}: itself and the glyphs whose side is most like its own, the mean difference over the heights where either has ink."""
+    out = {}
+    for a, x in sides.items():
+        got = []
+        for i, (b, y) in enumerate(sides.items()):
+            d = [abs((_FK_CUT if p is None else p) - (_FK_CUT if q is None else q)) for p, q in zip(x, y) if p is not None or q is not None]
+            got.append((sum(d) / len(d) if d else 0.0, i, b))
+        out[a] = [(d, b) for d, _i, b in sorted(got)[:_FK_SIDES + 1] if d <= _FK_NEAR]
+    return out
+
+
+def _fk_key(e: dict) -> tuple:
+    """The kerning entry a pair's value comes from: pairs of one entry are one piece of evidence."""
+    return ("@" + e["left_class"] if "left_class" in e else e["left"], "@" + e["right_class"] if "right_class" in e else e["right"])
+
+
+def _fk_evidence(a: str, b: str, right: dict, left: dict, kmap: dict) -> tuple | None:
+    """(suggested kerning, [look-alike entries]) for a pair without kerning, or None."""
+    found = sorted(((da + db, i, j, kmap[(p, q)]) for i, (da, p) in enumerate(right[a]) for j, (db, q) in enumerate(left[b])
+                    if (p, q) != (a, b) and da + db <= _FK_NEAR and kmap.get((p, q), {}).get("value")), key=lambda t: t[:3])
+    seen: set = set()
+    some = []
+    for t in found:
+        if _fk_key(t[3]) not in seen:
+            seen.add(_fk_key(t[3]))
+            some.append(t[3])
+    some = some[:_FK_EVIDENCE]
+    if not some:
+        return None
+    up = sum(1 for e in some if e["value"] > 0)
+    agree = [e for e in some if (e["value"] > 0) == (up * 2 > len(some))]
+    if len(agree) < _FK_AGREE * len(some):
+        return None
+    return _round_half_away(statistics.median(e["value"] for e in agree)), some
+
+
+def _fk_look(e: dict) -> dict:
+    out = {"pair": f"{e['left']}:{e['right']}", "kerning": e["value"]}
+    out.update({k.replace("_class", "_group"): e[k] for k in ("left_class", "right_class") if k in e})
+    return out
+
+
+def _fk_picture(items: list, upm: float) -> tuple:
+    """(png, width, height): each flag as two short lines, today's spacing and the suggested one. items: [(number, line, line)], a line being
+    [(x, glyph)] in font units."""
+    line_px, across = _FK_PICTURE
+    px, S, head = line_px / (1.3 * upm), _RENDER_SAMPLES, 14
+    spans = [[(min(x + g["left"] for x, g in ln), max(x + g["right"] for x, g in ln)) for ln in it[1:]] for it in items]
+    wide = max(sum(hi - lo for lo, hi in sp) for sp in spans) * px + 0.5 * upm * px
+    across = max(1, min(across, len(items), int(_SCAN_PICTURE_WIDTH // (wide + 40))))
+    w, h = math.ceil(across * (wide + 40)) + 20, (line_px + head) * math.ceil(len(items) / across) + 10
+    edges, marks = [], []
+    for k, ((number, *lines), sp) in enumerate(zip(items, spans)):
+        x0, y0 = 20 + (k % across) * (wide + 40), (k // across) * (line_px + head)
+        base = y0 + head + 0.98 * upm * px
+        marks.append((int(x0), int(y0) + 6, str(number)))
+        at = x0
+        for ln, (lo, hi) in zip(lines, sp):
+            for x, g in ln:
+                for pc in g["pieces"]:
+                    steps = 1 if pc[0] == "L" else 8
+                    pts = [_mp_point(pc, j / steps) for j in range(steps + 1)]
+                    pts = [((at + (x + qx - lo) * px) * S, (base - qy * px) * S) for qx, qy in pts]
+                    edges += [(ax, ay, bx, by, 1 if by > ay else -1) for (ax, ay), (bx, by) in zip(pts, pts[1:]) if ay != by]
+            at += (hi - lo) * px + 0.5 * upm * px
+    canvas = _Canvas(w, h)
+    canvas.ground(_png_cover(edges, w, h), S * S, (0, 0, 0))
+    for x, y, text in marks:
+        canvas.text(x, y, text, _SHEET_COLOURS["old"], 2)
+    return canvas.png(), w, h
+
+
+def forgotten_kerning(glyphs: Any = None, text: Any = None, first_flag: Any = None, confirmed_more_flags: Any = None, picture: Any = None) -> dict:
+    """find_forgotten_kerning (v0.193). Reads only: the glyph table, one kerning read of all pairs, the outlines."""
+    for label, value in (("confirmed_more_flags", confirmed_more_flags), ("picture", picture)):
+        if value is not None and not isinstance(value, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was read.")
+    if glyphs is not None and text is not None:
+        raise ToolError("Give at most one of glyphs (a list of glyph names) or text (characters); leave both out for A-Z and a-z. Nothing was read.")
+    if first_flag is not None and (type(first_flag) is not int or first_flag < 1):
+        raise ToolError("first_flag must be a whole number of at least 1 (or left out). Nothing was read.")
+    start = first_flag or 1
+    if start > 1 and confirmed_more_flags is not True:
+        raise ToolError("More than the first 50 are shown only after the person has said yes. Nothing was read. Do NOT repeat the call yet: tell the person both totals and ask "
+                        "whether they want to see more; only after their yes, repeat with confirmed_more_flags=true. Never set that flag on your own.")
+    if glyphs is not None:
+        if not isinstance(glyphs, (list, tuple)) or not glyphs or not all(isinstance(n, str) and _KERN_NAME_RE.match(n.strip() or "!") for n in glyphs):
+            raise ToolError("glyphs must be a list of glyph names, each 1 to 63 characters from A-Z a-z 0-9 . _ - . Nothing was read.")
+        names = list(dict.fromkeys(n.strip() for n in glyphs))
+    else:
+        if text is not None and (not isinstance(text, str) or not text):
+            raise ToolError("text must be a string of at least one character. Nothing was read.")
+        chars = list(dict.fromkeys(_SCAN_DEFAULT_TEXT if text is None else text))
+        names = []
+    if len(names if glyphs is not None else chars) > _SCAN_MAX_GLYPHS:
+        raise ToolError(f"This names more than the {_SCAN_MAX_GLYPHS} glyphs that fit in one call. Nothing was read: take one script or one case at a time.")
+    _require_listener(_FK_MIN_LISTENER, "find_forgotten_kerning")
+    table, _count, cut = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+    of_char: dict = {}
+    for r in table:
+        for u in r["unicodes"] or []:
+            of_char.setdefault(u, r["name"])
+    missing: list = []
+    if glyphs is None:
+        missing = [c for c in chars if ord(c) not in of_char]
+        names = list(dict.fromkeys(of_char[ord(c)] for c in chars if ord(c) in of_char))
+    if not names:
+        raise ToolError("None of the characters has a glyph in this font, so nothing could be compared. Nothing was changed.")
+    # every accented letter of the font whose base letter is named is compared with that letter; it takes no part in the look-alikes
+    base_of = {}
+    for r in table:
+        found = [of_char.get(ord(b)) for b in map(_fk_base, r["unicodes"] or []) if b is not None]
+        if found and found[0] in names and found[0] != r["name"]:
+            base_of[r["name"]] = found[0]
+    plain = [n for n in names if n not in base_of]
+    accented, left_over = list(base_of)[:_FK_MAX_ACCENTED], list(base_of)[_FK_MAX_ACCENTED:]
+    asked = [(a, b) for a in plain for b in plain] + [p for a in accented for b in plain for p in ((a, b), (b, a))]
+    kern = read_kerning(pairs=[list(p) for p in asked], confirmed_large_read=True)          # as in the collision scan: the reads never reach the chat
+    kmap, unread = {}, []
+    for p, e in zip(asked, kern["results"]):
+        if "error" in e:
+            unread.append({"left": p[0], "right": p[1], "why": e["error"]})
+        else:
+            kmap[p] = e
+    upm = kern.get("units_per_em")
+    if not (_num(upm) and upm > 0):
+        raise ToolError("The font's units per em could not be read, so the sides cannot be compared. Nothing was changed.")
+    gmap: dict = {}
+    t0 = time.monotonic()
+
+    def outline(n: str) -> dict:
+        if n not in gmap:
+            try:
+                gmap[n] = _mp_build_glyph(n, *_read_glyph_outline_with_reply(n))
+            except ToolError as exc:
+                if str(exc) == NO_FONT:
+                    raise
+                gmap[n] = {"name": n, "error": f"its outline could not be read: {exc}"}
+            except (TypeError, ValueError, KeyError, IndexError, ZeroDivisionError) as exc:
+                gmap[n] = {"name": n, "error": f"its outline could not be measured (malformed data: {type(exc).__name__})"}
+        return gmap[n]
+
+    good = [n for n in plain if "error" not in outline(n)]
+    sides = {n: _fk_sides(gmap[n], float(upm)) for n in good}
+    lefts, rights = _fk_near({n: s[0] for n, s in sides.items()}), _fk_near({n: s[1] for n, s in sides.items()})
+    size = float(max(1, _round_half_away(_SCAN_BAND_SHARE * upm)))
+    flags, zeros = [], 0
+    for i, a in enumerate(good):
+        for j, b in enumerate(good):
+            e = kmap.get((a, b))
+            if e is None or e["value"]:
+                continue
+            got = _fk_evidence(a, b, rights, lefts, kmap)
+            if got is None or not got[0]:
+                continue
+            if e["source"] != "none":                 # an entry of 0 stays only when someone chose it (4205, 4228)
+                zeros += 1
+                continue
+            flags.append((-abs(got[0]), i, j, a, b, *got))
+    flags.sort(key=lambda f: f[:3])
+
+    lines: dict = {}
+    whole = True
+    for n in accented:
+        for k, side in enumerate(("left", "right")):
+            pair = (lambda g, o: (g, o)) if k == 0 else (lambda g, o: (o, g))
+            has = [o for o in plain if kmap.get(pair(base_of[n], o), {}).get("value")]
+            lack = [o for o in has if pair(n, o) in kmap and not kmap[pair(n, o)]["value"]]
+            zeros += sum(1 for o in lack if kmap[pair(n, o)]["source"] != "none")
+            lack = [o for o in lack if kmap[pair(n, o)]["source"] == "none"]
+            if lack:
+                whole = whole and len(lack) == len(has)
+                lines.setdefault((base_of[n], side, tuple(lack), len(has)), []).append(n)
+            elif has:
+                whole = False
+    value = lambda base, side, o: kmap[(base, o) if side == "left" else (o, base)]
+    rows = sorted(lines.items(), key=lambda kv: (-max(abs(value(kv[0][0], kv[0][1], o)["value"]) for o in kv[0][2]), plain.index(kv[0][0]) if kv[0][0] in plain else 0, kv[0][1]))
+
+    shown, drawn = [], []
+    for rank, (_v, _i, _j, a, b, suggested, some) in enumerate(flags[start - 1:start - 1 + _SCAN_MAX_FLAGS], start=start):
+        gl, gr = gmap[a], gmap[b]
+        flag = {"rank": rank, "left": a, "right": b, "suggested": suggested, "look_alikes": [_fk_look(e) for e in some]}
+        if _scan_hit(gl, gr, suggested, size):
+            flag["would_collide"] = True
+        reasons = list(gl["reasons"]) + ([] if gr is gl else list(gr["reasons"]))
+        if reasons:
+            flag.update(status="unverified", unverified_reasons=reasons)
+        shown.append(flag)
+        drawn.append((rank, a, b, suggested))
+    accents, unlooked = [], []
+    for rank, ((base, side, lack, of), who) in enumerate(rows[start - 1:start - 1 + _SCAN_MAX_FLAGS], start=start):
+        order = sorted(lack, key=lambda o: (-abs(value(base, side, o)["value"]), plain.index(o)))
+        groups = {value(base, side, o).get(side + "_class") for o in lack} - {None}
+        row: dict = {"rank": rank, "base": base, "side": side, "letters": who[:_FK_NAMES], "missing": len(lack), "base_pairs": of, "all_missing": len(lack) == of,
+                     "group": min(groups) if groups else None, "pairs": [[o, value(base, side, o)["value"]] for o in order[:_FK_PAIRS]]}
+        if len(who) > _FK_NAMES:
+            row["letters_count"] = len(who)
+        hits = []
+        for n in who:
+            if n not in gmap and (len(gmap) >= _FK_MAX_OUTLINES or time.monotonic() - t0 > _FK_SECONDS):
+                unlooked.append(n)
+                continue
+            g = outline(n)
+            for o in order if "error" not in g else ():
+                if o in sides and _scan_hit(*((g, gmap[o]) if side == "left" else (gmap[o], g)), value(base, side, o)["value"], size):
+                    hits.append(f"{n}:{o}" if side == "left" else f"{o}:{n}")
+        if hits:
+            row["would_collide"] = hits[:_FK_NAMES]
+            if len(hits) > _FK_NAMES:
+                row["would_collide_count"] = len(hits)
+        accents.append(row)
+
+    reply: dict = {"glyph_count": len(names), "units_per_em": _tidy_number(upm), "pairs_total": len(flags), "accented_total": len(rows), "first_flag": start,
+                   "pairs": shown, "accented": accents,
+                   "accented_letters": {"compared": len(accented), "with_something_missing": len({n for who in lines.values() for n in who}),
+                                        "no_accented_letter_is_kerned": bool(lines) and whole}}
+    if glyphs is None:
+        reply["glyph_set"] = "A-Z and a-z (the default)" if text is None else "the characters given"
+    if missing:
+        reply["characters_without_glyph"] = missing
+    if zeros:
+        reply["set_to_zero"] = zeros
+    if not any(kmap.get((a, b), {}).get("value") for a in plain for b in plain):
+        reply["nothing_to_learn_from"] = "no pair of these glyphs has kerning, so there is nothing to compare with: this is a font still to be kerned, or the wrong glyphs"
+    bad = [{"glyph": g["name"], "why": g["error"]} for g in gmap.values() if "error" in g]
+    if bad or unread or left_over:
+        reply["not_checked"] = {"glyphs": bad, "pairs_with_unread_kerning": unread[:20]}
+        if left_over:
+            reply["not_checked"]["accented_letters_past_the_limit"] = len(left_over)
+    if unlooked:
+        unlooked = sorted(set(unlooked))
+        reply["collision_not_checked"] = unlooked[:_FK_NAMES]
+        if len(unlooked) > _FK_NAMES:
+            reply["collision_not_checked_count"] = len(unlooked)
+    if cut is not None:
+        reply["incomplete_note"] = f"Reading the glyph table stopped after {_TABLE_SECONDS:g} s, so some accented letters may not have been compared: tell the person."
+    rest = max(len(flags), len(rows)) - (start - 1 + _SCAN_MAX_FLAGS)
+    if rest > 0:
+        reply["more_flags"] = f"more to show in {'both lists' if min(len(flags), len(rows)) > start - 1 + _SCAN_MAX_FLAGS else 'one list'}: ask the person first (first_flag={start + _SCAN_MAX_FLAGS} with confirmed_more_flags=true)."
+    if drawn and picture is not False:
+        # a pair in context: H beside a capital, n beside anything else, at their own kerning where it was read
+        case = {n: any(chr(u).isupper() for u in r["unicodes"] or [] if 0 <= u < 0x110000) for r in table for n in (r["name"],)}
+        beside = {up: n if n is not None and "error" not in outline(n) else None for up, n in ((True, of_char.get(ord("H"))), (False, of_char.get(ord("n"))))}
+        need = sorted({p for _r, a, b, _s in drawn for p in ((beside[case.get(a, False)], a), (b, beside[case.get(b, False)])) if None not in p and p not in kmap})
+        if need:
+            kmap.update({p: e for p, e in zip(need, read_kerning(pairs=[list(p) for p in need], confirmed_large_read=True)["results"]) if "error" not in e})
+
+        def line(a: str, b: str, k: float) -> list:
+            row, x, last = [], 0.0, None
+            for n in (beside[case.get(a, False)], a, b, beside[case.get(b, False)]):
+                if n is None:
+                    continue
+                if last is not None:
+                    x += gmap[last]["advance"] + (k if (last, n) == (a, b) and len(row) == (1 if beside[case.get(a, False)] is None else 2) else kmap.get((last, n), {}).get("value", 0))
+                row.append((x, gmap[n]))
+                last = n
+            return row
+        png, w, h = _fk_picture([(r, line(a, b, 0), line(a, b, s)) for r, a, b, s in drawn], float(upm))
+        reply["picture"] = {"width_px": w, "height_px": h, "format": "PNG",
+                            "legend": "each pair of the list pairs by its red rank: left as it is now, right with the suggested kerning, between H (beside a capital) or n"}
+        reply["_png"] = png
+
+    fonts = list(_FONT_CALLS)
+    if any(not _same_font((n, key), (fonts[0][0], fonts[0][1])) for n, key, _c in fonts[1:]) or len({(c["master"], c["count"]) for c in _MASTER_CALLS}) > 1:
+        raise ToolError("The font in front or FontLab's current master changed during the call, so the readings were not combined. Nothing was changed: repeat the call.")
+    instruction = _FK_INSTRUCTION
+    mc = kern.get("master_count")
+    if isinstance(mc, int) and mc > 1:
+        instruction += f" This font has {mc} masters, each with its own kerning; one was read (master names it): say which."
+    reply["agent_instruction"] = _named_master_wording(instruction)
+    return reply
 
 
 # ---- v0.160: get_design_measurements. Computed here from the outlines of get_glyph_outline and the codepoints of get_glyph_table; no
@@ -14462,7 +14987,11 @@ def build_accented_letters(characters: str, adjust: list[dict[str, Any]] | None 
     The new letters have the base's advance width (ď and ľ are wider) and their Unicode value. They join no kerning group and get no anchors, and
     no OpenType feature is changed: tell the person. verified: true means that components, places, widths and Unicode values were read back.
     A long list is built in parts: not_built_yet names the rest. After a failure the call stops and puts nothing back.
-    One master only; one accent for each letter (no ấ or ǖ). The picture is DRAWN by Glyphbridge, it is not FontLab's rendering.
+    Two accents (ấ ậ ớ ǖ): the letter with one of them (â, ơ) stays as it is, or is planned along; a second accent that touches nothing stands as in the
+    letter that has it alone (ậ as ạ, ớ as ó). A tone at a circumflex or breve stands as on another letter of the font with the same two, else it is
+    a draft by a general rule, acute and grave as smaller copies: ask the person about one letter of each pair. adjust on ấ then also moves ế ố Ấ Ế Ố
+    (adjusted_along) unless they have an entry of their own.
+    One master only. The picture is DRAWN by Glyphbridge, it is not FontLab's rendering.
     It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
     Needs listener 0.337.
     """
@@ -14508,6 +15037,36 @@ def scan_kerning_collisions(glyphs: list[str] | None = None, text: str | None = 
     """
     _note_client(ctx)
     return _scan_reply(_with_font_master(master, scan_collisions, glyphs, text, first_flag, confirmed_more_flags, picture, languages))
+
+
+@_tool()
+def find_forgotten_kerning(glyphs: list[str] | None = None, text: str | None = None, first_flag: int | None = None,
+                           confirmed_more_flags: bool | None = None, picture: bool | None = None, master: str | None = None,
+                           ctx: Context | None = None) -> list[TextContent | Image]:
+    """List kerning the designer may have forgotten in the font open in FontLab 8, judged by the font's own kerning. Reading only: nothing is
+    written. COMPUTED by Glyphbridge from FontLab's outlines and kerning; FontLab itself does not report this.
+
+    Give at most one of: glyphs, a list of glyph names; text, characters ("AVTWYavtwy"); leave both out for A-Z and a-z. At most 300 glyphs.
+    Two lists come back, at most 50 entries of each:
+      pairs     pairs without a kerning entry although a look-alike pair has one: T:o is kerned, T:d is not, and d looks like o on its left
+                side. look_alikes gives those pairs with their values (and kerning groups), suggested the middle of the values. Largest first
+      accented  accented letters that lack kerning their base letter has, for every accented letter of the font whose base letter is among the
+                glyphs: base, side (left: the letter stands left in the pair), letters, missing of base_pairs, the base letter's values in
+                pairs, and group, its kerning group on that side. Letters lacking the same pairs share an entry
+    When the base letter is in a group, adding the letters to it (change_kerning_group_members) gives them all its kerning at once.
+    would_collide marks values that would leave no gap between the outlines at some height. A pair someone set to 0 is left out (set_to_zero
+    counts them). Values that merely look inconsistent are not searched for; pairs that clash today: scan_kerning_collisions.
+
+    picture (default true): every pair of this reply between H or n, as it is now and with the suggested kerning.
+    A listed pair is a hint, not a mistake, and the lists miss things: a font with little kerning gives little to compare with. Write kerning
+    only after the person's yes. More than the first 50 are shown only after the PERSON's yes: tell them the totals, ask, then repeat with
+    first_flag (from more_flags) and confirmed_more_flags=true; never set that flag on your own. not_checked names what could not be read.
+    Needs listener 0.304.
+
+    MASTER_PARAM
+    """
+    _note_client(ctx)
+    return _scan_reply(_with_font_master(master, forgotten_kerning, glyphs, text, first_flag, confirmed_more_flags, picture))
 
 
 @_tool()

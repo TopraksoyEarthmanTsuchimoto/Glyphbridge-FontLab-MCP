@@ -102,3 +102,19 @@ The user's direction of 2026-12-14: an agent must tell likely trouble from unlik
 - **Not known to the tables:** ligatures in the font (`f:l`, `f:f`), proper names, how much text is set in capitals; old spellings and fiction only, a small German sample. Not designed or built at the time; the tables shipped in server 0.120 (§9).
 
 **Widened (R6b, 2905):** twelve more public-domain books, all authors dead by 1955, raised German to 2.0 million letter pairs, French 1.5, Spanish 2.4 and Italian 1.7. English and the swash pairs did not change, but up to 55 of Gabriola's flags moved in one language (Spanish), most from unseen to rare: in a larger sample rare pairs appear through names, loanwords and quotations, so "unseen" only means "not in this sample". Few flags crossed the common line, which held. Roman numerals in chapter headings (`X:V`) inflate capital pairs. A reply may therefore need two tiers, common and uncommon, with each pair's frequency (decided 2026-12-14 and built in server 0.120, §9).
+
+## 11. Possibly forgotten kerning: `find_forgotten_kerning` (server 0.193; FK 4407–4414)
+
+**The rule** is R3's (§8): a pair without a kerning entry is listed when a pair of look-alikes has kerning. a2:b2 counts when a2's right side is among the 8 most like a's, b2's left side among the 8 most like b's, and both differences together are at most 1 % of the em (white space every 2 % of the em, cut at 25 %; the mean over the heights where either glyph has ink). The 5 nearest count, pairs of one kerning entry once; 4 of 5 must agree on closer or wider; the suggestion is the middle of those values. An entry of 0 is a choice (FontLab keeps a typed one, 4228) and is only counted. Largest value first.
+
+**Measured offline** (2026-12-26; 59 installed families with independent kerning, one font each, letters only; `scripts/kerning-research/fk_*.py`):
+- It gives exactly the 22 Arial pairs of 2878, all judged real by the person.
+- A median of 35 pairs a font, over 50 in 25 of the 59. Of a tenth of the entries hidden on purpose it finds 35 %.
+- **How many look-alikes:** one is enough. 9 % of the pairs resting on one are kerned by at least 40 % of the families, 13 % of those resting on more, 2 % of unkerned pairs at random. This share is a rough sign, not a hit rate: it favours pairs everyone kerns.
+- **Order:** by size of the value 37 % of the first ten are such pairs, with common letter pairs first 25 % (before classmates were counted once).
+- **A looser rule** (the mean instead of the sum) lists 118 a font for 51 % found.
+- **Inconsistent values, not built:** a kerned pair against at least two kerned look-alikes, off by 1.5 % of the em: 15 % of values shifted by 3 % found.
+
+**Accented letters** are left out of the look-alikes and compared with their base letter, for every accented letter of the font whose base letter is named (by its Unicode decomposition; letters with a horn are not, since the horn changes the side). Where one lacks kerning it nearly always lacks all of that side (Palatino 99 of 101 sides, Caladea 166 whole and none partly), so letters lacking the same pairs share one entry, with the base letter's kerning group when it has one. Values that would leave no gap are marked, for up to 300 outlines a call and 40 s.
+
+**The picture** follows the design of 2026-12-12: each pair between H or n, now and with the suggested value.

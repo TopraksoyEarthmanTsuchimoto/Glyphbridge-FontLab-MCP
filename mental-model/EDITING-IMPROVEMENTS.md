@@ -1,6 +1,6 @@
 # How Glyphbridge can get better at editing existing fonts
 
-The agent's ranked list of 2026-12-25, made and saved at the user's request. **Items 1 to 4 are built; the others are not approved yet.** It follows the earlier list in [ROADMAP.md](ROADMAP.md) P2.13. When an item is built or dropped, say so in its row; the details belong in its topic file.
+The agent's ranked list of 2026-12-25, made and saved at the user's request. **Items 1 to 6 are built; item 7 is not approved yet.** It follows the earlier list in [ROADMAP.md](ROADMAP.md) P2.13. When an item is built or dropped, say so in its row; the details belong in its topic file.
 
 ## The list
 
@@ -10,18 +10,20 @@ The agent's ranked list of 2026-12-25, made and saved at the user's request. **I
 | 2 | **Move chosen points by an amount, in several letters at once** | `shift_points`: up to 200 letters in one call, by a zone or by point numbers, handles included, and it can be taken back. Before, one hand-worked call per letter | "Make all descenders 20 units longer" in a few steps | No, only a live check once built | **built** 2026-12-25, `shift_points`, server 0.189 ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §11) |
 | 3 | **Before-and-after picture for a list of letters** | `shift_points` and `edit_glyphs` (slant, scale and the like) show all letters, 60 a page, the outline before the change in red. Before, only numbers | You judge the whole set by eye before anything changes | No | **built** with item 2, also for `edit_glyphs` |
 | 4 | **Accents follow when the letter changes** | `shift_points` moves the accents and the letters' anchors along, in the same picture and call. Before, each accent had to be removed and added again | Raise the x-height and the accents move up by the same amount, keeping your fine placement | No, only a live check once built | **built** 2026-12-26, listener 0.341–0.342 / server 0.191–0.192 ([topics/transforms-and-undo.md](topics/transforms-and-undo.md) §12) |
-| 5 | **List of possibly forgotten kerning** | The design was approved on 2026-12-12 ([DECISIONS.md](DECISIONS.md)), but only the collision list is built | For example, "`Á V` has no kerning, but `A V` does" | No | open |
-| 6 | **Letters with two accents** (Vietnamese) | `build_accented_letters` refuses them | 60 more letters from one picture | No, but how designers stack accents must be measured first | open |
+| 5 | **List of possibly forgotten kerning** | `find_forgotten_kerning` lists pairs whose look-alikes are kerned, and accented letters that miss their base letter's kerning. Before, only the collision list was built | For example, "`Á V` has no kerning, but `A V` does" | No | **built** 2026-12-26, server 0.193 ([topics/spacing.md](topics/spacing.md) §11) |
+| 6 | **Letters with two accents** (Vietnamese) | `build_accented_letters` plans them too: two accents that do not touch stand as in the letters with one, a tone at a circumflex or breve is a draft by a measured rule. Before, it refused them | 60 more letters from one picture | No, but how designers stack accents was measured first | **built** 2026-12-26, server 0.194 ([topics/accented-letters.md](topics/accented-letters.md)) |
 | 7 | **Stem weight, overlaps, components into outlines** | No tool | The large design changes | Yes; it may end in "not possible" | open |
 
-**Next:** the user's choice among items 5 to 7.
+**Next:** the user's choice; item 7 is left.
 
 ## Still open in the built items
 
 - **Items 1 to 3** ran live as a script and, on 2026-12-26, through Claude Code (CL 4365–4374, [LIVE-TESTS.md](LIVE-TESTS.md)), items 2 and 3 also on Arial Italic (IT 4375–4384). Not run: other AI apps, an italic with cubic curves, macOS.
 - **Item 1:** a doubled pair marked smooth on both nodes, and one doubled on every master, were not seen live. A segment of 1 unit has no rule of its own, only advice.
 - **Item 2:** one master per call. Where a zone's edge cuts through a curve the letter refuses, and the tool names edges that work; such letters need a call of their own.
-- **Item 4** ran live as a script only (AF 4388–4395). Accents follow in `shift_points` alone: a letter changed with another tool or by hand leaves them behind. After a large raise the gaps need a look: designers often set an accent closer to a taller letter.
+- **Item 4** ran live as a script and through Claude Code (AF 4388–4395, NL 4396–4406). Accents follow in `shift_points` alone: a letter changed with another tool or by hand leaves them behind. After a large raise the gaps need a look: designers often set an accent closer to a taller letter.
+- **Item 6** ran live as a script only, in one font (TA 4415–4423). Missing: an italic, a design file, Claude Code. Capitals come out taller than many designers', who flatten the accents there.
+- **Item 5** ran live as a script and through Claude Code (FK 4407–4414). It finds about a third of what was hidden on purpose; values that merely look inconsistent are not searched for.
 - **Item 3:** no picture for sidebearings, widths or anchors. The red line ran along the sides of a stem that only got longer; put right in server 0.190 (4383–4385).
 - **To confirm:** the agent's choices marked "not yet reviewed" in [DECISIONS.md](DECISIONS.md).
 

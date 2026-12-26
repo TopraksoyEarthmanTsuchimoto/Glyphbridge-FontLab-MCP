@@ -103,7 +103,7 @@ m11 font changed: ToolError: The font in front changed while the pairs were bein
 m11b master changed: ToolError: FontLab's current master changed while the pairs were being measured,
 m12 master named: suggestion -3 | headers: [('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
 m12b master default None: True | note in the description: True | first statement _note_client: True
-m12c one master: no several-masters sentence: True | server 0.192
+m12c one master: no several-masters sentence: True | server 0.194
 m12d two masters: True | no claim it never ran there: True
 m12e nothing written: only GET outline and POST /kerning/pairs: True
 m13 no-ink rows: {'measured_heights': [0, 600], 'smallest_gap': {'gap': 160, 'y': 0}, 'mean_gap': 160, 'mean_limited_gap': 176.47, 'suggested_kerning': -15} | row 440: [{'y': 440, 'gap': 'no ink', 'limited_gap': 260}]
@@ -117,7 +117,7 @@ m15 dome: {'measured_heights': [0, 500], 'smallest_gap': {'gap': 150, 'y': 0}, '
 m16 default share: 0.125 | UPM 1000: depth 125 | default: 12.5% of the em; it changes mean_limited_gap, not the suggestion
 m16b UPM 2048: depth 256 | step 41
 m16c instruction: permission sentence: True | unkerned-pairs warning: True | no '54 units': True | depth does not move the suggestion: True
-m16d description: permission sentence: True | 12.5 %: True | not the suggestion: True | server 0.192
+m16d description: permission sentence: True | 12.5 %: True | not the suggestion: True | server 0.194
 m17 a reference pair: {'suggested_kerning': -80, 'change_from_current': 0, 'collides': False} | target: {'smallest_gap_unkerned': 310, 'kerning': -80, 'source': 'references', 'references': [{'pair': ['T', 'o'], 'kerning': -80, 'smallest_gap_unkerned': 310}]}
     predicted : the pair is its own reference: -80 + 0.25 x (310 - 310) = -80, change 0
 m17b two references: -16 (predicted -40 + 0.25 x (205 - 110) = -16.25 -> -16)
@@ -211,7 +211,7 @@ s8g v0.122 picture_note: first key: picture_note | not in the instruction: True
 s8h picture false: content ['TextContent'] | picture_note: False
 s8c master default None: True | note in the description: True | first statement _note_client: True | return annotation: list[__main__.TextContent | __main__.Image]
 s8d instruction: computed: True | ask before more: True | intent: True | marks named (0.120): True | not checked is not no collision: True
-s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.192
+s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.194
 
 ==== v0.120 likelihood and intended marks ====
 s9 tables: ['de', 'en', 'es', 'fr', 'it'] {'en': 2200371, 'fr': 1537973, 'de': 2015081, 'es': 2395300, 'it': 1663067} | file: glyphbridge_letter_pairs.json
@@ -252,7 +252,7 @@ s11g [['Q', 'J']] {'remove': 'yes'} -> ToolError: remove must be true or false (
 s11g [['Q', 'J'], ['Q', 'J']] {} -> ToolError: pairs may hold at most 200 pairs in one call. Nothing was changed.
    nothing posted by a refusal: True
 s11h the version gate: ToolError: mark_intended_collisions needs listener v0.246 or newer (te | asked for: [((0, 246), 'mark_intended_collisions')] | posted: False
-s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.192
+s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.194
 
 ==== v0.172 render_glyph_shape ====
 g1 a rectangle -> {'name': 'ha', 'status': 'verified', 'advance_width': 300, 'contours': 1, 'nodes': 4, 'master': 'Regular', 'master_count': 2, 'master_note': "This font has 2 masters. Glyphbridge works on FontLab's current master, Regular: tell the person once which master the tools work on, and again whenever it changes.", 'picture': {'width_px': 368, 'height_px': 768, 'format': 'PNG', 'pixels_per_unit': 1.0}}
@@ -343,3 +343,72 @@ g17f a long curve keeps to its shape: dark at every 1/97 of it: True
 g17c everything goes: inside (255, 255, 255) (white) | the old side (210, 62, 80) (red) | The glyph would be empty: only its present outline is drawn, in red.
 g17d a counter goes: filled now (222, 222, 226) (fill) | its old edge, x 100: (207, 58, 77) (red) | the outer edge: (76, 76, 82) (dark)
 g17e the same shape: The shape stays as it is: only its points change, so nothing is drawn in red. | a node: (20, 90, 200) (corner blue) | any red: False
+
+==== v0.193 find_forgotten_kerning ====
+f1 T:o alone is kerned -> {'pairs_total': 5, 'pairs': [(1, 'T:d', -40, [('T:o', -40, None, None)]), (2, 'T:c', -40, [('T:o', -40, None, None)]), (3, 'V:o', -40, [('T:o', -40, None, None)]), (4, 'V:d', -40, [('T:o', -40, None, None)]), (5, 'V:c', -40, [('T:o', -40, None, None)])], 'accented': [], 'glyph_count': 6}
+   by hand: T:d (sides 2 apart), V:o (2), V:d (4), T:c (7), V:c (9); not T:n (50); all -40, in the order of the list
+f2 largest first, the middle of two -> {'pairs': [(1, 'T:d', -50, [('T:o', -40, None, None), ('V:o', -60, None, None)]), (2, 'T:c', -50, [('T:o', -40, None, None), ('V:o', -60, None, None)]), (3, 'V:d', -50, [('V:o', -60, None, None), ('T:o', -40, None, None)]), (4, 'V:c', -50, [('V:o', -60, None, None), ('T:o', -40, None, None)])]}
+f2b one closer, one wider: they do not agree -> {'pairs': []}
+f2c a positive value -> {'pairs': [(1, 'T:d', 40, [('T:o', 40, None, None)]), (2, 'T:c', 40, [('T:o', 40, None, None)]), (3, 'V:o', 40, [('T:o', 40, None, None)]), (4, 'V:d', 40, [('T:o', 40, None, None)]), (5, 'V:c', 40, [('T:o', 40, None, None)])]}
+f3 pairs of one group entry count once -> {'pairs': [(1, 'T:c', -65, [('T:d', -90, None, None), ('T:o', -40, 'T_l', 'o_r')]), (2, 'V:d', -65, [('V:o', -40, 'T_l', 'o_r'), ('T:d', -90, None, None)]), (3, 'V:c', -65, [('V:o', -40, 'T_l', 'o_r'), ('T:d', -90, None, None)])]}
+f3b the groups are named -> {'pairs': [(1, 'T:d', -42, [('T:o', -40, None, 'o_r'), ('V:o', -44, 'V_l', None)]), (2, 'T:c', -42, [('T:o', -40, None, 'o_r'), ('V:o', -44, 'V_l', None)]), (3, 'V:d', -42, [('V:o', -44, 'V_l', None), ('T:o', -40, None, 'o_r')]), (4, 'V:c', -42, [('V:o', -44, 'V_l', None), ('T:o', -40, None, 'o_r')])]}
+f4 an entry of 0 is a choice, counted when it would be listed -> {'pairs': [(1, 'T:c', -40, [('T:o', -40, None, None)]), (2, 'V:o', -40, [('T:o', -40, None, None)]), (3, 'V:d', -40, [('T:o', -40, None, None)]), (4, 'V:c', -40, [('T:o', -40, None, None)])], 'set_to_zero': 1}
+f5 gaps of 92 97 92 94 99 closed by 93: T:d and V:o marked -> {'pairs': [(1, 'T:d', -93, [('T:o', -93, None, None)], 'would_collide'), (2, 'T:c', -93, [('T:o', -93, None, None)]), (3, 'V:o', -93, [('T:o', -93, None, None)], 'would_collide'), (4, 'V:d', -93, [('T:o', -93, None, None)]), (5, 'V:c', -93, [('T:o', -93, None, None)])]}
+f5b rounds to 0: not listed -> {'pairs': []}
+f5c nothing kerned -> {'pairs': [], 'nothing_to_learn_from': 'no pair of these glyphs has kerning, so there is nothing to compare with: this is a font still to be kerned, or the wrong glyphs'}
+f6 five nearest of six count -> {'pairs': [(1, 'T:d', -30, [('T:k0', -10, None, None), ('T:k1', -20, None, None), ('T:k2', -30, None, None), ('T:k3', -40, None, None), ('T:k4', -50, None, None)])]}
+f6b only the 8 nearest sides are looked at -> {'pairs': []}
+f7 ink where the other has none: 250 deep, cut -> {'pairs': [(1, 'T:c', -40, [('T:o', -40, None, None)]), (2, 'V:o', -40, [('T:o', -40, None, None)]), (3, 'V:c', -40, [('T:o', -40, None, None)]), (4, 'd:o', -40, [('T:o', -40, None, None)])]}
+f7b in an em of 2000 the same units differ half as much: T:n (25) still not -> {'pairs': [(1, 'T:d', -40, [('T:o', -40, None, None)]), (2, 'T:c', -40, [('T:o', -40, None, None)]), (3, 'V:o', -40, [('T:o', -40, None, None)]), (4, 'V:d', -40, [('T:o', -40, None, None)]), (5, 'V:c', -40, [('T:o', -40, None, None)])]}
+f7c deeper than a quarter of the em counts as a quarter -> {'pairs': [(1, 'T:far2', -40, [('T:far1', -40, None, None)])]}
+f8 accented letters -> {'accented_total': 4, 'accented': [{'rank': 1, 'base': 'o', 'side': 'right', 'letters': ['oacute', 'ograve', 'ocircumflexacute'], 'missing': 2, 'base_pairs': 2, 'all_missing': True, 'group': 'o_r', 'pairs': [['V', -70], ['T', -40]]}, {'rank': 2, 'base': 'T', 'side': 'left', 'letters': ['Tcaron'], 'missing': 2, 'base_pairs': 2, 'all_missing': True, 'group': 'T_l', 'pairs': [['o', -40], ['n', -30]]}, {'rank': 3, 'base': 'T', 'side': 'right', 'letters': ['Tcaron'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['o', -20]]}, {'rank': 4, 'base': 'o', 'side': 'left', 'letters': ['oacute', 'ograve', 'ocircumflexacute'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['T', -20]]}], 'accented_letters': {'compared': 4, 'with_something_missing': 4, 'no_accented_letter_is_kerned': True}}
+   pairs: ['V:n'] | pairs read 48 = 4 x 4 + 4 letters x 4 x 2; the letter with a horn is not compared
+f8b one kerned, one set to 0, one half done -> {'accented_total': 5, 'accented': [{'rank': 1, 'base': 'o', 'side': 'right', 'letters': ['ocircumflexacute'], 'missing': 2, 'base_pairs': 2, 'all_missing': True, 'group': 'o_r', 'pairs': [['V', -70], ['T', -40]]}, {'rank': 2, 'base': 'T', 'side': 'left', 'letters': ['Tcaron'], 'missing': 2, 'base_pairs': 2, 'all_missing': True, 'group': 'T_l', 'pairs': [['o', -40], ['n', -30]]}, {'rank': 3, 'base': 'o', 'side': 'right', 'letters': ['ograve'], 'missing': 1, 'base_pairs': 2, 'all_missing': False, 'group': 'o_r', 'pairs': [['T', -40]]}, {'rank': 4, 'base': 'T', 'side': 'right', 'letters': ['Tcaron'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['o', -20]]}, {'rank': 5, 'base': 'o', 'side': 'left', 'letters': ['oacute', 'ograve', 'ocircumflexacute'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['T', -20]]}], 'accented_letters': {'compared': 4, 'with_something_missing': 4, 'no_accented_letter_is_kerned': False}, 'set_to_zero': 1}
+f8b2 one wholly kerned, the others not at all -> {'accented_total': 2, 'accented_letters': {'compared': 4, 'with_something_missing': 3, 'no_accented_letter_is_kerned': False}}
+f8b3 only the sides that face each other count -> {'accented': [{'rank': 1, 'base': 'T', 'side': 'left', 'letters': ['Tcaron'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['o', -100]], 'would_collide': ['Tcaron:o']}, {'rank': 2, 'base': 'o', 'side': 'right', 'letters': ['oacute', 'ograve', 'ocircumflexacute'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['T', -100]], 'would_collide': ['T:oacute', 'T:ograve', 'T:ocircumflexacute']}]}
+f8c the base letter is not named: a glyph like any other -> {'accented_total': 0, 'accented': [], 'accented_letters': {'compared': 1, 'with_something_missing': 0, 'no_accented_letter_is_kerned': False}}
+f8d named with its base letter: only in the second list -> {'glyph_count': 4, 'pairs': [], 'accented_total': 4}
+f8e with the value it would touch -> {'accented_total': 2, 'accented': [{'rank': 1, 'base': 'T', 'side': 'left', 'letters': ['Tcaron'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['o', -40]]}, {'rank': 2, 'base': 'o', 'side': 'right', 'letters': ['oacute', 'ograve', 'ocircumflexacute'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['T', -40]]}], 'accented_letters': {'compared': 4, 'with_something_missing': 4, 'no_accented_letter_is_kerned': True}}
+f8f past the limit -> {'accented_total': 2, 'accented': [{'rank': 1, 'base': 'o', 'side': 'right', 'letters': ['oacute', 'ograve'], 'missing': 2, 'base_pairs': 2, 'all_missing': True, 'group': 'o_r', 'pairs': [['V', -70], ['T', -40]]}, {'rank': 2, 'base': 'o', 'side': 'left', 'letters': ['oacute', 'ograve'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['T', -20]]}], 'accented_letters': {'compared': 2, 'with_something_missing': 2, 'no_accented_letter_is_kerned': True}, 'not_checked': {'glyphs': [], 'pairs_with_unread_kerning': [], 'accented_letters_past_the_limit': 2}}
+f8g outlines past the limit -> {'collision_not_checked': ['Tcaron', 'ocircumflexacute', 'ograve']}
+f8h the time is up -> {'collision_not_checked': ['Tcaron', 'oacute', 'ocircumflexacute', 'ograve']}
+f8i names and pairs cut, counted -> {'accented': [{'rank': 1, 'base': 'T', 'side': 'left', 'letters': ['Tcaron'], 'missing': 1, 'base_pairs': 1, 'all_missing': True, 'group': None, 'pairs': [['o', -100]], 'would_collide': ['Tcaron:o']}, {'rank': 2, 'base': 'o', 'side': 'right', 'letters': ['oacute'], 'missing': 2, 'base_pairs': 2, 'all_missing': True, 'group': None, 'pairs': [['T', -100]], 'letters_count': 3, 'would_collide': ['T:oacute'], 'would_collide_count': 3}]}
+f8k more letters not looked at than named -> {'collision_not_checked': ['Tcaron'], 'collision_not_checked_count': 4}
+f8j base letters: {'0xc1': 'A', '0x1ebf': 'e', '0x1a0': None, '0x41': None, '0x451': 'е', '0x3ac': 'α', '0x2260': None, '0xb4': None, '0x149': None, '0x110000': None, '-0x1': None} None
+f9 empty, unknown and unverified glyphs -> {'pairs': [(1, 'T:bad', -40, [('T:o', -40, None, None)], 'status')], 'not_checked': {'glyphs': [{'glyph': 'e0', 'why': 'it has no outline (no contours), so there is no ink to measure'}, {'glyph': 'nosuch', 'why': "its outline could not be read: No glyph named 'nosuch' was found."}], 'pairs_with_unread_kerning': [{'left': 'T', 'right': 'nosuch', 'why': "no glyph named 'nosuch'"}, {'left': 'o', 'right': 'nosuch', 'why': "no glyph named 'nosuch'"}, {'left': 'e0', 'right': 'nosuch', 'why': "no glyph named 'nosuch'"}, {'left': 'nosuch', 'right': 'T', 'why': "no glyph named 'nosuch'"}, {'left': 'nosuch', 'right': 'o', 'why': "no glyph named 'nosuch'"}, {'left': 'nosuch', 'right': 'e0', 'why': "no glyph named 'nosuch'"}, {'left': 'nosuch', 'right': 'nosuch', 'why': "no glyph named 'nosuch'"}, {'left': 'nosuch', 'right': 'bad', 'why': "no glyph named 'nosuch'"}, {'left': 'bad', 'right': 'nosuch', 'why': "no glyph named 'nosuch'"}]}}
+f10 two at a time -> {'pairs_total': 5, 'pairs': [(1, 'T:d', -55, [('T:o', -40, 'T_l', 'o_r'), ('V:o', -70, 'V_l', 'o_r')]), (2, 'T:c', -55, [('T:o', -40, 'T_l', 'o_r'), ('V:o', -70, 'V_l', 'o_r')])], 'accented_total': 4, 'more_flags': 'more to show in both lists: ask the person first (first_flag=3 with confirmed_more_flags=true).'}
+   entries 2
+f10b from the third -> {'first_flag': 3, 'pairs': [(3, 'V:d', -55, [('V:o', -70, 'V_l', 'o_r'), ('T:o', -40, 'T_l', 'o_r')]), (4, 'V:c', -55, [('V:o', -70, 'V_l', 'o_r'), ('T:o', -40, 'T_l', 'o_r')])], 'more_flags': 'more to show in one list: ask the person first (first_flag=5 with confirmed_more_flags=true).'}
+   entries [3, 4]
+f10c past the end -> {'pairs': [], 'accented': []}
+f11 {'glyphs': ['T'], 'text': 'T'} -> refused: Give at most one of glyphs (a list of glyph names) or text (characters); leave both out for A-Z and a-z. Nothing was read. | requests 0
+f11 {'glyphs': []} -> refused: glyphs must be a list of glyph names, each 1 to 63 characters from A-Z a-z 0-9 . _ - . Nothing was read. | requests 0
+f11 {'glyphs': ['a b']} -> refused: glyphs must be a list of glyph names, each 1 to 63 characters from A-Z a-z 0-9 . _ - . Nothing was read. | requests 0
+f11 {'glyphs': 'T'} -> refused: glyphs must be a list of glyph names, each 1 to 63 characters from A-Z a-z 0-9 . _ - . Nothing was read. | requests 0
+f11 {'text': ''} -> refused: text must be a string of at least one character. Nothing was read. | requests 0
+f11 {'text': 5} -> refused: text must be a string of at least one character. Nothing was read. | requests 0
+f11 {'first_flag': 0} -> refused: first_flag must be a whole number of at least 1 (or left out). Nothing was read. | requests 0
+f11 {'first_flag': True} -> refused: first_flag must be a whole number of at least 1 (or left out). Nothing was read. | requests 0
+f11 {'first_flag': 2} -> refused: More than the first 50 are shown only after the person has said yes. Nothing was read. Do NOT repeat the call yet: tell the person both totals and ask | requests 0
+f11 {'picture': 'yes'} -> refused: picture must be true or false (or left out). Nothing was read. | requests 0
+f11 {'confirmed_more_flags': 1} -> refused: confirmed_more_flags must be true or false (or left out). Nothing was read. | requests 0
+f11 {'glyphs': ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g -> refused: This names more than the 300 glyphs that fit in one call. Nothing was read: take one script or one case at a time. | requests 0
+f12 the default set -> {'glyph_set': 'A-Z and a-z (the default)', 'glyph_count': 7, 'characters_without_glyph': ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'U', 'W', 'X', 'Y', 'Z', 'a', 'b', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'], 'pairs_total': 5}
+f12b characters -> {'glyph_set': 'the characters given', 'glyph_count': 3, 'characters_without_glyph': ['X']}
+f12c no glyph at all -> refused: None of the characters has a glyph in this font, so nothing could be compared. Nothing was changed. | requests 1
+f13 another font came to the front -> refused: The font in front or FontLab's current master changed during the call, so the readings were not combined. Nothing was changed: repeat the call. | requests 8
+f13b three masters -> {'glyph_count': 6}
+   said: True
+f13c the glyph table was cut short -> {'incomplete_note': 'Reading the glyph table stopped after 30 s, so some accented letters may not have been compared: tell the person.'}
+f14 the picture -> {'picture': {'width_px': 812, 'height_px': 124, 'format': 'PNG', 'legend': 'each pair of the list pairs by its red rank: left as it is now, right with the suggested kerning, between H (beside a capital) or n'}}
+   png 812 x 124 | kerning read for the neighbours too: 20 | md5 06f4afab98816ef91d45437328b5e298
+f14b placed -> {'pairs_total': 1}
+   [(1, [(0.0, 'H'), (350.0, 'T'), (650.0, 'd'), (962.0, 'n')], [(0.0, 'H'), (350.0, 'T'), (610.0, 'd'), (922.0, 'n')])]
+   by hand: H 0, T 380 - 30 = 350, d 350 + 300 = 650 and 40 less, n + 302 + 10
+f14c no H and no n in the font: the pair alone -> {'pairs_total': 1}
+   [(1, [(0.0, 'T'), (300.0, 'd')], [(0.0, 'T'), (260.0, 'd')])]
+f14d H beside H: only the pair in the middle gets the value -> {'pairs': [(1, 'H:H2', -10, [('H:H', -10, None, None)]), (2, 'H2:H', -10, [('H:H', -10, None, None)]), (3, 'H2:H2', -10, [('H:H', -10, None, None)])]}
+   [(1, [(0.0, 'H'), (370.0, 'H'), (750.0, 'H2'), (1131.0, 'n')], [(0.0, 'H'), (370.0, 'H'), (740.0, 'H2'), (1121.0, 'n')])]
+f15 content: ['TextContent', 'Image'] | picture_note first: picture_note | master sent: [('/glyph/outline', 'Bold'), ('/glyph/table', 'Bold'), ('/kerning/pairs', 'Bold')]
+f15b nothing found, no picture: ['TextContent'] 0
+f15c the description: True | master note: True | tools it names: [] | only reads: True

@@ -344,7 +344,7 @@
 9zc width, legacy reply (empty glyph) -> route: legacy_empty_glyph | display_note absent: True | font_modified: True
 9zd tool surface     -> set_glyph_sidebearings: True | get_glyph_sidebearings: True | NEVER saves in set docstring: True | outline moved explained: True | right defaults to left: True | width tool says advance only: True
 9ze signature        -> (name: str, left: float, right: float | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | (name: str, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.192
+9zf MIN_LISTENER_VERSION -> (0, 82) | server 0.194
 9zg 437.5 rounded    -> sent [('/glyph/width', {'name': 'tri', 'width': 438})] | {'width_before': 437, 'width_after': 438, 'width_rounded': {'requested': 437.5, 'written': 438}, 'font_modified': True} | note: FontLab keeps advance widths in whole units, as its own widt | changes 1
 9zh 437.4 rounded    -> sent {'name': 'tri', 'width': 437} | {'requested': 437.4, 'written': 437} | font_modified False
 9zi whole number     -> sent {'name': 'tri', 'width': 700} | width_rounded absent: True | rounding_note absent: True
@@ -529,7 +529,7 @@
 16f instruction keeps the create text and the save reminder: True | True | tail ok True
 16g failed create still raises ToolError: Glyph 'g1' was NOT created: x
 16i a broken reply never raises, adds nothing: {'x': 1}
-16h version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+16h version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 17. server 0.28: stale legacy view answered from the modern layer when the listener (0.88) sends margins_agree false (faked listener replies) ====
 17a stale margins + modern_outline -> source modern layer | verified | legacy_view_was_stale True | stale_legacy_view None | extra sidebearing reads 0
@@ -550,7 +550,7 @@
 17p old listener (no margins_agree): v0.25 behaviour -> unverified | check mismatch | stale_legacy_view True | extra reads 1 | source None
 17q docs                  -> modern answer explained: True | v0.25 text kept: True
 17r no write, no save     -> posts sent: []
-17s version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+17s version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 18. server 0.29: fontlab_sync of listener 0.89 is forwarded, type-checked; the editor-tab advice only when the sync attempt failed (faked listener replies) ====
 18a synced set_glyph_width        : synced_with_fontlab True | fontlab_sync {'attempted': True, 'synced': True, 'verdict': 'synced'} | secret False | failed-sync sentence False | unsynced sentence False | editor advice False
@@ -569,7 +569,7 @@
 18h older listener                  : synced_with_fontlab False | fontlab_sync None | secret False | failed-sync sentence False | unsynced sentence True | editor advice True
 18i synced: no agent_instruction about sync: True | font_modified True
 18j a broken reply never raises  : {'x': 1}
-18k version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+18k version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 19. server 0.30 / 0.31: get_kerning reads selected pairs through POST /kerning/pairs; no upper limit, approval above 750 since 0.125 (faked listener replies) ====
 19a pairs, tidy numbers          : {'mode': 'pairs', 'fonts_open': None, 'matched_by': None, 'family_name': None, 'master': 'Regular', 'master_count': 1, 'units_per_em': 2048, 'table_size': 1370, 'count': 4, 'errors': 0} | instruction True
@@ -742,7 +742,7 @@
 19ck wrapper equals read_kerning (pairs): True
 19cl wrapper equals read_kerning (text) : True | both None -> ToolError: Give exactly one of pairs (a 
 19cl2 wrapper passes the approval flag : refused / 751
-19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.192
+19cm MIN_LISTENER_VERSION unchanged / server version: (0, 82) 0.194
 19dn two fonts, matched by path   : {'fonts_open': 2, 'matched_by': 'path', 'family_name': 'Arial'} | names the font: True True | say which: True
 19do one font                     : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Arial'} | names the font: False False | say which: False
 19dp two fonts, no family name    : {'fonts_open': 2, 'matched_by': 'path', 'family_name': None} | names the font: True False | say which: True
@@ -838,7 +838,7 @@
 22u same path, renamed: not changed : None
 22v a call outside a tool does not leak into the next tool: {}
 22q finish_changes makes no listener call: no font fields: []
-22r every tool returns through _with_font: 60 [] | through _with_font_master: 41 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
+22r every tool returns through _with_font: 61 [] | through _with_font_master: 42 | _with_font_master ends in _with_font: 2 | _with_all_masters in _with_font_master: 2
 22r2 render_shape reads through _with_font_master only: 2 | read_glyph_shape named 2
 22r3 edit_preview works through _with_font_master only: 1 | read_edit_preview named 1
 22s headers read inside _do_request    : True
@@ -853,11 +853,11 @@
 
 ==== 23. server 0.40: the save shortcut is read from the system the server runs on ====
 23a win32  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b win32  : tools 60 | descriptions naming it 34 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b win32  : tools 61 | descriptions naming it 34 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a darwin : SAVE_SHORTCUT Cmd+S | reminder: **You must save if you want to keep these changes: use the File menu or press Cmd+S in FontLab.**
-23b darwin : tools 60 | descriptions naming it 34 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b darwin : tools 61 | descriptions naming it 34 | naming the other 0 | placeholder left 0 | save_note names it: True
 23a linux  : SAVE_SHORTCUT Ctrl+S | reminder: **You must save if you want to keep these changes: use the File menu or press Ctrl+S in FontLab.**
-23b linux  : tools 60 | descriptions naming it 34 | naming the other 0 | placeholder left 0 | save_note names it: True
+23b linux  : tools 61 | descriptions naming it 34 | naming the other 0 | placeholder left 0 | save_note names it: True
 23c the shortcuts are written once each: 1 1 | every tool is registered through _tool(): True
 
 ==== 24. server 0.41: the PostScript names FontLab's Font Info shows (font package), with their source ====
@@ -894,7 +894,7 @@
 25t dx 10 on a square            -> modern layer | verified | y_extent_checked False | box {'box_left': 10, 'lsb': 10, 'box_width': 100, 'ink_width': 100, 'left_ok': True, 'width_ok': True} | reason  | requests ['/glyph/outline?name=A']
 25u GLYPHBRIDGE_MODERN=0        -> ['/glyph/outline?name=grd83a&modern=no'] | F1 note: ["GLYPHBRIDGE_MODERN=0: this outline was read through FontLab'"]
 25v an older listener (no source) -> verified | F1 note: False
-25w version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+25w version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 26. server 0.43: exact quadratic extents; the vertical extent checked against FontLab's ink box (listener 0.121, layer.inkBox()) ====
 26a testglyph3, quadratic (live 525/526) -> verified | y_extent_checked True | bbox {'left': 101.87, 'right': 383, 'bottom': 203.238, 'top': 414} exact True | vs FontLab {'box_bottom': 203.238, 'box_top': 414, 'fontlab_bottom': 203.238, 'fontlab_top': 414, 'y_ok': True} | reason  | y note 
@@ -932,7 +932,7 @@
 26z7 three cubic handles        -> None
 26z8 quad extremes              -> peak [(50.0, 50.0)] | monotonic [] | x only (y linear) [(50.0, 100.0)] | at an end (t=0) []
 26z9 docs                       -> quadratic extents: True | FontLab's ink box: True | old 'quadratic stays unverified' gone: True
-26zz version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+26zz version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 27. server 0.44: set_kerning (faked listener replies) ====
 27a one new pair                 : {'fonts_open': 1, 'matched_by': 'only font', 'family_name': 'Kern Test', 'master': 'Regular', 'master_count': 1, 'units_per_em': 1000, 'count': 1, 'set_count': 1, 'table_size_before': 2, 'table_size_after': 3, 'font_modified': True} | changes (1, 0)
@@ -1018,7 +1018,7 @@
 27zq read refusal: stop added     : Kerning could not be read: 2 fonts are open; close the others.
 27zr read refusal: one stop only  : Kerning could not be read: the table is not reachable.
 27zs read refusal: question mark : Kerning could not be read: was another window brought to the front?
-27zz version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+27zz version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 28. server 0.46: open contours (live 581 / 583) ====
 28a open V (live 581)                -> verified | y_extent_checked True | bbox {'left': 24, 'right': 228, 'bottom': 69, 'top': 482} exact True | vs FontLab {'box_bottom': 69, 'box_top': 482, 'fontlab_bottom': 69, 'fontlab_top': 482, 'y_ok': True} | reason  | y note 
@@ -1063,7 +1063,7 @@
 28n parser, closed flag None       -> None
 28o svg, open / closed            -> M 0 0 L 10 0 | M 0 0 L 10 0 Z
 28p docs                           -> open contours: True | no direction: True
-28z version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+28z version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 29. server 0.47: draw_path with open contours (faked listener replies) ====
 29a open V                     -> {'drawn': True, 'verified': True, 'closed': [False], 'contours': 1, 'nodes': 3} | posts 1
@@ -1099,7 +1099,7 @@
 29ze FontLab closes it on attach -> ToolError: Glyph 'od': something was drawn, but the layer does not match the request: layer contour 0: closed reads True, an open contour was requested. The font HAS been modified by this, so it counts as a change: when your task package is finished, call finish_changes once so the person is reminded to save. | posts 1
 29zf  the change is counted     -> {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 29zg docs                       -> open contours: True | object form: True | listener 0.126: True | export drops them: True | old 'not been tested' gone: True | signature: (name: str, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any]
-29zz version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+29zz version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 30. listener 0.127 / server 0.48: create_glyph gives the new glyph its layer (live 612-619 are the reason; stubs only) ====
 30a one master, layer made -> {'layer_created': 'Regular', 'layer_name_source': 'other glyphs', 'synced_with_fontlab': True} | calls: ['target(g30, create_layer=True)', 'guard(g30, layer_created)']
@@ -1155,7 +1155,7 @@
 31u element list unavailable -> verified | {} | notes: ["FontLab's element transforms could not be read (no list), so none was applied. Whether this glyph contains components is therefore unknown."]
 31v -0 in a description -> offset (0, 30) | offset (40, 0) | scale 200.00% horizontally, 100.00% vertically; offset (-100, 30)
 31w docs -> outline names is_component: True | names source: True | old claim only for legacy: True | draw_polygon corrected: True | still explains layer_created: True
-31z version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+31z version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 32. listener 0.130 / server 0.50: a box per component, an accent inside its base, a composite behind its source (live 633-650 are the reason; stubs only) ====
 32a two components -> [{'ink_box': (50.0, 650.0, 0.0, 700.0), 'source_ink_box': (50.0, 650.0, 0.0, 700.0)}, {'ink_box': (220.0, 480.0, 780.0, 880.0), 'source_ink_box': (70.0, 330.0, 780.0, 880.0)}] | inkBox [(0, ()), (1, ())] | source [('Regular', ()), ('Regular', ())] | forbidden []
@@ -1267,7 +1267,7 @@
 32ay a malformed margins_source -> {'name': 'Iacute', 'left': 60, 'right': 20, 'advance_width': 280, 'ink_width': 200, 'note': "Left, right and advance width are FontLab's exact values; ink_width = advance - left - right. FontLab's editor panel and font grid bar show sidebearings rounded DOWN to whole units (61.75 shows as 61, -38.25 as -39), so a value with a fraction looks lower on screen."}
 32az docs -> sidebearings names margins_source: True | outline names sidebearings_note: True
 32zq docs -> outline names source_in_step: True | element_boxes_checked: True | sidebearings warns: True True | names sidebearings_leave_out: True
-32zr listener / server versions: 0.342 0.192 | MIN_LISTENER_VERSION: (0, 82)
+32zr listener / server versions: 0.342 0.194 | MIN_LISTENER_VERSION: (0, 82)
 
 ==== 33. server 0.51: fontlab_changed_mark and save_question_note (stubs only) ====
 33a confirmed                    -> {'fontlab_changed_mark': {'called': True, 'glyph_has_changes': True}, 'font_modified': True}
@@ -1799,7 +1799,7 @@
 49j no font                    : ToolError: FontLab is running and the listener answered, but no font is open. Open a font in FontLab and try again. | sent ['/glyph/width?name=g1']
 49k a bool width is no number  : ToolError: The width of glyph 'g1' could not be read: the listener gave no width. This is not a width of 0. | sent ['/glyph/width?name=g1']
 49l docstring                   : []
-49m version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+49m version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 50. server 0.82: rename_kerning_group and remove_kerning_group (faked listener replies) ====
 --- rename
@@ -1956,7 +1956,7 @@
 -- the request ID goes with writes only
 51u (path, ID sent)             -> [('/glyph/create', True), ('/changes', False)] | none pending after: True
 51v descriptions                -> finish_changes: [] | fontlab_status: []
-51w versions                    -> 0.342 0.192 | change log needs (0, 204)
+51w versions                    -> 0.342 0.194 | change log needs (0, 204)
 51x _do_request notes the run   -> ['run51x']
 -- v0.217 / v0.96: rows of fonts with the same name (AG2 1931)
 51y listener: total fields      -> ['changed', 'first', 'font', 'font_key', 'last', 'unknown'] | current_font_key present: True
@@ -2007,7 +2007,7 @@
 52za a point without y       -> ToolError: contour 0 point 0 needs x and y. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zb an open contour, smooth end -> ToolError: contour 0 (open) point 0: an end point cannot be smooth, because it has only one neighbour. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 52zc docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[list[dict[str, typing.Any]] | dict[str, typing.Any]], shape: int | None = None, master: str | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
-52zd versions                   -> 0.192 | needs listener (0, 207)
+52zd versions                   -> 0.194 | needs listener (0, 207)
 
 ==== 53. server 0.90: the shared refusal rule; the outline lag note ====
 53a tail                     -> Glyph 'g1': nothing was added: the glyph has 2 shapes
@@ -2025,7 +2025,7 @@
 53l only the vertical differs   -> unverified | top {'left': 100, 'right': -500, 'ink_width': 400} | computed {'bottom': 0, 'top': 200, 'fontlab_bottom': 0, 'fontlab_top': 300, 'source': "the nodes read here (exact curve extents); fontlab_bottom and fontlab_top are FontLab's ink box"} | note FontLab's own ink box for this glyph does not matc | instruction has lag: False
 53m margins unreadable          -> unverified | top {'left': None, 'right': None, 'ink_width': None} | computed None | note  | instruction has lag: False
 53n docs                        -> missing phrases: [] | add_contours reply names new_contour_sizes: True
-53o versions                    -> 0.192
+53o versions                    -> 0.194
 
 ==== 54. server 0.91: remove_contours (faked listener replies) ====
 54a the triangle, FontLab current -> {'removed': True, 'verified': True, 'nodes_match': True, 'contours_removed': [1], 'contours_now': 1, 'glyph_empty': False, 'left': 0, 'right': 100, 'advance_width': 500, 'ink_width': 400, 'fontlab_sidebearings_current': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2064,7 +2064,7 @@
 54zc start without y            -> ToolError: contours entry 0 start must be an object {"x": number, "y": number}. | posts 0 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 54zd docs              -> tool listed: True | signature: (name: str, expected_contours: int, contours: list[dict[str, typing.Any]], master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | SAVE_KEYS replaced: True
 54ze add_contours no longer says no tool removes a contour: True | its texts: [True, True]
-54zf versions                   -> 0.192 | needs listener (0, 210)
+54zf versions                   -> 0.194 | needs listener (0, 210)
 54zg v0.93 a component beside a shape explained in: []
 
 ==== 55. server 0.94: several shapes (faked listener replies) ====
@@ -2088,7 +2088,7 @@
 55q2 a scaled component, in step   -> None | note: False
 55r a plain shape at an offset     -> None | note: False
 55s docs -> move: [] | add: [] | remove: [] | outline: True
-55t versions -> server 0.192 | several shapes need listener (0, 215)
+55t versions -> server 0.194 | several shapes need listener (0, 215)
 
 ==== 56. server 0.95: shape in every add_contours reply; a component's contour (faked listener replies) ====
 56a one plain shape, listener 0.216 sends shape 0 -> {'added': True, 'verified': True, 'new_contour_indices': [1], 'contours_now': 2, 'left': 0, 'right': 100, 'ink_width': 400, 'shape': 0} | posts 1 | shape sent: [(False, None)]
@@ -2144,7 +2144,7 @@
 57s xt6_a's parts (scale x, y, rotation, slant) -> (1.3, 1.4, 15.0, 5.0)
 57t notes                       -> [{'shape': 0, 'kind': 'scale, rotation or slant', 'transform': 'd0'}, {'shape': 3, 'kind': 'offset', 'transform': 'd3'}, {'shape': 4, 'kind': 'offset', 'transform': 'd4'}] | /font/current reads: 1 | instruction kept and added: True
 57u nothing small               -> False READ | no UPM read: 0
-57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.192
+57v docs -> tool listed: True | signature: (glyphs: list[typing.Any], preview: bool | None = None, confirmed_large_write: bool | None = None, master: str | None = None, all_masters: bool | None = None, ctx: __main__.Context | None = None) -> dict[str, typing.Any] | missing phrases: [] | outline names transform_notes: True | versions: 0.194
 
 ==== 58. server 0.99: the findings of XT5 ====
 58a three glyphs, one request  -> {'preview': False, 'expanded': True, 'stopped_at': None, 'largest_rounding_shift': 0.446, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2243,7 +2243,7 @@
 61c linux  : note: ''
 61d linux  : unanswered reply: X was NOT removed (not_answered_in_time): nobody answered in FontLab within 45 seconds, so the question closed by itself. Nothing was changed. Tell the person that the question closed unanswered and ask in the chat whether they want to try again; if they do, tell them FontLab will give them 45 seconds to click Yes. Do not try again on your own.
 61e apart from the note and the save shortcut, macOS and Windows descriptions are the same: True
-61z version / MIN_LISTENER_VERSION: 0.192 (0, 82)
+61z version / MIN_LISTENER_VERSION: 0.194 (0, 82)
 
 ==== 62. v0.104 (listener 0.232): the Power Brush risk notice in three descriptions; no per-reply warning (v0.103's removed) ====
 62a descriptions with the notice (none since v0.107): [] | placeholder left: 0 | the 0.103 warning left: 0 | per-reply warning gone: True
@@ -2254,7 +2254,7 @@
 62e an older listener (no reason)          -> (0, 1, 1, False, None, None)
 62f another reason      -> (0, 1, 1, False, 'other', None)
 62g not skipped         -> (0, 0, 1, False, 'power_brush_protection', None)
-62z version: 0.192
+62z version: 0.194
 
 ==== 63. v0.105 (listener 0.233): the master parameter of ten tools (design d, second build) ====
 63a the ten and the nine tools take master (default None): True | the note in all: True | placeholder left anywhere: 0
@@ -2346,7 +2346,7 @@
 64g over 250 groups, named Regular : Master Regular has 300 kerning groups, more than the 250-group thresho
 64g over 250 groups, named None : The current master has 300 kerning groups, more than the 250-group thr
 64h described: [(True, False, ['master', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['all_masters', 'ctx']), (True, False, ['master', 'ctx'])] | set_kerning's class side: True
-63z versions: 0.192 (0, 239) | routes the same as the listener's: True
+63z versions: 0.194 (0, 239) | routes the same as the listener's: True
 
 ==== 64. v0.106: one tool call at a time (the MCP library runs each call in a thread of its own) ====
 64a requests in order: [('A', 'GET', '/version', None), ('A', 'POST', '/glyph/width', 'Regular'), ('B', 'POST', '/glyph/width', None)]
@@ -2359,13 +2359,13 @@
 64b lock held elsewhere, with a master -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b lock held elsewhere, a read -> ToolError: Another Glyphbridge tool call was still running in this server after 0.2 s, so this call was not sent to FontLab; nothing was read or changed. Make tool calls one at a time and repeat this one. | requests sent: 0
 64b the refusal says nothing changed (so no second sentence is added): True
-64d every tool goes through _with_font or _with_font_master: 60 False | the lock is re-entrant: RLock
-64z versions: 0.192 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
+64d every tool goes through _with_font or _with_font_master: 61 False | the lock is re-entrant: RLock
+64z versions: 0.194 | wait limit: 5.0 | under the AI apps' 60 s with a dialog tool: True
 
 ==== 65. v0.107: no Power Brush notice in any tool description; the root README tells the person alone ====
-65a tools: 60 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
+65a tools: 61 | descriptions with the notice's wording: [] | placeholder left: 0 | the constant gone: True
 65b the refusal texts that name Power Brush shapes kept: ['add_component', 'add_contours', 'compare_masters', 'convert_segments', 'copy_outline', 'edit_glyphs', 'expand_transformation', 'insert_nodes', 'remove_component', 'remove_contours', 'remove_nodes', 'replace_contours', 'reverse_contours', 'set_glyph_sidebearings', 'set_smooth', 'set_start_point', 'shift_points', 'transform_glyph']
-65z version: 0.192
+65z version: 0.194
 
 ==== 66. v0.108: a layer that is not the glyph's active one is checked against its own ink box and advance width ====
 66a no layer_metrics (control: the active layer's margins) -> unverified | left right adv ink [100, 239, 639, 300] | margins_source False | lag True 174.466
@@ -2384,8 +2384,8 @@
 66g master named None set | unchanged: True | 'current master' / 'current one' left: 1 1 | names Bold: False
 66g master named Bold get | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
 66g master named Bold set | unchanged: False | 'current master' / 'current one' left: 0 0 | names Bold: True
-66h both kerning replies go through the helper: 5
-66z version: 0.192
+66h both kerning replies go through the helper: 6
+66z version: 0.194
 
 ==== 67. v0.113 (listener 0.244): set_listener_starts_with_fontlab and the status fields (faked listener replies) ====
 67a turned on   -> {'listener_starts_with_fontlab': 'on', 'changed': True, 'state_before': 'off', 'path': 'C:/x/startupScript.py', 'backup': 'C:/x/startupScript.py.glyphbridge-backup', 'listener_started_by': 'scripting_panel'}
@@ -2408,8 +2408,8 @@
 67q 0.243         -> {'listener_started_by': 'unknown (needs listener v0.244 or newer)', 'listener_output_route': 'unknown (needs listener v0.244 or newer)', 'listener_starts_with_fontlab': 'unknown (needs listener v0.244 or newer)'}
 67r version unknown -> {'listener_started_by': "unknown (the listener's version could not be read)", 'listener_output_route': "unknown (the listener's version could not be read)", 'listener_starts_with_fontlab': "unknown (the listener's version could not be read)"}
 67s description: placeholder left: False | names the menu entry: True | asks before: True | needs 0.244: True | no finish_changes: True | fontlab_status describes the fields: True
-67t tools: 60 | the new one registered: True
-67z version: 0.192
+67t tools: 61 | the new one registered: True
+67z version: 0.194
 
 ==== 68. server 0.123: create_kerning_group and change_kerning_group_members (faked listener replies) ====
 --- create
@@ -2457,9 +2457,9 @@
 68v3 nothing emptied             : False False
 68v4 texts: no old claim         : False False | new: True
 68s listener refusal           : ToolError: The kerning group was NOT changed: this would leave 'kgcL' with no member; to remove the group, use remove_kerning_group; nothing was changed. | changes (0, 0) | sent [('/kerning/group/members', {'group': 'kgcL', 'remove': ['kgc1', 'kgc3']})]
-68t tools: 60 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
+68t tools: 61 | registered: True True | params: ['group', 'side', 'glyphs', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx'] ['group', 'add', 'remove', 'existing', 'confirmed_large_write', 'master', 'all_masters', 'ctx']
 68u descriptions: no placeholder: True | never choose: True | needs 0.248: True | several masters, current one only: True | never saves: True
-68z version: 0.192
+68z version: 0.194
 
 ==== v0.127 reverse_contours, set_start_point ====
 69a reverse                   -> {'reordered': True, 'verified': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2474,7 +2474,7 @@
 69j refused by the listener    -> ToolError: Glyph 'a': nothing was reversed: why | posts 1 | {'changes': 0, 'uncertain': 0, 'reminder_given': False}
 69k changed, not confirmed     -> {'reordered': False, 'verified': False, 'changed': True, 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 69l descriptions             -> never save: True | needs 0.253: True | placeholder gone: True | several masters described: True
-69z version: 0.192
+69z version: 0.194
 
 ==== v0.129 insert_nodes, remove_nodes ====
 70a insert                     -> {'inserted': True, 'verified': True, 'inserted_nodes': [{'contour': 0, 'node': 4, 'x': 430, 'y': 160, 'smooth': True}], 'left': 0, 'right': 70, 'ink_width': 430, 'fontlab_sidebearings_current': True, 'undo_note': "To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly). FontLab's Edit > Undo is not expected to offer it: it was greyed out after a removal in testing.", 'font_modified': True} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
@@ -2619,7 +2619,7 @@
 73h not confirmed, order       -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73i not confirmed, replace     -> {'verified': False, 'edit_case': 'several_shapes', 'other_shapes_unchanged': False, 'sources_unchanged': True, 'several_shapes_note': "The glyph holds several shapes. The contour numbers are get_glyph_outline's, across the whole glyph; components are shown at their offset. Every other shape, every component's offset and every component's source glyph were checked after the edit."} | posts 1 | {'changes': 1, 'uncertain': 0, 'reminder_given': True}
 73j descriptions             -> several shapes: True | old refusal gone: True | components only refused: True | lengths True
-70z version: 0.192
+70z version: 0.194
 
 74 names from Font Info; fonts told apart by id
 74a unsaved, no switch note needed    -> {'font': 'Unnamed Regular', 'fonts_open': 2, 'font_note': '2 fonts are open in FontLab; this call used Unnamed Regular, the font whose window is in front. Name it when you report.'}
@@ -3903,7 +3903,7 @@
 103r the description under 4096: True | tools it names exist: True | all told in it: []
 
 ==== v0.186 build_accented_letters ====
-104a a font of Western letters -> {'preview': True, 'built': False, 'ready': 7, 'drafts': 18, 'also_made': [{'glyph': 'commaaccent', 'from': 'comma', 'scaled_to': [0.87, 0.65], 'unicode': '0326', 'needed_for': 'ĢĶķĻļŗŖȘș'}, {'glyph': 'commaaccent.salt', 'from': 'quoteleft', 'scaled_to': [0.88, 0.74], 'unicode': None, 'needed_for': 'ģ'}, {'glyph': 'caron.salt', 'from': 'quoteright', 'scaled_to': [0.87, 0.78], 'unicode': None, 'needed_for': 'ďľĽť'}], 'draw_with_the_person': [{'character': 'Ł', 'unicode': '0141', 'name': 'Lslash', 'base': 'L', 'why': 'it needs a stroke through it'}, {'character': 'ł', 'unicode': '0142', 'name': 'lslash', 'base': 'l', 'why': 'it needs a stroke through it'}, {'character': 'Ŋ', 'unicode': '014A', 'name': 'Eng', 'base': None, 'why': 'Unicode gives it no parts, so it has to be drawn'}], 'one_mark_first': [{'name': 'breve', 'unicode': '02D8', 'letters': 'Ăĭ'}, {'name': 'caron', 'unicode': '02C7', 'letters': 'ČĎ'}, {'name': 'ogonek', 'unicode': '02DB', 'letters': 'Ąę'}, {'name': 'dotaccent', 'unicode': '02D9', 'letters': 'Ċ'}], 'already_in_the_font': {'é': 'eacute', 'ç': 'ccedilla'}, 'not_possible_now': {'Ź': 'the font has no Z', 'ħ': 'the font has no h', 'ĵ': 'the font has no j', 'Ő': 'the font has no O', 'ǖ': 'it carries more than one accent, which this tool does not build yet: add_component places the parts one by one', '5': 'it is not a letter'}} | counted 0
+104a a font of Western letters -> {'preview': True, 'built': False, 'ready': 7, 'drafts': 18, 'also_made': [{'glyph': 'commaaccent', 'from': 'comma', 'scaled_to': [0.87, 0.65], 'unicode': '0326', 'needed_for': 'ĢĶķĻļŗŖȘș'}, {'glyph': 'commaaccent.salt', 'from': 'quoteleft', 'scaled_to': [0.88, 0.74], 'unicode': None, 'needed_for': 'ģ'}, {'glyph': 'caron.salt', 'from': 'quoteright', 'scaled_to': [0.87, 0.78], 'unicode': None, 'needed_for': 'ďľĽť'}], 'draw_with_the_person': [{'character': 'Ł', 'unicode': '0141', 'name': 'Lslash', 'base': 'L', 'why': 'it needs a stroke through it'}, {'character': 'ł', 'unicode': '0142', 'name': 'lslash', 'base': 'l', 'why': 'it needs a stroke through it'}, {'character': 'Ŋ', 'unicode': '014A', 'name': 'Eng', 'base': None, 'why': 'Unicode gives it no parts, so it has to be drawn'}], 'one_mark_first': [{'name': 'breve', 'unicode': '02D8', 'letters': 'Ăĭ'}, {'name': 'caron', 'unicode': '02C7', 'letters': 'ČĎ'}, {'name': 'ogonek', 'unicode': '02DB', 'letters': 'Ąę'}, {'name': 'dotaccent', 'unicode': '02D9', 'letters': 'Ċ'}, {'name': 'dieresis', 'unicode': '00A8', 'letters': 'ǖ'}], 'already_in_the_font': {'é': 'eacute', 'ç': 'ccedilla'}, 'not_possible_now': {'Ź': 'the font has no Z', 'ħ': 'the font has no h', 'ĵ': 'the font has no j', 'Ő': 'the font has no O', '5': 'it is not a letter'}} | counted 0
       ready [1, 'Ć', '0106', 'Cacute', 'C + acute.case', [160, 0], 600, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
       ready [2, 'ć', '0107', 'cacute', 'c + acute', [110, 0], 500, "the font's own accents, but this letter has none yet", None]
       ready [3, 'Ń', '0143', 'Nacute', 'N + acute.case', [160, 0], 600, "the font's own accents, but this letter has none yet", "the font's own accents do not agree well enough to be sure"]
@@ -4037,7 +4037,7 @@
       left: Ķķ | None | 
 104q2 previews of one state -> {'built': True} | counted 1
 104q3 the comma changed between them -> refused: The glyph 'comma' changed between the previews of these letters. Preview all of them again. Nothing was changed. | sent [] | counted 0
-104r the parts of a letter are told as they are built: ['made of', 'accent moved by [x, y]', 'advance width'] | description 2545 True | every group told: [] | tools it names: []
+104r the parts of a letter are told as they are built: ['made of', 'accent moved by [x, y]', 'advance width'] | description 3002 True | every group told: [] | tools it names: []
       size True | dark True | borrowed True | look True | line True
        {'width_px': 1492, 'height_px': 484, 'format': 'PNG'} 6 18
 104t kinds: {'Ć': 'accent', 'Ķ': 'comma', 'ģ': 'turned', 'ď': 'beside', 'Ş': 'cedilla', 'Ę': 'ogonek', 'Đ': 'same', 'ı': 'dotless', 'Ł': 'bar', 'ơ': 'attached', 'ǖ': 'several', 'Ŋ': 'none', '5': 'none', 'Ț': 'comma', 'ʼ': 'none', 'n': 'none', 'Ụ': 'accent'} | fit: ((-5, -5), [(True, [(20, 20, 0), (29, 20, 0), (29, 29, 0)])]) None None
@@ -4059,6 +4059,128 @@
 104v5 another anchor added -> {'built': True} | counted 1
 104v6 an accent built from another glyph is compared too -> {'built': True} | counted 1
       sources: ['a', 'brev', 'brevecomb']
+
+==== v0.194 two accents on one letter ====
+110a a tone at a circumflex or breve, and accents that do not touch -> {'preview': True, 'built': False, 'ready': 4, 'drafts': 9, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấắ'}, {'glyph': 'grave.small', 'from': 'grave', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ầằ'}]} | counted 0
+      ready [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [405, -3], 500, "the font's own ạ", None]
+      ready [2, 'ặ', '1EB7', 'uni1EB7', 'a + breve + dotbelowcomb', [405, -3], 500, "the font's own ạ", None]
+      ready [3, 'ớ', '1EDB', 'uni1EDB', 'ohorn + acute', [110, 0], 560, "the font's own ó", None]
+      ready [4, 'ợ', '1EE3', 'uni1EE3', 'ohorn + dotbelowcomb', [405, -3], 560, "the font's own accents, but this letter has none yet, as for ọ", "the font's own accents do not agree well enough to be sure"]
+      draft [5, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 500, 'a general rule for a second accent', None]
+      draft [6, 'ầ', '1EA7', 'uni1EA7', 'a + circumflex + grave.small', [45, 179], 500, 'a general rule for a second accent', None]
+      draft [7, 'ẩ', '1EA9', 'uni1EA9', 'a + circumflex + hookabovecomb', [495, 32], 500, 'a general rule for a second accent', None]
+      draft [8, 'ẫ', '1EAB', 'uni1EAB', 'a + circumflex + tilde', [105, 121], 500, 'a general rule for a second accent', None]
+      draft [9, 'ắ', '1EAF', 'uni1EAF', 'a + breve + acute.small', [171, 176], 500, 'a general rule for a second accent', None]
+      draft [10, 'ằ', '1EB1', 'uni1EB1', 'a + breve + grave.small', [91, 176], 500, 'a general rule for a second accent', None]
+      draft [11, 'ẳ', '1EB3', 'uni1EB3', 'a + breve + hookabovecomb', [408, 30], 500, 'a general rule for a second accent', None]
+      draft [12, 'ẵ', '1EB5', 'uni1EB5', 'a + breve + tilde', [105, 77], 500, 'a general rule for a second accent', None]
+      draft [13, 'ǖ', '01D6', 'uni01D6', 'u + dieresis + macron', [100, 90], 500, 'a general rule for a second accent', 'the general rule is weak for this pair of accents']
+      (b'\x89PNG', True)
+110b the other letters follow one correction -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 5, 'adjusted': {'ấ': {'x': 5, 'y': -7, 'width': 555}}, 'adjusted_along': {'ấ': 'ếẤ'}, 'adjusted_along_note': "These letters carry the same two accents and took over that letter's correction. One that should differ gets its own entry in adjust, x 0 and y 0 for none.", 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấếắ'}, {'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'Ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [239, 172], 555, 'a general rule for a second accent', None]
+      draft [2, 'ế', '1EBF', 'uni1EBF', 'e + circumflex + acute.small', [229, 172], 510, 'a general rule for a second accent', None]
+      draft [3, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex + acute.case.small', [289, 218], 600, 'a general rule for a second accent', None]
+      draft [4, 'ắ', '1EAF', 'uni1EAF', 'a + breve + acute.small', [171, 176], 500, 'a general rule for a second accent', None]
+      draft [5, 'ẫ', '1EAB', 'uni1EAB', 'a + circumflex + tilde', [105, 121], 500, 'a general rule for a second accent', None]
+      These letters carry the same two accents and took over that letter's correction. One that should differ gets its own entry in adjust, x 0 and y 0 for none.
+110b2 a capital follows a capital first, and not one with its own entry -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 4, 'adjusted': {'ấ': {'x': 5}, 'ế': {'x': 0}, 'Ấ': {'y': 9}}, 'adjusted_along': {'Ấ': 'Ế'}, 'adjusted_along_note': "These letters carry the same two accents and took over that letter's correction. One that should differ gets its own entry in adjust, x 0 and y 0 for none.", 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấế'}, {'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ẤẾ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [239, 179], 500, 'a general rule for a second accent', None]
+      draft [2, 'ế', '1EBF', 'uni1EBF', 'e + circumflex + acute.small', [224, 179], 510, 'a general rule for a second accent', None]
+      draft [3, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex + acute.case.small', [284, 234], 600, 'a general rule for a second accent', None]
+      draft [4, 'Ế', '1EBE', 'uni1EBE', 'E + circumflex + acute.case.small', [284, 234], 600, "a general rule for a second accent; its Ê, which the font lacks: the font's own accents", None]
+110b3 a small letter does not follow a capital, nor any the width -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 2, 'adjusted': {'Ấ': {'x': 5}}, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}, {'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'Ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 500, 'a general rule for a second accent', None]
+      draft [2, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex + acute.case.small', [289, 225], 600, 'a general rule for a second accent', None]
+110b4 the width alone -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 2, 'adjusted': {'ấ': {'width': 555}}, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấế'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 555, 'a general rule for a second accent', None]
+      draft [2, 'ế', '1EBF', 'uni1EBF', 'e + circumflex + acute.small', [224, 179], 510, 'a general rule for a second accent', None]
+110b5 accents that do not touch follow nobody -> {'preview': True, 'built': False, 'ready': 3, 'drafts': 0, 'adjusted': {'ậ': {'x': 5}}} | counted 0
+      ready [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [410, -3], 500, "the font's own ạ", None]
+      ready [2, 'ặ', '1EB7', 'uni1EB7', 'a + breve + dotbelowcomb', [405, -3], 500, "the font's own ạ", None]
+      ready [3, 'ớ', '1EDB', 'uni1EDB', 'ohorn + acute', [110, 0], 560, "the font's own ó", None]
+110c the font has the same two on another letter: the very same parts -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 1, 'also_made': [{'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'Ấ'}]} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.viet', [270, 30], 500, "the same two accents on the font's own ế", None]
+      draft [2, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex + acute.case.small', [340, 205], 600, "the same two accents on the font's own ế", None]
+110c2 a correction does not reach a copied place -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 1, 'adjusted': {'ấ': {'x': 5}}, 'also_made': [{'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'Ấ'}]} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.viet', [275, 30], 500, "the same two accents on the font's own ế", None]
+      draft [2, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex + acute.case.small', [340, 205], 600, "the same two accents on the font's own ế", None]
+110d both in one glyph -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflexacute', [102, 0], 500, "the same two accents on the font's own ế", None]
+      parts: [('a', 0, 0)] [('circumflexacute', 102, 0)]
+110e drawn in one piece: its size and place -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [260, 189], 500, "the same two accents on the font's own ế", None]
+110e2 with an inner accent of its own, the tone as wide as alone -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute', [240, 60], 500, "the same two accents on the font's own ế", None]
+110e3 its base differs: the rule -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 500, 'a general rule for a second accent', None]
+110e4 its tone is missing: the rule -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 500, 'a general rule for a second accent', None]
+110e5 of two such letters the one of the same case -> {'preview': True, 'built': False, 'ready': 2, 'drafts': 0} | counted 0
+      ready [1, 'ố', '1ED1', 'uni1ED1', 'o + circumflex + acute.viet', [270, 30], 500, "the same two accents on the font's own ế", None]
+      ready [2, 'Ế', '1EBE', 'uni1EBE', 'E + circumflex + acute.case', [260, -20], 600, "the same two accents on the font's own Ấ", None]
+110e6 a capital with a flatter circumflex: counted from its top and side -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1, 'also_made': [{'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'Ấ'}]} | counted 0
+      draft [1, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex.case + acute.case.small', [340, 165], 600, "the same two accents on the font's own ế", None]
+110e7 the accent of the letter that has it alone cannot be a component -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ớ', '1EDB', 'uni1EDB', 'ohorn + acute.case', [110, -200], 560, "the font's own accents, but this letter has none yet, as for ó", "the font's own accents do not agree well enough to be sure"]
+110f no letter with the inner accent: planned along -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 1, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      ready [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [405, -3], 500, "the font's own ạ; its â, which the font lacks: the font's own accents", "the font's own accents do not agree well enough to be sure"]
+      draft [2, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [228, 179], 500, "a general rule for a second accent; its â, which the font lacks: the font's own accents", "the font's own accents do not agree well enough to be sure"]
+      parts: [('a', 0, 0), ('circumflex', 94, 0)] [('acute.small', 228, 179)]
+110f2 its correction counts for both -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 1, 'adjusted': {'â': {'x': 10, 'width': 520}}, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      ready [1, 'â', '00E2', 'acircumflex', 'a + circumflex', [104, 0], 520, "the font's own accents", "the font's own accents do not agree well enough to be sure"]
+      draft [2, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [238, 179], 520, "a general rule for a second accent; its â, which the font lacks: the font's own accents", "the font's own accents do not agree well enough to be sure"]
+110g no letter with a horn: draw it first -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'draw_with_the_person': [{'character': 'ơ', 'unicode': '01A1', 'name': 'uni01A1', 'base': 'o', 'why': 'its accent grows out of the letter, and the font has none to use'}], 'one_mark_first': [{'name': 'uni01A1', 'unicode': '01A1', 'letters': 'ớợ'}]} | counted 0
+      True True
+110g2 a horn to use, but no anchors -> {'ready': 0, 'draw_with_the_person': [{'character': 'ơ', 'unicode': '01A1', 'name': 'uni01A1', 'base': 'o', 'why': 'its accent grows out of the letter, and the font has no anchors for it'}], 'one_mark_first': [{'name': 'uni01A1', 'unicode': '01A1', 'letters': 'ớ'}]} | counted 0
+110h no hook, no dot below -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'one_mark_first': [{'name': 'uni0309', 'unicode': '0309', 'letters': 'ẩẳ'}, {'name': 'uni0323', 'unicode': '0323', 'letters': 'ậặ'}]} | counted 0
+110h2 no base -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ấ': 'it needs â, which cannot be planned: the font has no a'}} | counted 0
+110h3 no circumflex -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'one_mark_first': [{'name': 'circumflex', 'unicode': '02C6', 'letters': 'ấ'}]} | counted 0
+110h4 the letter with the inner accent is empty -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ấ': "its â ('acircumflex') cannot serve as a component: it is empty, holds a brush, a scaled or turned part, or could not be read"}} | counted 0
+110h5 its accent cannot be told -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0, 'not_possible_now': {'ấ': 'the accent of its â cannot be told from the letter: it is drawn in one piece with it, or its base differs from the plain letter'}} | counted 0
+      ready [1, 'ậ', '1EAD', 'uni1EAD', 'acircumflex + dotbelowcomb', [405, -3], 500, "the font's own ạ", None]
+110i not covered -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'not_possible_now': {'ḉ': 'this tool has no rule for these accents together: add_component places the parts one by one', 'ǭ': 'this tool has no rule for these accents together: add_component places the parts one by one', 'ḹ': 'Unicode has no l with its second accent alone to take the place from'}} | counted 0
+110i2 there already, and the name taken -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 0, 'already_in_the_font': {'ấ': 'uni1EA5'}, 'not_possible_now': {'ắ': "the font has a glyph named 'uni1EAF' without a Unicode value: look at it; set_glyph_unicode gives it the value"}} | counted 0
+110j no letter with the dot alone: planned -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1} | counted 0
+      draft [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [400, 0], 500, "FontLab's own way: centered on half the advance width, as for ạ", 'the font shows nothing about where its accents belong']
+110j2 the tone drawn into the letter that has it alone -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ớ', '1EDB', 'uni1EDB', 'ohorn + acute', [110, 0], 560, "the font's own accents, as for ó", None]
+110j3 the base stands elsewhere in the letter with a horn -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ớ', '1EDB', 'uni1EDB', 'ohorn + acute', [140, 0], 600, "the font's own ó", None]
+110j4 the horn grown into it: level at the left -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ớ', '1EDB', 'uni1EDB', 'ohorn + acute', [145, 0], 600, "the font's own ó", None]
+110k a smaller acute is there already -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [224, 170], 500, 'a general rule for a second accent', None]
+110k2 the acute is built from another glyph -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 500, 'a general rule for a second accent', None]
+110k3 its name is taken by an empty glyph -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute', [214, 50], 500, 'a general rule for a second accent', None]
+110l anchors do not place a tone -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [234, 179], 500, 'a general rule for a second accent', None]
+110p the smaller copy is made from the glyph that is drawn -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1, 'also_made': [{'glyph': 'gravebase.small', 'from': 'gravebase', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ầ'}]} | counted 0
+      draft [1, 'ầ', '1EA7', 'uni1EA7', 'a + circumflex + gravebase.small', [45, 179], 500, 'a general rule for a second accent', None]
+110p2 the other letter's base stands elsewhere -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.viet', [270, 30], 500, "the same two accents on the font's own ế", None]
+110p3 and drawn in one piece -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 1, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}, {'glyph': 'acute.case.small', 'from': 'acute.case', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'Ấ'}]} | counted 0
+      ready [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [260, 189], 500, "the same two accents on the font's own ế", None]
+      draft [2, 'Ấ', '1EA4', 'uni1EA4', 'A + circumflex + acute.case.small', [310, 235], 600, "the same two accents on the font's own ế", None]
+110p4 a narrower tilde stays the font's own; a grave is counted from the left -> {'preview': True, 'built': False, 'ready': 2, 'drafts': 0, 'also_made': [{'glyph': 'grave.small', 'from': 'grave', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ầ'}]} | counted 0
+      ready [1, 'ẫ', '1EAB', 'uni1EAB', 'a + circumflex + tilde', [100, 120], 500, "the same two accents on the font's own ễ", None]
+      ready [2, 'ầ', '1EA7', 'uni1EA7', 'a + circumflex + grave.small', [10, 189], 500, "the same two accents on the font's own ề", None]
+110p5 the letter it starts from is a draft -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 1} | counted 0
+      draft [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [405, -3], 500, "the font's own ạ; its â, which the font lacks: FontLab's own way: centered on half the advance width", 'the font shows nothing about where its accents belong']
+110p6 its inner accent rests on anchors -> {'preview': True, 'built': False, 'ready': 1, 'drafts': 0} | counted 0
+      ready [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [405, -3], 500, "the font's own ạ; its â, which the font lacks: the anchors top and _top", None]
+110p7 one of them moved -> refused: The anchor 'top' of 'a' is not where it was in the preview, and a letter's place rests on it. Preview again, show the person the picture, and ask. Nothing was changed. | sent [] | counted 0
+110p8 accents that do not touch follow nobody, the same two neither -> {'preview': True, 'built': False, 'ready': 2, 'drafts': 0, 'adjusted': {'ậ': {'x': 5}}} | counted 0
+      ready [1, 'ậ', '1EAD', 'uni1EAD', 'a + circumflex + dotbelowcomb', [410, -3], 500, "the font's own ạ", None]
+      ready [2, 'ệ', '1EC7', 'uni1EC7', 'e + circumflex + dotbelowcomb', [405, -3], 510, "the font's own accents, but this letter has none yet, as for ẹ", "the font's own accents do not agree well enough to be sure"]
+110p9 2000 units per em -> {'preview': True, 'built': False, 'ready': 0, 'drafts': 2, 'also_made': [{'glyph': 'acute.small', 'from': 'acute', 'scaled_to': [0.8, 0.77], 'unicode': None, 'needed_for': 'ấ'}]} | counted 0
+      draft [1, 'ấ', '1EA5', 'uni1EA5', 'a + circumflex + acute.small', [198, 129], 500, 'a general rule for a second accent', None]
+      draft [2, 'ẫ', '1EAB', 'uni1EAB', 'a + circumflex + tilde', [110, 142], 500, 'a general rule for a second accent', None]
+110m built as shown -> {'preview': False, 'built': True, 'verified': True, 'letters_built': [['ấ', '1EA5', 'uni1EA5', 500], ['ậ', '1EAD', 'uni1EAD', 500], ['Ấ', '1EA4', 'uni1EA4', 600]], 'also_made': ['acute.small', 'acute.case.small'], 'drafts_to_check': 'ấẤ', 'seconds': 1.0} | counted 1
+      asked for: [('acute.small', None, 240, {'from': 'acute', 'contours': None, 'scale': [0.8, 0.77]}), ('acute.case.small', None, 240, {'from': 'acute.case', 'contours': None, 'scale': [0.8, 0.77]}), ('uni1EA5', 7845, 500, [['a', 0, 0], ['circumflex', 100, 0], ['acute.small', 239, 179]]), ('uni1EAD', 7853, 500, [['a', 0, 0], ['circumflex', 100, 0], ['dotbelowcomb', 405, -3]]), ('uni1EA4', 7844, 600, [['A', 0, 0], ['circumflex', 150, 200], ['acute.case.small', 289, 225]])]
+      sources: ['A', 'Acircumflex', 'a', 'acircumflex', 'acute', 'acute.case', 'circumflex', 'dotbelowcomb']
+110n pairs: {'ấ': 'tone', 'ậ': 'apart', 'Ặ': 'apart', 'ớ': 'apart', 'ợ': 'apart', 'ǖ': 'over', 'ḗ': 'over', 'ṩ': 'apart', 'ḯ': 'over', 'ǡ': 'over', 'ḹ': 'apart', 'ḉ': '-', 'ǭ': '-', 'ć': '-', 'ơ': '-'} | 60 Vietnamese: Counter({'tone': 32, 'one': 30, 'apart': 28}) | told: []
 
 ==== v0.189 shift_points ====
 107a the preview -> {'preview': True, 'shifted': False, 'font_modified': False, 'possible': True, 'by': {'x': 0, 'y': -20}, 'points_that_move': {'p': {'nodes': 2, 'control_points': 0}, 'y': {'nodes': 5, 'control_points': 0}, 'j': {'nodes': 1, 'control_points': 3}}, 'no_point_there': ['o'], 'picture_glyphs': ['p', 'y', 'j'], 'picture_start': 1, 'next_picture_start': None} | wrote [] | counted 0
@@ -4286,4 +4408,4 @@
 107z an edge outside the nodes would take the whole glyph: [45] | 1 unit apart leaves no edge: []
 107z2 a glyph that stays has no red: 0 | one that changes: True
 107w description: True True | never saves: True | preview_edit points to it: it has a preview and a picture of its own (preview=true)
-100l descriptions: {'set_glyph_sidebearings': (True, 4051, True), 'edit_glyphs': (True, 3969, True)} 0.192
+100l descriptions: {'set_glyph_sidebearings': (True, 4051, True), 'edit_glyphs': (True, 3969, True)} 0.194

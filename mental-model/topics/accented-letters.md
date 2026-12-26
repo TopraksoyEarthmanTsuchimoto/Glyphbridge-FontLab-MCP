@@ -6,7 +6,7 @@ The offline research of 2026-12-25, what FontLab does itself (AB 4250–4255), a
 
 The accents that designers placed in the installed TrueType fonts: 251 fonts (about 104 families) with at least 20 accented letters built from one base and one accent. A rule had to say where the accent stands while the letter was hidden. Errors are in thousandths of the em, the larger of sideways and upright; each font counts once.
 
-**Limits:** finished fonts, not design files; the anchors are the mark positions in the font file, not the `top` / `_top` a designer puts into a `.vfc`; one accent only (no Vietnamese stacks); PostScript fonts hold no components and are left out.
+**Limits:** finished fonts, not design files; the anchors are the mark positions in the font file, not the `top` / `_top` a designer puts into a `.vfc`; one accent only (two accents: their own section below); PostScript fonts hold no components and are left out.
 
 ## What was found
 
@@ -100,4 +100,33 @@ Of the letters asked for 57 % were ready, 27 % drafts, 14 % to draw, 1 % lacked 
 
 **Live** (BL 4256–4270, [LIVE-TESTS.md](../LIVE-TESTS.md)): 59 letters in 1.8 s in a small font; 1.5 s each in Arial with 4,652 glyphs, so a request stops after about 25 there and the reply names the rest.
 
-**Open:** several masters; two accents on one letter; a rule for the stroke; a design file; an italic; other AI apps. Through Claude Code: 4318–4322.
+## Letters with two accents (server 0.194; `stacks.py`, `stacks_rules.py`, `stacks_judge.py`)
+
+Measured on the 132 installed fonts (36 families) with at least 40 such letters; each family counts once, thousandths of the em.
+
+**How designers build them:**
+
+- **Accents that do not touch stand as in the letters with one:** the tone of `ớ` as in `ó`, the dot of `ậ` as in `ạ` (medians 0). That is 28 of the 60 Vietnamese letters.
+- **A tone at a circumflex or breve, the other 32, is a design of its own.** 28 of 33 families set the acute to the right of the circumflex, 22 the grave to its left (7 right, 4 over it); over a breve the tones stand near the middle. Acute and grave are smaller, about 0.78 wide and 0.76 high; hook and tilde nearly full size.
+- **The fonts' own anchors do not show this:** in 24 families they put the acute 4 to 75 right of the middle, the finished letters about 190.
+- **`â` often changes too:** its circumflex stays within 10 in 56 % of the small letters and 34 % of the capitals, where many flatten it.
+- **One pair is alike on all letters of a case:** the place in `ấ` gives `ế` within 40 in 98 %.
+
+**What the tool does,** in this order: the same two accents on another letter of the font, the very same parts when they are components (ready); the same from the other case (draft); the rule, medians of the families (draft): the acute's left edge 36 inside the circumflex's right side, its foot 50 below the circumflex's top; the grave's right edge 55 inside its left side; the hook 55 inside the right side and 68 below; the tilde over the middle, 21 above; over a breve the acute 41 right, the grave 39 left, the hook 8 right and 20 below, the tilde 5 right and 27 above. Two other accents above (`ǖ`, `ḗ`): the second over the middle of the first, 30 above it, with the look-closely mark. Acute and grave are copies at 0.8 × 0.77 (`acute.small`).
+
+**The tool's own planning against the designers' letters** (fonts with these letters taken out; the rule's numbers come from the same fonts, and some families are close relatives, so expect a little less elsewhere):
+
+| | within 10 | within 20 | within 40 |
+|---|---:|---:|---:|
+| horn and tone, ready | 78 % | 87 % | 94 % |
+| one above, one below, ready | 92 % | 94 % | 96 % |
+| tone, copied from another letter of the case, ready | 71 % | 86 % | 97 % |
+| tone, a capital from the small letter, draft | 17 % | 33 % | 55 % |
+| tone by the rule, draft | 7 % | 17 % | 51 % |
+| two others above by the rule, draft | 8 % | 18 % | 43 % |
+
+Italics do about as well as upright fonts; moving the tone along the slant did not help. A font with U+0000–017F alone gets 24 of the 60 letters; the rest wait for a hook, a dot below, and `Ơ ơ Ư ư`, which have to be drawn.
+
+**Live** (TA 4415–4423, [LIVE-TESTS.md](../LIVE-TESTS.md)): Georgia, 45 letters, every place as planned from its file; 23 letters in 3.0 s. `shift_points` lists the new letters among those whose accents follow (4423, preview only).
+
+**Open:** several masters; a cedilla or ogonek with another accent; a rule for the stroke; a design file; an italic; other AI apps. Through Claude Code: 4318–4322.

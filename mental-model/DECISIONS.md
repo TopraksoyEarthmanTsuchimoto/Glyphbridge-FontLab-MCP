@@ -226,6 +226,13 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-26: letters with two accents in `build_accented_letters` (server 0.194; TA 4415–4423)
+
+- **The letter with one accent stays as it is. A second accent that touches nothing stands as in the letter that has it alone; a tone at a circumflex or breve as on another letter of the font with the same two, else by a measured rule, as a draft; acute and grave there as smaller copies, one new glyph each.** Proposed to the user, who turned autonomous mode on in answer. *Reason:* 34 families of installed fonts ([topics/accented-letters.md](topics/accented-letters.md)).
+- **Anchors do not place a tone at a circumflex or breve,** although they come first elsewhere. Part of that proposal. *Reason:* fonts' own anchors put it in the middle on top; 28 of 33 families set the acute beside the circumflex.
+- **A correction of one letter moves the others with the same two accents, capitals after small letters;** an entry of their own stops it. Part of that proposal.
+- **Agent's choices, autonomous mode, not yet reviewed:** the smaller copies are named `.small`; a capital copies a small letter counted from the circumflex's top, as the rule does, so that it stands the same in the preview and after building in steps (*reason:* 4418; counted from its foot it was within 40 in 60 % instead of 55 %); `ơ` without a horn glyph is named as a letter to draw, not as a missing horn.
+
 ### 2026-12-26: accents and anchors follow their letter in `shift_points` (listener 0.341 / server 0.191; AF 4388–4395)
 
 - **By default a part in the upper half of a letter follows when the letter's top moves, one in the lower half when its bottom moves, by exactly the same amount; accents on accents and the letters' own anchors too; `accents=false` leaves them.** The user's approval of the design ("build it as described"). *Reason:* 98 % of the parts beside a letter stand wholly above or below its middle, and second letters across it (222 installed fonts, 52 families), so place decides and no list of names is needed; the preview shows the accents before anything changes.
@@ -469,6 +476,13 @@ Condensed on 2026-11-17 from three entries; full text: [archive/DECISIONS-ARCHIV
 - *Reason for all:* the user's answers and approvals.
 
 ## Kerning
+
+### 2026-12-26: possibly forgotten kerning, `find_forgotten_kerning` (server 0.193; FK 4407–4411)
+
+- **The missed list of 2026-12-12 as a read-only tool of its own, and a second list, new: accented letters that lack their base letter's kerning, with the base letter's group.** The user's approval of the proposal. *Reason:* pair by pair, Arial's accented letters gave over 180 flags; adding a letter to a group gives it all pairs at once.
+- **The list of inconsistent values is not built.** Part of the proposal. *Reason:* it found 15 % of the values changed on purpose.
+- **One look-alike is enough; largest value first; an entry of 0 is left out** (the first settles the question left open on 2026-12-12). Part of the proposal. *Reason:* measured on 59 families ([topics/spacing.md](topics/spacing.md) §11); FontLab keeps a typed 0 (4228).
+- **Agent's choices, autonomous mode, not yet reviewed:** accented letters lacking the same pairs share one entry (322 sides in Arial, 29 entries; the proposal had one line per letter and side); every accented letter of the font whose base letter is named is compared, not only named ones; letters with a horn are left out; `first_flag` pages both lists together.
 
 ### 2026-12-16: the kerning research scripts are kept in the repository
 

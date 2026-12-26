@@ -1011,3 +1011,70 @@ print("g17f a long curve keeps to its shape: dark at every 1/97 of it:", all(min
 r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700))], []); w, h, at = rgb(r["_png"]); print("g17c everything goes: inside", at(134, 380), "(white) | the old side", at(284, 380), "(red) |", r["shape_note"])
 r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700)), _k85((100, 100), (100, 600), (200, 600), (200, 100))], [_k85((50, 0), (250, 0), (250, 700), (50, 700))]); w, h, at = rgb(r["_png"]); print("g17d a counter goes: filled now", at(184, 380), "(fill) | its old edge, x 100:", at(134, 380), "(red) | the outer edge:", at(84, 380), "(dark)")
 r = g85([_k85((50, 0), (250, 0), (250, 700), (50, 700))], [_k85((50, 0), (250, 0), (250, 700), (50, 700))], nodes=True); w, h, at = rgb(r["_png"]); print("g17e the same shape:", r.get("shape_note"), "| a node:", at(84, 734), "(corner blue) | any red:", any(at(x, y)[0] > 180 and at(x, y)[1] < 90 for x in range(0, w, 3) for y in range(0, h, 7)))
+
+# ======================= v0.193: find_forgotten_kerning (faked listener replies; every glyph a rectangle, so the sides are known) =======================
+print("\n==== v0.193 find_forgotten_kerning ====")
+_KEEP43 = (dict(GLYPHS), dict(KERN), srv._call_listener, srv._call_listener_post)
+def box43(n, lsb, rsb, top=500, bottom=0, wide=200): return legacy(n, rect_nodes(lsb, bottom, lsb + wide, top), lsb + wide + rsb)
+def set43(kern=None, more=None, codes=None, **k):
+    """T and V: right sides 50 and 52; o d c n: left sides 40 42 47 90, right sides 40 60 100 90. Sides of like height differ by exactly these units."""
+    GLYPHS.clear(); KERN.clear(); LOG.clear(); W43.clear(); W43.update(dict(master_count=1, cut=False, upm=1000), **k)
+    for n, l, r, t in (("T", 50, 50, 700), ("V", 90, 52, 700), ("H", 90, 90, 700), ("o", 40, 40, 500), ("d", 42, 60, 500), ("c", 47, 100, 500), ("n", 90, 90, 500)): GLYPHS[n] = box43(n, l, r, t)
+    GLYPHS.update(more or {}); W43["codes"] = dict({n: [ord(n)] for n in "TVHodcn"}, **(codes or {}))
+    for p, v in (kern if kern is not None else {("T", "o"): -40}).items(): KERN[p] = v if isinstance(v, tuple) else (v, "glyph : glyph", {})
+W43 = {}
+def get43(path):
+    if path.startswith("/glyph/table"):
+        LOG.append(("GET", path, srv._target_headers("GET", path))); at, names = int(path.split("start=")[1].split("&")[0]), list(GLYPHS)
+        return {"open": True, "glyph_count": len(names), "start": at, "next_start": None, "columns": list(srv._TABLE_COLUMNS), "rows": [[n, W43["codes"].get(n, []), 300, "outline", 1, 0, [], False, None] for n in names[at:]]}
+    if W43.get("switch"): srv._FONT_CALLS.append(("Font A" if not srv._FONT_CALLS else "Font B", None, 2))
+    return fake_get(path)
+def post43(path, payload, timeout=None):
+    W43["asked"] = W43.get("asked", 0) + len(payload["pairs"]); return dict(fake_post(path, payload, timeout), master_count=W43["master_count"], units_per_em=W43["upm"])
+srv._call_listener, srv._call_listener_post = get43, post43
+def fk(tag, show=("pairs",), **kw):
+    srv._FONT_CALLS.clear(); srv._MASTER_CALLS.clear(); LOG.clear()
+    try: r = srv.forgotten_kerning(**kw)
+    except ToolError as e: print(tag, "-> refused:", str(e)[:150], "| requests", len(LOG)); return None
+    short = lambda p: (p["rank"], p["left"] + ":" + p["right"], p["suggested"], [(q["pair"], q["kerning"], q.get("left_group"), q.get("right_group")) for q in p["look_alikes"]]) + tuple(k for k in ("would_collide", "status") if k in p)
+    print(tag, "->", {k: [short(p) for p in r[k]] if k == "pairs" else r[k] for k in show if k in r}); return r
+_ALL43 = dict(glyphs=["T", "V", "o", "d", "c", "n"], picture=False)
+set43(); r = fk("f1 T:o alone is kerned", ("pairs_total", "pairs", "accented", "glyph_count"), **_ALL43); print("   by hand: T:d (sides 2 apart), V:o (2), V:d (4), T:c (7), V:c (9); not T:n (50); all -40, in the order of the list")
+set43({("T", "o"): -40, ("V", "o"): -60}); fk("f2 largest first, the middle of two", **_ALL43); set43({("T", "o"): -40, ("V", "o"): 30}); fk("f2b one closer, one wider: they do not agree", **_ALL43); set43({("T", "o"): 40}); fk("f2c a positive value", **_ALL43)
+_cl = lambda v, l="T_l", rr="o_r": (v, "class : class", {"left_class": l, "right_class": rr})
+set43({("T", "o"): _cl(-40), ("V", "o"): _cl(-40), ("T", "d"): -90}); fk("f3 pairs of one group entry count once", **_ALL43); set43({("T", "o"): (-40, "glyph : class", {"right_class": "o_r"}), ("V", "o"): (-44, "class : glyph", {"left_class": "V_l"})}); fk("f3b the groups are named", **_ALL43)
+set43({("T", "o"): -40, ("T", "d"): (0, "glyph : glyph", {}), ("V", "n"): (0, "glyph : glyph", {})}); fk("f4 an entry of 0 is a choice, counted when it would be listed", ("pairs", "set_to_zero"), **_ALL43)
+set43({("T", "o"): -93}); fk("f5 gaps of 92 97 92 94 99 closed by 93: T:d and V:o marked", **_ALL43); set43({("T", "o"): -0.4}); fk("f5b rounds to 0: not listed", **_ALL43); set43({}); fk("f5c nothing kerned", ("pairs", "nothing_to_learn_from"), **_ALL43)
+_six = {f"k{i}": box43(f"k{i}", 40, 40 + 30 * i) for i in range(6)}; set43({("T", f"k{i}"): -10 * i - 10 for i in range(6)}, more=_six); fk("f6 five nearest of six count", glyphs=["T", "d"] + list(_six), picture=False)
+_ten = {f"k{i}": box43(f"k{i}", 40, 40 + 30 * i) for i in range(10)}; set43({("T", "k9"): -50}, more=_ten); r = fk("f6b only the 8 nearest sides are looked at", glyphs=["T"] + list(_ten), picture=False)
+set43(more={"d": box43("d", 42, 60, 700)}); fk("f7 ink where the other has none: 250 deep, cut", **_ALL43); set43(upm=2000); fk("f7b in an em of 2000 the same units differ half as much: T:n (25) still not", **_ALL43)
+# accented letters
+set43({("T", "far1"): -40}, {"far1": box43("far1", 260, 40), "far2": box43("far2", 400, 40)}); fk("f7c deeper than a quarter of the em counts as a quarter", glyphs=["T", "far1", "far2"], picture=False)
+_AC = {"oacute": box43("oacute", 40, 40, 700), "ograve": box43("ograve", 40, 40, 700), "ohorn": box43("ohorn", 40, 0), "Tcaron": box43("Tcaron", 50, 50, 900), "ocircumflexacute": box43("ocircumflexacute", 40, 40, 800)}
+_CD = {"oacute": [0xF3], "ograve": [0xF2], "ohorn": [0x1A1], "Tcaron": [0x164], "ocircumflexacute": [0x1ED1]}
+_K8 = {("T", "o"): _cl(-40), ("V", "o"): _cl(-70, "V_l"), ("o", "T"): -20, ("T", "n"): -30}; _S8 = ("accented_total", "accented", "accented_letters", "set_to_zero", "collision_not_checked", "not_checked", "more_flags")
+set43(_K8, _AC, _CD); r = fk("f8 accented letters", _S8, glyphs=["T", "V", "o", "n"], picture=False); print("   pairs:", [p["left"] + ":" + p["right"] for p in r["pairs"]], "| pairs read", W43["asked"], "= 4 x 4 + 4 letters x 4 x 2; the letter with a horn is not compared")
+set43(_K8 | {("T", "oacute"): -40, ("V", "oacute"): (0, "glyph : glyph", {}), ("V", "ograve"): -70}, _AC, _CD); fk("f8b one kerned, one set to 0, one half done", _S8, glyphs=["T", "V", "o", "n"], picture=False)
+set43({("T", "o"): -40, ("T", "ograve"): -40}, _AC, _CD); fk("f8b2 one wholly kerned, the others not at all", _S8[:1] + _S8[2:3], glyphs=["T", "o"], picture=False); set43({("T", "o"): -100}, dict(_AC, Tcaron=box43("Tcaron", 200, 50, 900), oacute=box43("oacute", 40, 200, 700)), _CD); fk("f8b3 only the sides that face each other count", ("accented",), glyphs=["T", "o"], picture=False); set43(_K8, _AC, _CD); fk("f8c the base letter is not named: a glyph like any other", _S8, glyphs=["T", "oacute"], picture=False); set43(_K8, _AC, _CD); fk("f8d named with its base letter: only in the second list", ("glyph_count", "pairs", "accented_total"), glyphs=["T", "V", "o", "oacute"], picture=False)
+set43({("T", "o"): -40}, dict(_AC, oacute=box43("oacute", 0, 40, 700)), _CD); fk("f8e with the value it would touch", _S8, glyphs=["T", "o"], picture=False); _old43 = {k: getattr(srv, k) for k in ("_FK_MAX_ACCENTED", "_FK_MAX_OUTLINES", "_FK_SECONDS", "_FK_NAMES", "_FK_PAIRS", "_SCAN_MAX_FLAGS")}
+srv._FK_MAX_ACCENTED = 2; set43(_K8, _AC, _CD); fk("f8f past the limit", _S8, glyphs=["T", "V", "o", "n"], picture=False); srv._FK_MAX_ACCENTED = 600; srv._FK_MAX_OUTLINES = 5; set43(_K8, _AC, _CD); fk("f8g outlines past the limit", _S8[3:5], glyphs=["T", "V", "o", "n"], picture=False)
+srv._FK_MAX_OUTLINES, srv._FK_SECONDS = 300, -1; set43(_K8, _AC, _CD); fk("f8h the time is up", _S8[4:5], glyphs=["T", "V", "o", "n"], picture=False); srv._FK_SECONDS, srv._FK_NAMES, srv._FK_PAIRS = 40.0, 1, 1; set43({("T", "o"): -100, ("V", "o"): -20}, _AC, _CD); fk("f8i names and pairs cut, counted", ("accented",), glyphs=["T", "V", "o"], picture=False); srv._FK_SECONDS = -1; set43(_K8, _AC, _CD); fk("f8k more letters not looked at than named", ("collision_not_checked", "collision_not_checked_count"), glyphs=["T", "V", "o"], picture=False)
+for _k, _v in _old43.items(): setattr(srv, _k, _v)
+print("f8j base letters:", {hex(c): srv._fk_base(c) for c in (0xC1, 0x1EBF, 0x1A0, 0x41, 0x451, 0x3AC, 0x2260, 0xB4, 0x149, 0x110000, -1)}, srv._fk_base(None))
+# what cannot be read, limits, more than 50
+set43(more={"e0": mk("e0", [], bb(0, 0, 0, 0), {"left": 0, "right": 0, "width": 500.0}), "bad": legacy("bad", rect_nodes(40, 0, 240, 500), 280, left_off=5.0)}); fk("f9 empty, unknown and unverified glyphs", ("pairs", "not_checked"), glyphs=["T", "o", "e0", "nosuch", "bad"], picture=False)
+srv._SCAN_MAX_FLAGS = 2; set43(_K8, _AC, _CD); r = fk("f10 two at a time", ("pairs_total", "pairs", "accented_total", "more_flags"), **_ALL43); print("   entries", len(r["accented"])); r = fk("f10b from the third", ("first_flag", "pairs", "more_flags"), first_flag=3, confirmed_more_flags=True, **_ALL43); print("   entries", [a["rank"] for a in r["accented"]]); fk("f10c past the end", ("pairs", "accented", "more_flags"), first_flag=99, confirmed_more_flags=True, **_ALL43); srv._SCAN_MAX_FLAGS = 50
+for kw in ({"glyphs": ["T"], "text": "T"}, {"glyphs": []}, {"glyphs": ["a b"]}, {"glyphs": "T"}, {"text": ""}, {"text": 5}, {"first_flag": 0}, {"first_flag": True}, {"first_flag": 2}, {"picture": "yes"}, {"confirmed_more_flags": 1}, {"glyphs": [f"g{i}" for i in range(301)]}):
+    fk(f"f11 {str(kw)[:50]}", **kw)
+set43(); fk("f12 the default set", ("glyph_set", "glyph_count", "characters_without_glyph", "pairs_total"), picture=False); fk("f12b characters", ("glyph_set", "glyph_count", "characters_without_glyph"), text="TodoX", picture=False); fk("f12c no glyph at all", text="xyz")
+set43(switch=True); fk("f13 another font came to the front", **_ALL43); set43(master_count=3); r = fk("f13b three masters", ("glyph_count",), **_ALL43); print("   said:", "This font has 3 masters, each with its own kerning" in r["agent_instruction"])
+_keep_port = srv._read_font_portions; srv._read_font_portions = lambda *a, **k: (_keep_port(*a, **k)[0], 9, 5); set43(); fk("f13c the glyph table was cut short", ("incomplete_note",), **_ALL43); srv._read_font_portions = _keep_port
+# the picture and the tool
+set43({("T", "o"): -40, ("H", "T"): -30, ("n", "n"): 10}); r = fk("f14 the picture", ("picture",), glyphs=["T", "V", "o", "d"]); w, h, px = png_pixels(r["_png"]); print("   png", w, "x", h, "| kerning read for the neighbours too:", W43["asked"], "| md5", _hashlib.md5(r["_png"]).hexdigest())
+_got = []; _pk = srv._fk_picture; srv._fk_picture = lambda items, upm: (_got.append([(k, [(x, g["name"]) for x, g in a], [(x, g["name"]) for x, g in b]) for k, a, b in items]), _pk(items, upm))[1]
+set43({("T", "o"): -40, ("H", "T"): -30, ("d", "n"): 10}); fk("f14b placed", ("pairs_total",), glyphs=["T", "o", "d"]); print("  ", _got[-1]); print("   by hand: H 0, T 380 - 30 = 350, d 350 + 300 = 650 and 40 less, n + 302 + 10")
+set43({("T", "o"): -40}); del GLYPHS["H"], GLYPHS["n"]; fk("f14c no H and no n in the font: the pair alone", ("pairs_total",), glyphs=["T", "o", "d"]); print("  ", _got[-1]); srv._fk_picture = _pk
+set43({("H", "H"): -10}, {"H2": box43("H2", 90, 91, 700)}, {"H2": []}); srv._fk_picture = lambda items, upm: (_got.append([(k, [(x, g["name"]) for x, g in a], [(x, g["name"]) for x, g in b]) for k, a, b in items]), _pk(items, upm))[1]; fk("f14d H beside H: only the pair in the middle gets the value", ("pairs",), glyphs=["H", "H2"]); print("  ", _got[-1][:1]); srv._fk_picture = _pk
+set43(); c = srv.find_forgotten_kerning(glyphs=["T", "o", "d"], master="Bold"); print("f15 content:", [type(x).__name__ for x in c], "| picture_note first:", list(json.loads(c[0].text))[0], "| master sent:", sorted({(p.split("?")[0], h.get("X-Glyphbridge-Target-Master")) for _m, p, h in LOG}))
+c = srv.find_forgotten_kerning(glyphs=["T", "o"], picture=True); print("f15b nothing found, no picture:", [type(x).__name__ for x in c], json.loads(c[0].text)["pairs_total"]); print("f15c the description:", len(srv.find_forgotten_kerning.__doc__) < 4096, "| master note:", srv.MASTER_PARAM_NOTE in srv.find_forgotten_kerning.__doc__, "| tools it names:", [t for t in ("change_kerning_group_members", "scan_kerning_collisions", "set_kerning") if not hasattr(srv, t)], "| only reads:", all(m == "GET" or p == "/kerning/pairs" for m, p, _h in LOG))
+GLYPHS.clear(); GLYPHS.update(_KEEP43[0]); KERN.clear(); KERN.update(_KEEP43[1]); srv._call_listener, srv._call_listener_post = _KEEP43[2:]
