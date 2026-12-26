@@ -1,6 +1,6 @@
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
 /health ('200', {'status': 'ok', 'started_by': 'scripting_panel', 'output_route': 'print'})
-/version ('200', {'version': '0.342'})
+/version ('200', {'version': '0.346'})
 /font/current ('200', {'open': True, 'path': 'x', 'glyph_count': 3, 'glyph_count_source': 'older font view', 'glyph_count_fallback_reason': "the number of open fonts is unknown, so the font's package cannot be matched", 'family_name': 'F', 'style_name': 'R', 'postscript_font_name': '', 'postscript_full_name': '', 'units_per_em': 1000, 'ascender': 800, 'descender': -200, 'cap_height': 700, 'x_height': 500, 'weight_class': 400, 'metrics_source': 'older font view', 'metrics_fallback_reason': "the number of open fonts is unknown, so the font's package cannot be matched", 'package_names_unavailable': "the number of open fonts is unknown or not a positive number, so the font's package cannot be matched to it"})
 /font/glyphs ('200', {'open': True, 'count': 3, 'names': ['A', 'empty', 'B']})
 /glyph/width?name=A ('200', {'open': True, 'found': True, 'name': 'A', 'advance_width': None, 'legacy_width': 500.0, 'width': 500.0, 'source': 'legacy', 'modern_reason': "FontLab's modern glyph could not be reached (the fontlab module has no flGlyph class)"})
@@ -271,7 +271,7 @@ shape_count in outline: 1
 207 bad route       : unknown route 'bogus': use rou
 208 unknown tri glyph: False no glyph named 'trinope'
 209 no font open    : {'open': False}
-210 version         : {'version': '0.342'}
+210 version         : {'version': '0.346'}
 220 legacy lsb refused: True refused: the legacy setters glyph.leftMargin / glyph.rightMa | leftMargin 0.0 | calls []
 221 legacy rsb refused: True | rightMargin -500.0
 222 legacy width still allowed: glyph.width = 600.0 | width 600.0
@@ -393,7 +393,7 @@ shape_count in outline: 1
 341g unchanged      : {'set': False, 'route': 'modern', 'before': 500.0, 'after': 500.0, 'requested': 700.0, 'width_rounded': None, 'changed': None, 'reason': 'width did not change to the requested value after setting'} | mark False
 341h OUTPUT line     : ('NOT DONE width tri: width did not change to the requested value after setting', False)
 341i legacy route rounds: {'set': True, 'route': 'legacy_empty_glyph', 'before': 500.0, 'after': 641.0, 'requested': 640.5, 'width_rounded': {'requested': 640.5, 'written': 641.0}, 'changed': None, 'reason': None} | legacy width 641.0
-342 version          : {'version': '0.342'}
+342 version          : {'version': '0.346'}
 343 state            : 200 {'is_none': True} 0 | findLayer {'is_none': True} | nocreate {'is_none': True} | ref True | calls [('findLayer', 'Master'), ('getLayerByName', 'Master', False)]
 344 create without go: 200 refused: stage=create can change the fon | calls []
 345 findLayerCreate  : 200 w.findLayerCreate('Master') | returned {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | same {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | rebuilt built {'is_none': False, 'type': 'LyLayerX', 'name': 'Master'} | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0}
@@ -410,14 +410,14 @@ shape_count in outline: 1
 356 no name          : 400
 357 unknown glyph    : {'open': True, 'found': False, 'reason': "no glyph named 'nope'", 'font_master': {'error': "AttributeError: 'TsFont' object has no attribute 'master'"}}
 358 no font          : {'open': False}
-359 version          : {'version': '0.342'}
+359 version          : {'version': '0.346'}
 360 font_master      : 200 {'is_none': False, 'type': 'FmLayer', 'public_names': ['id', 'isBodyLayer', 'isMasterLayer', 'mutate', 'name'], 'name': 'test_font', 'id': 7, 'isMasterLayer': True, 'isBodyLayer': False}
 361 master, no glyph : False test_font
 362 create has no section: False
 363 master is None   : {'is_none': True}
 364 master raises    : {'error': 'RuntimeError: no master'}
 365 no master member : {'error': "AttributeError: 'TsFont' object has no attribute 'master'"}
-366 version          : {'version': '0.342'}
+366 version          : {'version': '0.346'}
 400 width, new glyph  : 200 {'set': True, 'route': 'modern', 'layer_created': 'test_font', 'before': 0.0, 'after': 600.0} | calls [('findLayerCreate', 'fresh', 'test_font'), ('advanceWidth', 'fresh', 600.0)]
 401 width again       : True modern | layer_created None | creates 1
 402 names disagree    : True legacy_empty_glyph | the glyphs of this font have different layer names (['Alpha' | creates [] | legacy width 600.0
@@ -454,7 +454,7 @@ shape_count in outline: 1
 434 reader, agree     : 3 | modern_check {'available': True, 'modern_layer': True, 'modern_nodes': 3, 'modern_shapes': 1, 'agree': True, 'margins_agree': True}
 435 reader, modern=no : False
 436 reader, no modern : 3 | modern_check {'available': True, 'modern_layer': False}
-437 version           : {'version': '0.342'}
+437 version           : {'version': '0.346'}
 440 stage=layer       : 200 1 | getContours {'type': 'list', 'python_sequence': True, 'len': 1} | getShapes {'type': 'list', 'python_sequence': True, 'len': 1} | shapes {'type': 'R73Native', 'python_sequence': False, 'len': 2} | shapesCount 1
 441 stage=contour     : 1 True False 4 {'type': 'list', 'python_sequence': True, 'len': 4}
 442 node via getNodeAt: {'type': 'R73Node', 'x': 400, 'y': 300, 'isOn': True, 'isOff': False, 'isCurve': False, 'smooth': False, 'index': 2} | calls [('getNodeAt', 2)]
@@ -477,7 +477,7 @@ shape_count in outline: 1
 459 no modern layer    : this glyph has no modern active layer, so there is nothing to read
 460 no font            : {'open': False}
 461 read-only          : calls [] | shapes still 1
-462 version           : {'version': '0.342'}
+462 version           : {'version': '0.346'}
 470 modern_outline    : True | nodes 5 of 5 | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0} | check agree False
 471 contour 0         : {'index': 0, 'closed': True, 'clockwise': True, 'nodesCount': 5}
 472 nodes             : [(10.0, 20.0, True), (410.0, 20.0, True), (410.0, 220.0, True), (210.0, 320.0, True), (10.0, 220.0, True)]
@@ -493,7 +493,7 @@ shape_count in outline: 1
 482 count mismatch    : {'available': False, 'error': 'read 5 nodes but the layer reports 6: the outline is not trusted'}
 483 too many nodes    : {'available': False, 'error': 'the layer has 5 nodes, more than the 3 that are read'}
 484 no QTransform     : margins key False | available True
-485 version           : {'version': '0.342'}
+485 version           : {'version': '0.346'}
 490 two contours      : 200 {'drawn': True, 'points': 8, 'contours': 2, 'contour_sizes': [4, 4], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'contours_ok': True}, 'layer_created': 'test_font'} | after {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 8, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P72Layer' object has no attribute 'shapes')"}
 491 calls             : [('findLayerCreate', 'fresh', 'test_font'), 'flContour', 'flContour', 'addShape']
 492 read back         : True | contours 2 [4, 4]
@@ -513,7 +513,7 @@ shape_count in outline: 1
 506 second contour dropped: False | after drawing, the layer reads 1 shape(s), 4 node(s) and 1 contour(s); expected 1, 8 and 2 | changed True | checks {'shapes_ok': True, 'nodes_ok': False, 'contours_ok': False}
 507 getContours unreadable: True | checks {'shapes_ok': True, 'nodes_ok': True, 'contours_ok': None}
 508 not empty         : False | the glyph's layer is not KNOWN to be empty (needs  | calls []
-509 version           : {'version': '0.342'}
+509 version           : {'version': '0.346'}
 510 curve probe        : 200 curve | call node(index 1).convertToCurve(False) | returned True | nodes_added 2 | may_change False
     before             : 4 True ['0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '1: (400.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '2: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '3: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False']
     after              : 6 True ['0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '1: (132.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False', '2: (268.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False', '3: (400.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '4: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', '5: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False']
@@ -531,7 +531,7 @@ shape_count in outline: 1
 520 bogus stage        : unknown stage 'bogus' for route=modern: use stage=names or stage=build or stage=attach or stage=refresh
 521 bogus variant      : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
 522 curve without go   : 200 refused: this probe can change the font 
-523 version           : {'version': '0.342'}
+523 version           : {'version': '0.346'}
 524 curve2 normal | may_change False | keys []
     A plan: convertToCurve(False) on node 1; setPoint(1, QPointF(100, 60 | error: None | note: None | final_as_expected: True
       step getNodeAt(1).convertToCurve(False) | returned True | error None | as_expected None | n 6
@@ -616,7 +616,7 @@ shape_count in outline: 1
 537 QPointF missing    : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 538 curve2 without go  : 200 refused: this probe can change the font 
 539 variant=curve still works: 2 1: (132.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False
-540 version           : {'version': '0.342'}
+540 version           : {'version': '0.346'}
 541 build (dry run)   : 200 curve3 | built {'contour': {'nodesCount': 7, 'closed': True, 'clockwise': False}, 'shape': {'contoursCount': 1, 'isEmpty': False}} | may_change False | layer shapes/nodes 0 0
     calls             : ['flContour([5 QPointF])', 'contour.closed = True', 'getNodeAt(2).convertToCurve(False)', 'setPoint(2, QPointF(355.0, 0.0))', 'setPoint(3, QPointF(400.0, 45.0))', 'flShape()', 'shape.shapeData', 'shapeData.addContour(contour)']
     notes             : ['detached nodes before attach: 0: (0.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 1: (300.0, 0.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 2: (355.0, 0.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False | 3: (400.0, 45.0) handle type=curve flags(on/off/curve)=False/False/True smooth=False | 4: (400.0, 100.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 5: (400.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False | 6: (0.0, 400.0) on type=on flags(on/off/curve)=True/False/False smooth=False', "after adding the contour, the detached shape reads {'contoursCount': 1, 'hasContours': True, 'isEmpty': False}"]
@@ -641,7 +641,7 @@ shape_count in outline: 1
 557 attach without go : 200 refused: this probe can change the font 
 558 second attach refused: True | layer 1 7
 559 variant=single unchanged: single {'nodesCount': 3, 'closed': True, 'clockwise': False}
-560 version           : {'version': '0.342'}
+560 version           : {'version': '0.346'}
 561 curve3 whole-number handles: None | built {'contour': {'nodesCount': 7, 'closed': True, 'clockwise': False}, 'shape': {'contoursCount': 1, 'isEmpty': False}} | calls ['setPoint(2, QPointF(355.0, 0.0))', 'setPoint(3, QPointF(400.0, 45.0))']
 562 curve3 attach     : True {'shapes': 1, 'nodes': 7} | layer 1 7
 563 curve3, FontLab rounds everything: None | layer 1 7
@@ -708,7 +708,7 @@ shape_count in outline: 1
 573 QPointF missing   : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 574 curve4 without go : 200 refused: this probe can change the font 
 575 bogus variant     : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
-576 version           : {'version': '0.342'}
+576 version           : {'version': '0.346'}
 577 curve5, everything works (stub assumptions) | may_change False | error None
      T1 closing segment: convertToCurve(False) on node 0 of a square | {'returned': True, 'handle_indices': [4, 5], 'nodesCount': 6}
      T2a convertToCurve(True) on node 1 of a square | {'returned': True, 'smooth_flags': [False, False, False, True, False, False]}
@@ -764,7 +764,7 @@ shape_count in outline: 1
 586 QPointF missing   : need QtCore.QPointF and fontlab.flContour: QPointF missing, flContour ok; nothing was called
 587 curve5 without go : 200 refused: this probe can change the font 
 588 bogus variant     : unknown variant 'bogus': use variant=single, variant=points, variant=nodes, variant=probe, variant=curve, variant=curve2, variant=curve3, variant=curve4 or variant=curve5
-589 version           : {'version': '0.342'}
+589 version           : {'version': '0.346'}
 600 one curved segment       : {'drawn': True, 'nodes_match': True, 'points': 4, 'segments_curved': 1, 'contour_sizes': [6], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'nodes_match': True}} | rounded 0 | reason 
 601 nodes read back       : [[(0.0, 0.0, 'on', False), (400.0, 0.0, 'on', False), (500.0, 100.0, 'h', False), (500.0, 300.0, 'h', False), (400.0, 400.0, 'on', False), (0.0, 400.0, 'on', False)]] | after {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 6, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"} | margins {'lsb': 0.0, 'rsb': 0.0, 'advance': 0.0}
 602 calls                 : [('findLayerCreate', 'fresh', 'test_font'), 'flContour', 'convertToCurve', 'addShape'] | layer_created test_font
@@ -824,7 +824,7 @@ shape_count in outline: 1
 667 second draw refused   : False | the glyph's layer is not KNOWN to be empty (needs 
 668 plain triangle via path : {'drawn': True, 'nodes_match': True, 'points': 3, 'segments_curved': 0, 'contour_sizes': [3], 'changed': True, 'checks': {'shapes_ok': True, 'nodes_ok': True, 'nodes_match': True}} | rounded 0 | reason 
 669 no convert calls      : 0
-671 version               : {'version': '0.342'}
+671 version               : {'version': '0.346'}
 672 pure helpers          : 3.0 -2.0 0.0 0.0 0.0 -3.0
 700 first draw             : True | layer_created test_font | layer (1, 6, 1) | creates 1
 701 legacy view lags       : True | wrapper activeLayer None
@@ -836,7 +836,7 @@ shape_count in outline: 1
 708 findLayer missing        : False | the glyph may already have a layer (the glyph has no findLayer to ask with), so no layer was created | creates 0 | layer None
 709 glyph without layer, nobody answers yes: True | layer_created test_font | creates 1
 710 width on a glyph with no layer still works: True modern | layer_created test_font | creates 1
-711 version                : {'version': '0.342'}
+711 version                : {'version': '0.346'}
 720 state, nothing open        : 200 {'CountFonts': 0, 'CurrentFont': None, 'packages_len': 0, 'currentPackage': None, 'hasPackage': None} | constructed False | attached False | calls []
 721 default stage is state     : 200 state
 722 construct without go       : 200 stage=construct constructs ONE native flPackage object (it is not attached to anything). Add &go=yes to run it. | calls []
@@ -860,7 +860,7 @@ shape_count in outline: 1
 738 no flPackage class         : 200 the fontlab module has no flPackage class; nothing was constructed | constructed False
 739 forbidden members called   : [] | calls ['flPackage()', 'addPackage']
 740 static scan of the probe   : forbidden call syntax found: [] | real addPackage calls: 1 | scanned chars > 3000: True
-741 version                    : {'version': '0.342'}
+741 version                    : {'version': '0.346'}
 750 first glyph of a new font, polygon    : {'drawn': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
 751 what was read             : ['cp', 'cp_fgId', 'cp_isNull', 'defaultMaster', 'glyphsCount', 'gp', 'gp_fgId', 'isNull', 'master', 'masters', 'mastersCount', 'packages', 'upm'] | reads 26
 752 first glyph, width               : {'set': True, 'layer_created': 'Regular', 'layer_name_source': 'package master'} | creates ['Regular'] | why: - | forbidden []
@@ -920,7 +920,7 @@ shape_count in outline: 1
 798 forbidden members called, whole run: [] | addShape calls 1
 799 static scan of the fallback  : forbidden call syntax found: [] | scanned chars > 3000: True
 799b v0.150 no isEqual in the product: layer name False | create_font False | calls in the whole listener: 4 (4: research probes only, trynotify 1 call + 1 docstring, trypackage 2) | w.package read: True
-800 version                      : {'version': '0.342'}
+800 version                      : {'version': '0.346'}
 810 state, one font open               : 200 {'stage': 'state', 'state': {'package_isChanged': False, 'workspace_isChanged': False, 'package_glyphsCount': 1}, 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 811 default stage is state           : 200 {'stage': 'state', 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 812 package_update without go        : 200 {'error': "stage=package_update calls flPackage.update() ONCE on the font's package. Add &go=yes to run it."} | calls []
@@ -951,7 +951,7 @@ shape_count in outline: 1
 842 the module has no CountFonts     : 200 {'error': 'the fontlab module has no CountFonts, so the number of open fonts is unknown', 'calls_so_far': {'package_update': 0, 'workspace_update': 0}} | calls []
 843 forbidden members called    : [] | calls ['flPackage.update()', 'flWorkspace.update()']
 844 static scan of the probe     : forbidden call syntax found: [] | real update calls: 1 | scanned chars > 3000: True
-845 version                      : {'version': '0.342'}
+845 version                      : {'version': '0.346'}
 850 no go                         : 200 {'error': 'how=plain calls font.createGlyph(name) ONLY and adds ONE glyph. Add &go=yes to run it.'} | names ['.notdef', 'A'] | calls []
 851 go must be exactly yes           : 200 {'error': 'how=plain calls font.createGlyph(name) ONLY and adds ONE glyph. Add &go=yes to run it.'} | names ['.notdef', 'A'] | calls []
 852 unknown how                      : 200 {'error': 'how must be "plain" (createGlyph only), "legacy_update" (createGlyph, then font.update()) or "notify" (createGlyph, then one notifyPackageContentUpdated)'} | names ['.notdef', 'A'] | calls []
@@ -983,7 +983,7 @@ shape_count in outline: 1
 878 forbidden members called     : [] | calls ['createGlyph', 'createGlyph', 'update'] | names ['.notdef', 'A', 'P1', 'P2']
 879 static scan of the probe     : forbidden call syntax found: [] | real createGlyph calls: 1 | real font.update calls: 1 | scanned chars > 2000: True
 880 create_glyph itself unchanged: True | still calls font.update(): True
-881 version                      : {'version': '0.342'}
+881 version                      : {'version': '0.346'}
 890 nothing tracked: update runs       : 200 {'created': True} | calls ['createGlyph', 'font.update'] | layers ['ref'] | tracked []
 891 draw: reply says not synced         : 200 {'drawn': True, 'synced_with_fontlab': False} | calls [] | layers ['fresh', 'ref'] | tracked ['fresh']
 891b durability note present  : True | mentions create_glyph: True
@@ -1026,7 +1026,7 @@ shape_count in outline: 1
 3165 delete, nothing tracked: no update  : 200 {'deleted': True, 'display_refresh': 'skipped', 'display_refresh_reason': 'power_brush_protection', 'guard_checks_ok': True} | calls ['createGlyph', 'removeGlyph'] | layers ['ref'] | tracked []
 3166 switch off: update runs again    : 200 {'created': True} | calls ['createGlyph', 'font.update'] | layers ['ref'] | tracked []
 3167 switch off, nothing tracked: allow True | {} | switch left off (the default): True
-916 version                      : {'version': '0.342'}
+916 version                      : {'version': '0.346'}
 917 sidebearings change remembered: 200 {'set': True, 'changed': True, 'synced_with_fontlab': False} | tracked ['tri']
 918 same values again: not remembered: {'set': True, 'changed': False, 'synced_with_fontlab': None} | tracked []
 920 margins agree                    : 200 node_count 3 | check {'modern_nodes': 3, 'modern_shapes': 1, 'agree': True, 'margins_agree': True} | modern_outline None
@@ -1049,7 +1049,7 @@ shape_count in outline: 1
 936 margins argument not a dict  : {'available': True, 'modern_layer': True, 'modern_nodes': 3, 'modern_shapes': 1, 'agree': True}
 937 direct compare, missing key  : {'margins_agree': None, 'margins_note': 'the legacy margins are not numbers, so they could not be compared'}
 938 static scan of the compare   : forbidden call syntax found: [] | getLSB / getRSB reads in the helper: 1 | scanned chars > 1500: True
-939 version                      : {'version': '0.342'}
+939 version                      : {'version': '0.346'}
 940 state, drawn glyph                  : 200 {'stage': 'state', 'name': 'fresh', 'glyph': {'found': True, 'legacy': {'layers': 0, 'components': 0, 'body_layer': 'None'}, 'modern': {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 4, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"}, 'updated_fg_glyphs': {'count': 0, 'ids': []}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'}, 'registry': {'fresh': 'at_risk'}, 'calls_so_far': {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}} | calls ['updatedFgGlyphs']
 940b                              : {'found': True, 'legacy_layers': 0, 'modern': 'present', 'modern_nodes': 4, 'updated_fg_glyphs': {'count': 0, 'ids': []}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'} | registry {'fresh': 'at_risk'} | counters {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}
 941 state, updatedFgGlyphs ids          : 200 {'stage': 'state', 'name': 'fresh', 'glyph': {'found': True, 'legacy': {'layers': 0, 'components': 0, 'body_layer': 'None'}, 'modern': {'active_layer': 'present', 'layer_name': 'test_font', 'shapes': 1, 'nodes': 4, 'fontlab_components_count': 0, 'components': "not readable: layer.shapes (AttributeError: 'P81Layer' object has no attribute 'shapes')"}, 'updated_fg_glyphs': {'count': 2, 'ids': [5, 7]}, 'legacy_width': 500.0, 'modern_advance': 0.0, 'verdict': 'at_risk'}, 'registry': {'fresh': 'at_risk'}, 'calls_so_far': {'Update_fgGlyph': 0, 'Update_flGlyph': 0, 'Update_all': 0, 'fillFgData': 0, 'prepareFontGateData': 0, 'create': 0}} | calls ['updatedFgGlyphs']
@@ -1137,7 +1137,7 @@ shape_count in outline: 1
 981 forbidden members called     : [] | pkg.update / other recorded package calls: []
 982 static scan of the probe     : forbidden call syntax found: ['.update(', '.update('] | real calls: Update 2 UpdateAll 1 fillFgData 1 prepareFontGateData 1 addGlyph 1 flGlyph() 1 | scanned chars > 6000: True
 983 no other tool changed        : True | create_glyph still calls font.update(): True
-984 version                      : {'version': '0.342'}
+984 version                      : {'version': '0.346'}
 990 polygon, Update syncs           : 200 {'drawn': True} | synced_with_fontlab True | fontlab_sync {'attempted': True, 'verdict': 'synced', 'synced': True} | note Glyphbridge asked Font | calls [('Update', 'M88Mod'), ('Update', 'M88Mod')] | tracked []
 990b                              : unsynced note gone: True | layer kept: True | legacy layers: 1
 991 polygon, Update has no effect     : 200 {'drawn': True} | synced_with_fontlab False | fontlab_sync {'attempted': True, 'verdict': 'at_risk', 'synced': False} | note This change exists onl | calls [('Update', 'M88Mod'), ('Update', 'M88Mod')] | tracked ['fresh']
@@ -1162,7 +1162,7 @@ shape_count in outline: 1
 1005 calls over all cases        : UpdateAll called: False | forbidden: [] | Update calls: 20 | all Update args are the modern wrapper: True
 1006 static scan of the sync     : forbidden call syntax found: [] | upd(w) calls: 1 | scanned chars > 900: True
 1007 constants                   : shipped default ['True'] | synced note mentions legacy view: True
-1008 version                     : {'version': '0.342'}
+1008 version                     : {'version': '0.346'}
 
 ==== v0.90 /debug/fontdir ====
 1010 dir                     : 200 {'open': True, 'count_fonts': 1, 'stage': 'dir', 'font_type': 'FDFont'} | names ['boom', 'familyName', 'flag', 'kerning', 'lenboom', 'method', 'nolen', 'nothing', 'unitsPerEm'] | doc len None | touched [] | called []
@@ -1787,12 +1787,12 @@ shape_count in outline: 1
 1328 poll: health, shutdown, version : raised None | accepts 2 | left 1 | socket closed True | timer stopped True | listener running False
 1329 replies                       : 200 {"status": "ok", "started_by": "scripting_panel", "output_route": "print"} | 200 {"status": "shutting down"} | (nothing sent) | closed True True
 1330 poll: one request, then none : raised None | accepts 2 | left 0 | socket closed False | timer stopped False | listener running True
-1331 reply                         : 200 {"version": "0.342"}
+1331 reply                         : 200 {"version": "0.346"}
 1332 poll after stop()             : returns quietly
 [glyphbridge] Listener stopped.
 1333 poll: shutdown as 8th request : raised None | accepts 8 | left 0 | socket closed True | timer stopped True | listener running False
 1334 start() prints:
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.342
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.346
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
@@ -1801,19 +1801,19 @@ shape_count in outline: 1
 [glyphbridge] Connected at HH:MM:SS - first request (GET /health) from a local client.
 1335 (one line above, none for the second /health)
 3140 macOS: the option before the bind
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.342
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.346
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('setsockopt', 11, 22, 1), ('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
 3141 Windows: no option
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.342
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.346
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
       calls: [('bind', ('127.0.0.1', 8765)), ('listen', 8), ('setblocking', False)] | socket set True | timer made True
 3142 another system: no option
-[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.342
+[glyphbridge] glyphbridge_fontlab_mcp_listener.py v0.346
 [glyphbridge] Listener started on http://127.0.0.1:8765 (main-thread polling)
 [glyphbridge] Listener started from the Scripting panel
 [glyphbridge] Try: GET /health, GET /version. All routes are listed at the top of glyphbridge_fontlab_mcp_listener.py.
@@ -2614,7 +2614,7 @@ shape_count in outline: 1
 1621 forbidden members called    : [] | calls [('createGlyph', 'P1'), ('createGlyph', 'P2'), ('flGlyph', 'P2'), ('Update', ['P2']), ('flGlyph', 'A'), ('set unicode', 'A', 57346), ('Update', ['A'])] | names ['.notdef', 'A', 'P1', 'P2']
 1622 static scan of the probe     : forbidden call syntax found: [] | real calls: createGlyph 1 upd(w) 2 unicode set 1 | scanned chars > 6000: True
 1623 no product route changed    : create_glyph still calls font.update(): True | mentions of debug_try_refresh( (its def and its route): 2 | route wired: True
-1624 version                      : {'version': '0.342'}
+1624 version                      : {'version': '0.346'}
 
 ==== v0.120 F1: modern-only reads, the light sync check, the box probe ====
 1630 outline, modern nodes        : 200 {'source': 'modern', 'node_count': 3, 'contour_count': 1, 'component_count': 0, 'shape_count': 1, 'layer_route': 'body'} | legacy members touched []
@@ -2659,8 +2659,8 @@ shape_count in outline: 1
 1665 static scan _notdef_modern_outline_counts  : legacy members named: [] | scanned chars True
 1665 static scan light part of _guard_classify  : legacy members named: [] | scanned chars True
 1665 static scan _guard_is_light                : legacy members named: [] | scanned chars True
-1666 shipped switch              : ['True'] | full kinds ('draw_polygon', 'draw_path', 'layer_created', 'move_nodes', 'add_component', 'remove_component', 'add_contours', 'remove_contours', 'expand', 'reverse_contours', 'set_start_point', 'insert_nodes', 'remove_nodes', 'convert_segments', 'set_smooth', 'replace_contours', 'transform_glyph') | light kinds ('width', 'sidebearings', 'anchors', 'trycomponent_light')
-1667 version                     : {'version': '0.342'}
+1666 shipped switch              : ['True'] | full kinds ('draw_polygon', 'draw_path', 'layer_created', 'move_nodes', 'add_component', 'remove_component', 'add_contours', 'remove_contours', 'expand', 'reverse_contours', 'set_start_point', 'insert_nodes', 'remove_nodes', 'convert_segments', 'set_smooth', 'replace_contours', 'transform_glyph', 'font_action') | light kinds ('width', 'sidebearings', 'anchors', 'trycomponent_light')
+1667 version                     : {'version': '0.346'}
 
 ==== v0.121: fontlab_ink_box on the modern-only outline read ====
 1668 ink box, read once           : 200 | source modern | fontlab_ink_box {'type': 'SimpleNamespace', 'left': 192.466, 'right': 464.534, 'top': 0.0, 'bottom': 700.0, 'width': 272.068, 'height': 700.0} | inkBox calls [((), {})] | outline kept True | legacy members touched []
@@ -3697,7 +3697,7 @@ shape_count in outline: 1
 --- static checks
 2308a forbidden call syntax           : [] | scanned chars > 6000: True
 2308b one construction, one mark      : True True | no per-run counter: True
-2308c route registered once, documented: True True | in the activity writes: create font | version 0.342
+2308c route registered once, documented: True True | in the activity writes: create font | version 0.346
 2308d one shared family check        : True | probe uses it: True | route uses it: True | psn limit 63 | forbidden [](){}<>/%
 
 ==== v0.148 /debug/trypackage ====
@@ -3731,7 +3731,7 @@ shape_count in outline: 1
 2309ab request 21 refused           : 200 {'error': 'the probe already ran 20 times in this listener run; restart the listener to repeat it', 'runs_so_far': 20} | isEqual [('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg'), ('isEqual', 'TPPkg')] | forbidden []
 2309ac  isEqual calls in 21 requests: 20
 2309ad static scan of the probe   : forbidden call syntax: [] | fgPackage: False | subscripts of a native object: [] | one isEqual per stage: True | counter before the first read: True | scanned chars > 4000: True
-2309ae route documented, registered once: True True | version 0.342
+2309ae route documented, registered once: True True | version 0.346
 --- v0.149 stage=cached
 2310a cached without go            : 200 {'error': 'reads flGlyph.package and calls isEqual on it, which have not been called live before. Add &go=yes to run it.'} | isEqual [] | forbidden []
 2310b cached with a name           : 200 {'error': "stage=cached takes no name: it reads the wrappers already in the listener's cache"} | isEqual [] | forbidden []
@@ -6950,7 +6950,7 @@ departures from _EDIT_ACCEPTS: []
 2880 a tick at the closing   : 200 {'countdown_ticks': 10, 'countdown_last_label': 'No (1)', 'countdown_label_after': 'No (1)', 'closed_without_click': True} | labels set ['No (2)', 'No (1)']
 2881 relabels fail from tick 2: 200 {'countdown_ticks': 9, 'countdown_last_label': 'No (9)', 'countdown_error': 'relabel at tick 2: RuntimeError: setText boom 3', 'closed_without_click': True}
 2878 dialog raises, countdown: 200 {'dialog_started': True, 'error': 'the dialog failed: RuntimeError: exec boom'} | both timers stopped [1, 1]
-2879 static scan             : font names in the code: [] | _open_font calls 0 | .text() calls: 0 | countdown in the docstring: True | version 0.342
+2879 static scan             : font names in the code: [] | _open_font calls 0 | .text() calls: 0 | countdown in the docstring: True | version 0.346
 
 ==== v0.203 self-closing Yes/No dialogs ====
 2882 dialog_seconds          : [(45, None), (30, None), (10, None), (50, None), (None, '"dialog_seconds" must be a whole number of seconds'), (None, '"dialog_seconds" must be a whole number of seconds'), (None, '"dialog_seconds" must be a whole number of seconds')]
@@ -6991,7 +6991,7 @@ departures from _EDIT_ACCEPTS: []
 [Glyphbridge] 12:00:00 NOT DONE delete a: no dialog could be shown, so nothing was deleted
 [Glyphbridge] 12:00:00 kerning group remove geR: not answered within 45 s, nothing removed
 [Glyphbridge] 12:00:00 REFUSED kerning group remove geR: set-up boom; nothing was removed
-2907 static scan             : font names in the dialog: [] | exec_ calls: 1 | the closing timer is a Qt connection: True | no other QMessageBox in the listener: True | version 0.342
+2907 static scan             : font names in the dialog: [] | exec_ calls: 1 | the closing timer is a Qt connection: True | no other QMessageBox in the listener: True | version 0.346
 
 ==== v0.218 /debug/tryexpand ====
 3000a without go                     : 200 {'error': 'how=noarg makes ONE shape.applyTransform() on shape 0 of the glyph. Add &go=yes to run it.'} | applyTransform [] | Update [] | marks []
@@ -7048,7 +7048,7 @@ departures from _EDIT_ACCEPTS: []
 3014o  matrix before / after: (1.5, 0.0, 0.0, 1.0, 0.0, 0.0) / (1.0, 0.0, 0.0, 1.0, 0.0, 0.0) | deviations {'raw_vs_kept': 200.0, 'raw_vs_mapped': 0.0, 'matrix_vs_kept': 0.5, 'matrix_vs_identity': 0.0, 'matrix_vs_twice': 1.25} | ink boxes after: [(0.0, 600.0)]
 3015 the limit: call 7 is refused    : 200 {'error': 'the probe already ran 6 times in this listener run; restart the listener to repeat it', 'calls_so_far': 6} | applyTransform [('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1), ('applyTransform', 1)] | Update [('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',), ('P72Mod',)] | marks []
 3016 spies over all cases: forbidden members, subscripts, iterations: []
-3016a applyTransform statements: ['ret = target.applyTransform()', 'ret = target.applyTransform(own_tx)', '_v, err = _tl_call(lambda: layer.applyTransform(t))'] | forbidden call syntax: [] | counter before the read: True | route documented: True | dispatched: True | mark title: Glyphbridge expand | version 0.342
+3016a applyTransform statements: ['ret = target.applyTransform()', 'ret = target.applyTransform(own_tx)', '_v, err = _tl_call(lambda: layer.applyTransform(t))'] | forbidden call syntax: [] | counter before the read: True | route documented: True | dispatched: True | mark title: Glyphbridge expand | version 0.346
 
 ==== v0.219 /debug/tryhistory and the tryexpand bracket ====
 3020a without go                     : 200 {'error': "reads FontLab's history values of the glyph, its active layer and shape 0: hasHistoryStates, currentHistoryState(), initialHistoryState(), historyStates(True) and historyStates(False), each called once and never called before; nothing is changed. Add &go=yes to run it."} | edits [] | Update [] | marks []
@@ -7087,7 +7087,7 @@ departures from _EDIT_ACCEPTS: []
 3030a  trace: [('Started', 0, 0), ('applyTransform', 0), ('Finished', 0, 0)]
 3031 no flItems: not counted         : 200 {'error': 'bracket=yes needs fontlab.flItems, which is missing: nothing was touched', 'calls_so_far': 0} | applyTransform [] | Update [] | marks []
 3032 spies over all cases: forbidden members, subscripts, iterations: []
-3032a never called: [] | bracket call statements: ['ret = items.notifyEditActionStarted()', 'ret = items.notifyEditActionFinished()'] | Finished guarded by started: True | routes documented: True True | dispatched: True True | version 0.342
+3032a never called: [] | bracket call statements: ['ret = items.notifyEditActionStarted()', 'ret = items.notifyEditActionFinished()'] | Finished guarded by started: True | routes documented: True True | dispatched: True True | version 0.346
 
 ==== v0.220 /debug/tryexpand mark variants ====
 3040a mark=glyph                     : 200 {'error': 'mark must be "recursive" (notifyChangesApplied on the glyph, recursive) or "shape" (on the expanded shape), or left out'} | applyTransform [] | Update [] | marks []
@@ -7102,7 +7102,7 @@ departures from _EDIT_ACCEPTS: []
 3046 the variant mark raises         : 200 {'outcome': 'expanded', 'expanded': True, 'mark': 'shape', 'variant_mark': {'called': True, 'call': 'flItems.notifyChangesApplied(title, <the expanded shape>, False)', 'call_error': 'RuntimeError: notifyChangesApplied boom', 'glyph_has_changes': 'unknown'}, 'fontlab_changed_mark': {'called': False, 'reason': 'replaced by mark=shape (research)'}, 'synced_with_fontlab': True, 'calls_so_far': 1} | applyTransform [('applyTransform', 0)] | Update [('P72Mod',)] | marks [('Glyphbridge expand', 'XTShape', False)]
 3047 nothing changed: no mark        : 200 {'outcome': 'unchanged', 'expanded': False, 'mark': 'recursive', 'variant_mark': {'called': False, 'reason': 'the glyph did not change'}, 'calls_so_far': 1} | applyTransform [('applyTransform', 0)] | Update [] | marks []
 3048 spies over all cases: forbidden members, subscripts, iterations: []
-3048a notifyChangesApplied call statements: ['ret = items.notifyChangesApplied(_MARK_TITLES["tryexpand"], target, recursive)'] | never called: [] | route documented: True | dispatched: True | version 0.342
+3048a notifyChangesApplied call statements: ['ret = items.notifyChangesApplied(_MARK_TITLES["tryexpand"], target, recursive)'] | never called: [] | route documented: True | dispatched: True | version 0.346
 
 ==== v0.221 POST /glyph/expand ====
 3719a expand on a named master : 200 {'expanded': True, 'stopped_at': None, 'preview': False} | per glyph [{'expanded': True, 'verified': True, 'changed': True, 'verified_after_sync': True}] | applyTransform [('applyTransform', 0)] | Update 2 | marks [('Glyphbridge expand transformation', 'P72Mod', True)]
@@ -7163,7 +7163,7 @@ departures from _EDIT_ACCEPTS: []
 3078a OUTPUT line, write       : ('expand xt1a: 1 shape (verified)', True) | change verdict: yes
 3078b OUTPUT line, refused     : REFUSED expand xt1e: shape 0 is a component of 'xt9src'; expanding a component would break its link to its sou | change verdict: no
 3079 spies over all cases: forbidden members, subscripts, iterations: []
-3079a applyTransform statements: ['"""ONE shape.applyTransform() per named shape of one checked glyph, then the verdict, the sync and the recursive mark."""', 'step, touched = f"shape {p[\'index\']}: applyTransform()", True', 'chk["shapes"][p["index"]].applyTransform()'] | forbidden call syntax: [] | recursive mark: ('expand',) 1 | title: Glyphbridge expand transformation | guard full: True | activity: expand | route documented: True | dispatched: True | version 0.342
+3079a applyTransform statements: ['"""ONE shape.applyTransform() per named shape of one checked glyph, then the verdict, the sync and the recursive mark."""', 'step, touched = f"shape {p[\'index\']}: applyTransform()", True', 'chk["shapes"][p["index"]].applyTransform()'] | forbidden call syntax: [] | recursive mark: ('expand',) 1 | title: Glyphbridge expand transformation | guard full: True | activity: expand | route documented: True | dispatched: True | version 0.346
 
 ==== v0.222 /debug/trymaster ====
 3080 state     no go: nothing runs : 200 {'error': "stage=state reads, for every master by name, the glyph's layer: isMasterLayer(), isActive(), advanceWidth and inkBox(), never called live before; nothing is changed. Add &go=yes to run it."} | calls []
@@ -7307,7 +7307,7 @@ departures from _EDIT_ACCEPTS: []
 3182e a curve point refuses the nodes' box: (None, 'the layer holds a curve point; a box from the nodes is the ink box for straight contours only') | no outline: (None, "the layer's outline was not listed") | no width: {'error': "the layer's advance width was not read"}
 3183 width mr_e Bold 520           : 200 {'call': "findLayer('Bold').advanceWidth = value", 'current_master_after': 'Regular', 'current_master_unchanged': True} | writes [('advanceWidth=', 'mr_e', 'Bold', 520.0), ('Update', 'mr_e')]
 3099 spies over all cases: forbidden members touched: []
-3099a static scan: forbidden call syntax: [] | setActive calls: ['layer.setActive()', 'prev.setActive()', 'layer.setActive()'] | in stage setactive: 1 in route A: 2 | setMaster only in stage setmaster: True | in debug_try_master, the counter before setActive and the width: True | the new stages after the counter: True | one write per stage: 2 1 1 1 1 1 1 1 | marks: 1 | route registered once: True | in the module docstring: True True | max 10 | version 0.342
+3099a static scan: forbidden call syntax: [] | setActive calls: ['layer.setActive()', 'prev.setActive()', 'layer.setActive()'] | in stage setactive: 1 in route A: 2 | setMaster only in stage setmaster: True | in debug_try_master, the counter before setActive and the width: True | the new stages after the counter: True | one write per stage: 2 1 1 1 1 1 1 1 | marks: 1 | route registered once: True | in the module docstring: True True | max 10 | version 0.346
 3099b v0.237 static scan: addShape calls: 1 | in the draw branch: 1 | setActive in the draw branch: False | stage=draw in the module docstring: True
 
 ==== v0.224 several masters ====
@@ -7586,7 +7586,7 @@ departures from _EDIT_ACCEPTS: []
 3156 static scan of /debug/trydelete (code only): forbidden call syntax: [] | font.update() calls: 1 | inside the legacy_update branch: True | removeGlyph calls: 1 | deleteGlyph calls: 1 | glyph.layer reads: 0 | subscripts of a native object: [] | scanned code tokens > 600: True
 3156a static scan of the notify helper: one notification: 1 | any update call: False
 3156b delete_glyph unchanged: removeGlyph then font.update(): True True
-3157 version: {'version': '0.342'}
+3157 version: {'version': '0.346'}
 
 ==== v0.236: the layer's own advance width when the layer read is not the glyph's active one ====
 3158 current Bold, mm_a active Bold         -> Bold | layer_metrics None
@@ -7595,7 +7595,7 @@ departures from _EDIT_ACCEPTS: []
 3161 one master                            -> has layer_metrics: False
 3162 refusal wording, no master named      -> the current master is 'Bold'
 3163 refusal wording, Bold named           -> the request named master 'Bold'
-3164 version: {'version': '0.342'}
+3164 version: {'version': '0.346'}
 
 ==== v0.244: the listener can start automatically every time FontLab starts (P7; research 2805-2814) ====
 3224 start mode, this harness's copy  : scripting_panel | output route: print
@@ -7656,7 +7656,7 @@ departures from _EDIT_ACCEPTS: []
 3240c no data folder -> (None, "the folder of FontLab's startup script could not be found (Qt gave no data folder)")
 3241 static scan: font calls in the new code: [] | print() outside _say: [] | routes documented: True | dispatched GET and POST: 2 | silent in the activity log: True
 3241a the Scripts-menu file: no font call: [] | menu action only as __main__: True | one block: 1
-3242 version: {'version': '0.342'}
+3242 version: {'version': '0.346'}
 
 ==== v0.245 /debug/trylib ====
 3243 no go: nothing runs             : 200 {'error': "this probe reads (stage=read) or WRITES one probe key (mutate, assign, remove) in the font's packageLib; add &go=yes to run it", 'writes_so_far': 0, 'reads_so_far': 0} | sets [] | store ['public.other'] | lib touched []
@@ -7800,7 +7800,7 @@ departures from _EDIT_ACCEPTS: []
 3267 probe raises: HTTP 500      : 500 {'error': 'RuntimeError: probe boom'} | kerning() args [] | sets [] | getAllGroups calls 0 | items calls 0 | gets []
 3268 spy over all cases          : forbidden package members: [] | package members touched anywhere: ['getAllGroups', 'isNull', 'kerning', 'master', 'masters'] | forbidden kerning members: [] | kerning members touched anywhere: ['get', 'groups'] | forbidden group container members: [] | group container members touched: ['items']
 3269 static scan                 : pkg members used: ['kerning'] | kerning members used: ['groups'] | container members used: [] | container[ assignments: 1 | kerning_of( calls: 1 | forbidden syntax: [] | del statements: 0 | subscripts: ['_TRYKGSET', '_TRYKGSET_SIDES', 'container', 'others', 'out'] | counter raised before the first kerning call: True | scanned chars > 6000: True
-3270 gate, cap, route, docstring  : True | max requests 10 | max members 20 | route registered once: True | listed in the module docstring: True | version 0.342
+3270 gate, cap, route, docstring  : True | max requests 10 | max members 20 | route registered once: True | listed in the module docstring: True | version 0.346
 
 ==== v0.248 /kerning/group/create and /kerning/group/members ====
 --- create
@@ -7957,7 +7957,7 @@ departures from _EDIT_ACCEPTS: []
 --- spies and scans
 3282 spy over all cases          : forbidden package members: [] | package members touched: ['fgId', 'getAllGroups', 'isNull', 'kerning', 'master', 'masters', 'tfn', 'tsn'] | forbidden kerning members: [] | kerning members touched: ['get', 'groups'] | forbidden container members: [] | container members touched: ['items']
 3283 static scan                 : container members used: [] | assignments: ['container[name] = value'] | forbidden syntax: [] | the mark, refresh and check through _kge_after_change: 1 | scanned chars > 9000: True
-3284 routes and docs             : dispatched once: True | documented: True | version 0.342
+3284 routes and docs             : dispatched once: True | documented: True | version 0.346
 --- v0.250 findName probe
 3286 no go: nothing called           200 {'error': 'this calls flPackage.findName once; add &go=yes to run it', 'calls_so_far': 0} | events: []
 3287 bad or missing name            200 {'refused': True, 'error': 'name must be 3 to 40 ASCII letters, digits, dot, underscore or hyphen, starting with fn and a digit', 'calls_so_far': 0} | events: []
@@ -7978,7 +7978,7 @@ departures from _EDIT_ACCEPTS: []
 3295a the 11th: no call, no control 200 {'refused': True, 'error': 'per-listener-run call limit reached', 'calls_so_far': 10} | events: []
 3296 spy over all cases            : forbidden: [] | {'found': ['advanceWidth', 'isNull', 'name'], 'package': ['findName', 'glyphsCount', 'hasChanges', 'isChanged', 'isNull'], 'wrapper': ['advanceWidth', 'fgGlyphId', 'name']}
 3297 static scan                   : pkg members: ['findName'] | found members: [] | pkg or found subscripted or iterated: [] | forbidden calls: ['result.update(', 'result.update(', 'result.update(', 'result.update(', '].update('] | findName calls: 1 | scanned chars > 3000: True
-3298 routes and docs               : dispatched once: True | documented: True | version 0.342
+3298 routes and docs               : dispatched once: True | documented: True | version 0.346
 --- v0.265 findName probe: outline, control, several fonts
 3633 reads=outline, one font        200 {'matches': {'name': True, 'advance_width_legacy': True, 'advance_width_bridge': True, 'package_in_front': True, 'bridge_package_in_front': True, 'outline_bridge': True}, 'calls_so_far': 1}
 3633a found                        : {'kind': 'object', 'type': 'flGlyph', 'refCnt': 14, 'isNull': False, 'name': 'fn6a', 'advance_width': 410.0, 'ids': {'fgGlyphId': 7, 'isValid': True, 'package_fgId': 101}, 'outline': {'available': True, 'contours': 1, 'nodes': 3, 'fractional_nodes': 1, 'smooth_nodes': 0, 'margins': None}}
@@ -9317,7 +9317,7 @@ departures from _EDIT_ACCEPTS: []
 3715q shapes unreadable                : {'called': False, 'master': 'Bold', 'reason': "the layer's shapes could not be read"} | calls [('Update', 'mx1s'), ('mark',)] | nodes [[[(0, 0), (100, 0), (130, 120)]]]
 3715r the counts do not add up         : {'called': False, 'master': 'Bold', 'reason': "the shapes' contour counts add up to 2, layer.getContours() gives 1"} | calls [('Update', 'mx1s'), ('mark',)] | nodes [[[(0, 0), (100, 0), (130, 120)]], [[(0, 0), (100, 0), (100, 100)]]]
 3715s the layer is missing             : {'called': False, 'master': 'Black', 'reason': "AttributeError: 'NoneType' object has no attribute 'shapes'"} | calls [('Update', 'mx1s'), ('mark',)] | nodes [[[(0, 0), (100, 0), (130, 120)]]]
-3715t the kinds: 13 all full kinds; not among them: ['add_component', 'expand', 'layer_created', 'remove_component']
+3715t the kinds: 13 all full kinds; not among them: ['add_component', 'expand', 'font_action', 'layer_created', 'remove_component']
 3714 never called: [] | counted before a call: True | documented: True | dispatched once: True
 
 ==== v0.291 kerning groups on a named master ====
@@ -10606,7 +10606,7 @@ departures from _EDIT_ACCEPTS: []
 3942 no glyph : 200 {'error': 'no glyph'} | calls []
 3942 a tuple : 200 {'error': "layer 'Regular' could not be read in full: nothing was touched", 'calls_so_far': 17} | calls []
 3943 the cap : 200 {'error': 'the probe already ran 30 times in this listener run; restart the listener to repeat it'} | calls []
-3944 in the route list: True | mark title: Glyphbridge anchor | version 0.342
+3944 in the route list: True | mark title: Glyphbridge anchor | version 0.346
 
 ==== v0.326 /debug/tryguideformula ====
 3966 aliases : 200 {'name': 'tg_a', 'how': 'aliases', 'call': 'guide.expression.expression({})', 'index': 1, 'calls_so_far': 1, 'max_calls': 10, 'layer': 'Regular', 'object_type': 'flExpression', 'answer_type': 'str', 'side_effect_detected': False} | text 'width/2' 7 | guides [('', None), ('f', 'width/2')] | calls ['expression({},)', 'expression({},)', 'expression({},)', 'expression({},)', 'expression({},)']
@@ -10772,7 +10772,7 @@ departures from _EDIT_ACCEPTS: []
 3962 log line: ('transform a: scale, slant of the whole glyph (verified, nodes match)', True) transform a: scale of 2 contours (verified, nodes match)
 3962 log line: ('NOT DONE transform a (scale, slant of the whole glyph): no', False) NOT DONE transform a (scale of 2 contours): no
 3962 log line: ('NOT DONE transform a (scale, slant of the whole glyph): no; the glyph DID change', False) NOT DONE transform a (scale of 2 contours): no; the glyph DID change
-3963 wired: True True True True True Glyphbridge transform glyph True 0.342
+3963 wired: True True True True True Glyphbridge transform glyph True 0.346
 3964 static scan: [] | checks before the first change: True
 3965 all masters, whole, no match   : 200 {'open': True, 'found': True, 'changed': True, 'read_from': 'Regular', 'current_master': 'Regular', 'masters': ['Regular', 'Bold'], 'already': []} | per master {'Regular': (True, 0), 'Bold': (True, 0)} | order ['check Regular', 'check Bold', 'EDIT Regular', 'EDIT Bold'] | left over ({'on': False, 'check': False, 'answer': None}, None)
        Regular [[(400.0, 0.0), (400.0, 300.0), (0.0, 0.0)]]
@@ -10933,7 +10933,7 @@ departures from _EDIT_ACCEPTS: []
 3979b log line: ('edit glyphs (width) a, b, c and 1 more: nothing changed (preview)', True) no
 3979b log line: ('NOT DONE edit glyphs (width) a, b, c and 1 more: why; glyphs DID change', False) yes
 3979b log line: ('NOT DONE edit glyphs (width) a, b, c and 1 more: why', False) no
-3979c wired: True edit glyphs True {'on': False, 'check': False, 'answer': None} 0.342
+3979c wired: True edit glyphs True {'on': False, 'check': False, 'answer': None} 0.346
 3979e the glyph index is off after a request: {'map': None} | a stale entry is searched for: E
 3979d static scan: []
 
@@ -11178,7 +11178,7 @@ departures from _EDIT_ACCEPTS: []
       target left: None | index left: None
 3989 log line: ('edit anchors 2 on E, I: done (verified)', True)
 3989 log line: ('NOT DONE edit anchors 2 on E, I: why; glyphs DID change', False)
-3989b wired: True edit anchors Glyphbridge anchors True True 0.342
+3989b wired: True edit anchors Glyphbridge anchors True True 0.346
 3989c static scan: []
 
 ==== v0.330 copy_outline ====
@@ -11350,7 +11350,7 @@ departures from _EDIT_ACCEPTS: []
 3999 log line: ('copy outline E to new: done (verified, NOT in all kerning groups)', False)
 3999 log line: ('NOT DONE copy outline E to new: why; the font DID change', False)
 3999 log line: ('NOT DONE copy outline E to new: why', False)
-3999b wired: True copy outline True 0.342
+3999b wired: True copy outline True 0.346
 3999c static scan: []
 
 ==== v0.337 build_accented_letters ====
@@ -11479,7 +11479,7 @@ departures from _EDIT_ACCEPTS: []
 4306 log line: ('NOT DONE build 2 glyphs: why', False)
 4306 log line: ('NOT DONE build 2 glyphs: why; the font DID change', False)
 4306 log line: ('REFUSED build 2 glyphs: no font is open', False)
-4306b wired: True build glyphs True 0.342 | sum as the server makes it: True
+4306b wired: True build glyphs True 0.346 | sum as the server makes it: True
 4306c static scan: []
 
 ==== v0.332 linked sidebearings and widths ====
@@ -11876,7 +11876,7 @@ departures from _EDIT_ACCEPTS: []
 4222l what is below cannot be read            : 200 [{'status': 'failed', 'changed': False, 'zero_refused': True, 'reason': "FontLab drops a kerning of 0 set by a script; kerning.get raised RuntimeError: get boom (asking the class : class entry), so 0 cannot be set here. The person can type 0 over the pair's own value in FontLab's KERNING panel, where it stays; a pair without a value of its own needs any other value first", 'after': None, 'source': None}] | set 0 size ok True | table {'H : O': -10.0, 'A : V': -5.0, '@kl : @kr': -80.0, 'H : @kr': -7.0}
 4222n 0 is there already, over a group     : 200 [{'status': 'set', 'changed': False, 'exception_over_class': False, 'after': 0.0, 'source': 'glyph : glyph'}] | set 1 size ok True | table {'H : O': -10.0, 'A : V': 0.0, '@kl : @kr': -80.0, 'H : @kr': -7.0}
 4222m a value FontLab does not take        : 200 [{'status': 'failed', 'changed': False, 'reason': 'the entry reads None after setting, not -4', 'exception_over_class': False, 'after': 0, 'source': 'none'}] | set 0 size ok True | table {}
-4220 static scan: [] | wired: True 0.342
+4220 static scan: [] | wired: True 0.346
 
 ==== v0.331 /debug/tryrename ====
 4000 state                       : 200 {'calls_so_far': 0, 'max_calls': 6, 'open': True, 'matched_by': 'font id'} | called [] | marks [] | forbidden []
@@ -11909,7 +11909,7 @@ departures from _EDIT_ACCEPTS: []
        {'glyphs': {'rnHm': ('rnHm', 500.0, [['rnX', 0.0, 0.0], ['acute', 150.0, 0.0]], ''), 'rnm': ('rnm', 90.0, [], ''), 'rnX': ('rnX', 500.0, [['', 0.0, 0.0]], '')}, 'kerning': {'table_size': 1, 'pairs': []}, 'groups': {'g': ['left', ['rnH'], True]}, 'features': {'ss01': 'sub rnm by rnX;'}} | ['E', 'acute', 'Eacute', 'I', 'space', 'rnHm', 'rnm', 'rnX']
 4003c unreadable after it        : 200 {'open': True, 'call': "flPackage.renameGlyph(<legacy rnH>, 'rnX', True)", 'calls_so_far': 1, 'max_calls': 6, 'returned': True, 'call_error': None, 'changed': True} | called [('renameGlyph', 'rnH', 'rnX', True)] | marks [] | forbidden []
        {'glyphs': {'rnHm': ('rnHm', 500.0, [['rnX', 0.0, 0.0], ['acute', 150.0, 0.0]], ''), 'rnm': ('rnm', 90.0, [], ''), 'rnX': ('rnX', 500.0, [['', 0.0, 0.0]], '')}, 'kerning': {'table_size': 1, 'pairs': []}, 'groups': {'g': ['left', ['rnH'], True]}, 'features': {'error': 'TypeError: no text'}} | ['E', 'acute', 'Eacute', 'I', 'space', 'rnHm', 'rnm', 'rnX']
-4004 static scan: [] | renameGlyph calls in the listener: 1 | listed: True 0.342
+4004 static scan: [] | renameGlyph calls in the listener: 1 | listed: True 0.346
 
 ==== v0.338 /debug/tryunicode ====
 5020 state                       : 200 {'open': True, 'name': 'ucTwo'} | called [] | marks [] | forbidden []
@@ -11957,7 +11957,7 @@ departures from _EDIT_ACCEPTS: []
 5024g the width gone              : 200 {'open': True, 'name': 'ucA', 'call': 'glyph.unicodes = []', 'calls_so_far': {'zero': 0, 'assign': 0, 'kill': 0, 'none': 0, 'empty': 1, 'add': 0, 'has': 0}, 'returned': None, 'before': [57345, [57345]], 'after': [None, []], 'glyph_count': [9, 9], 'side_effect_detected': 'unknown', 'error': 'could not be read after the call: the width'} | called [('ucA', 'unicodes = []')] | marks [] | forbidden []
 5024h a second glyph of one name  : 200 {'open': True, 'name': 'ucA', 'call': 'glyph.unicodes = []', 'calls_so_far': {'zero': 0, 'assign': 0, 'kill': 0, 'none': 0, 'empty': 1, 'add': 0, 'has': 0}, 'returned': None, 'before': [57345, [57345]], 'after': [None, []], 'glyph_count': [9, 10], 'side_effect_detected': True} | called [('ucA', 'unicodes = []')] | marks [] | forbidden []
 5024e an answer that is no bool    : 200 {'open': True, 'name': 'ucA', 'call': 'glyph.hasUnicode(57345)', 'calls_so_far': {'zero': 0, 'assign': 0, 'kill': 0, 'none': 0, 'empty': 0, 'add': 0, 'has': 1}, 'returned': '<list>', 'before': [57345, [57345]], 'after': [57345, [57345]], 'glyph_count': [9, 9], 'side_effect_detected': False} | called [('ucA', 'has 57345')] | marks [] | forbidden []
-5025 static scan: [] | calls in the listener: {'killUnicode': 1, 'addUnicode': 1, 'hasUnicode': 1} | listed: True 0.342
+5025 static scan: [] | calls in the listener: {'killUnicode': 1, 'addUnicode': 1, 'hasUnicode': 1} | listed: True 0.346
 
 ==== v0.339 set_glyph_unicode, the whole list ====
 5030 one value removed            : {'set': True, 'before': 65, 'after': None, 'codes_before': [65], 'codes_after': [], 'changed': True, 'fontlab_changed_mark': {'called': True}} | calls ['unicodes=[]', 'update', 'font.update'] | marks ['unicode'] | verdict yes | unicode g: U+0041 -> none (verified)
@@ -11993,4 +11993,283 @@ departures from _EDIT_ACCEPTS: []
 5034 read [65] : {'open': True, 'found': True, 'name': 'g', 'unicode': 65, 'unicodes': [65]}
 5034 read [0] : {'open': True, 'found': True, 'name': 'g', 'unicode': 0, 'unicodes': [0]}
 5034 read [65, 66] : {'open': True, 'found': True, 'name': 'g', 'unicode': 65, 'unicodes': [65, 66]}
-5035 static scan: never 0: [] | calls: ['addUnicode', 'killUnicode', 'unicode', 'unicodes', 'update'] 0.342
+5035 static scan: never 0: [] | calls: ['addUnicode', 'killUnicode', 'unicode', 'unicodes', 'update'] 0.346
+
+==== /debug/tryactions ====
+5100a no name : 200 {'error': 'name must be 4 to 40 characters and start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100b another prefix : 200 {'error': 'name must be 4 to 40 characters and start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100c no digit : 200 {'error': 'name must be 4 to 40 characters and start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100d a list of glyphs : 200 {'error': 'name must be 4 to 40 characters and start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100e unknown action : 200 {'error': 'action must be remove_overlap, adjust_stems or change_weight', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100f no action : 200 {'error': 'action must be remove_overlap, adjust_stems or change_weight', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100g without go : 200 {'error': 'this runs one FontLab action on this glyph and changes it; add &go=yes to run it', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100h go=Yes : 200 {'error': 'this runs one FontLab action on this glyph and changes it; add &go=yes to run it', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100i watches itself : 200 {'error': 'watch takes up to 3 other glyphs whose names start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100j four watched : 200 {'error': 'watch takes up to 3 other glyphs whose names start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100k undo=maybe : 200 {'error': 'undo must be yes or no', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100l no such glyph : 200 {'error': "no glyph named 'ac9z': nothing was touched", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100m Power Brush : 200 {'error': 'ac3b holds a Power Brush or other composite shape, or one that could not be read: nothing was touched', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100n a watched glyph missing : 200 {'error': "no glyph named 'ac9z': nothing was touched", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100o stems without a rule : 200 {'error': 'adjust_stems needs h or v, for example v=90-110=%2B20', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100p an unescaped plus : 200 {'error': "'90-110= 20' is not a list of rules such as 90-110=+15;145-155=130 (a + is written %2B in the address)", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100q other text in a rule : 200 {'error': "'90-110=20;x' is not a list of rules such as 90-110=+15;145-155=130 (a + is written %2B in the address)", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100r weight 201 : 200 {'error': 'not usable: parameter (numbers are whole, -200 to 200; the others yes or no)', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5100s weight 1.5, a wrong flag : 200 {'error': 'not usable: h_weight, keep_vertical (numbers are whole, -200 to 200; the others yes or no)', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113a the same glyph twice : 200 {'error': 'also takes up to 9 other glyphs whose names start with ac and a digit, each once', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113b another prefix in also : 200 {'error': 'also takes up to 9 other glyphs whose names start with ac and a digit, each once', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113c eleven glyphs : 200 {'error': 'also takes up to 9 other glyphs whose names start with ac and a digit, each once', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113d also and watched : 200 {'error': 'watch takes up to 3 other glyphs whose names start with ac and a digit', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113e a Power Brush in also : 200 {'error': 'ac3b holds a Power Brush or other composite shape, or one that could not be read: nothing was touched', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113f on=font : 200 {'error': 'on must be glyph, clone, layer or temp', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113g masters=two : 200 {'error': 'masters must be one, current or all', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113h masters=all, one master : 200 {'error': 'masters=one needs a font with exactly one master, masters=current or all one with several', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113k all masters of one layer : 200 {'error': 'on=layer copies one master: use masters=current, or on=clone for all', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113i a copy without go : 200 {'error': 'this copies the glyph in memory and runs one FontLab action on the copy; add &go=yes to run it', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5113j copies made by refusals: []
+5101a two fonts : 200 {'error': 'CountFonts() is 2; the probe runs only when exactly one font is open', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5101b no font : 200 {'error': 'CountFonts() is 0; the probe runs only when exactly one font is open', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5101c two masters : 200 {'error': 'masters=one needs a font with exactly one master, masters=current or all one with several', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5101d autoLayer : 200 {'error': "ac1a: the layer's autoLayer is not False: nothing was touched", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5102 overlap removed : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {'ac2w': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+5102a {'ac1a': {'changed': True, 'before': {'-': 2}, 'after': {'-': 1}, 'same_after_sync': True}} | plain JSON True
+5103 stems, both directions : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"horizontal": "90-110=+15", "vertical": "145-155=-20;90-110=130", "id": "adjust_stems"}'], 'str', 0, False, 1)] | Update 1 | marks []
+5104 weight, simple : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "change_weight", "simple": true, "parameter": -12, "h_weight": 20, "v_weight": 20, "keep_vertical": true, "keep_proportions": true, "adjust_sidebearings": true, "round_corners": false}'], 'str', 0, True, 1)] | Update 1 | marks []
+5104a weight, H and V : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "change_weight", "simple": false, "parameter": 20, "h_weight": 14, "v_weight": 33, "keep_vertical": true, "keep_proportions": false, "adjust_sidebearings": true, "round_corners": true}'], 'str', 0, True, 1)] | Update 1 | marks []
+5105 nothing changes : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+      {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5106 it raises : 200 {'performed': True, 'changed': False, 'call_error': 'RuntimeError: runActions boom', 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+      {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5107 a glyph more : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+      {'ac1a': {'changed': True, 'before': {'-': 2}, 'after': {'-': 1}, 'same_after_sync': True}}
+5108 unreadable afterwards : 200 {'performed': True, 'changed': 'unknown', 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+      {'ac1a': {'changed': 'unknown', 'before': {'-': 2}, 'after': {'-': 0}, 'same_after_sync': True}}
+5109 a watched glyph changes : 200 {'changed': True, 'side_effect_detected': False} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+5109a {'ac2w': False, 'ac4c': True}
+5110 a component is allowed : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac4c', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+5110a an empty glyph : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac5e', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+5111 after 30: 30
+5111a call 31 : 200 {'error': 'per-listener-run call limit reached', 'performed': False, 'calls_so_far': 30} | runs [] | Update 0 | marks []
+5114 three glyphs in one call : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {'ac2w': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font'), ('ac4c', 'font'), ('ac6d', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 3 | marks []
+5114a {'ac1a': {'changed': True, 'before': {'-': 2}, 'after': {'-': 1}, 'same_after_sync': True}, 'ac4c': {'changed': True, 'before': {'-': 1}, 'after': {'-': 1}, 'same_after_sync': True}, 'ac6d': {'changed': True, 'before': {'-': 1}, 'after': {'-': 1}, 'same_after_sync': True}}
+5114b only the first is done : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph'} | runs [('list', [('ac1a', 'font'), ('ac6d', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+5114c {'ac1a': {'changed': True, 'before': {'-': 2}, 'after': {'-': 1}, 'same_after_sync': True}, 'ac6d': {'changed': False}}
+5115 a copy, on=clone : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac2w': {'unchanged': True}}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy'), ('ac4c', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+5115a {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900), 'ac4c': (True, [{'-': 1}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}, 'ac4c': {'changed': False, 'before': {'-': 1}}} | made ['flGlyph', 'flGlyph', 'flGlyph', 'glyph.clone', 'glyph.clone'] | still 2 contours in the font: 2 | repainted False
+5116a clone() gives a flObject, clone : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5116b clone() raises, clone : 200 {'performed': False, 'error': 'ac1a could not be copied: RuntimeError: clone boom; the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [] | Update 0 | marks []
+      {} | font {}
+5116c another type, clone : 200 {'performed': False, 'error': 'ac1a could not be copied: clone() gave a NoneType, not a flGlyph; the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [] | Update 0 | marks []
+      {} | font {}
+5116d a null copy, clone : 200 {'performed': False, 'error': 'ac1a could not be copied: the copy is null; the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [] | Update 0 | marks []
+      {} | font {}
+5116e the copy shares the outline, clone : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 1 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': True, 'before': {'-': 2}, 'after': {'-': 1}, 'same_after_sync': True}}
+5116f the font counts as changed, clone : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5116g the action does nothing, clone : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 2}], False, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5116h it raises, clone : 200 {'performed': True, 'changed': False, 'call_error': 'RuntimeError: runActions boom', 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 2}], False, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5115 a copy, on=layer : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac2w': {'unchanged': True}}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [('list', [('', 'copy'), ('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+5115a {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900), 'ac4c': (True, [{'-': 1}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}, 'ac4c': {'changed': False, 'before': {'-': 1}}} | made ['flGlyph', 'flGlyph', 'flGlyph', 'layer.clone', 'flGlyph()', 'addLayer', 'layer.clone', 'flGlyph()', 'addLayer'] | still 2 contours in the font: 2 | repainted False
+5116a clone() gives a flObject, layer : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [('list', [('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5116b clone() raises, layer : 200 {'performed': False, 'error': 'ac1a could not be copied: RuntimeError: clone boom; the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [] | Update 0 | marks []
+      {} | font {}
+5116c another type, layer : 200 {'performed': False, 'error': 'ac1a could not be copied: clone() gave a int, not a flLayer; the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [] | Update 0 | marks []
+      {} | font {}
+5116d a null copy, layer : 200 {'performed': False, 'error': 'ac1a could not be copied: the copy is null; the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [] | Update 0 | marks []
+      {} | font {}
+5116e the copy shares the outline, layer : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [('list', [('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 1 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': True, 'before': {'-': 2}, 'after': {'-': 1}, 'same_after_sync': True}}
+5116f the font counts as changed, layer : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [('list', [('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5116g the action does nothing, layer : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [('list', [('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 2}], False, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5116h it raises, layer : 200 {'performed': True, 'changed': False, 'call_error': 'RuntimeError: runActions boom', 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'layer'} | runs [('list', [('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'-': 2}, {'-': 2}], False, 900)} | font {'ac1a': {'changed': False, 'before': {'-': 2}}}
+5117 : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+5117 a copy unlike its glyph: {'ac1a': (False, [{'-': 2}, {'-': 1}], True, 900)}
+5117a a copy without a layer : 200 {'performed': False, 'error': 'the copy of ac1a could not be read; the action was not run', 'undo': True, 'layer_mode': 0, 'on': 'clone'} | runs [] | Update 0 | marks []
+5117b the copy lands in the font : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': True, 'layer_mode': 0, 'on': 'clone'} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+5118 masters=current : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {'ac6d': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'glyph', 'master': 'test_font', 'masters': ['test_font', 'Bold', 'Black']} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 1 | marks []
+      {} | font {'ac1a': {'changed': True, 'before': {'test_font': 2, 'Bold': 2, 'Black': 2}, 'after': {'test_font': 1, 'Bold': 2, 'Black': 2}, 'same_after_sync': True}}
+5118a masters=all : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {'ac6d': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 2, 'on': 'glyph', 'master': 'test_font', 'masters': ['test_font', 'Bold', 'Black']} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 2, True, 1)] | Update 1 | marks []
+      {} | font {'ac1a': {'changed': True, 'before': {'test_font': 2, 'Bold': 2, 'Black': 2}, 'after': {'test_font': 1, 'Bold': 1, 'Black': 1}, 'same_after_sync': True}}
+5118b masters=all on a copy : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac6d': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 2, 'on': 'clone', 'master': 'test_font', 'masters': ['test_font', 'Bold', 'Black']} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 2, True, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'test_font': 2, 'Bold': 2, 'Black': 2}, {'test_font': 1, 'Bold': 1, 'Black': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'test_font': 2, 'Bold': 2, 'Black': 2}}}
+5118c masters=current on a copy : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac6d': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'clone', 'master': 'test_font', 'masters': ['test_font', 'Bold', 'Black']} | runs [('list', [('ac1a', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'test_font': 2, 'Bold': 2, 'Black': 2}, {'test_font': 1, 'Bold': 2, 'Black': 2}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'test_font': 2, 'Bold': 2, 'Black': 2}}}
+5118d on a copied layer : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac6d': {'unchanged': True}}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'layer', 'master': 'test_font', 'masters': ['test_font', 'Bold', 'Black']} | runs [('list', [('', 'copy')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+      {'ac1a': (True, [{'test_font': 2}, {'test_font': 1}], True, 900)} | font {'ac1a': {'changed': False, 'before': {'test_font': 2, 'Bold': 2, 'Black': 2}}}
+5119a source on one master : 200 {'error': 'pick and source belong to on=temp, source to a font with several masters (masters=current)', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+      []
+5119b pick without temp : 200 {'error': 'pick and source belong to on=temp, source to a font with several masters (masters=current)', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+      []
+5119c pick=hidden : 200 {'error': 'pick must be active or visible', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+      []
+5119d all masters : 200 {'error': 'on=temp copies one master: use masters=current, or on=clone for all', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+      []
+5119e without go : 200 {'error': 'this adds a temporary layer to the glyph, runs one FontLab action on it and removes it; add &go=yes to run it', 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+      []
+5119f one is left from before : 200 {'error': "ac1a: its layers cannot be put back safely ({'names': ['test_font', 'gb_temp_action'], 'active': 'test_font', 'visible': [True, True]}): nothing was touched", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5119g two layers of one name : 200 {'error': "ac1a: its layers cannot be put back safely ({'names': ['test_font', 'test_font'], 'active': 'test_font', 'visible': [True, True]}): nothing was touched", 'performed': False, 'calls_so_far': 0} | runs [] | Update 0 | marks []
+5120 a temporary layer, pick=active : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac2w': {'unchanged': True}}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font'), ('ac4c', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}, 'ac4c': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 1}, {'-': 1}]}} | font {'ac1a': {'changed': False, 'before': {'-': 2}}, 'ac4c': {'changed': False, 'before': {'-': 1}}}
+      ['layer.clone', 'addLayer', 'layer.clone', 'addLayer', ('setActive', 'test_font'), ('removeLayer', 'gb_temp_action'), ('setActive', 'test_font'), ('removeLayer', 'gb_temp_action')]
+      (['test_font'], 'test_font', [True], [2]) (['test_font'], 'test_font', [True], [1])
+5121a the action does nothing, active : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': False, 'restored': True, 'contours': [{'-': 2}, {'-': 2}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121b it raises, active : 200 {'performed': True, 'changed': False, 'call_error': 'RuntimeError: runActions boom', 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': False, 'restored': True, 'contours': [{'-': 2}, {'-': 2}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121c it works on the glyph's own layer, active : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': False, 'restored': True, 'contours': [{'-': 2}, {'-': 2}]}} | font {'ac1a': True} | left (['test_font'], 'test_font', [True], [1])
+5121d the new layer is not active by itself, active : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121e addLayer raises, active : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: addLayer boom); the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121f addLayer raises after adding, active : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: addLayer boom, after it was added); the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121g nothing is added, active : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (the glyph does not show the temporary layer); the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121h removeLayer raises, active : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': False} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': False, 'problems': ['removing the temporary layer: RuntimeError: removeLayer boom'], 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font', 'gb_temp_action'], 'test_font', [True, True], [2, 1])
+5121i setActive does nothing, active : 200 {'performed': False, 'error': "ac1a: the temporary layer was not ready (the glyph's layers are not as expected: {'names': ['test_font', 'gb_temp_action'], 'active': 'test_font', 'visible': [True, True]}); the action was not run", 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121j clone() raises, active : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: clone boom); the action was not run', 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121k an anchor of the glyph is lost, active : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': True} | left (['test_font'], 'test_font', [True], [2])
+5121l hiding raises, active : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121m hiding does nothing, active : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121n unreadable afterwards, active : 200 {'performed': True, 'changed': 'unknown', 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': 'unknown', 'restored': True, 'contours': [{'-': 2}, {'-': 0}]}} | font {'ac1a': 'unknown'} | left None
+5121o the copy shares the outline, active : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': True} | left (['test_font'], 'test_font', [True], [1])
+5120 a temporary layer, pick=visible : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {'ac2w': {'unchanged': True}}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font'), ('ac4c', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}, 'ac4c': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 1}, {'-': 1}]}} | font {'ac1a': {'changed': False, 'before': {'-': 2}}, 'ac4c': {'changed': False, 'before': {'-': 1}}}
+      ['layer.clone', 'addLayer', ('hide', 'test_font'), ('show', 'gb_temp_action'), 'layer.clone', 'addLayer', ('hide', 'test_font'), ('show', 'gb_temp_action'), ('show', 'test_font'), ('setActive', 'test_font'), ('removeLayer', 'gb_temp_action'), ('show', 'test_font'), ('setActive', 'test_font'), ('removeLayer', 'gb_temp_action')]
+      (['test_font'], 'test_font', [True], [2]) (['test_font'], 'test_font', [True], [1])
+5121a the action does nothing, visible : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': False, 'restored': True, 'contours': [{'-': 2}, {'-': 2}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121b it raises, visible : 200 {'performed': True, 'changed': False, 'call_error': 'RuntimeError: runActions boom', 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': False, 'restored': True, 'contours': [{'-': 2}, {'-': 2}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121c it works on the glyph's own layer, visible : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121d the new layer is not active by itself, visible : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121e addLayer raises, visible : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: addLayer boom); the action was not run', 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121f addLayer raises after adding, visible : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: addLayer boom, after it was added); the action was not run', 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121g nothing is added, visible : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (the glyph does not show the temporary layer); the action was not run', 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121h removeLayer raises, visible : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': False} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': False, 'problems': ['removing the temporary layer: RuntimeError: removeLayer boom'], 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': False} | left (['test_font', 'gb_temp_action'], 'test_font', [True, True], [2, 1])
+5121i setActive does nothing, visible : 200 {'performed': False, 'error': "ac1a: the temporary layer was not ready (the glyph's layers are not as expected: {'names': ['test_font', 'gb_temp_action'], 'active': 'test_font', 'visible': [False, True]}); the action was not run", 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121j clone() raises, visible : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: clone boom); the action was not run', 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121k an anchor of the glyph is lost, visible : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': True} | left (['test_font'], 'test_font', [True], [2])
+5121l hiding raises, visible : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: hide boom); the action was not run', 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121m hiding does nothing, visible : 200 {'performed': False, 'error': "ac1a: the temporary layer was not ready (the other layers could not be hidden: {'names': ['test_font', 'gb_temp_action'], 'active': 'gb_temp_action', 'visible': [True, True]}); the action was not run", 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}} | font {'ac1a': False} | left (['test_font'], 'test_font', [True], [2])
+5121n unreadable afterwards, visible : 200 {'performed': True, 'changed': 'unknown', 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': 'unknown', 'restored': True, 'contours': [{'-': 2}, {'-': 0}]}} | font {'ac1a': 'unknown'} | left None
+5121o the copy shares the outline, visible : 200 {'performed': True, 'changed': True, 'returned': None, 'watched': {}, 'side_effect_detected': True, 'undo': False, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, False, 1)] | Update 1 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'-': 2}, {'-': 1}]}} | font {'ac1a': True} | left (['test_font'], 'test_font', [True], [1])
+5122 a hidden layer stays hidden : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 1, 'on': 'temp', 'pick': 'visible', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 1, True, 1)] | Update 0 | marks []
+      (['test_font'], 'test_font', [False], [2])
+5122a the second glyph is never reached : 200 {'performed': False, 'error': 'ac1a: the temporary layer was not ready (RuntimeError: addLayer boom, after it was added); the action was not run', 'undo': True, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {'ac1a': {'restored': True, 'contours': [{}, {}]}, 'ac6d': {'restored': True, 'contours': [{}, {}]}} (['test_font'], 'test_font', [True], [2]) (['test_font'], 'test_font', [True], [1])
+5123 several masters, the current one : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'test_font': 2}, {'test_font': 1}]}} | font {'ac1a': False} | left (['test_font', 'Bold', 'Black'], 'test_font', [True, True, True], [2, 3, 2])
+5123a a copy of Bold : 200 {'performed': True, 'changed': False, 'returned': None, 'watched': {}, 'side_effect_detected': False, 'undo': True, 'layer_mode': 0, 'on': 'temp', 'pick': 'active', 'restored': True} | runs [('list', [('ac1a', 'font')], ['{"id": "remove_overlap"}'], 'str', 0, True, 1)] | Update 0 | marks []
+      {'ac1a': {'like_the_glyph': True, 'changed': True, 'restored': True, 'contours': [{'Bold': 3}, {'Bold': 1}]}} | font {'ac1a': False} | left (['test_font', 'Bold', 'Black'], 'test_font', [True, True, True], [2, 3, 2])
+5123b no such master : 200 {'performed': False, 'error': "no master named 'Thin'", 'undo': True, 'layer_mode': 0, 'on': 'temp', 'pick': 'active'} | runs [] | Update 0 | marks []
+      {} | font {} | left (['test_font', 'Bold', 'Black'], 'test_font', [True, True, True], [2, 3, 2])
+5124 the same but for FontLab's counter: True | another component, width, point, an error: [False, False, False, False]
+5112 spies: [] | runActions calls: 1 | counted before: True True | forbidden: [] | dispatched once: True | version 0.346
+
+==== v0.346 /glyphs/actions ====
+5130a no action : 400 {'error': 'the body must be an object with "glyphs", "action" and optionally "master" and "preview"'} [] | runs [] | Update 0 | marks []
+5130b another action : 400 {'error': '"action" must be {"id": "remove_overlap"} or {"id": "adjust_stems", "horizontal": rules, "vertical": rules}'} [] | runs [] | Update 0 | marks []
+5130c rules missing : 400 {'error': '"action" must be {"id": "remove_overlap"} or {"id": "adjust_stems", "horizontal": rules, "vertical": rules}'} [] | runs [] | Update 0 | marks []
+5130d both rules empty : 400 {'error': '"horizontal" and "vertical" must be rules such as "90-110=+15;145-155=130", one of them may be empty'} [] | runs [] | Update 0 | marks []
+5130e a rule of one number : 400 {'error': '"horizontal" and "vertical" must be rules such as "90-110=+15;145-155=130", one of them may be empty'} [] | runs [] | Update 0 | marks []
+5130f text after a rule : 400 {'error': '"horizontal" and "vertical" must be rules such as "90-110=+15;145-155=130", one of them may be empty'} [] | runs [] | Update 0 | marks []
+5130g a setting more : 400 {'error': '"action" must be {"id": "remove_overlap"} or {"id": "adjust_stems", "horizontal": rules, "vertical": rules}'} [] | runs [] | Update 0 | marks []
+5130h twice the same : 400 {'error': '"glyphs" must be a list of 1 to 60 different names; to change them, an object {name: [fingerprint before, fingerprint after]} from the preview'} [] | runs [] | Update 0 | marks []
+5130i none : 400 {'error': '"glyphs" must be a list of 1 to 60 different names; to change them, an object {name: [fingerprint before, fingerprint after]} from the preview'} [] | runs [] | Update 0 | marks []
+5130j 61 glyphs : 400 {'error': '"glyphs" must be a list of 1 to 60 different names; to change them, an object {name: [fingerprint before, fingerprint after]} from the preview'} [] | runs [] | Update 0 | marks []
+5130k a list to change : 400 {'error': '"glyphs" must be a list of 1 to 60 different names; to change them, an object {name: [fingerprint before, fingerprint after]} from the preview'} [] | runs [] | Update 0 | marks []
+5130l a fingerprint too short : 400 {'error': '"glyphs" must be a list of 1 to 60 different names; to change them, an object {name: [fingerprint before, fingerprint after]} from the preview'} [] | runs [] | Update 0 | marks []
+5130m the same fingerprint twice : 400 {'error': '"glyphs" must be a list of 1 to 60 different names; to change them, an object {name: [fingerprint before, fingerprint after]} from the preview'} [] | runs [] | Update 0 | marks []
+5130n preview: 1 : 400 {'error': '"preview" must be true or false, "master" a name or null'} [] | runs [] | Update 0 | marks []
+5130o a key more : 400 {'error': 'the body must be an object with "glyphs", "action" and optionally "master" and "preview"'} [] | runs [] | Update 0 | marks []
+5130p an empty master : 400 {'error': '"preview" must be true or false, "master" a name or null'} [] | runs [] | Update 0 | marks []
+5130q nothing was copied or run: [] []
+5131 a glyph the font lacks : 200 {'edited': False, 'changed': False, 'not_found': ['nope'], 'reason': '1 of the glyphs named are not in the font: nothing was changed'} [] | runs [] | Update 0 | marks []
+5131a no font : 200 {} [] | runs [] | Update 0 | marks []
+5131b no such master : 200 {'edited': False, 'changed': False, 'masters': ['test_font'], 'no_such_master': 'Thin', 'reason': "the font has no master named 'Thin': nothing was changed"} [] | runs [] | Update 0 | marks []
+5132 a preview of six : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'changes', (2, 1, True)), ('ac2w', 'same', (1, None, True)), ('ac3b', 'left', 'it holds a Power Brush or other composite shape'), ('ac4c', 'left', 'it is built from other glyphs alone (ac2w) and follows them'), ('ac5e', 'left', 'it has no outline'), ('ac6d', 'changes', (1, 1, True))] | runs [([('ac1a', 'font')], 0, False), ([('ac2w', 'font')], 0, False), ([('ac6d', 'font')], 0, False)] | Update 0 | marks []
+5132a ['layer.clone', 'addLayer', ('setActive', 'test_font'), ('removeLayer', 'gb_temp_action'), 'layer.clone', 'addLayer', ('setActive', 'test_font'), ('removeLayer', 'gb_temp_action')] | layers now (['test_font'], 'test_font', [True], [2]) | row {'name': 'str', 'state': 'str', 'width': 500.0, 'elements': 1, 'print': 'str', 'before': 'list', 'after': 'list', 'print_after': 'str'} [True, [[0.0, 0.0, 'On', False], [400.0, 0.0, 'On', False], [400.0, 300.0, 'On', False], [0.0, 300.0, 'On', False]]]
+5133 a scaled element : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'one of its elements is scaled, turned or moved as a whole: expand_transformation first')] | runs [] | Update 0 | marks []
+5133 a component beside it : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'it holds components beside an outline of its own')] | runs [] | Update 0 | marks []
+5133 an open contour : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'it holds an open contour')] | runs [] | Update 0 | marks []
+5133 an unreadable anchor : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'its anchors or guides could not be read')] | runs [] | Update 0 | marks []
+5133 a layer left over : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', "it holds a layer named gb_temp_action, left over from an earlier call: delete that layer in FontLab's Layers & Masters panel")] | runs [] | Update 0 | marks []
+5133f automatic : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'FontLab builds it automatically from its parts: change those')] | runs [] | Update 0 | marks []
+5134 clone() marks nodes smooth : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'changes', (2, 1, True))] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+5134a marks before the action: [False] | of the glyph: {False}
+5134b the copy cannot be made alike : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'the preview could not be made (the copy differs from the glyph)')] | runs [] | Update 0 | marks []
+5135a the action raises : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'the preview could not be made (RuntimeError: runActions boom)'), ('ac6d', 'left', 'the preview could not be made (RuntimeError: runActions boom)')] | runs [([('ac1a', 'font')], 0, False), ([('ac6d', 'font')], 0, False)] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [2])
+5135b the layer cannot be added : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'left', 'the preview could not be made (RuntimeError: addLayer boom)'), ('ac6d', 'left', 'the preview could not be made (RuntimeError: addLayer boom)')] | runs [] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [2])
+5135c it cannot be removed : 200 {'edited': False, 'changed': 'unknown', 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_put_back': 'ac1a', 'reason': "'ac1a': the glyph does not read as before the preview ({'restored': False, 'problems': ['removing the temporary layer: RuntimeError: removeLayer boom'], 'layers': {'names': ['test_font', 'gb_temp_action'], 'active': 'test_font', 'visible': [True, True]}, 'layers_before': {'names': ['test_font'], 'active': 'test_font', 'visible': [True]}})"} [] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+      (['test_font', 'gb_temp_action'], 'test_font', [True, True], [2, 1])
+5135d the action works on the glyph itself : 200 {'edited': False, 'changed': 'unknown', 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_put_back': 'ac1a', 'reason': "'ac1a': the glyph does not read as before the preview ({'restored': True})"} [] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [1])
+5135e an anchor is lost : 200 {'edited': False, 'changed': 'unknown', 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_put_back': 'ac1a', 'reason': "'ac1a': the glyph does not read as before the preview ({'restored': True})"} [] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [2])
+5135f the copy shares the outline : 200 {'edited': False, 'changed': 'unknown', 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_put_back': 'ac1a', 'reason': "'ac1a': the glyph does not read as before the preview ({'restored': True})"} [] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [1])
+5135g nothing changes : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'same', (2, None, True)), ('ac6d', 'same', (1, None, True))] | runs [([('ac1a', 'font')], 0, False), ([('ac6d', 'font')], 0, False)] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [2])
+5136 out of time after the first : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': 1} [('ac1a', 'changes', (2, 1, True))] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+5137 carried out : 200 {'edited': True, 'changed': True, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'done': ['ac1a', 'ac6d'], 'not_synced': [], 'not_reached': []} [] | runs [([('ac1a', 'font')], 0, True), ([('ac6d', 'font')], 0, True)] | Update 3 | marks []
+      (['test_font'], 'test_font', [True], [1]) ['flGlyph', 'flGlyph', 'flGlyph', 'flGlyph', 'flGlyph']
+5137a a second time : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_as_shown': ['ac1a', 'ac6d'], 'reason': '2 of these glyphs changed since the preview: nothing was changed'} [] | runs [([('ac1a', 'font')], 0, True), ([('ac6d', 'font')], 0, True)] | Update 3 | marks []
+5137b one was edited since: none changes : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_as_shown': ['ac6d'], 'reason': '1 of these glyphs changed since the preview: nothing was changed'} [] | runs [] | Update 0 | marks []
+      (['test_font'], 'test_font', [True], [2])
+5137c an anchor went since : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_as_shown': ['ac1a'], 'reason': '1 of these glyphs changed since the preview: nothing was changed'} [] | runs [] | Update 0 | marks []
+5137d the width is another : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'not_as_shown': ['ac1a'], 'reason': '1 of these glyphs changed since the preview: nothing was changed'} [] | runs [] | Update 0 | marks []
+5138a it raises : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'reason': "'ac1a': RuntimeError: runActions boom", 'stopped_at': 'ac1a', 'stopped_at_changed': False, 'done': [], 'not_synced': [], 'not_reached': ['ac6d']} [] | runs [([('ac1a', 'font')], 0, True)] | Update 0 | marks []
+5138b nothing happens : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'reason': "'ac1a': it does not read back as the preview showed", 'stopped_at': 'ac1a', 'stopped_at_changed': False, 'done': [], 'not_synced': [], 'not_reached': ['ac6d']} [] | runs [([('ac1a', 'font')], 0, True)] | Update 0 | marks []
+5138c another result : 200 {'edited': False, 'changed': True, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'reason': "'ac1a': it does not read back as the preview showed", 'stopped_at': 'ac1a', 'stopped_at_changed': True, 'done': [], 'not_synced': ['ac1a'], 'not_reached': ['ac6d']} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+5138d unreadable afterwards : 200 {'edited': False, 'changed': 'unknown', 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'reason': "'ac1a': it does not read back as the preview showed", 'stopped_at': 'ac1a', 'stopped_at_changed': 'unknown', 'done': [], 'not_synced': ['ac1a'], 'not_reached': ['ac6d']} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+5138e an anchor is lost : 200 {'edited': False, 'changed': True, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'reason': "'ac1a': it does not read back as the preview showed", 'stopped_at': 'ac1a', 'stopped_at_changed': True, 'done': [], 'not_synced': [], 'not_reached': ['ac6d']} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+5138f the first one changes the next : 200 {'edited': False, 'changed': True, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'reason': "'ac6d': it is not as it was in the preview", 'stopped_at': 'ac6d', 'stopped_at_changed': False, 'done': ['ac1a'], 'not_synced': [], 'not_reached': []} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+5139 a preview on Bold : 200 {'edited': False, 'changed': False, 'master': 'Bold', 'current_master': 'test_font', 'master_count': 3, 'plan': True, 'next': None} [('ac1a', 'changes', (3, 1, True))] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+      610.0 3 (['test_font', 'Bold', 'Black'], 'test_font', [True, True, True], [2, 3, 2])
+5139a carried out on Bold : 200 {'edited': True, 'changed': True, 'master': 'Bold', 'current_master': 'test_font', 'master_count': 3, 'done': ['ac1a'], 'not_synced': [], 'not_reached': []} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+      (['test_font', 'Bold', 'Black'], 'test_font', [True, True, True], [2, 1, 2]) [('setActive', 'Bold'), ('setActive', 'test_font'), 'flGlyph']
+5139b no master named: the current one : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 3, 'plan': True, 'next': None} [('ac1a', 'changes', (2, 1, True))] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+5139f FontLab's counter moves on every layer : 200 {'edited': True, 'changed': True, 'master': 'Bold', 'current_master': 'test_font', 'master_count': 3, 'done': ['ac1a'], 'not_synced': [], 'not_reached': []} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+5139c another master changes too : 200 {'edited': False, 'changed': True, 'master': 'Bold', 'current_master': 'test_font', 'master_count': 3, 'reason': "'ac1a': another of its layers changed too: 'test_font'", 'stopped_at': 'ac1a', 'stopped_at_changed': True, 'done': [], 'not_synced': [], 'not_reached': []} [] | runs [([('ac1a', 'font')], 0, True)] | Update 2 | marks []
+5139d not drawn on Bold : 200 {'edited': False, 'changed': False, 'master': 'Bold', 'current_master': 'test_font', 'master_count': 3, 'plan': True, 'next': None} [('ac1a', 'left', 'it has no layer on this master'), ('ac6d', 'changes', (1, 1, True))] | runs [([('ac6d', 'font')], 0, False)] | Update 0 | marks []
+5139e Bold cannot be made active : 200 {'edited': False, 'changed': False, 'master': 'Bold', 'current_master': 'test_font', 'master_count': 3, 'reason': "'ac1a': its layer on this master could not be made active", 'stopped_at': 'ac1a', 'stopped_at_changed': False, 'done': [], 'not_synced': [], 'not_reached': []} [] | runs [] | Update 0 | marks []
+      (['test_font', 'Bold', 'Black'], 'test_font', [True, True, True], [2, 3, 2])
+5140 stems: what FontLab gets : 200 {'edited': False, 'changed': False, 'master': 'test_font', 'current_master': 'test_font', 'master_count': 1, 'plan': True, 'next': None} [('ac1a', 'changes', (2, 1, True))] | runs [([('ac1a', 'font')], 0, False)] | Update 0 | marks []
+      ['{"id": "adjust_stems", "horizontal": "30-40=45;50-60=-5", "vertical": "80-100=+20"}']
+5141 log, a preview : ('remove overlaps in a, b, c and 1 more: nothing changed (preview)', True) | changed: no
+5141 log, done on Bold : ('adjust stems in a on master Bold: done (verified)', True) | changed: yes
+5141 log, stopped : ("NOT DONE adjust stems in a: 'a': no; glyphs DID change", False) | changed: yes
+5141 log, no font : ('REFUSED remove overlaps in a: no font is open', False) | changed: no
+5142 spies: [] | runActions calls: 1 | forbidden: [] | dispatched once: True | written: font action | documented: True | redrawn late, full guard: True True 0.346

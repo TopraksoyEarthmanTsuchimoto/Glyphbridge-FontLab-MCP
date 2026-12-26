@@ -55,6 +55,7 @@ Not core, but budgeted: the root [/README.md](../README.md), the end-user instal
 | [topics/drawing-problems.md](topics/drawing-problems.md) | `find_drawing_problems`: its rules, the scan of installed fonts behind them, what was checked; [how to rerun the scan](../scripts/drawing-problems-research/README.md) |
 | [topics/accented-letters.md](topics/accented-letters.md) | `build_accented_letters`: how it places an accent or borrows one, the offline research behind it, FontLab's own placement; [how to rerun it](../scripts/accent-research/README.md) |
 | [topics/refusals.md](topics/refusals.md) | every case a tool refuses or no tool supports yet: which tools refuse it, which handle it, what would lift it |
+| [topics/font-actions.md](topics/font-actions.md) | `remove_overlaps` and `adjust_stems`: FontLab's own actions, how they are previewed and carried out, the research behind them |
 | [topics/transforms-and-undo.md](topics/transforms-and-undo.md) | expanding an element transform (GUI and API, rounding), FontLab's history states, and which change mark lets Edit > Undo reverse an API edit (research only); what FontLab's own transforms do to a whole glyph; the tools for transforms, many glyphs and anchors |
 | [tests/README.md](../tests/README.md) | the test harnesses (kept in `tests/` by decision) |
 | `local/LOCAL-MACHINE.md` (not in the repository) | this computer's facts: FontLab version, Demo mode, test files |

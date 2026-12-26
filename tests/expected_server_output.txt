@@ -103,7 +103,7 @@ m11 font changed: ToolError: The font in front changed while the pairs were bein
 m11b master changed: ToolError: FontLab's current master changed while the pairs were being measured,
 m12 master named: suggestion -3 | headers: [('GET', '/glyph/outline', 'Bold'), ('POST', '/kerning/pairs', 'Bold')]
 m12b master default None: True | note in the description: True | first statement _note_client: True
-m12c one master: no several-masters sentence: True | server 0.194
+m12c one master: no several-masters sentence: True | server 0.195
 m12d two masters: True | no claim it never ran there: True
 m12e nothing written: only GET outline and POST /kerning/pairs: True
 m13 no-ink rows: {'measured_heights': [0, 600], 'smallest_gap': {'gap': 160, 'y': 0}, 'mean_gap': 160, 'mean_limited_gap': 176.47, 'suggested_kerning': -15} | row 440: [{'y': 440, 'gap': 'no ink', 'limited_gap': 260}]
@@ -117,7 +117,7 @@ m15 dome: {'measured_heights': [0, 500], 'smallest_gap': {'gap': 150, 'y': 0}, '
 m16 default share: 0.125 | UPM 1000: depth 125 | default: 12.5% of the em; it changes mean_limited_gap, not the suggestion
 m16b UPM 2048: depth 256 | step 41
 m16c instruction: permission sentence: True | unkerned-pairs warning: True | no '54 units': True | depth does not move the suggestion: True
-m16d description: permission sentence: True | 12.5 %: True | not the suggestion: True | server 0.194
+m16d description: permission sentence: True | 12.5 %: True | not the suggestion: True | server 0.195
 m17 a reference pair: {'suggested_kerning': -80, 'change_from_current': 0, 'collides': False} | target: {'smallest_gap_unkerned': 310, 'kerning': -80, 'source': 'references', 'references': [{'pair': ['T', 'o'], 'kerning': -80, 'smallest_gap_unkerned': 310}]}
     predicted : the pair is its own reference: -80 + 0.25 x (310 - 310) = -80, change 0
 m17b two references: -16 (predicted -40 + 0.25 x (205 - 110) = -16.25 -> -16)
@@ -211,7 +211,7 @@ s8g v0.122 picture_note: first key: picture_note | not in the instruction: True
 s8h picture false: content ['TextContent'] | picture_note: False
 s8c master default None: True | note in the description: True | first statement _note_client: True | return annotation: list[__main__.TextContent | __main__.Image]
 s8d instruction: computed: True | ask before more: True | intent: True | marks named (0.120): True | not checked is not no collision: True
-s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.194
+s8e nothing written: only GET outline, GET marks and POST /kerning/pairs: True | server 0.195
 
 ==== v0.120 likelihood and intended marks ====
 s9 tables: ['de', 'en', 'es', 'fr', 'it'] {'en': 2200371, 'fr': 1537973, 'de': 2015081, 'es': 2395300, 'it': 1663067} | file: glyphbridge_letter_pairs.json
@@ -252,7 +252,7 @@ s11g [['Q', 'J']] {'remove': 'yes'} -> ToolError: remove must be true or false (
 s11g [['Q', 'J'], ['Q', 'J']] {} -> ToolError: pairs may hold at most 200 pairs in one call. Nothing was changed.
    nothing posted by a refusal: True
 s11h the version gate: ToolError: mark_intended_collisions needs listener v0.246 or newer (te | asked for: [((0, 246), 'mark_intended_collisions')] | posted: False
-s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.194
+s12 tool: params ['pairs', 'remove', 'ctx'] | no master: True | only after the person: True | never saves: True | scan takes languages: True | server 0.195
 
 ==== v0.172 render_glyph_shape ====
 g1 a rectangle -> {'name': 'ha', 'status': 'verified', 'advance_width': 300, 'contours': 1, 'nodes': 4, 'master': 'Regular', 'master_count': 2, 'master_note': "This font has 2 masters. Glyphbridge works on FontLab's current master, Regular: tell the person once which master the tools work on, and again whenever it changes.", 'picture': {'width_px': 368, 'height_px': 768, 'format': 'PNG', 'pixels_per_unit': 1.0}}

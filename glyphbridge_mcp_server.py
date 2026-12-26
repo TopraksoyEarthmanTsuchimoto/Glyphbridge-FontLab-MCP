@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.194)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.195)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -25,6 +25,7 @@ Self-check without Claude (listener must be running in FontLab):
 """
 
 import hashlib      # v0.186: build_accented_letters
+import contextlib
 import json
 import logging
 import math
@@ -51,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.194"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.195"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -10278,6 +10279,28 @@ def _pieces_gone(pieces: list, others: list, off: float = 0.5) -> list:
     return out
 
 
+def _curves_left(pieces: list, others: list, near: float) -> list:
+    """v0.195: `pieces` without the stretches of curves that still run within `near` units of the others: a curve that was only cut in two, or set
+    on whole units, has not gone. Straight pieces stay as they are (_pieces_gone has dealt with them)."""
+    near_by = []
+    for p in others:
+        pts = [p[1], p[-1]] if p[0] == "L" else [_mp_point(p, i / 16) for i in range(17)]
+        xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+        near_by.append((min(xs) - near, max(xs) + near, min(ys) - near, max(ys) + near, pts))
+    out = []
+    for p in pieces:
+        if p[0] == "L":
+            out.append(p)
+            continue
+        pts = [_mp_point(p, i / 16) for i in range(17)]
+        gone = [not any(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 and any(_mp_point_seg(q, a, b) <= near for a, b in zip(line, line[1:])) for x0, x1, y0, y1, line in near_by) for q in pts]
+        if all(gone):
+            out.append(p)
+        else:
+            out += [("L", a, b) for a, b, u, v in zip(pts, pts[1:], gone, gone[1:]) if u or v]
+    return out
+
+
 def _planned_drawing(contours: Any, advance: Any) -> dict:
     """One outline of a preview reply in the form _shape_picture takes (as read_glyph_shape's "_drawing")."""
     out = []
@@ -10386,12 +10409,15 @@ _SHIFT_SHOWN: dict = {"key": None, "undo": None, "follow": None}      # the plan
 _SHIFT_KINDS = {0: "On", 1: "Curve", 2: "Off"}
 
 
-def _sheet_picture(items: list) -> tuple:
-    """(png bytes, width, height): the glyphs in rows, numbered. items: [(number, planned drawing, present drawing)] of _planned_drawing."""
+def _sheet_picture(items: list, near: float = 0.0) -> tuple:
+    """(png bytes, width, height): the glyphs in rows, numbered. items: [(number, planned drawing, present drawing)] of _planned_drawing.
+    near (v0.195): a curve that still runs this close to the planned outline is not red."""
     em = max([abs(p[1]) for _n, new, old in items for d in (new, old) for c in d["contours"] for p in c["nodes"]] + [1.0])
     shapes = []
     for number, new, old in items:
         red = _pieces_gone([p for c in old["contours"] for p in c["pieces"]], [p for c in new["contours"] for p in c["pieces"]])
+        if near:
+            red = _curves_left(red, [p for c in new["contours"] for p in c["pieces"]], near)
         pts = [_mp_point(p, t) for ps in ([p for c in new["contours"] for p in c["pieces"]], red) for p in ps for t in (0.0, *_mp_axis_roots(p, 0), *_mp_axis_roots(p, 1), 1.0)]
         xs, ys = [p[0] for p in pts] + [0.0, new["advance"] or 0.0], [p[1] for p in pts] + [0.0]
         shapes.append((number, [p for c in new["contours"] if c["closed"] for p in c["pieces"]], [p for c in new["contours"] if not c["closed"] for p in c["pieces"]],
@@ -10445,11 +10471,11 @@ def _sheet_start(picture_start: Any, count: int) -> int:
     return first
 
 
-def _sheet_reply(drawn: dict, first: int) -> dict:
+def _sheet_reply(drawn: dict, first: int, near: float = 0.0) -> dict:
     """The picture and what belongs to it: drawn: {glyph: (planned, present)}, in the order of the picture; first: the number it starts with."""
     names = list(drawn)
     page = names[first - 1:first - 1 + _SHEET_MAX]
-    png, w, h = _sheet_picture([(first + i, *drawn[n]) for i, n in enumerate(page)])
+    png, w, h = _sheet_picture([(first + i, *drawn[n]) for i, n in enumerate(page)], near)
     more = first + len(page) if first - 1 + len(page) < len(names) else None
     return {"picture_glyphs": page, "picture_start": first, "next_picture_start": more, "picture": {"width_px": w, "height_px": h, "format": "PNG"},
             "legend": dict(_SHEET_LEGEND), "_png": png}
@@ -12583,6 +12609,401 @@ def _scan_reply(reply: dict) -> list:
     if "_png" in reply:
         return _picture_reply(reply)
     return [TextContent(type="text", text=json.dumps(reply, ensure_ascii=False, indent=2))]
+
+
+# --------------------------------------------------------------------------
+# v0.195: remove_overlaps and adjust_stems (listener 0.346, POST /glyphs/actions; EDITING-IMPROVEMENTS.md item 7, the user's go of
+# 2026-12-26). FontLab's own actions do the work. The preview runs them on a temporary layer of each glyph and draws what came out; the real
+# call carries out what the last preview showed, once, and the listener compares each glyph with the fingerprints of that preview.
+# --------------------------------------------------------------------------
+_FA_MIN_LISTENER = (0, 346)
+_FA_MAX, _FA_CHUNK = 200, 25
+_FA_SECONDS = 40.0               # a preview, and the writing, each stop here: under the AI apps' 60 s
+_FA_RULES_MAX = 10
+_FA_DIAGONAL = (0.15, 15.0)      # a straight line longer than this share of the em, and this many degrees off both axes, is a diagonal
+_FA_NO_LAYER = "it has no layer on this master"      # as the listener words it (_fa_refusal)
+_FA_SHOWN: dict = {"key": None, "plan": None}      # what the last preview showed: only that can be carried out, once
+_FA_UNDO = ("In FontLab, Edit > Undo takes the outline of the letter in front back, one letter at a time ({what}). No tool puts a whole list back: before a large "
+            "change suggest saving the font first (File menu or {save}).")
+
+
+def _fa_rules(value: Any, label: str) -> str:
+    """The rules of one direction in FontLab's own form, "80-100=+20;120-140=130"; "" for none. Checked before anything is sent."""
+    if value is None:
+        return ""
+    shape = f'{label} must be a list of 1 to {_FA_RULES_MAX} rules, each {{"from": 80, "to": 100, "add": 20}} or {{"from": 80, "to": 100, "set": 110}}, in whole units'
+    whole = lambda v, lo, hi: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+    if isinstance(value, dict):
+        value = [value]
+    if not isinstance(value, list) or not 1 <= len(value) <= _FA_RULES_MAX:
+        raise ToolError(f"{shape}. Nothing was changed.")
+    seen, out = [], []
+    for r in value:
+        if (not isinstance(r, dict) or set(r) not in ({"from", "to", "add"}, {"from", "to", "set"}) or not whole(r["from"], 1, 5000) or not whole(r["to"], r["from"], 5000)
+                or "set" in r and not whole(r["set"], 1, 5000) or "add" in r and (not whole(r["add"], -5000, 5000) or r["add"] == 0)):
+            raise ToolError(f"{shape}. Nothing was changed.")
+        if "add" in r and r["from"] + r["add"] < 1:
+            raise ToolError(f"{label}: a stem of {r['from']} cannot become {-r['add']} thinner. Nothing was changed.")
+        if any(r["from"] <= b and a <= r["to"] for a, b in seen):
+            raise ToolError(f"{label}: two rules cover the same thickness, so which one counts would be unclear. Nothing was changed.")
+        seen.append((r["from"], r["to"]))
+        out.append(f"{r['from']}-{r['to']}=" + (f"{r['add']:+d}" if "add" in r else str(r["set"])))
+    return ";".join(out)
+
+
+def _fa_contours(rows: list) -> list:
+    return [{"closed": closed, "nodes": [{"x": x, "y": y, "kind": k, "smooth": s} for x, y, k, s in nodes]} for closed, nodes in rows]
+
+
+def _fa_sides(drawn: dict) -> tuple | None:
+    """(leftmost, rightmost) of a drawing, curves measured at their extremes."""
+    xs = [_mp_point(p, t)[0] for c in drawn["contours"] for p in c["pieces"] for t in (0.0, *_mp_axis_roots(p, 0), 1.0)]
+    return (min(xs), max(xs)) if xs else None
+
+
+def _fa_diagonal(drawn: dict, em: float) -> bool:
+    for c in drawn["contours"]:
+        for p in c["pieces"]:
+            if p[0] == "L":
+                (ax, ay), (bx, by) = p[1], p[-1]
+                if math.dist((ax, ay), (bx, by)) > _FA_DIAGONAL[0] * em:
+                    lean = math.degrees(math.atan2(abs(bx - ax), abs(by - ay)))
+                    if _FA_DIAGONAL[1] < lean < 90 - _FA_DIAGONAL[1]:
+                        return True
+    return False
+
+
+def _fa_build(rows: list) -> list:
+    """What must be the same on every master for FontLab to interpolate: contours, their kinds of points in order."""
+    return [[closed, [n[2] for n in nodes]] for closed, nodes in rows]
+
+
+@contextlib.contextmanager
+def _fa_on_master(master: str | None):
+    """The requests inside name this master (a font with several); the read-back fields of each are not the tool's to repeat."""
+    if master is not None:
+        _TARGET.update(value=quote(master, safe=""), name=master)
+    try:
+        yield
+    finally:
+        _TARGET.update(value=None, name=None)
+        _TARGET_REPLIES.clear()
+
+
+def _fa_followers(changed: dict) -> tuple:
+    """({glyph: its deltas}, [glyphs that are not widened]) of the glyphs built from a changed one: an accented letter, whose first part is that letter
+    and whose width is that letter's, takes its deltas; another one (fi, a fraction) stays as wide as it is."""
+    rows, _count, more = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+    if more is not None:
+        raise ToolError("The font is too large to find every accented letter in one call. Repeat with keep_sidebearings=false. Nothing was changed.")
+    out, width = {}, {r["name"]: r["width"] for r in rows}
+    while True:
+        new = {r["name"]: (changed.get(r["components"][0]) or out.get(r["components"][0])) for r in rows
+               if r["components"] and r["name"] not in changed and r["name"] not in out and (r["components"][0] in changed or r["components"][0] in out)
+               and r["width"] is not None and r["width"] == width.get(r["components"][0])}
+        if not new:
+            return out, [r["name"] for r in rows if r["name"] not in changed and r["name"] not in out and any(c in changed or c in out for c in r["components"] or [])]
+        out.update(new)
+
+
+def _fa_groups(deltas: dict) -> list:
+    """[(left, right, [glyphs])]: glyphs that take the same amounts go in one request."""
+    by: dict = {}
+    for n, d in deltas.items():
+        by.setdefault(d, []).append(n)
+    return [(d[0], d[1], some[i:i + _MANY_MAX]) for d, some in by.items() for i in range(0, len(some), _MANY_MAX)]
+
+
+def _fa_sidebearings(tool: str, master: str | None, left: float, right: float, names: list, preview: bool) -> dict:
+    body = {"names": names, "sidebearings": {"left": left, "right": right, "add": True}, "preview": preview, "repeat": True}
+    with _fa_on_master(master):
+        return _call_listener_post("/glyphs/edit", body, timeout=_MANY_WAIT) if preview else _write_post("/glyphs/edit", body, timeout=_MANY_WAIT)
+
+
+def write_font_action(tool: str, glyphs: Any, actions: Any, keep: Any = None, preview: Any = None, confirmed: Any = None, picture_start: Any = None,
+                      master: Any = None, all_masters: Any = None) -> dict:
+    """remove_overlaps and adjust_stems. actions: {master name, or None for the master asked for: FontLab's action}."""
+    for label, flag in (("preview", preview), ("confirmed_by_person", confirmed), ("keep_sidebearings", keep), ("all_masters", all_masters)):
+        if flag is not None and not isinstance(flag, bool):
+            raise ToolError(f"{label} must be true or false (or left out). Nothing was changed.")
+    preview, keep, master = preview is not False, keep is True, _clean_master_param(master)
+    names = [n.strip() if isinstance(n, str) else n for n in glyphs] if isinstance(glyphs, (list, tuple)) else None
+    if not names or len(names) > _FA_MAX or not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
+        raise ToolError(f"glyphs must be a list of 1 to {_FA_MAX} different glyph names. Nothing was changed.")
+    if master is not None and (all_masters or None not in actions):
+        raise ToolError(f"Give master or {'all_masters' if all_masters else 'per_master'}, not both. Nothing was changed.")
+    _require_listener(_FA_MIN_LISTENER, tool)
+    font = _call_listener("/font/current")
+    if not font.get("open", True):
+        raise ToolError(NO_FONT)
+    key = json.dumps([tool, names, {str(k): v for k, v in actions.items()}, keep, master, all_masters is True, _FONT_CALLS[-1][:2] if _FONT_CALLS else None], sort_keys=True)
+    if not preview:
+        return _fa_carry_out(tool, key, keep, confirmed)
+    _FA_SHOWN.update(key=None, plan=None)
+    every = list(font.get("metrics_masters") or [])
+    em = float(font["units_per_em"]) if _num(font.get("units_per_em")) and font["units_per_em"] > 0 else 1000.0
+    if None not in actions:
+        wrong = [m for m in actions if m not in every]
+        if wrong:
+            raise ToolError(f"per_master names a master the font does not have: {', '.join(wrong)}. " + (f"Its masters: {', '.join(every)}" if every else "The font has one master: use vertical and horizontal")
+                            + ". Nothing was changed.")
+        jobs = [(m, actions[m]) for m in every if m in actions]
+    else:
+        jobs = [(m, actions[None]) for m in (every if all_masters and every else [master])]
+
+    t0, got, spent = time.monotonic(), {}, 0.0
+    current = None
+    for i, (m, action) in enumerate(jobs):
+        todo = list(names)
+        while todo:
+            if time.monotonic() - t0 > _FA_SECONDS:
+                raise ToolError(f"The preview takes too long for one call ({len(got)} of {len(names) * len(jobs)} done): name fewer glyphs{' or one master at a time' if len(jobs) > 1 else ''}. "
+                                "Nothing was changed.")
+            some = todo[:_FA_CHUNK]
+            data = _call_listener_post("/glyphs/actions", {"glyphs": some, "action": action, "master": m, "preview": True}, timeout=_MANY_WAIT)
+            if data.get("open") is False:
+                raise ToolError(NO_FONT)
+            if data.get("not_found"):
+                raise ToolError(f"Not in the font: {', '.join(data['not_found'][:20])}. Nothing was changed.")
+            if data.get("not_put_back"):
+                raise ToolError(f"The preview could not be taken back completely: {data.get('reason')}. The glyph {data['not_put_back']!r} may hold an extra layer named gb_temp_action, or have changed. "
+                                "Tell the person to look at that glyph in FontLab's Layers & Masters panel, and at Edit > Undo, before anything else is done.")
+            if data.get("plan") is not True or not isinstance(data.get("rows"), list) or not data["rows"]:
+                raise ToolError(f"{tool}: {str(data.get('reason') or 'the listener gave no answer that can be used').removesuffix(': nothing was changed')}. Nothing was changed."
+                                + (f" The font's masters: {', '.join(data['masters'])}." if data.get("masters") else ""))
+            m = data.get("master") if data.get("master_count", 1) > 1 else None
+            jobs[i], current = (m, action), data.get("current_master")
+            spent += float(data.get("seconds") or 0.0)
+            for r in data["rows"]:
+                got[(m, r["name"])] = r
+            todo = todo[len(data["rows"]):]
+    many = len(jobs) > 1
+    tag = lambda m, n: f"{n} ({m})" if many else n
+    left: dict = {}
+    absent: dict = {}
+    same, diagonal, apart, drawn, deltas = [], [], [], {}, {}
+    plan: list = [{"master": m, "action": a, "glyphs": {}, "widen": []} for m, a in jobs]
+    for job in plan:
+        m = job["master"]
+        for n in names:
+            r = got[(m, n)]
+            if r["state"] == "left" and many and r["reason"] == _FA_NO_LAYER:
+                absent.setdefault(n, []).append(m)
+                continue
+            if r["state"] == "left":
+                left.setdefault(r["reason"], []).append(tag(m, n))
+                continue
+            old = _planned_drawing(_fa_contours(r["before"]), r["width"])
+            if tool == "adjust_stems" and _fa_diagonal(old, em) and n not in diagonal:
+                diagonal.append(n)
+            if tool == "remove_overlaps" and r.get("elements", 1) > 1:
+                apart.append(tag(m, n))
+            if r["state"] == "same":
+                same.append(tag(m, n))
+                continue
+            job["glyphs"][n] = [r["print"], r["print_after"]]
+            new = _planned_drawing(_fa_contours(r["after"]), r["width"])
+            if keep:
+                (la, ra), (lb, rb) = _fa_sides(old), _fa_sides(new)
+                d = (_tidy_number(round(la - lb, 3)), _tidy_number(round(rb - ra, 3)))
+                if any(d):
+                    deltas.setdefault(m, {})[n] = d
+                    moved = [[c, [[x + d[0], y, k, s] for x, y, k, s in nodes]] for c, nodes in r["after"]]
+                    new = _planned_drawing(_fa_contours(moved), r["width"] + d[0] + d[1])
+            drawn[tag(m, n)] = (new, old)
+    widened: dict = {}
+    fixed: list = []
+    behind: list = []
+    if deltas:
+        for job in plan:
+            mine = deltas.get(job["master"])
+            if mine:
+                with _fa_on_master(job["master"]):
+                    follow, stay = _fa_followers(mine)
+                fixed += [tag(job["master"], n) for n in stay]
+                if job["master"] is not None and job["master"] != current:      # the listener sets no sidebearings of components there (live 4464)
+                    behind += [tag(job["master"], n) for n in follow]
+                    follow = {}
+                widened.update({tag(job["master"], n): d for n, d in follow.items()})
+                job["widen"] = _fa_groups({**mine, **follow})
+                for a, b, some in job["widen"]:
+                    data = _fa_sidebearings(tool, job["master"], a, b, some, True)
+                    if data.get("check_passed") is not True:
+                        why = "; ".join(f"{p.get('name')}: {p.get('reason')}" for p in (data.get("problems") or [])[:10] if isinstance(p, dict))
+                        raise ToolError(f"The sidebearings of these glyphs cannot be kept: {data.get('reason') or 'the check gave no answer'}{'. ' + why if why else ''}. Repeat with keep_sidebearings=false, "
+                                        "and tell the person that the letters then stand closer together. Nothing was changed.")
+    changing = list(dict.fromkeys(n for job in plan for n in job["glyphs"]))
+    total = spent * 2 + 0.05 * sum(len(j["glyphs"]) + sum(len(g[2]) for g in j["widen"]) for j in plan)
+    if total > _FA_SECONDS:
+        raise ToolError(f"Changing these glyphs would take too long for one call, about {total:.0f} seconds: name fewer, about {max(1, int(len(names) * _FA_SECONDS / total))} at a time. Nothing was changed.")
+    result: dict = {"preview": True, "changed": False, "font_modified": False, "tool": tool, "glyphs_that_change": len(changing)}
+    if every:
+        result["masters"] = [m for m, _a in jobs] if many else jobs[0][0]
+        result["current_master"] = current
+    if same:
+        result["unchanged"] = same
+        result["unchanged_note"] = "Nothing overlaps in these." if tool == "remove_overlaps" else "No stem of these has a thickness that a rule covers."
+    if left:
+        result["left_alone"] = left
+        result["left_alone_note"] = "These glyphs are not touched, for the reason given: tell the person."
+    if absent:
+        result["not_drawn_on"] = absent
+        result["not_drawn_on_note"] = "Masters on which a glyph has no layer: FontLab works its shape out there, so nothing has to be done."
+    if diagonal:
+        result["diagonals"] = diagonal
+        result["diagonals_note"] = ("FontLab adjusts upright and level stems only. The diagonal strokes in these letters keep their thickness, so beside the changed letters they can look too light "
+                                    "or too heavy: tell the person which letters these are; their diagonals have to be drawn by hand or with move_nodes.")
+    if apart:
+        result["separate_elements"] = apart
+        result["separate_elements_note"] = "These glyphs hold more than one element. FontLab removes overlaps inside an element only, not between two: look at them in the picture."
+    if deltas:
+        result["widened"] = {tag(m, n): {"left": d[0], "right": d[1]} for m, some in deltas.items() for n, d in some.items()}
+        if widened:
+            result["accented_widened"] = list(widened)[:100]
+        if behind:
+            result["accented_not_widened"] = behind[:100]
+            result["accented_not_widened_note"] = ("FontLab's current master is another one, and there the widths of letters built from components cannot be set: these keep their width, so their "
+                                                   "sidebearings get smaller. Tell the person. To widen them too, they make that master current in FontLab, and edit_glyphs then adds the same amounts "
+                                                   "(sidebearings with add=true) to these glyphs.")
+        if fixed:
+            result["built_not_widened"] = fixed[:100]
+            result["built_not_widened_note"] = "These glyphs use a changed letter but are not that letter with an accent, so their width stays: tell the person to look at them."
+        result["widened_note"] = "Units added left and right, so that the sidebearings stay as they are now; the letters get that much wider. Kerning stays."
+    elif tool == "adjust_stems" and changing:
+        result["sidebearings_note"] = "The widths stay, so thicker stems leave less room beside the letters (keep_sidebearings=true keeps the sidebearings and changes the widths): tell the person."
+    odd = _fa_masters_apart(names, jobs, got, every)
+    if odd:
+        result["masters_note"] = odd
+    if not changing:
+        result["agent_instruction"] = "Nothing would change, and nothing was changed. Tell the person why (unchanged, left_alone)."
+        return result
+    result.update(_sheet_reply(drawn, _sheet_start(picture_start, len(drawn)), max(em / 1000, 0.75)))
+    asks = len(changing) + len(widened) > _MANY_CONFIRM_ABOVE
+    _FA_SHOWN.update(key=key, plan=plan)
+    result["undo_note"] = _FA_UNDO.format(what="whether the widths come back too was not tested" if keep else "tested on fonts with one master", save=SAVE_SHORTCUT)
+    result["agent_instruction"] = (
+        "NOTHING was changed: FontLab worked this out on a temporary layer, which is gone again. Show the person the picture and tell them what changes, naming unchanged, left_alone, diagonals, "
+        "masters_note and the other lists when they are there. " + ("Ask, and only after their yes repeat" if asks else "When they agree, repeat") + " the SAME arguments with preview=false"
+        + (" and confirmed_by_person=true" if asks else "") + "." + (" The picture shows only some of the glyphs: next_picture_start gives the next page." if result.get("next_picture_start") else ""))
+    return result
+
+
+def _fa_masters_apart(names: list, jobs: list, got: dict, every: list) -> str | None:
+    """What to say about interpolation, or None. A change on some masters only is compared where the others were not read."""
+    if not every:
+        return None
+    asked, bad, alone = [m for m, _a in jobs], [], []
+    for n in names:
+        now, was, touched = {}, {}, False
+        for m in asked:
+            r = got[(m, n)]
+            if r["state"] == "left":
+                continue
+            was[m], now[m] = _fa_build(r["before"]), _fa_build(r.get("after") or r["before"])
+            touched = touched or now[m] != was[m]
+        if touched and len(asked) < len(every):
+            alone.append(n)
+        elif touched and any(v != next(iter(now.values())) for v in now.values()):
+            bad.append(n)
+    notes = []
+    if alone:
+        notes.append(f"In {', '.join(alone[:20])}{' and more' if len(alone) > 20 else ''} the number of points changes on {', '.join(asked[:3])} only, so these masters will no longer match the others and FontLab may not "
+                     "interpolate between them: tell the person; all_masters=true cleans every master.")
+    if bad:
+        notes.append(f"In {', '.join(bad[:20])}{' and more' if len(bad) > 20 else ''} the masters do not have the same points after this, so FontLab may not interpolate between them: tell the person before anything is changed.")
+    return " ".join(notes) or None
+
+
+def _fa_carry_out(tool: str, key: str, keep: bool, confirmed: Any) -> dict:
+    """The plan of the last preview, once: master by master, glyphs in portions; the first one that is not confirmed stops the call."""
+    if _FA_SHOWN["plan"] is None or key != _FA_SHOWN["key"]:
+        raise ToolError(f"This is not what the last preview of {tool} showed, or it was carried out already: nothing was changed. Call it with preview=true, show the person the picture, and then repeat "
+                        "the SAME arguments with preview=false. After a successful call do not repeat it: the stems would change again.")
+    plan = _FA_SHOWN["plan"]
+    touched = {n for job in plan for n in job["glyphs"]} | {n for job in plan for g in job["widen"] for n in g[2]}
+    if len(touched) > _MANY_CONFIRM_ABOVE and confirmed is not True:
+        raise ToolError(f"This changes {len(touched)} glyphs, more than {_MANY_CONFIRM_ABOVE}, so it needs the person's yes to the preview first: nothing was changed. Only after it repeat the call with "
+                        "confirmed_by_person=true. Never set that flag without the person's approval.")
+    _FA_SHOWN.update(key=None, plan=None)
+    many, t0 = len(plan) > 1, time.monotonic()
+    done: dict = {}
+    stopped, why, changed, unsynced, waiting, wide = None, None, False, [], [], []
+    for job in plan:
+        m, todo = job["master"], dict(job["glyphs"])
+        label = m or "the font"
+        while todo and stopped is None:
+            some = dict(list(todo.items())[:_FA_CHUNK])
+            if time.monotonic() - t0 > _FA_SECONDS:
+                stopped, why = next(iter(todo)), f"the call reached {_FA_SECONDS:g} seconds before this glyph, which was not changed"
+                break
+            try:
+                data = _write_post("/glyphs/actions", {"glyphs": some, "action": job["action"], "master": m, "preview": False}, timeout=_MANY_WAIT)
+            except OutcomeUnknown as exc:
+                raise OutcomeUnknown(f"{exc} Confirmed before that: {', '.join(n for v in done.values() for n in v) or 'none'}. Read the glyphs of this call before anything else is done.") from exc
+            except ToolError as exc:
+                stopped, why = next(iter(some)), str(exc)
+                break
+            good = [n for n in data.get("done") or [] if n in some]
+            done.setdefault(label, []).extend(good)
+            changed = True if good or data.get("changed") is True else changed
+            unsynced += data.get("not_synced") or []
+            for n in good:
+                todo.pop(n)
+            if data.get("edited") is not True or len(good) != len(some):
+                stopped = data.get("stopped_at") or (data.get("not_as_shown") or [next(iter(some))])[0]
+                why = str(data.get("reason") or "the listener did not confirm it").removesuffix(": nothing was changed").removeprefix(f"{stopped!r}: ")
+                changed = changed or (data.get("changed") if data.get("changed") == "unknown" else False)
+        if stopped is not None:
+            waiting += [f"{n} ({m})" if many else n for n in todo if n != stopped]
+            continue
+        for a, b, some in job["widen"]:
+            if stopped is not None:
+                waiting += some
+                continue
+            try:
+                data = _fa_sidebearings(tool, m, a, b, some, False)
+            except OutcomeUnknown as exc:
+                raise OutcomeUnknown(f"{exc} The outlines are changed; whether the widths of {', '.join(some[:20])} followed is not known: read them before anything else is done.") from exc
+            except ToolError as exc:
+                data = {"edited": False, "reason": str(exc)}
+            if data.get("edited") is True:
+                wide += some
+            else:
+                stopped, why = some[0], f"its outline is changed, but its sidebearings were not kept: {data.get('reason') or 'not confirmed'}"
+    if not changed:
+        raise ToolError(f"{tool}: {stopped}: {why}. Nothing was changed.")
+    result: dict = {"preview": False, "changed": changed, "verified": stopped is None, "tool": tool, "done": done if many else next(iter(done.values()), [])}
+    if wide:
+        result["sidebearings_kept"] = wide
+    if unsynced:
+        result["not_synced_with_fontlab"] = unsynced
+    if stopped is not None:
+        result.update(stopped_at=stopped, reason=why, not_reached=waiting)
+        result["agent_instruction"] = ("NOT everything was done: tell the person which glyphs changed (done), where it stopped and why. Nothing was put back. A new preview shows what is left; glyphs already "
+                                       "done must not go into it again with the same rule, or their stems change twice.")
+    else:
+        result["agent_instruction"] = "Every glyph was read back as the preview showed. Tell the person what changed, and which letters were left as they are."
+    result["undo_note"] = _FA_UNDO.format(what="whether the widths come back too was not tested" if keep else "tested on fonts with one master", save=SAVE_SHORTCUT)
+    result["tile_note"] = "FontLab's Font window can show an old picture of a glyph for a while; the glyph itself is right."
+    _mark_modified(result, True)
+    return result
+
+
+def write_stems(glyphs: Any, vertical: Any = None, horizontal: Any = None, per_master: Any = None, keep: Any = None, preview: Any = None, confirmed: Any = None,
+                picture_start: Any = None, master: Any = None) -> dict:
+    """adjust_stems: its rules in FontLab's form, then write_font_action."""
+    form = lambda v, h, where="": {"id": "adjust_stems", "horizontal": _fa_rules(h, where + "horizontal"), "vertical": _fa_rules(v, where + "vertical")}
+    if per_master is not None:
+        if vertical is not None or horizontal is not None:
+            raise ToolError("Give per_master, or vertical and horizontal, not both. Nothing was changed.")
+        if (not isinstance(per_master, dict) or not per_master or not all(isinstance(m, str) and m and isinstance(r, dict) and r and not set(r) - {"vertical", "horizontal"} for m, r in per_master.items())):
+            raise ToolError('per_master must give rules for one or more masters: {"Light": {"vertical": [{"from": 60, "to": 80, "add": 10}]}}. Nothing was changed.')
+        actions = {m: form(r.get("vertical"), r.get("horizontal"), f"{m}, ") for m, r in per_master.items()}
+    else:
+        actions = {None: form(vertical, horizontal)}
+    if not all(a["horizontal"] or a["vertical"] for a in actions.values()):
+        raise ToolError('Give rules for vertical or horizontal stems, for example vertical=[{"from": 80, "to": 100, "add": 20}]. Nothing was changed.')
+    return write_font_action("adjust_stems", glyphs, actions, keep, preview, confirmed, picture_start, master)
 
 
 # --------------------------------------------------------------------------
@@ -15854,6 +16275,77 @@ def shift_points(by: dict[str, Any], glyphs: list[str] | None = None, zone: dict
     """
     _note_client(ctx)
     return _scan_reply(_with_font_master(master, write_shift, glyphs, by, zone, points, handles_follow, preview, confirmed_by_person, picture_start, accents))
+
+
+@_tool()
+def remove_overlaps(glyphs: list[str], preview: bool | None = None, confirmed_by_person: bool | None = None, picture_start: int | None = None,
+                    master: str | None = None, all_masters: bool | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Join overlapping contours of one or many glyphs (1 to 200) into one clean outline in the font currently open in FontLab 8, with FontLab's own
+    Remove Overlap. A picture of the glyphs comes first. Use it before an export that needs clean outlines. In a variable font, or
+    while a design is still being worked on, overlaps are often there on purpose: ask first.
+
+    PREVIEW FIRST: without preview=false nothing changes. FontLab works each glyph out on a temporary layer, which is removed again. The picture shows the
+    result in grey and in red what goes away, 60 glyphs (picture_start: the next ones). Show it, then repeat the SAME arguments with preview=false; when more
+    than 30 glyphs change, only after the person's yes, with confirmed_by_person=true; never set it on your own. Only what the last preview showed is
+    carried out, once.
+
+    The reply also says
+      unchanged          nothing overlaps there
+      left_alone         not touched, with the reason: built from other glyphs, components beside an outline, a scaled or turned element, a Power Brush, an open
+                         contour, an automatic layer
+      separate_elements  glyphs of several elements: overlaps BETWEEN elements stay, only those inside one go
+      masters_note       masters that no longer match, so FontLab may not interpolate between them
+    Glyphs built from a changed one show its new outline. Widths, anchors, guides and kerning stay.
+
+    verified: true means every glyph was read back exactly as the preview showed. When one fails the call stops there (stopped_at, not_reached) and nothing
+    is put back. undo_note says how to take it back.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.346.
+
+    master (optional): the font master to work on, by name; left out, FontLab's current one. FontLab stays on its own master.
+    all_masters (optional): true cleans every master the glyphs are drawn on. In a font with several masters suggest it, so that they go on matching.
+    """
+    _note_client(ctx)
+    return _scan_reply(_with_font(write_font_action, "remove_overlaps", glyphs, {None: {"id": "remove_overlap"}}, None, preview, confirmed_by_person, picture_start, master, all_masters))
+
+
+@_tool()
+def adjust_stems(glyphs: list[str], vertical: list[dict[str, Any]] | None = None, horizontal: list[dict[str, Any]] | None = None,
+                 per_master: dict[str, Any] | None = None, keep_sidebearings: bool | None = None, preview: bool | None = None,
+                 confirmed_by_person: bool | None = None, picture_start: int | None = None, master: str | None = None,
+                 ctx: Context | None = None) -> list[TextContent | Image]:
+    """Make the stems of one or many glyphs (1 to 200) thicker or thinner in the font currently open in FontLab 8, with FontLab's own Adjust Stems: every
+    stem whose thickness lies in a range. Round sides count too. A picture of the glyphs comes first.
+
+    vertical    rules for upright stems (n, H, the sides of o): [{"from": 80, "to": 100, "add": 20}], 20 units thicker, -20 thinner; or
+                [{"from": 80, "to": 100, "set": 110}], all of them 110
+    horizontal  the same for level ones: crossbars, serifs, the top and bottom of o. Give one of the two or both, up to 10 rules each
+    Measure first (get_design_measurements): capitals, small letters and figures usually have stems of their own, so give each its range. A stem outside every
+    range stays.
+    keep_sidebearings  a stem grows on both sides while the width stays, so letters come closer together. true widens or narrows each letter, and the accented
+                letters built on it, so that the sidebearings stay as they are. Ask the person which they want.
+
+    DIAGONALS STAY: FontLab adjusts upright and level stems only. diagonals names the letters with slanted strokes (v w x y k A V W), which then look too light
+    or too heavy beside the others: tell the person before anything changes. In an italic look at the preview closely.
+
+    PREVIEW FIRST: without preview=false nothing changes. FontLab works each glyph out on a temporary layer, which is removed again. The picture shows the
+    result in grey and today's outline in red, 60 glyphs (picture_start: the next ones). Show it, then repeat the SAME arguments with preview=false; when more
+    than 30 glyphs change, only after the person's yes, with confirmed_by_person=true; never set it on your own. Only what the last preview showed is
+    carried out, once, so no stem changes twice.
+    unchanged: no stem in a range. left_alone: not touched, with the reason (built from other glyphs, components beside an outline, a scaled or turned element,
+    a Power Brush, an open contour, an automatic layer). Glyphs built from a changed one follow it.
+
+    verified: true means every glyph was read back exactly as the preview showed. When one fails the call stops there (stopped_at, not_reached) and nothing
+    is put back. undo_note says how to take it back.
+    It NEVER saves the font: the person saves (File menu or SAVE_KEYS); call finish_changes ONCE when the whole task is finished.
+    Needs listener 0.346.
+
+    master (optional): the font master to work on, by name; left out, FontLab's current one. FontLab stays on its own master.
+    per_master (optional, in place of vertical and horizontal): each master's own rules, since their stems differ:
+      {"Light": {"vertical": [...]}, "Bold": {"vertical": [...], "horizontal": [...]}}
+    """
+    _note_client(ctx)
+    return _scan_reply(_with_font(write_stems, glyphs, vertical, horizontal, per_master, keep_sidebearings, preview, confirmed_by_person, picture_start, master))
 
 
 @_tool()

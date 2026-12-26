@@ -8381,7 +8381,7 @@ class SHShapeData(TEShapeData):
     def __init__(s, shape, glyph=""): TEShapeData.__init__(s, shape); s._glyph = glyph
     def componentGlyph(s): return s._glyph
     def componentLayer(s): return "test_font" if s._glyph else ""
-    def referenceCount(s): return 2 if s._glyph else 1
+    def referenceCount(s): return (2 if s._glyph else 1) + (len(AC["runs"]) if "AC" in globals() and AC["mode"].get("counter") else 0)          # FontLab's own changes by itself (4445, 4463)
     def addContour(s, c):
         m = TE["mode"]
         if m.get("sh_add_into_component"): SH["comp"]._contours.append(c); TE["calls"].append("addContour"); return
@@ -19298,3 +19298,234 @@ for m, v in _an_fl:
     else: m.flPinPoint = v
 del MELayer.addAnchor, MELayer.removeAnchor
 ns.update(_me_keep); _fm.flGlyph = _me_fl; qc.QPointF = _tx_qp
+
+# ================= v0.343 to v0.345: /debug/tryactions (gated research probe: ONE flPackage.runActions per call) =================
+print("\n==== /debug/tryactions ====")
+AC = {"mode": {}, "runs": [], "made": []}
+def ac_shape(sh):          # a deep copy, as FontLab's documentation describes clone()
+    new = SHShape(component=sh.shapeData._glyph, shared=[te_contour([(r["x"], r["y"]) for r in c.rows]) for c in sh._contours]) if sh._component else SHShape([te_contour([(r["x"], r["y"]) for r in c.rows]) for c in sh._contours], composite=sh._composite)
+    m = AC["mode"]
+    for i, (c, k) in enumerate(zip(new._contours, sh._contours)):
+        for r, q in zip(c.rows, k.rows): r["smooth"] = bool(q.get("smooth")) or bool(m.get("clone_marks"))          # clone() marks nodes of its own (4453)
+        if m.get("clone_moves") and i == 0: c.rows[0]["x"] += 1.0
+    return new
+class ACPin:
+    def __init__(s, name, x, y): s.name = name; s.point = type("Pt", (), {"x": lambda q: x, "y": lambda q: y})(); s.x, s.y = x, y; s.expressionX = s.expressionY = s.expression = ""; s.angle = 0.0; s.style = 0; s.anchor = False
+class ACLayer(XTLayer):
+    width = 500.0; pins = (("top", 250.0, 700.0),)
+    advanceWidth = property(lambda s: s.width)
+    def anchors(s): return [ACPin(*a) for a in s.pins]
+    def guidelines(s): return []
+    @property
+    def isVisible(s): return s.__dict__.get("_shown", True)
+    @isVisible.setter
+    def isVisible(s, v):
+        if AC["mode"].get("hide_raises") and not v: raise RuntimeError("hide boom")
+        if not AC["mode"].get("hide_ignored"): s.__dict__["_shown"] = v
+        AC["made"].append(("show" if v else "hide", s.name))
+    def setActive(s):
+        AC["made"].append(("setActive", s.name))
+        if AC["mode"].get("active_stuck"): return
+        for n in list(AC["active"]) + list(P72["layers"]):
+            if n in P72["layers"] and any(l is s for l in AC["more"].get(n, []) + [P72["layers"][n]]): AC["active"][n] = s
+    def clone(s):
+        m = AC["mode"]; AC["made"].append("layer.clone")
+        if m.get("clone_raises"): raise RuntimeError("clone boom")
+        if m.get("clone_type"): return 7
+        new = flLayer(s.name, [ac_shape(x) for x in s._shapes]); new.width = s.width
+        if m.get("clone_shares"): new._shapes = s._shapes          # not a copy at all: the very list of the font's glyph
+        return type("flObject", (), {"of": new})() if m.get("clone_object") else new
+class flLayer(ACLayer):
+    def __new__(cls, *a): return a[0].of if len(a) == 1 else object.__new__(cls)          # flLayer(flObject)
+    def __init__(s, *a):
+        if len(a) == 2: ACLayer.__init__(s, *a)
+class flGlyph(P72Mod):
+    """A glyph of the font reads P72["layers"]; a copy (own is a list) belongs to no font."""
+    def __new__(cls, *a): return a[0].of if len(a) == 1 else object.__new__(cls)          # flGlyph(flObject)
+    def __init__(s, *a):
+        if len(a) == 1: return
+        s.own = None if a else []
+        if a: P72Mod.__init__(s, *a)
+        else: s.name, s.fgGlyphId = "", 0
+        AC["made"].append("flGlyph" + ("" if a else "()"))
+    id = property(lambda s: 100 + len(s.name) if s.own is None else 900); refCnt = property(lambda s: 2 + AC["mode"].get("leak", 0) * len(AC["runs"])); isNull = property(lambda s: s.own is not None and bool(AC["mode"].get("clone_null")))
+    def held(s): return s.own if s.own is not None else ([P72["layers"][s.name]] + AC["more"].get(s.name, []))
+    activeLayer = property(lambda s: AC["active"].get(s.name) if s.own is None and s.name in AC["active"] else (s.held() or [None])[0]); layers = property(lambda s: s.held())
+    findLayer = property(lambda s: lambda n: next((l for l in s.held() if l.name == n), None)); advanceWidth = property(lambda s: s.held()[0].width)
+    def addLayer(s, l):          # on a glyph of the font the new layer becomes the active one (TL 1272)
+        m = AC["mode"]; AC["made"].append("addLayer")
+        if s.own is not None: s.own.append(l); return
+        if m.get("add_raises"): raise RuntimeError("addLayer boom")
+        if m.get("add_ignored"): return
+        AC["more"][s.name] = AC["more"].get(s.name, []) + [l]
+        if not m.get("add_quiet"): AC["active"][s.name] = l
+        if m.get("add_raises_late"): raise RuntimeError("addLayer boom, after it was added")
+    def removeLayer(s, l):
+        AC["made"].append(("removeLayer", l.name))
+        if AC["mode"].get("remove_raises"): raise RuntimeError("removeLayer boom")
+        AC["more"][s.name] = [x for x in AC["more"][s.name] if x is not l]
+        if AC["active"].get(s.name) is l: AC["active"].pop(s.name)
+    def clone(s):
+        m = AC["mode"]; AC["made"].append("glyph.clone")
+        if m.get("clone_raises"): raise RuntimeError("clone boom")
+        if m.get("clone_type"): return None
+        new = object.__new__(flGlyph); new.name, new.fgGlyphId, new.own = s.name, 0, []
+        for l in s.held():
+            c = flLayer(l.name, [ac_shape(x) for x in l._shapes]); c._shapes = l._shapes if m.get("clone_shares") else c._shapes; c.width = l.width + m.get("clone_wider", 0); new.own.append(c)
+        if m.get("clone_empty"): new.own = []
+        if m.get("clone_adds"): TS["ac9new"] = TsGlyph("ac9new", [])
+        return type("flObject", (), {"of": new})() if m.get("clone_object") else new
+class ACPkg:
+    """Only what the probe may read, and the one call. Anything else, a subscript or an iteration is recorded."""
+    isNull = False; isChanged = False; tfn = "Test"; tsn = "Regular"; ffn = "Test Regular"; master = "test_font"          # the names: for the change log
+    hasChanges = property(lambda s: bool(AC["mode"].get("marks") and AC["runs"]))
+    glyphsCount = property(lambda s: AC["mode"].get("grew", 0) * len(AC["runs"]) + 7)
+    masters = property(lambda s: ["test_font", "Bold", "Black"][:AC["mode"].get("masters", 1)])
+    def __getattr__(s, n): AC["forbidden"].append(n); raise AttributeError(n)
+    def __getitem__(s, k): AC["forbidden"].append("[]"); raise TypeError("subscript")
+    def __iter__(s): AC["forbidden"].append("iter"); raise TypeError("iteration")
+    def runActions(s, *a):
+        glyphs, actions, layer, undo = a; m = AC["mode"]
+        AC["runs"].append((type(glyphs).__name__, [(str(g.name), "font" if g.own is None else "copy") for g in glyphs], actions, type(actions[0]).__name__, layer, undo, ns["_TRYACTIONS"]["calls"]))
+        AC["marks_seen"] = sorted({bool(r.get("smooth")) for g in glyphs if g.activeLayer is not None for c in g.activeLayer.getContours() for r in c.rows}) if not TE["broken"] else None
+        if m.get("raises"): raise RuntimeError("runActions boom")
+        if m.get("noop"): return None
+        if m.get("other"): glyphs[0].activeLayer._shapes[:] = [SHShape([te_contour(TE_TRI)])]; return None
+        if m.get("spills"): glyphs[0].held()[0].width += 1
+        if m.get("next"): P72["layers"]["ac6d"].width += 1
+        for g in glyphs:
+            if m.get("only_first") and g is not glyphs[0]: continue
+            for lay in (g.held() if layer == 2 else [x for x in g.held() if x.isVisible] if layer == 1 else [g.held()[0] if m.get("by_master") else g.activeLayer]): lay._shapes[:] = [SHShape([te_contour(TE_SQ)])]          # rebuilt: new shape and contour objects
+            if m.get("eats_anchor"): g.held()[0].pins = ()
+        if m.get("watch"): P72["layers"]["ac2w"]._shapes = [SHShape([te_contour(TE_TRI)])]
+        if m.get("breaks"): TE["broken"] = True
+ACWs = type("ACWs", (), {"packages": lambda s: [object()] * TO["packages"], "currentPackage": property(lambda s: ACPkg()), "updateActiveViewport": lambda s: None})
+_ac_fl = [(m, a, getattr(m, a, None)) for m in _tf_mods + [_fm] for a in ("flGlyph", "flLayer")]
+def ac_setup(mode=None, count=1):
+    te_setup(count=count); AC.update(mode=dict(mode or {}), runs=[], forbidden=[], made=[], more={}, active={}); ns["_MODERN_CACHE"].clear()
+    for m in _tf_mods + [_fm]: m.flWorkspace = type("flWorkspace", (), {"instance": staticmethod(lambda: ACWs())}); m.flGlyph = flGlyph; m.flLayer = flLayer
+    for g, shapes in (("ac1a", [SHShape([te_contour(TE_SQ), te_contour(TE_TRI)])]), ("ac2w", [SHShape([te_contour(TE_SQ)])]), ("ac3b", [SHShape([te_contour(TE_SQ)], composite=True)]),
+                      ("ac4c", [SHShape(component="ac2w", shared=[te_contour(TE_SQ)])]), ("ac5e", []), ("ac6d", [SHShape([te_contour(TE_TRI)])])):
+        TS[g] = TsGlyph(g, [TsLayer(1, 4)]); P72["layers"][g] = ACLayer("test_font", shapes); P72["widths"][g] = 500.0
+        AC["more"][g] = [flLayer(n, [ac_shape(x) for x in shapes]) for n in ("Bold", "Black")[:AC["mode"].get("masters", 1) - 1]]
+    XT["mode"] = {"auto": AC["mode"].get("auto", False)}; ns["_TRYACTIONS"]["calls"] = 0; TS.pop("ac9new", None)
+AC_BAD = []
+def ac(tag, q, keys=("error", "performed", "calls_so_far")):
+    c, d = call("/debug/tryactions?" + q); AC_BAD.extend(AC["forbidden"]); AC_BAD.extend(TE["forbidden"])
+    print(tag, ":", c, {k: d.get(k) for k in keys if k in d}, "| runs", AC["runs"], "| Update", len(TE["updates"]), "| marks", TE["marks"]); return d
+def ac_g(d): return {n: {k: v if k not in ("before", "after") else {m or "-": len(r.get("contours", [])) for m, r in v.items()} for k, v in g.items() if k != "fontlab_sync"} for n, g in d.get("glyphs", {}).items()}
+def ac_c(d): return {n: (c["like_the_glyph"], [{m or "-": len(r.get("contours", [])) for m, r in c.get(k, {}).items()} for k in ("before", "after")], c.get("changed"), c["ids"]["id"]) for n, c in d.get("copies", {}).items()}
+RO = "&action=remove_overlap&go=yes"
+ac_setup()
+for tag, q in (("5100a no name", RO), ("5100b another prefix", "name=edpa" + RO), ("5100c no digit", "name=acab" + RO), ("5100d a list of glyphs", "name=ac1a,ac2w" + RO),
+               ("5100e unknown action", "name=ac1a&action=decompose&go=yes"), ("5100f no action", "name=ac1a&go=yes"), ("5100g without go", "name=ac1a&action=remove_overlap"), ("5100h go=Yes", "name=ac1a&action=remove_overlap&go=Yes"),
+               ("5100i watches itself", "name=ac1a&watch=ac1a" + RO), ("5100j four watched", "name=ac1a&watch=ac2w,ac3b,ac4c,ac5e" + RO), ("5100k undo=maybe", "name=ac1a&undo=maybe" + RO), ("5100l no such glyph", "name=ac9z" + RO),
+               ("5100m Power Brush", "name=ac3b" + RO), ("5100n a watched glyph missing", "name=ac1a&watch=ac9z" + RO), ("5100o stems without a rule", "name=ac1a&action=adjust_stems&go=yes"),
+               ("5100p an unescaped plus", "name=ac1a&action=adjust_stems&v=90-110=+20&go=yes"), ("5100q other text in a rule", "name=ac1a&action=adjust_stems&v=90-110=20;x&go=yes"),
+               ("5100r weight 201", "name=ac1a&action=change_weight&parameter=201&go=yes"), ("5100s weight 1.5, a wrong flag", "name=ac1a&action=change_weight&hw=1.5&keep_vertical=1&go=yes"),
+               ("5113a the same glyph twice", "name=ac1a&also=ac1a" + RO), ("5113b another prefix in also", "name=ac1a&also=edpa" + RO), ("5113c eleven glyphs", "name=ac1a&also=" + ",".join(f"ac{i}x" for i in range(10)) + RO),
+               ("5113d also and watched", "name=ac1a&also=ac2w&watch=ac2w" + RO), ("5113e a Power Brush in also", "name=ac1a&also=ac3b" + RO), ("5113f on=font", "name=ac1a&on=font" + RO), ("5113g masters=two", "name=ac1a&masters=two" + RO),
+               ("5113h masters=all, one master", "name=ac1a&masters=all" + RO), ("5113k all masters of one layer", "name=ac1a&on=layer&masters=all" + RO), ("5113i a copy without go", "name=ac1a&on=clone&action=remove_overlap")): ac(tag, q)
+print("5113j copies made by refusals:", [x for x in AC["made"] if x != "flGlyph"])
+for tag, mode, count in (("5101a two fonts", {}, 2), ("5101b no font", {}, 0), ("5101c two masters", {"masters": 2}, 1), ("5101d autoLayer", {"auto": True}, 1)): ac_setup(mode, count); ac(tag, "name=ac1a" + RO)
+K5 = ("performed", "changed", "returned", "call_error", "watched", "side_effect_detected", "error", "undo", "layer_mode", "on")
+ac_setup(); d = ac("5102 overlap removed", "name=ac1a&watch=ac2w" + RO, K5); print("5102a", ac_g(d), "| plain JSON", bool(json.dumps(d)))
+ac_setup(); ac("5103 stems, both directions", "name=ac1a&action=adjust_stems&h=90-110=%2B15&v=145-155=-20;90-110=130&undo=no&go=yes", K5)
+ac_setup(); ac("5104 weight, simple", "name=ac1a&action=change_weight&parameter=-12&go=yes", K5); ac_setup(); ac("5104a weight, H and V", "name=ac1a&action=change_weight&simple=no&hw=14&vw=33&keep_proportions=no&round_corners=yes&go=yes", K5)
+for tag, mode in (("5105 nothing changes", {"noop": 1}), ("5106 it raises", {"raises": 1}), ("5107 a glyph more", {"grew": 1}), ("5108 unreadable afterwards", {"breaks": 1})): ac_setup(mode); print("     ", ac_g(ac(tag, "name=ac1a" + RO, K5)))
+ac_setup({"watch": 1}); d = ac("5109 a watched glyph changes", "name=ac1a&watch=ac2w,ac4c" + RO, ("changed", "side_effect_detected")); print("5109a", {n: v["unchanged"] for n, v in d["watched"].items()})
+ac_setup(); ac("5110 a component is allowed", "name=ac4c" + RO, K5); ac_setup(); ac("5110a an empty glyph", "name=ac5e" + RO, K5)
+ac_setup({"noop": 1}); [call("/debug/tryactions?name=ac1a" + RO) for _i in range(30)]; print("5111 after 30:", len(AC["runs"])); AC["runs"].clear(); ac("5111a call 31", "name=ac1a" + RO)
+ac_setup(); d = ac("5114 three glyphs in one call", "name=ac1a&also=ac4c,ac6d&watch=ac2w" + RO, K5); print("5114a", ac_g(d))
+ac_setup({"only_first": 1}); d = ac("5114b only the first is done", "name=ac1a&also=ac6d" + RO, K5); print("5114c", ac_g(d))
+for on in ("clone", "layer"):
+    ac_setup(); d = ac(f"5115 a copy, on={on}", f"name=ac1a&also=ac4c&on={on}&undo=no&watch=ac2w" + RO, K5); print("5115a", ac_c(d), "| font", ac_g(d), "| made", AC["made"], "| still 2 contours in the font:", len(P72["layers"]["ac1a"].getContours()), "| repainted", "display_refreshed" in d)
+    for tag, mode in (("5116a clone() gives a flObject", {"clone_object": 1}), ("5116b clone() raises", {"clone_raises": 1}), ("5116c another type", {"clone_type": 1}), ("5116d a null copy", {"clone_null": 1}),
+                      ("5116e the copy shares the outline", {"clone_shares": 1}), ("5116f the font counts as changed", {"marks": 1}), ("5116g the action does nothing", {"noop": 1}), ("5116h it raises", {"raises": 1})):
+        ac_setup(mode); d = ac(f"{tag}, {on}", f"name=ac1a&on={on}&undo=no" + RO, K5); print("     ", ac_c(d), "| font", ac_g(d))
+ac_setup({"clone_wider": 9}); print("5117 a copy unlike its glyph:", ac_c(ac("5117", "name=ac1a&on=clone" + RO, K5))); ac_setup({"clone_empty": 1}); ac("5117a a copy without a layer", "name=ac1a&on=clone" + RO, K5)
+ac_setup({"clone_adds": 1}); ac("5117b the copy lands in the font", "name=ac1a&on=clone" + RO, K5)
+for tag, q in (("5118 masters=current", "&masters=current"), ("5118a masters=all", "&masters=all"), ("5118b masters=all on a copy", "&masters=all&on=clone"), ("5118c masters=current on a copy", "&masters=current&on=clone"), ("5118d on a copied layer", "&masters=current&on=layer")):
+    ac_setup({"masters": 3}); d = ac(tag, "name=ac1a&watch=ac6d" + q + RO, K5 + ("master", "masters")); print("     ", ac_c(d), "| font", ac_g(d))
+def ac_t(d): return {n: {**{k: c.get(k) for k in ("like_the_glyph", "changed", "restored", "problems") if k in c}, "contours": [{m or "-": len(r.get("contours", [])) for m, r in c.get(k, {}).items()} for k in ("before", "after")]} for n, c in d.get("copies", {}).items()}
+def ac_layers(n): g = flGlyph(TS[n], 0); return ([l.name for l in g.held()], g.activeLayer.name, [l.isVisible for l in g.held()], [len(l.getContours()) for l in g.held()])
+KT = K5 + ("pick", "restored")
+for tag, q in (("5119a source on one master", "name=ac1a&on=temp&source=Bold" + RO), ("5119b pick without temp", "name=ac1a&pick=visible" + RO), ("5119c pick=hidden", "name=ac1a&on=temp&pick=hidden" + RO), ("5119d all masters", "name=ac1a&on=temp&masters=all" + RO), ("5119e without go", "name=ac1a&on=temp&action=remove_overlap")):
+    ac_setup(); ac(tag, q); print("     ", [x for x in AC["made"] if x != "flGlyph"])
+ac_setup(); AC["more"]["ac1a"] = [flLayer("gb_temp_action", [])]; ac("5119f one is left from before", "name=ac1a&on=temp" + RO)
+ac_setup(); AC["more"]["ac1a"] = [flLayer("test_font", [])]; ac("5119g two layers of one name", "name=ac1a&on=temp" + RO)
+for pick in ("active", "visible"):
+    ac_setup(); d = ac(f"5120 a temporary layer, pick={pick}", f"name=ac1a&also=ac4c&on=temp&pick={pick}&undo=no&watch=ac2w" + RO, KT); print("     ", ac_t(d), "| font", ac_g(d)); print("     ", AC["made"][3:]); print("     ", ac_layers("ac1a"), ac_layers("ac4c"))
+    for tag, mode in (("5121a the action does nothing", {"noop": 1}), ("5121b it raises", {"raises": 1}), ("5121c it works on the glyph's own layer", {"by_master": 1}), ("5121d the new layer is not active by itself", {"add_quiet": 1}), ("5121e addLayer raises", {"add_raises": 1}),
+                      ("5121f addLayer raises after adding", {"add_raises_late": 1}), ("5121g nothing is added", {"add_ignored": 1}), ("5121h removeLayer raises", {"remove_raises": 1}), ("5121i setActive does nothing", {"add_quiet": 1, "active_stuck": 1}), ("5121j clone() raises", {"clone_raises": 1}),
+                      ("5121k an anchor of the glyph is lost", {"eats_anchor": 1}), ("5121l hiding raises", {"hide_raises": 1}), ("5121m hiding does nothing", {"hide_ignored": 1}), ("5121n unreadable afterwards", {"breaks": 1}), ("5121o the copy shares the outline", {"clone_shares": 1})):
+        ac_setup(mode); d = ac(f"{tag}, {pick}", f"name=ac1a&on=temp&pick={pick}&undo=no" + RO, KT); print("     ", ac_t(d), "| font", {n: g["changed"] for n, g in d.get("glyphs", {}).items()}, "| left", None if mode.get("breaks") else ac_layers("ac1a"))
+ac_setup(); P72["layers"]["ac1a"].__dict__["_shown"] = False; ac("5122 a hidden layer stays hidden", "name=ac1a&on=temp&pick=visible" + RO, KT); print("     ", ac_layers("ac1a"))
+ac_setup({"add_raises_late": 1}); d = ac("5122a the second glyph is never reached", "name=ac1a&also=ac6d&on=temp" + RO, KT); print("     ", ac_t(d), ac_layers("ac1a"), ac_layers("ac6d"))
+for tag, q in (("5123 several masters, the current one", ""), ("5123a a copy of Bold", "&source=Bold"), ("5123b no such master", "&source=Thin")):
+    ac_setup({"masters": 3}); AC["more"]["ac1a"][0]._shapes = [SHShape([te_contour(TE_SQ), te_contour(TE_TRI), te_contour(TE_TRI)])]; d = ac(tag, "name=ac1a&on=temp&masters=current" + q + RO, KT); print("     ", ac_t(d), "| font", {n: g["changed"] for n, g in d.get("glyphs", {}).items()}, "| left", ac_layers("ac1a"))
+_sr = lambda **k: dict({"contours": [1], "elements": [{"index": 0, "reference_count": 2, "component_glyph": ""}], "advance_width": 500.0, "pins": {}}, **k)
+print("5124 the same but for FontLab's counter:", ns["_tryactions_same"](_sr(), _sr(elements=[{"index": 0, "reference_count": 3, "component_glyph": ""}])), "| another component, width, point, an error:",
+      [ns["_tryactions_same"](_sr(), _sr(**x)) for x in ({"elements": [{"index": 0, "reference_count": 2, "component_glyph": "A"}]}, {"advance_width": 501.0}, {"contours": [2]}, {"error": "x"})])
+_ac = src[src.index("# /debug/tryactions (v0.343)"):src.index("# /debug/tryunicode (v0.338)")]
+print("5112 spies:", AC_BAD, "| runActions calls:", _ac.count("pkg.runActions("), "| counted before:", _ac.index('_TRYACTIONS["calls"] += 1') < _ac.index("copy, why = _tryactions_copy(") < _ac.index("pkg.runActions("), _ac.index('_TRYACTIONS["calls"] += 1') < _ac.index("why = _tryactions_temp_on("),
+      "| forbidden:", _re83.findall(r"\.(?:save\w*|export\w*|close|release|remove(?!Layer\(temp\))\w*|addGlyph|replaceGlyph|restoreHistoryState)\s*\(|font\.update", _ac), "| dispatched once:", src.count('if path == "/debug/tryactions":') == 1, "| version", ns["VERSION"])
+for _g in ("ac1a", "ac2w", "ac3b", "ac4c", "ac5e", "ac6d", "ac9new"): TS.pop(_g, None); P72["layers"].pop(_g, None); P72["widths"].pop(_g, None)
+for _m, _a, _v in _te_saved + _ac_fl:
+    if _v is None: delattr(_m, _a) if hasattr(_m, _a) else None
+    else: setattr(_m, _a, _v)
+XT["mode"] = {}
+
+# ================= v0.346: POST /glyphs/actions (remove_overlaps, adjust_stems), on the stand-ins of /debug/tryactions =================
+print("\n==== v0.346 /glyphs/actions ====")
+FA = "/glyphs/actions"; RO6 = {"id": "remove_overlap"}; ST6 = {"id": "adjust_stems", "horizontal": "", "vertical": "80-100=+20"}
+_fa_fl = [(m, a, getattr(m, a, None)) for m in _tf_mods + [_fm] for a in ("flGlyph", "flLayer", "flWorkspace")]
+flGlyph.package = property(lambda s: ACPkg())
+def fa_setup(mode=None, count=1):
+    ac_setup(mode, count)
+    for n in ("ac1a", "ac6d"): P72["layers"][n].pins = (("top", 250.0, 700.0),)
+def fa(tag, body, show=True):
+    c, d = sbpost(FA, body); AC_BAD.extend(AC["forbidden"]); AC_BAD.extend(TE["forbidden"])
+    rows = [(r["name"], r["state"], r.get("reason") or (len(r["before"]), len(r["after"]) if "after" in r else None, r["print"] != r.get("print_after"))) for r in d.get("rows") or []]
+    if show: print(tag, ":", c, {k: v for k, v in d.items() if k not in ("rows", "open", "preview", "seconds")}, rows, "| runs", [(r[1], r[4], r[5]) for r in AC["runs"]], "| Update", len(TE["updates"]), "| marks", TE["marks"])
+    return d
+def fa_plan(names, action=RO6, master=None): d = fa("", {"glyphs": names, "action": action, "master": master, "preview": True}, show=False); AC["runs"].clear(); AC["made"].clear(); return {r["name"]: [r["print"], r["print_after"]] for r in d["rows"] if r["state"] == "changes"}
+AC_BAD.clear(); fa_setup()
+for tag, body in (("5130a no action", {"glyphs": ["ac1a"]}), ("5130b another action", {"glyphs": ["ac1a"], "action": {"id": "decompose"}}), ("5130c rules missing", {"glyphs": ["ac1a"], "action": {"id": "adjust_stems"}}), ("5130d both rules empty", {"glyphs": ["ac1a"], "action": dict(ST6, vertical="")}),
+                  ("5130e a rule of one number", {"glyphs": ["ac1a"], "action": dict(ST6, vertical="90=+20")}), ("5130f text after a rule", {"glyphs": ["ac1a"], "action": dict(ST6, vertical="80-100=+20;x")}), ("5130g a setting more", {"glyphs": ["ac1a"], "action": dict(RO6, vertical="1-2=3")}),
+                  ("5130h twice the same", {"glyphs": ["ac1a", "ac1a"], "action": RO6}), ("5130i none", {"glyphs": [], "action": RO6}), ("5130j 61 glyphs", {"glyphs": [f"g{i}" for i in range(61)], "action": RO6}), ("5130k a list to change", {"glyphs": ["ac1a"], "action": RO6, "preview": False}),
+                  ("5130l a fingerprint too short", {"glyphs": {"ac1a": ["a" * 40, "b"]}, "action": RO6, "preview": False}), ("5130m the same fingerprint twice", {"glyphs": {"ac1a": ["a" * 40, "a" * 40]}, "action": RO6, "preview": False}), ("5130n preview: 1", {"glyphs": ["ac1a"], "action": RO6, "preview": 1}),
+                  ("5130o a key more", {"glyphs": ["ac1a"], "action": RO6, "go": "yes"}), ("5130p an empty master", {"glyphs": ["ac1a"], "action": RO6, "master": ""})): fa(tag, body)
+print("5130q nothing was copied or run:", [x for x in AC["made"] if x != "flGlyph"], AC["runs"])
+fa("5131 a glyph the font lacks", {"glyphs": ["ac1a", "nope"], "action": RO6}); fa_setup(count=0); fa("5131a no font", {"glyphs": ["ac1a"], "action": RO6}); fa_setup(); fa("5131b no such master", {"glyphs": ["ac1a"], "action": RO6, "master": "Thin"})
+fa_setup(); d = fa("5132 a preview of six", {"glyphs": ["ac1a", "ac2w", "ac3b", "ac4c", "ac5e", "ac6d"], "action": RO6}); print("5132a", AC["made"][-8:], "| layers now", ac_layers("ac1a"), "| row", {k: (v if k in ("width", "elements") else type(v).__name__) for k, v in d["rows"][0].items()}, d["rows"][0]["before"][0])
+for tag, change in (("a scaled element", lambda l: setattr(l._shapes[0], "_tx", SHQT((1.5, 0, 0, 1, 0, 0)))), ("a component beside it", lambda l: l._shapes.append(SHShape(component="ac2w", shared=[te_contour(TE_SQ)]))), ("an open contour", lambda l: setattr(l._shapes[0]._contours[0], "_closed", False)),
+                    ("an unreadable anchor", lambda l: setattr(l, "pins", (("top", "x", 1.0),))), ("a layer left over", lambda l: AC["more"].update(ac1a=[flLayer("gb_temp_action", [])]))): fa_setup(); change(P72["layers"]["ac1a"]); fa("5133 " + tag, {"glyphs": ["ac1a"], "action": RO6})
+fa_setup({"auto": True}); fa("5133f automatic", {"glyphs": ["ac1a"], "action": RO6})
+fa_setup({"clone_marks": 1}); d = fa("5134 clone() marks nodes smooth", {"glyphs": ["ac1a"], "action": RO6}); print("5134a marks before the action:", AC["marks_seen"], "| of the glyph:", {n[3] for c in d["rows"][0]["before"] for n in c[1]})
+fa_setup({"clone_moves": 1}); fa("5134b the copy cannot be made alike", {"glyphs": ["ac1a"], "action": RO6})
+for tag, mode in (("5135a the action raises", {"raises": 1}), ("5135b the layer cannot be added", {"add_raises": 1}), ("5135c it cannot be removed", {"remove_raises": 1}), ("5135d the action works on the glyph itself", {"by_master": 1}), ("5135e an anchor is lost", {"eats_anchor": 1}), ("5135f the copy shares the outline", {"clone_shares": 1}), ("5135g nothing changes", {"noop": 1})):
+    fa_setup(mode); fa(tag, {"glyphs": ["ac1a", "ac6d"], "action": RO6}); print("     ", ac_layers("ac1a"))
+_was = ns["_FA_SECONDS"]; ns["_FA_SECONDS"] = -1.0; fa_setup(); fa("5136 out of time after the first", {"glyphs": ["ac1a", "ac2w", "ac6d"], "action": RO6}); ns["_FA_SECONDS"] = _was
+fa_setup(); p = fa_plan(["ac1a", "ac6d"]); fa("5137 carried out", {"glyphs": p, "action": RO6, "preview": False}); print("     ", ac_layers("ac1a"), AC["made"]); fa("5137a a second time", {"glyphs": p, "action": RO6, "preview": False})
+fa_setup(); p = fa_plan(["ac1a", "ac6d"]); P72["layers"]["ac6d"]._shapes[0]._contours[0].rows[0]["x"] += 1; fa("5137b one was edited since: none changes", {"glyphs": p, "action": RO6, "preview": False}); print("     ", ac_layers("ac1a"))
+fa_setup(); p = fa_plan(["ac1a"]); P72["layers"]["ac1a"].pins = (); fa("5137c an anchor went since", {"glyphs": p, "action": RO6, "preview": False}); fa_setup(); p = fa_plan(["ac1a"]); P72["layers"]["ac1a"].width = 501.0; fa("5137d the width is another", {"glyphs": p, "action": RO6, "preview": False})
+for tag, mode in (("5138a it raises", {"raises": 1}), ("5138b nothing happens", {"noop": 1}), ("5138c another result", {"other": 1}), ("5138d unreadable afterwards", {"breaks": 1}), ("5138e an anchor is lost", {"eats_anchor": 1}), ("5138f the first one changes the next", {"next": 1})):
+    fa_setup(); p = fa_plan(["ac1a", "ac6d"]); AC["mode"].update(mode); fa(tag, {"glyphs": p, "action": RO6, "preview": False})
+def fa_mm(): fa_setup({"masters": 3}); AC["more"]["ac1a"][0]._shapes = [SHShape([te_contour(TE_SQ), te_contour(TE_TRI), te_contour(TE_TRI)])]; AC["more"]["ac1a"][0].width = 610.0
+fa_mm(); d = fa("5139 a preview on Bold", {"glyphs": ["ac1a"], "action": RO6, "master": "Bold"}); print("     ", d["rows"][0]["width"], len(d["rows"][0]["before"]), ac_layers("ac1a")); p = fa_plan(["ac1a"], master="Bold")
+fa("5139a carried out on Bold", {"glyphs": p, "action": RO6, "master": "Bold", "preview": False}); print("     ", ac_layers("ac1a"), AC["made"]); fa_mm(); fa("5139b no master named: the current one", {"glyphs": ["ac1a"], "action": RO6})
+fa_mm(); p = fa_plan(["ac1a"], master="Bold"); AC["mode"]["counter"] = 1; fa("5139f FontLab's counter moves on every layer", {"glyphs": p, "action": RO6, "master": "Bold", "preview": False}); fa_mm(); p = fa_plan(["ac1a"], master="Bold"); AC["mode"]["spills"] = 1; fa("5139c another master changes too", {"glyphs": p, "action": RO6, "master": "Bold", "preview": False}); fa_mm(); AC["more"]["ac1a"].pop(0); fa("5139d not drawn on Bold", {"glyphs": ["ac1a", "ac6d"], "action": RO6, "master": "Bold"})
+fa_mm(); p = fa_plan(["ac1a"], master="Bold"); AC["mode"]["active_stuck"] = 1; fa("5139e Bold cannot be made active", {"glyphs": p, "action": RO6, "master": "Bold", "preview": False}); print("     ", ac_layers("ac1a"))
+fa_setup(); fa("5140 stems: what FontLab gets", {"glyphs": ["ac1a"], "action": dict(ST6, horizontal="30-40=45;50-60=-5")}); print("     ", AC["runs"][0][2])
+for tag, pay, rep in (("a preview", {"glyphs": ["a", "b", "c", "d"], "action": RO6}, {"open": True, "plan": True, "changed": False, "master_count": 1}), ("done on Bold", {"glyphs": {"a": 1}, "action": ST6}, {"open": True, "edited": True, "changed": True, "master_count": 3, "master": "Bold", "not_synced": []}),
+                      ("stopped", {"glyphs": {"a": 1}, "action": ST6}, {"open": True, "edited": False, "changed": True, "reason": "'a': no"}), ("no font", {"glyphs": ["a"], "action": RO6}, {"open": False})): print("5141 log,", tag, ":", ns["_act_describe_write"](FA, pay, 200, rep), "| changed:", ns["_change_verdict"](FA, 200, rep))
+_fas = src[src.index("# v0.346: POST /glyphs/actions"):src.index("# /debug/tryactions (v0.343)")]
+print("5142 spies:", AC_BAD, "| runActions calls:", _fas.count("pkg.runActions("), "| forbidden:", _re83.findall(r"\.(?:save\w*|export\w*|close|release|addGlyph|removeGlyph|deleteGlyph|replaceGlyph|update|restoreHistoryState)\s*\(", _fas.replace("base.update(", "").replace("dict.update(", "")), "| dispatched once:", src.count('if path == "/glyphs/actions":') == 1,
+      "| written:", ns["_ACT_WRITES"][FA], "| documented:", "POST /glyphs/actions" in src[:src.index('"""', 10)], "| redrawn late, full guard:", "font_action" in ns["_LATE_KINDS"], "font_action" in ns["_GUARD_FULL_KINDS"], ns["VERSION"])
+del flGlyph.package
+for _g in ("ac1a", "ac2w", "ac3b", "ac4c", "ac5e", "ac6d", "ac9new"): TS.pop(_g, None); P72["layers"].pop(_g, None); P72["widths"].pop(_g, None)
+for _m, _a, _v in _te_saved + _fa_fl:
+    if _v is None: delattr(_m, _a) if hasattr(_m, _a) else None
+    else: setattr(_m, _a, _v)
+XT["mode"] = {}

@@ -226,6 +226,13 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-26: `remove_overlaps` and `adjust_stems` (listener 0.346 / server 0.195; RA 4429–4459, OJ 4460–4470)
+
+- **Two tools, both through FontLab's own actions, with a picture first; Change weight stays out.** The user's choice ("Build both tools"), on the agent's proposal. *Reason:* Adjust stems reaches the asked thickness exactly; Change weight missed it by far and leaves a scale on the shape (4434).
+- **The preview runs on a temporary layer of the glyph and is taken away again; only what it showed is carried out, once.** Part of that proposal. *Reason:* FontLab ignores a copy that is in no font (4441).
+- **Letters with diagonal strokes are named, not refused.** Part of that proposal. *Reason:* FontLab leaves diagonals alone, so an alphabet would come out uneven unnoticed.
+- **Agent's choices, autonomous mode, not yet reviewed:** a glyph the action cannot take is left alone and named, and the others go on; ranges of one direction may not meet; `keep_sidebearings` is off unless asked for; accented letters on a master that is not current keep their width and are named; more than 30 glyphs need the person's yes, the widened ones included.
+
 ### 2026-12-26: letters with two accents in `build_accented_letters` (server 0.194; TA 4415–4423)
 
 - **The letter with one accent stays as it is. A second accent that touches nothing stands as in the letter that has it alone; a tone at a circumflex or breve as on another letter of the font with the same two, else by a measured rule, as a draft; acute and grave there as smaller copies, one new glyph each.** Proposed to the user, who turned autonomous mode on in answer. *Reason:* 34 families of installed fonts ([topics/accented-letters.md](topics/accented-letters.md)).

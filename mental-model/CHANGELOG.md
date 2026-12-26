@@ -4,6 +4,31 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.346 / server v0.195 (2026-12-26): overlaps and stems
+
+- **Two new tools** (63 tools), `remove_overlaps` and `adjust_stems`, over the new route POST `/glyphs/actions`: FontLab's own actions, previewed on a temporary layer and carried out exactly as shown ([topics/font-actions.md](topics/font-actions.md)).
+- `adjust_stems`: rules for upright and level stems, `per_master`, `keep_sidebearings`; letters with diagonals are named.
+- The pictures of these two tools leave out curves that were only cut in two.
+- Found live before the release: FontLab's reference counter changes on every layer, so the first comparison of the other masters stopped a correct change (4463); sidebearings of component glyphs cannot be set on a master that is not current (4464).
+- Tests: stub_listener 5130–5142, create_unicode section 111; 49 mutations, all caught, the unchanged copies pass. Run live as a script 4460–4470.
+
+## Listener v0.345 (2026-12-26): the actions probe on a temporary layer
+
+- `/debug/tryactions&on=temp`: a copy of the glyph's layer, named `gb_temp_action`, is added to the glyph, the action runs on it, it is read and removed again. `pick=active` makes it the active layer (layer mode 0), `pick=visible` hides the others for the call (layer mode 1); `source=<master>` copies another master's layer. The clean-up runs after every failure and is read back (`restored`); a glyph that still holds such a layer is refused.
+- Readings also compare anchors and guides, and leave out FontLab's reference counter.
+- No tool and no product route changed. Tests: 5119–5124; 19 mutations, all caught, the unchanged copy passes. Run live 4451–4459: the preview works.
+
+## Listener v0.344 (2026-12-26): the actions probe on copies in memory
+
+- `/debug/tryactions` can run the action on a copy that belongs to no font, for a later preview: `on=clone` (`flGlyph.clone()`) or `on=layer` (`flLayer.clone()` in a new `flGlyph()`), both from FontLab's documentation. The copy is compared with its glyph first; the glyph, the glyph count and the font's change flags are compared afterwards.
+- `also`: up to 10 glyphs in one call. `masters=current` and `masters=all`: a font with several masters, every master read before and after. The reply has one entry per glyph and master.
+- No tool and no product route changed. Tests: 5100–5118; 31 mutations, all caught, the unchanged copy passes. Run live 4441–4450: FontLab ignores the copies. The probe's `like_the_glyph` and `changed` also compare FontLab's reference counter, which a copy changes: read the contours.
+
+## Listener v0.343 (2026-12-26): a research probe for overlaps and stem weight
+
+- `/debug/tryactions` (gated): one `flPackage.runActions` on one glyph named `ac` and a digit, with `remove_overlap`, `adjust_stems` or `change_weight`. It reads the glyph and up to three others before and after, holds no layer, shape or contour across the call, and refuses several fonts or masters, an automatic layer and a Power Brush shape. Run live 4429–4438.
+- No tool and no product route changed. Tests: 5100–5112; 16 mutations, all caught, the unchanged copy passes.
+
 ## Server v0.194 (2026-12-26): letters with two accents
 
 - **`build_accented_letters` plans letters with two accents** (`ấ ậ ớ ǖ`), with the letter that carries one of them planned along when the font lacks it. Places, sizes and what they were measured on: [topics/accented-letters.md](topics/accented-letters.md). `ḉ`, `ǭ` and the like stay refused.

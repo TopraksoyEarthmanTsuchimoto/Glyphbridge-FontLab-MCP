@@ -6588,3 +6588,121 @@ _px107 = lambda state: sum(1 for k in _px104(s63._many_picture(["o"], [{"slant":
 print("107w description:", len(srv.shift_points.__doc__) < 4096, len(srv.edit_glyphs.__doc__) < 4096, "| never saves:", "NEVER saves" in srv.shift_points.__doc__, "| preview_edit points to it:", s63._PREVIEW_NOT["shift_points"])
 for _k, _v in _keep107.items(): setattr(s63, _k, _v)
 print("100l descriptions:", {f: ("keep_spacing" in _doc98(getattr(s63, f)), len(getattr(srv, f).__doc__), len(getattr(srv, f).__doc__) < 4096) for f in ("set_glyph_sidebearings", "edit_glyphs")}, srv.SERVER_VERSION)
+
+print("\n==== 111. server 0.195: remove_overlaps and adjust_stems (listener 0.346) ====")
+import hashlib
+_keep111 = {k: getattr(s63, k) for k in ("_call_listener", "_call_listener_post", "_require_listener")}
+W111 = {}
+_box111 = lambda l, b, r, t: [True, [[float(l), float(b), "On", False], [float(r), float(b), "On", False], [float(r), float(t), "On", False], [float(l), float(t), "On", False]]]
+def font111():
+    g = {"n": {"c": [_box111(66, 0, 154, 519), _box111(399, 0, 487, 519)], "w": 556.0}, "v": {"c": [[True, [[292.0, 0.0, "On", False], [488.0, 519.0, "On", False], [398.0, 519.0, "On", False], [250.0, 104.0, "On", False], [105.0, 519.0, "On", False], [13.0, 519.0, "On", False], [210.0, 0.0, "On", False]]]], "w": 500.0},
+         "plus": {"c": [_box111(100, 0, 300, 700), _box111(200, 300, 500, 400)], "w": 600.0, "elements": 2}, "l": {"c": [_box111(66, 0, 154, 700)], "w": 220.0}, "dot": {"c": [_box111(0, 0, 60, 60)], "w": 60.0},
+         "nacute": {"parts": ["n", "dot"], "w": 556.0}, "nacutedot": {"parts": ["nacute", "dot"], "w": 556.0}, "nl": {"parts": ["n", "l"], "w": 776.0}, "brush": {"left": "it holds a Power Brush or other composite shape", "w": 500.0}}
+    return json.loads(json.dumps(g))
+def sha111(g): return hashlib.sha1(json.dumps([g["c"], g["w"]]).encode()).hexdigest()
+def act111(g, a):
+    c = json.loads(json.dumps(g["c"]))
+    if a["id"] == "remove_overlap": return c if len(c) < 2 or c[0][1][1][0] < c[1][1][0][0] else [[True, [[float(x), float(y), "On", False] for x, y in ((100, 0), (300, 0), (300, 300), (500, 300), (500, 400), (300, 400), (300, 700), (100, 700))]]]
+    for rule in filter(None, a["vertical"].split(";")):
+        span, to = rule.split("="); lo, hi = map(int, span.split("-"))
+        for closed, p in c:
+            w = p[1][0] - p[0][0]
+            if len(p) == 4 and lo <= w <= hi:
+                d = (int(to) if to[0] in "+-" else int(to) - w) / 2; p[0][0] -= d; p[3][0] -= d; p[1][0] += d; p[2][0] += d
+    return c
+def get111(path, **k):
+    W111["log"].append(path.split("?")[0] + (f" on {s63._TARGET['name']}" if s63._TARGET["name"] else "")); s63._FONT_CALLS.append((W111["name"], None, 1))
+    if path == "/font/current": return {"open": W111.get("open", True), "units_per_em": 1000, **({"metrics_masters": list(W111["font"])} if len(W111["font"]) > 1 else {})}
+    f = W111["font"][s63._TARGET["name"] or next(iter(W111["font"]))]
+    return {"open": True, "glyph_count": len(f), "start": 0, "next_start": None, "columns": list(s63._TABLE_COLUMNS), "rows": [[n, [], g["w"], "outline", 1, 0, g.get("parts") or [], False, None] for n, g in f.items()]}
+def post111(path, body, **k):
+    m = body.get("master") or s63._TARGET["name"] or next(iter(W111["font"])); f = W111["font"].get(m); s63._FONT_CALLS.append((W111["name"], None, 1)); W111["clock"] = W111.get("clock", 0) + W111.get("slow", 0)
+    W111["log"].append(f"{path} {'?' if body['preview'] else '!'}{m} {body.get('action', {}).get('vertical') or body.get('action', {}).get('id') or body['sidebearings']} {list(body.get('glyphs') or body.get('names'))}")
+    if path == "/glyphs/edit":
+        d = body["sidebearings"]
+        if W111.get("no_sides"): return {"open": True, "changed": False, "check_passed": False, "edited": False, "reason": "1 glyph cannot take this", "problems": [{"name": body["names"][0], "reason": "its width is linked"}]}
+        if body["preview"]: return {"open": True, "check_passed": True, "changed": False}
+        if W111.get("fail_sides"): return {"open": True, "edited": False, "changed": False, "reason": "not confirmed"}
+        if W111.get("lost_sides"): raise s63.OutcomeUnknown("no answer")
+        for n in body["names"]:
+            f[n]["w"] += d["left"] + d["right"]
+            for c in f[n].get("c", []):
+                for p in c[1]: p[0] += d["left"]
+        return {"open": True, "edited": True, "changed": True}
+    base = {"open": True, "preview": body["preview"], "edited": False, "changed": False}
+    if f is None: return dict(base, masters=list(W111["font"]), no_such_master=m, reason=f"the font has no master named {m!r}: nothing was changed")
+    gone = [n for n in body["glyphs"] if n not in f]
+    if gone: return dict(base, not_found=gone, reason="missing")
+    base.update(master=m, current_master=next(iter(W111["font"])), master_count=len(W111["font"]), seconds=W111.get("seconds", 0.01))
+    if body["preview"]:
+        if W111.get("stuck") in body["glyphs"]: return dict(base, changed="unknown", not_put_back=W111["stuck"], reason=f"{W111['stuck']!r}: the glyph does not read as before the preview")
+        rows = []
+        for n in list(body["glyphs"])[:W111.get("portion", 99)]:
+            g = f[n]; why = g.get("left") or (f"it is built from other glyphs alone ({', '.join(g['parts'])}) and follows them" if g.get("parts") else None)
+            if why: rows.append({"name": n, "state": "left", "reason": why}); continue
+            new = act111(g, body["action"]); row = {"name": n, "state": "same" if new == g["c"] else "changes", "width": g["w"], "elements": g.get("elements", 1), "print": sha111(g), "before": g["c"]}
+            rows.append(row if new == g["c"] else dict(row, after=new, print_after=sha111(dict(g, c=new))))
+        return dict(base, plan=True, rows=rows, next=None)
+    if W111.get("lost"): raise s63.OutcomeUnknown("no answer")
+    stale = [n for n, p in body["glyphs"].items() if sha111(f[n]) != p[0]]
+    if stale: return dict(base, not_as_shown=stale, reason="1 of these glyphs changed since the preview: nothing was changed")
+    done = []
+    for n in body["glyphs"]:
+        if n == W111.get("fail"): return dict(base, changed=W111.get("fail_changed", bool(done)) or bool(done), done=done, stopped_at=n, reason=f"{n!r}: it does not read back as the preview showed", not_reached=[])
+        f[n]["c"] = act111(f[n], body["action"]); done.append(n)
+    return dict(base, edited=True, changed=True, done=done, not_synced=[n for n in done if n == W111.get("unsynced")], not_reached=[])
+def set111(masters=("Regular",), **k): W111.clear(); W111.update(dict(font={m: font111() for m in masters}, log=[], name="T"), **k); s63._FA_SHOWN.update(key=None, plan=None); s63._TARGET.update(value=None, name=None)
+def fa111(tag, tool, *a, keep=None, show_log=True, **k):
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); W111["log"] = []; c = s63._CHANGES["session"]
+    fn = {"stems": lambda: s63.write_stems(a[0], k.get("vertical"), k.get("horizontal"), k.get("per_master"), k.get("sides"), k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master")),
+          "overlaps": lambda: s63.write_font_action("remove_overlaps", a[0], {None: {"id": "remove_overlap"}}, None, k.get("preview"), k.get("confirmed"), k.get("picture_start"), k.get("master"), k.get("all_masters"))}[tool]
+    try: r = fn()
+    except s63.ToolError as e: print(tag, "-> refused:", type(e).__name__, str(e)[:560], "| sent", W111["log"] if show_log else len(W111["log"]), "| counted", s63._CHANGES["session"] - c, "| target left", s63._TARGET["name"]); return None
+    print(tag, "->", {q: v for q, v in r.items() if q not in ("_png", "legend", "agent_instruction", "picture", "undo_note", "tile_note") and not q.endswith("_note") and (keep is None or q in keep)}, "| notes", [q for q in r if q.endswith("_note")], "| sent", W111["log"] if show_log else len(W111["log"]),
+          "| counted", s63._CHANGES["session"] - c, "| target left", s63._TARGET["name"]); return r
+s63._call_listener, s63._call_listener_post, s63._require_listener = get111, post111, lambda *a: None
+_v111 = [{"from": 80, "to": 100, "add": 20}]; set111()
+print("111a rules:", [s63._fa_rules(x, "vertical") for x in (None, _v111, _v111[0], [{"from": 80, "to": 80, "set": 90}, {"from": 100, "to": 120, "add": -5}])])
+for _t, _r in (("empty", []), ("eleven", [{"from": i, "to": i, "add": 1} for i in range(1, 12)]), ("add and set", [{"from": 1, "to": 2, "add": 1, "set": 2}]), ("neither", [{"from": 1, "to": 2}]), ("turned round", [{"from": 100, "to": 80, "add": 1}]), ("add 0", [{"from": 1, "to": 2, "add": 0}]),
+               ("half a unit", [{"from": 80, "to": 100, "add": 2.5}]), ("true", [{"from": True, "to": 100, "add": 2}]), ("thinner than nothing", [{"from": 20, "to": 30, "add": -20}]), ("two for one thickness", [{"from": 80, "to": 100, "add": 5}, {"from": 100, "to": 120, "add": 9}]), ("text", "80-100=+20")): fa111("111b " + _t, "stems", ["n"], vertical=_r)
+fa111("111c no rule", "stems", ["n"]); fa111("111c2 both forms", "stems", ["n"], vertical=_v111, per_master={"Bold": {"vertical": _v111}}); fa111("111c3 per_master empty", "stems", ["n"], per_master={}); fa111("111c4 a word it does not know", "stems", ["n"], per_master={"Bold": {"diagonal": _v111}}); fa111("111c5 a master without rules", "stems", ["n"], per_master={"Bold": {"vertical": None}})
+for _t, _g in (("none", []), ("201", [f"g{i}" for i in range(201)]), ("twice", ["n", "n"]), ("text", "n"), ("a glyph the font lacks", ["n", "zzz"])): fa111("111d " + _t, "overlaps", _g)
+fa111("111d2 preview=no", "overlaps", ["n"], preview="no"); fa111("111d3 master and all_masters", "overlaps", ["n"], master="Bold", all_masters=True); fa111("111d4 master and per_master", "stems", ["n"], master="Bold", per_master={"Bold": {"vertical": _v111}})
+set111(open=False); fa111("111d5 no font", "overlaps", ["n"]); set111()
+fa111("111e not previewed", "stems", ["n"], vertical=_v111, preview=False)
+_r = fa111("111f a preview", "stems", ["n", "v", "plus", "nacute", "brush"], vertical=_v111); print("111f2", _r["agent_instruction"][:330], "|", _r["diagonals_note"][:60], "| a picture:", _r["_png"][:4])
+fa111("111g another amount", "stems", ["n", "v", "plus", "nacute", "brush"], vertical=[{"from": 80, "to": 100, "add": 21}], preview=False); fa111("111g2 the other tool", "overlaps", ["n", "v", "plus", "nacute", "brush"], preview=False)
+_r = fa111("111h carried out", "stems", ["n", "v", "plus", "nacute", "brush"], vertical=_v111, preview=False); print("111h2", W111["font"]["Regular"]["n"]["c"][0][1][0][0], W111["font"]["Regular"]["n"]["c"][0][1][1][0], "|", _r["agent_instruction"][:90], "|", _r["undo_note"]); fa111("111h3 again", "stems", ["n", "v", "plus", "nacute", "brush"], vertical=_v111, preview=False)
+set111(); fa111("111i", "stems", ["n"], vertical=_v111); W111["name"] = "Other"; fa111("111i another font in front", "stems", ["n"], vertical=_v111, preview=False)
+set111(); fa111("111i2", "stems", ["n"], vertical=_v111); W111["font"]["Regular"]["n"]["w"] = 600.0; fa111("111i3 edited since", "stems", ["n"], vertical=_v111, preview=False)
+set111(); fa111("111j overlaps", "overlaps", ["plus", "n", "nacute"]); fa111("111j2 carried out", "overlaps", ["plus", "n", "nacute"], preview=False); fa111("111j3 nothing left", "overlaps", ["plus", "n"]); fa111("111j4 so nothing to carry out", "overlaps", ["plus", "n"], preview=False)
+set111(); _r = fa111("111k sidebearings kept", "stems", ["n", "l", "plus"], vertical=_v111, sides=True); fa111("111k2 carried out", "stems", ["n", "l", "plus"], vertical=_v111, sides=True, preview=False); print("111k3", {n: (g["w"], [c[1][0][0] for c in g.get("c", [])]) for n, g in W111["font"]["Regular"].items() if n in ("n", "l", "nacute", "nacutedot", "nl")})
+set111(no_sides=1); fa111("111l a linked width", "stems", ["n"], vertical=_v111, sides=True); fa111("111l2 so nothing is carried out", "stems", ["n"], vertical=_v111, sides=True, preview=False); set111(); _rp111 = s63._read_font_portions; s63._read_font_portions = lambda *a, **k: ([], 0, 5000); fa111("111l3 the table is too large", "stems", ["n"], vertical=_v111, sides=True); s63._read_font_portions = _rp111
+for _t, _m in (("the widths fail", {"fail_sides": 1}), ("their answer is lost", {"lost_sides": 1})): set111(); fa111("111m", "stems", ["n", "l"], vertical=_v111, sides=True, show_log=False, keep=("changed",)); W111.update(_m); _r = fa111("111m " + _t, "stems", ["n", "l"], vertical=_v111, sides=True, preview=False)
+for _t, _m in (("the second glyph fails", {"fail": "l"}), ("the first fails, nothing changed", {"fail": "n"}), ("the first fails, changed", {"fail": "n", "fail_changed": True}), ("whether it changed is not known", {"fail": "n", "fail_changed": "unknown"}), ("the answer is lost", {"lost": 1}), ("one is not synced", {"unsynced": "l"})):
+    set111(); fa111("111n", "stems", ["n", "l"], vertical=_v111, show_log=False, keep=("changed",)); W111.update(_m); _r = fa111("111n " + _t, "stems", ["n", "l"], vertical=_v111, preview=False); print("      told:", _r and _r["agent_instruction"][:109])
+set111(stuck="l"); fa111("111o a layer is left behind", "stems", ["n", "l"], vertical=_v111); set111(portion=1); fa111("111o2 the listener answers in portions", "stems", ["n", "l", "v"], vertical=_v111, keep=("glyphs_that_change", "unchanged"))
+_M3 = ("Regular", "Light", "Bold")
+set111(_M3); W111["font"]["Bold"]["n"]["c"] = [_box111(40, 0, 180, 519), _box111(380, 0, 520, 519)]; W111["font"]["Light"]["l"]["left"] = "it has no layer on this master"; _pm = {"Bold": {"vertical": [{"from": 130, "to": 150, "add": 30}]}, "Regular": {"vertical": _v111}}
+fa111("111p each master its rules", "stems", ["n", "l"], per_master=_pm); fa111("111p2 carried out", "stems", ["n", "l"], per_master=_pm, preview=False); print("111p3", {m: f["n"]["c"][0][1][1][0] - f["n"]["c"][0][1][0][0] for m, f in W111["font"].items()}); fa111("111p4 a master the font lacks", "stems", ["n"], per_master={"Black": {"vertical": _v111}})
+set111(_M3); fa111("111q one master, named", "stems", ["n"], vertical=_v111, master="Light", sides=True); fa111("111q2 carried out", "stems", ["n"], vertical=_v111, master="Light", sides=True, preview=False); print("111q3", {m: f["n"]["w"] for m, f in W111["font"].items()}); fa111("111q4 no such master", "stems", ["n"], vertical=_v111, master="Thin")
+set111(_M3); _r = fa111("111r overlaps on the current master alone", "overlaps", ["plus"]); print("     ", _r["masters_note"]); _r = fa111("111r2 on all", "overlaps", ["plus"], all_masters=True); print("     ", _r.get("masters_note")); fa111("111r3 carried out", "overlaps", ["plus"], all_masters=True, preview=False); W111["font"]["Bold"]["plus"]["c"] = [_box111(100, 0, 300, 700), _box111(400, 300, 500, 400)]
+set111(_M3); W111["font"]["Bold"]["plus"]["c"] = [_box111(100, 0, 300, 700), _box111(400, 300, 500, 400)]; _r = fa111("111r4 one master has no overlap", "overlaps", ["plus"], all_masters=True, keep=("unchanged", "glyphs_that_change")); print("     ", _r["masters_note"])
+set111(); W111["font"]["Regular"].update({f"g{i}": font111()["l"] for i in range(31)}); _many = [f"g{i}" for i in range(31)]; _r = fa111("111s 31 glyphs", "stems", _many, vertical=_v111, show_log=False, keep=("glyphs_that_change", "next_picture_start")); print("     ", "confirmed_by_person=true" in _r["agent_instruction"]); fa111("111s2 without the yes", "stems", _many, vertical=_v111, preview=False, show_log=False)
+_r = fa111("111s3 with it", "stems", _many, vertical=_v111, preview=False, confirmed=True, show_log=False, keep=("verified", "done")); set111(); W111["font"]["Regular"].update({f"g{i}": font111()["l"] for i in range(70)}); _r = fa111("111s4 the second page", "stems", [f"g{i}" for i in range(70)], vertical=_v111, picture_start=61, show_log=False, keep=("picture_glyphs", "picture_start", "next_picture_start")); fa111("111s5 no such page", "stems", ["n"], vertical=_v111, picture_start=9)
+_mono = s63.time.monotonic; set111(slow=30); s63.time.monotonic = lambda: 1000.0 + W111.get("clock", 0); W111["font"]["Regular"].update({f"g{i}": font111()["l"] for i in range(60)}); fa111("111t the preview takes too long", "stems", [f"g{i}" for i in range(60)], vertical=_v111, show_log=False)
+set111(); W111["font"]["Regular"].update({f"g{i}": font111()["l"] for i in range(60)}); fa111("111t2", "stems", [f"g{i}" for i in range(60)], vertical=_v111, show_log=False, keep=("changed",)); W111["slow"] = 30; _r = fa111("111t3 the writing takes too long", "stems", [f"g{i}" for i in range(60)], vertical=_v111, preview=False, confirmed=True, show_log=False, keep=("verified", "stopped_at", "reason")); print("     ", len(_r["done"]), len(_r["not_reached"])); s63.time.monotonic = _mono
+set111(seconds=30.0); fa111("111t4 the change would take too long", "stems", ["n"], vertical=_v111, show_log=False)
+print("111u diagonals:", [s63._fa_diagonal(s63._planned_drawing(s63._fa_contours([[True, [[0.0, 0.0, "On", False], [x, y, "On", False], [x + 300.0, y, "On", False]]]]), 500.0), 1000.0) for x, y in ((200.0, 500.0), (100.0, 500.0), (60.0, 90.0), (500.0, 100.0))])
+for _f in ("remove_overlaps", "adjust_stems"): _d = getattr(srv, _f).__doc__; print("111w", _f, len(_d) < 4096, "| never saves:", "NEVER saves" in _d, "| left alone explained:", "left_alone" in _d, "| listener named:", "0.346" in _d, "| wired:", _f in open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read())
+set111(_M3); W111["font"]["Light"]["plus"]["left"] = s63._FA_NO_LAYER; fa111("111r5 not drawn on Light", "overlaps", ["plus", "nacute"], all_masters=True, keep=("not_drawn_on", "left_alone", "glyphs_that_change")); W111["font"] = {"Regular": W111["font"]["Light"]}; fa111("111r6 on the only master", "overlaps", ["plus"], keep=("not_drawn_on", "left_alone"))
+print("111r7 the listener words it so:", s63._FA_NO_LAYER in open(find("glyphbridge_fontlab_mcp_listener.py"), encoding="utf-8").read())
+_c111 = ("C", (0.0, 0.0), (0.0, 55.0), (45.0, 100.0), (100.0, 100.0)); _h111 = [("C", (0.0, 0.0), (0.0, 27.5), (11.25, 52.5), (30.3, 70.6)), ("C", (30.3, 70.6), (47.5, 88.75), (72.5, 100.0), (100.0, 100.0))]; _f111 = lambda p: (len(p), {q[0] for q in p})
+print("111y red: a curve cut in two", _f111(s63._pieces_gone([_c111], _h111)), "->", _f111(s63._curves_left([_c111], _h111, 1.0)), "| half of it gone:", _f111(s63._curves_left([_c111], _h111[:1], 1.0)), "| all gone:", s63._curves_left([_c111], [("L", (300.0, 0.0), (400.0, 0.0))], 1.0) == [_c111], "| a line stays:", len(s63._curves_left([("L", (0.0, 0.0), (9.0, 0.0))], [], 1.0)))
+print("111y2 inside the other's box, but not on it:", len(s63._curves_left([_c111], [("L", (0.0, 0.0), (100.0, 100.0))], 1.0)))
+_d111 = lambda cs: s63._planned_drawing([{"closed": True, "nodes": [{"x": x, "y": y, "kind": k, "smooth": False} for x, y, k in cs]}], 120.0); _one111 = _d111([(0, 0, "On"), (0, 55, "Curve"), (45, 100, "Curve"), (100, 100, "On"), (100, 0, "On")]); _two111 = _d111([(0, 0, "On"), (0, 27.5, "Curve"), (11.25, 52.5, "Curve"), (30.3, 70.6, "On"), (47.5, 88.75, "Curve"), (72.5, 100, "Curve"), (100, 100, "On"), (100, 0, "On")])
+_red111 = lambda **q: sum(1 for c in _px104(s63._sheet_picture([(1, _two111, _one111)], **q)[0])[2] if c[0] > 190 and c[1] < 90); print("111y3 red in the picture of a curve cut in two:", _red111() > 100, _red111(near=1.0))
+set111(); _s111 = s63._sheet_picture; _n111 = []; s63._sheet_picture = lambda items, near=0.0: _n111.append(near) or _s111(items, near); fa111("111y4 the tools ask for it", "stems", ["n"], vertical=_v111, keep=()); s63._sheet_picture = _s111; print("     ", _n111)
+print("111x no route of theirs takes a master header:", ("POST", "/glyphs/actions") in s63._TARGET_ROUTES, s63._FA_MIN_LISTENER, s63._FA_CHUNK <= 60, srv.SERVER_VERSION)
+for _k, _v in _keep111.items(): setattr(s63, _k, _v)
+s63._FA_SHOWN.update(key=None, plan=None)
