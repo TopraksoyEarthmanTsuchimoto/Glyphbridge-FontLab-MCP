@@ -138,7 +138,7 @@ Required by the user on 2026-11-14 ([DECISIONS.md](../DECISIONS.md), [ROADMAP.md
 - **FontLab drops a doubled node between two curves** when a contour is built with it; one made later by moving a node stays (DN).
 - **`convert_segments`:** a line gets one control point in its middle; a line made of a curve makes ends that are no longer in line corners. A contour of lines alone follows the glyph's other contours when these are all quadratic, else it gets a cubic curve; `curve_type` says which.
 - **`set_smooth`** refuses a node whose curve has a single control point shared with another smooth node, unless nothing has to turn.
-- **`replace_contours`:** a point's `off` lists the control points of the segment that ends there.
+- **`replace_contours`:** a point's `off` lists the control points of the segment that ends there. With `truetype=true` it and `add_contours` convert a cubic drawing (0.367 / 0.208, 4705–4710).
 - **Refused:** a contour with both kinds of curve, or with no point on the curve; one that starts off the curve, but for `set_start_point`.
 
 ## Seeing an edit before it is made: `preview_edit` (listener 0.336 / server 0.185, PE 4238–4249; Claude Code, 4316, 4317, [LIVE-TESTS.md](../LIVE-TESTS.md))

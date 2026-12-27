@@ -7084,5 +7084,41 @@ studied(font=dict(_tt117), version="0.365"); t115("117c5 an old listener", _new,
 _d = ring117(160); _d[1] = cp117(360, 250, (1e4, 0), (-9999, 2500)); studied(font=dict(_tt117), version="0.366"); t115("117c6 a curve that cannot be converted", _new, [dict(_v117, glyphs=[dict(_v117["glyphs"][0], contours=[_d])])], ["n"], _d115, ["un"])
 studied(font=dict(_cu117), version="0.319"); t115("117c7 a cubic font needs no new listener", _new, [_v117], ["n"], _d115, ["un"], keep=("versions", "truetype_note"))
 print("117d docs:", ["truetype=true" in f.__doc__ and "0.366" in f.__doc__ for f in (s63.draw_path, s63.preview_new_glyph)])
+print("\n==== 118. server 0.208: TrueType curves in add_contours and replace_contours (listener 0.367) ====")
+def snap118(points, closed=True):      # the listener's form of a contour, from the points of a request
+    out = lambda p: [dict(o, kind="Off", smooth=False) for o in p.get("off", [])] + ([dict(p[c], kind="Curve", smooth=False) for c in ("c1", "c2")] if "c1" in p else [])
+    nodes = []
+    for i, p in enumerate(points): nodes += (out(p) if i else []) + [{"x": p["x"], "y": p["y"], "kind": "On", "smooth": bool(p.get("smooth"))}]
+    return {"closed": closed, "nodes": nodes + out(points[0])}
+_tt118 = snap118([{"x": 0, "y": 0}, {"x": 0, "y": 500, "off": [{"x": -50, "y": 250}]}, {"x": 500, "y": 500}, {"x": 500, "y": 0}]); _cu118 = snap118([cp117(0, 0), cp117(0, 500, (-50, 100), (-50, 400)), cp117(500, 500), cp117(500, 0)]); _li118 = snap118([{"x": 0, "y": 0}, {"x": 0, "y": 500}, {"x": 500, "y": 500}, {"x": 500, "y": 0}])
+W118 = {"glyph": [], "sent": []}
+def post118(path, body, **_k):
+    body = json.loads(json.dumps(body)); W118["sent"].append((path, body)); plan = path == "/glyph/preview"; route, b = (body["route"], body["body"]) if plan else (path, body); was = W118["glyph"]; now = list(was)
+    form = lambda c: snap118(c["points"], c.get("closed", True)) if isinstance(c, dict) else snap118(c); more = {}
+    if route.endswith("/add"): now += [form(c) for c in b["contours"]]; more = {"added": True, "new_contour_indices": list(range(len(was), len(now)))}
+    else:
+        for e in b["contours"]: now[e["index"]] = form(e)
+        more = {"replaced": True, "old_contours": [{"index": e["index"], "contour": was[e["index"]]} for e in b["contours"]], "undo_contours": []}
+    if plan: return {"open": True, "name": b["name"], "plan_only": True, "changed": False, "before": was, "planned": now, "width_before": 500.0, "width_after": 500.0, "new_contour_indices": more.get("new_contour_indices")}
+    return dict(more, open=True, name=b["name"], changed=True, nodes_match=True, after=now, coordinates_rounded=[], margins={"lsb": 0.0, "rsb": 0.0, "advance": 500.0})
+s63._call_listener_post = post118; _small118 = ring117(80); _half118 = ring117(80); _half118[1]["x"] = 280.5
+def go118(tag, tool, contours, truetype=None, glyph=(_tt118,), version="0.367", font=None, preview=False):
+    set115(font=font or dict(_tt117), version=version); W118.update(glyph=list(glyph), sent=[]); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); s63._PREVIEW_CALL.update(truetype="left over", rounded=["left over"]); a = {"name": "q", "expected_contours": len(glyph), "contours": contours, **({} if truetype is None else {"truetype": truetype})}
+    try: r = s63.edit_preview(tool, a) if preview else (s63.write_glyph_add_contours if tool == "add_contours" else s63.write_glyph_replace_contours)("q", len(glyph), contours, truetype=truetype)
+    except ToolError as e: print(tag, "-> refused:", str(e)[:300], "| sent", len(W118["sent"])); return
+    print(tag, "->", {k: r[k] for k in ("added", "replaced", "verified", "new_contour_indices", "contour_indices", "coordinates_rounded", "truetype", "curves_note", "after_the_edit") if k in r})
+    b = W118["sent"][-1][1]; b = b.get("body", b); return [c.get("points", c) if isinstance(c, dict) else c for c in b["contours"]]
+_e118 = lambda points, index=0, glyph=_tt118, **k: dict({"index": index, "node_count": len(glyph["nodes"]), "start": {"x": glyph["nodes"][0]["x"], "y": glyph["nodes"][0]["y"]}, "points": points}, **k)
+_want118 = s63._tt_contours([ring117(80)])[0]
+for _t, _c in (("add_contours", [ring117(80)]), ("replace_contours", [_e118(ring117(80))])):
+    _g = (_tt118,) if _t[0] == "a" else (_tt118, _tt118); print("118a", _t, "sends what draw_path would:", go118("118a converted", _t, _c, True, _g) == _want118); print("     the preview the same:", go118("118a2 its preview", _t, _c, True, _g, preview=True) == _want118)
+    _h = [_half118] if _t[0] == "a" else [_e118(_half118)]; go118("118b rounded first", _t, _h, True, _g); go118("118b2 its preview", _t, _h, True, _g, preview=True)
+    go118("118c cubic beside TrueType", _t, _c, None, _g); go118("118c2 its preview", _t, _c, False, _g, preview=True); go118("118d TrueType beside cubic", _t, _c, True, (_cu118,) * len(_g)); go118("118d2 cubic beside cubic", _t, _c, None, (_cu118,) * len(_g))
+    go118("118e lines alone, a TrueType font", _t, _c, None, (_li118,) * len(_g)); go118("118e2 converted there", _t, _c, True, (_li118,) * len(_g)); go118("118f only lines are new", _t, [pt115((0, 0), (0, 9), (9, 9))] if _t[0] == "a" else [_e118(pt115((0, 0), (0, 9), (9, 9)))], True, _g, version="0.323")
+    go118("118g old listener", _t, _c, True, _g, version="0.366" if _t[0] == "a" else "0.322"); go118("118g2 cubic with an old one", _t, _c, None, _g, version="0.323"); go118("118h not a yes or no", _t, _c, "yes", _g); go118("118h2 already both kinds", _t, _c, None, (_tt118, _tt118, _cu118))
+_far118 = [cp117(0, 0), cp117(9000, 9000, (0, 5000), (4000, 9000)), cp117(9000, 0)]; go118("118i cannot be converted", "add_contours", [_far118], True); go118("118i2 the second of two", "replace_contours", [_e118(ring117(80)), _e118(_far118, 1)], True, (_tt118, _tt118))
+_off118 = [{"x": 0, "y": 0}, {"x": 0, "y": 300, "off": [{"x": -90, "y": 150}]}, {"x": 300, "y": 0}]; print("118j off stays, cubic is converted, in one call:", [[len(p.get("off", [])) for p in c] for c in go118("118j", "replace_contours", [_e118(_off118, 1), _e118(ring117(80), 0)], True, (_tt118, _tt118, _tt118))])
+print("118k open:", go118("118k", "replace_contours", [_e118([cp117(0, 0), cp117(300, 600, (300, 0), (0, 600))], closed=False)], True, (dict(_tt118, closed=False),))[0][1]["off"][:2]); go118("118l the mark lost, by the glyph's own number", "replace_contours", [_e118(_shapes117["slanted, smooth"], 1)], True, (_tt118, _tt118))
+print("118m docs:", ["truetype=true" in f.__doc__ for f in (s63.add_contours, s63.replace_contours)], ["truetype" in s63._PREVIEW_TOOLS[t][1] for t in ("add_contours", "replace_contours")]); s63._PREVIEW_CALL.update(truetype=None, rounded=[]); s63._call_listener_post = _post117
 for _k, _v in _keep115.items(): setattr(s63, _k, _v)
 s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False, heights={}); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()

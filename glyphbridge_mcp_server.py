@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.207)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.208)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.207"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.208"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -4505,6 +4505,7 @@ def _check_path_contours(contours: Any, quad: bool = False) -> list:
 # ---- v0.207 (listener 0.366): TrueType curves for new letters (research 4688-4694). The agent draws in cubic curves; here they become quadratic ones,
 # the same way for the preview and for draw_path, so that the person chooses the shape that is written.
 _TT_MIN_LISTENER = (0, 366)
+_TT_ADD_MIN_LISTENER = (0, 367)      # v0.208: add_contours
 # (how far the new curve may lie from the drawn one, in units; how far whole units may turn its direction at a node, in degrees): the first pair is
 # tried with up to _TT_PIECES pieces, then the next. The last one is for very short curves, where whole units leave no better point.
 _TT_LIMITS = ((0.5, 0.9), (1.0, 0.9), (1.0, 3.0), (1.0, 30.0))
@@ -4630,6 +4631,34 @@ def _tt_whole(clean: list) -> tuple:
     return clean, changed
 
 
+def _tt_drawing(checked: list, truetype: Any) -> tuple:
+    """(the contours to send, what the conversion told or None, what was rounded before it) for contours of _check_path_contours; v0.208: one place for
+    draw_path, add_contours and replace_contours. Contours without cubic curves stay as they are."""
+    if truetype is not None and not isinstance(truetype, bool):
+        raise ToolError("truetype must be true or false (or left out). Nothing was changed.")
+    if not truetype or not any("c1" in p for c in checked for p in (c["points"] if isinstance(c, dict) else c)):
+        return checked, None, []
+    whole, rounded = _tt_whole(checked)
+    return (*_tt_contours(whole), rounded)
+
+
+def _tt_edit_note(contours: Any, fresh: list, name: str) -> str | None:
+    """The sentence for a glyph whose new contours (fresh: their indices) have another kind of curve than its other ones, or, when those have no curves, than
+    the usual letters of the font; None when they agree or it cannot be told. contours: the listener's, nodes with a kind."""
+    if not isinstance(contours, list):
+        return None
+    kinds = lambda new: {"cubic" if n.get("kind") == "Curve" else "TrueType" for i, c in enumerate(contours) if (i in fresh) is new
+                         for n in c.get("nodes") or [] if n.get("kind") in ("Curve", "Off")}
+    mine, rest, whose = kinds(True), kinds(False), "The other contours of this glyph have"
+    if mine and not rest:
+        rest, whose = {_tt_font_kind(name)} - {None}, "This font has"
+    if not mine or len(rest) != 1 or mine == rest:
+        return None
+    say = {"cubic": "cubic curves", "TrueType": "TrueType (quadratic) curves"}
+    return (f"{whose} {say[min(rest)]}, the new ones {' and '.join(say[k] for k in sorted(mine))}: two kinds of curves together. What FontLab's export makes of "
+            "that has not been tested. Tell the person; " + ("truetype=true draws the kind that is there." if rest == {"TrueType"} else "without truetype=true, and without off, cubic curves are drawn."))
+
+
 def _tt_font_kind(but: str) -> str | None:
     """"TrueType" or "cubic", as the curves of some usual letters are; None when there are none, both, or they cannot be read. Never raises."""
     try:
@@ -4645,12 +4674,8 @@ def write_glyph_path(name: str, contours: Any, truetype: Any = None) -> dict:
     if not clean:
         raise ToolError("Glyph name must not be empty.")
     checked = _check_path_contours(contours)
-    if truetype is not None and not isinstance(truetype, bool):
-        raise ToolError("truetype must be true or false (or left out). Nothing was changed.")
-    curves, converted, rounded_here = any("c1" in p for c in checked for p in (c["points"] if isinstance(c, dict) else c)), None, []
-    if truetype and curves:                        # v0.207
-        checked, rounded_here = _tt_whole(checked)
-        checked, converted = _tt_contours(checked)
+    curves = any("c1" in p for c in checked for p in (c["points"] if isinstance(c, dict) else c))
+    checked, converted, rounded_here = _tt_drawing(checked, truetype)      # v0.207
     closed_flags = [not isinstance(c, dict) for c in checked]
     if converted:
         _require_listener(_TT_MIN_LISTENER, "draw_path with TrueType curves")
@@ -4954,7 +4979,7 @@ _ADD_UNDO_NOTE = (
     "remove_contours (FontLab asks the person first) or delete it in FontLab.")
 
 
-def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, shape: Any = None) -> dict:
+def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, shape: Any = None, truetype: Any = None) -> dict:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
         raise ToolError("Glyph name must not be empty.")
@@ -4964,9 +4989,13 @@ def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, s
     if shape is not None and (isinstance(shape, bool) or not isinstance(shape, int) or not (0 <= shape <= _MOVE_INDEX_MAX)):
         raise ToolError(f"shape must be a whole number from 0 to {_MOVE_INDEX_MAX}: the index of a plain shape in get_glyph_outline's "
                         "elements, or left out.")
-    checked = _check_path_contours(contours)
+    checked, converted, rounded_here = _tt_drawing(_check_path_contours(contours), truetype)      # v0.208
+    _PREVIEW_CALL.update(truetype=converted, rounded=rounded_here)
     closed_flags = [not isinstance(c, dict) for c in checked]
-    _require_listener(_ADD_CONTOURS_MIN_LISTENER, "add_contours")
+    if converted:
+        _require_listener(_TT_ADD_MIN_LISTENER, "add_contours with TrueType curves")
+    else:
+        _require_listener(_ADD_CONTOURS_MIN_LISTENER, "add_contours")
     if shape is not None:
         _require_listener(_SEVERAL_SHAPES_MIN_LISTENER, "add_contours with shape")     # v0.94: an older listener refuses the key
 
@@ -4980,7 +5009,7 @@ def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, s
     if data.get("found") is False:
         raise ToolError(f"No glyph named '{clean}' was found.")
     changed = data.get("changed")
-    rounded = _rounded_list(data.get("coordinates_rounded"))
+    rounded = rounded_here + _rounded_list(data.get("coordinates_rounded"))
     if not data.get("added"):
         reason = data.get("reason") or "unknown reason"
         if changed is not True and changed != "unknown":
@@ -5054,6 +5083,11 @@ def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, s
                                         "segment, so it has no fill.")
         text = result.get("agent_instruction")
         result["agent_instruction"] = (text + " " + _OPEN_CONTOUR_INSTRUCTION) if text else _OPEN_CONTOUR_INSTRUCTION
+    if converted:
+        result["truetype"] = converted
+    curves_note = _tt_edit_note(after, result["new_contour_indices"] or [], clean)
+    if curves_note:
+        result["curves_note"] = curves_note
     _add_rounding_note(result)
     _add_guard_fields(result, data)
     _mark_modified(result, True)
@@ -5834,7 +5868,7 @@ def _replace_turned(old: Any, new: Any) -> bool:
     return a * b < 0
 
 
-def write_glyph_replace_contours(name: str, expected_contours: Any, contours: Any) -> dict:
+def write_glyph_replace_contours(name: str, expected_contours: Any, contours: Any, truetype: Any = None) -> dict:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
         raise ToolError("Glyph name must not be empty.")
@@ -5850,14 +5884,21 @@ def write_glyph_replace_contours(name: str, expected_contours: Any, contours: An
         if not isinstance(e, dict) or not keys <= set(e) or set(e) - keys - {"closed"}:
             raise ToolError(f"contours entry {i} must be an object with these keys: {shape}.")
     checked = _check_removal_entries([{k: e[k] for k in ("index", "node_count", "start")} for e in contours], expected_contours)
+    _tt_drawing([], truetype)      # refuses what is no yes or no
+    told, rounded_here = [], []
     for i, (entry, e) in enumerate(zip(checked, contours)):
         try:
-            new = _check_path_contours([{"points": e["points"], "closed": e.get("closed", True)}], quad=True)[0]
+            (new,), one, was = _tt_drawing(_check_path_contours([{"points": e["points"], "closed": e.get("closed", True)}], quad=True), truetype)      # v0.208
+            rounded_here += [dict(r, contour=i) for r in was]
+            told += [dict(one, no_longer_smooth=[[entry["index"], p] for _c, p in one.get("no_longer_smooth", [])])] if one else []
         except ToolError as exc:
             raise ToolError(f"contours entry {i}, the new outline: {str(exc).replace('contour 0: ', '', 1).replace('contour 0 point', 'point', 1).replace('contour 0', 'it', 1)}") from None
         entry["points"] = new["points"] if isinstance(new, dict) else new
         if isinstance(new, dict):
             entry["closed"] = False
+    lost = [p for t in told for p in t["no_longer_smooth"]]
+    converted = {"largest_deviation": max(t["largest_deviation"] for t in told), "nodes": sum(t["nodes"] for t in told), **({"no_longer_smooth": lost} if lost else {})} if told else None
+    _PREVIEW_CALL.update(truetype=converted, rounded=rounded_here)
     if any("off" in p for e in checked for p in e["points"]):
         _require_listener(_QUADRATIC_MIN_LISTENER, "replace_contours with off (quadratic curves)")
     else:
@@ -5870,7 +5911,7 @@ def write_glyph_replace_contours(name: str, expected_contours: Any, contours: An
     if data.get("found") is False:
         raise ToolError(f"No glyph named '{clean}' was found.")
     changed = data.get("changed")
-    rounded = _rounded_list(data.get("coordinates_rounded"))
+    rounded = rounded_here + _rounded_list(data.get("coordinates_rounded"))
     indices = sorted(e["index"] for e in checked)
     if not data.get("replaced"):
         reason = data.get("reason") or "unknown reason"
@@ -5925,6 +5966,11 @@ def write_glyph_replace_contours(name: str, expected_contours: Any, contours: An
                      "(undo_contours), the old direction is back too: leave it.")
     if texts:
         result["agent_instruction"] = " ".join(texts)
+    if converted:
+        result["truetype"] = converted
+    curves_note = _tt_edit_note(after, indices, clean)
+    if curves_note:
+        result["curves_note"] = curves_note
     _add_rounding_note(result)
     _add_several_shapes_fields(result, data)
     _add_guard_fields(result, data)
@@ -10453,7 +10499,7 @@ def render_shape(name: Any, master: Any = None, with_master: Any = None, with_gl
 # _write_post, the only way such a function reaches the listener, then sends the request to POST /glyph/preview instead, and the listener
 # stops before its first change. Nothing is counted as a change, and a reply that never comes leaves nothing uncertain.
 _PREVIEW_MIN_LISTENER = (0, 336)
-_PREVIEW_CALL = {"on": False}
+_PREVIEW_CALL: dict = {"on": False, "truetype": None, "rounded": []}      # what the last add_contours or replace_contours call converted, and rounded before it
 
 
 class _PreviewStop(Exception):
@@ -10469,9 +10515,10 @@ _PREVIEW_TOOLS = {
     "move_nodes": (("moves",), (), lambda a: write_glyph_moves(a["name"], a["moves"])),
     "remove_nodes": (("nodes",), (), lambda a: write_glyph_nodes("remove_nodes", a["name"], a["nodes"])),
     "convert_segments": (("segments",), (), lambda a: write_glyph_nodes("convert_segments", a["name"], a["segments"])),
-    "add_contours": (("expected_contours", "contours"), ("shape",),
-                     lambda a: write_glyph_add_contours(a["name"], a["expected_contours"], a["contours"], a.get("shape"))),
-    "replace_contours": (("expected_contours", "contours"), (), lambda a: write_glyph_replace_contours(a["name"], a["expected_contours"], a["contours"])),
+    "add_contours": (("expected_contours", "contours"), ("shape", "truetype"),
+                     lambda a: write_glyph_add_contours(a["name"], a["expected_contours"], a["contours"], a.get("shape"), a.get("truetype"))),
+    "replace_contours": (("expected_contours", "contours"), ("truetype",),
+                         lambda a: write_glyph_replace_contours(a["name"], a["expected_contours"], a["contours"], a.get("truetype"))),
     "remove_contours": (("expected_contours", "contours"), (), lambda a: write_glyph_remove_contours(a["name"], a["expected_contours"], a["contours"])),
     "transform_glyph": (("steps",), ("contours", "expected_contours", "about", "repeat"),
                         lambda a: write_glyph_transform(a["name"], a["steps"], a.get("expected_contours"), a.get("contours"), a.get("about"), a.get("repeat"))),
@@ -10596,9 +10643,14 @@ def read_edit_preview(tool: str, args: dict, height: int, nodes: bool) -> dict:
     old, new = _planned_drawing(data.get("before"), data.get("width_before")), _planned_drawing(data.get("planned"), data.get("width_after"))
     count = lambda d: {"contours": len(d["contours"]), "nodes": sum(len(c["nodes"]) for c in d["contours"]), "advance_width": _tidy_number(d["advance"])}
     out: dict = {"name": name, "tool": tool, "preview": True, "edited": False, "now": count(old), "after_the_edit": count(new)}
-    rounded = _rounded_list(data.get("coordinates_rounded"))
+    rounded = (_PREVIEW_CALL["rounded"] if tool in ("add_contours", "replace_contours") else []) + _rounded_list(data.get("coordinates_rounded"))
     if rounded:
         out["coordinates_rounded"] = rounded
+    if tool in ("add_contours", "replace_contours"):      # v0.208
+        fresh = data.get("new_contour_indices") if tool == "add_contours" else [e["index"] for e in args["contours"]]
+        for key, what in (("truetype", _PREVIEW_CALL["truetype"]), ("curves_note", _tt_edit_note(data.get("planned"), fresh if isinstance(fresh, list) else [], name))):
+            if what:
+                out[key] = what
     was, will = ([p for c in d["contours"] for p in c["pieces"]] for d in (old, new))
     red = [dict(c, pieces=_pieces_gone(c["pieces"], will)) for c in old["contours"]]
     if out["now"]["advance_width"] == out["after_the_edit"]["advance_width"]:
@@ -17487,7 +17539,7 @@ def move_nodes(name: str, moves: list[dict[str, Any]], master: str | None = None
 
 @_tool()
 def add_contours(name: str, expected_contours: int, contours: list[list[dict[str, Any]] | dict[str, Any]],
-                 shape: int | None = None, master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+                 shape: int | None = None, master: str | None = None, truetype: bool | None = None, ctx: Context | None = None) -> dict[str, Any]:
     """Add contours to the existing outline of one glyph in the font currently open in FontLab 8, beside the contours it already has.
 
     Read the glyph with get_glyph_outline FIRST and pass expected_contours = the number of contours it reported. If the glyph holds a
@@ -17498,6 +17550,8 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
     {"points": [...], "closed": false}. Font units, y up. Directions: an outer contour counterclockwise, a counter (hole) clockwise in a
     cubic font; this tool never reorders points. Example, a square counter (clockwise) inside an outer contour:
     [[{"x":200,"y":200},{"x":200,"y":400},{"x":400,"y":400},{"x":400,"y":200}]]
+    truetype=true, for a glyph with TrueType (quadratic) curves: draw in cubic curves all the same; they are converted as in draw_path, at
+    most 1 unit off (truetype in the reply; listener 0.367). curves_note: the glyph now has two kinds of curves.
     The new contours are added AFTER the existing contours of the shape they go into, in the order given: their indices in the reply
     are new_contour_indices (contours of shapes that come later in the glyph, a component's for example, move up by as many).
 
@@ -17538,7 +17592,7 @@ def add_contours(name: str, expected_contours: int, contours: list[list[dict[str
     MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_add_contours, name, expected_contours, contours, shape)
+    return _with_font_master(master, write_glyph_add_contours, name, expected_contours, contours, shape, truetype)
 
 
 @_tool()
@@ -18006,10 +18060,11 @@ def copy_outline(source: str, target: str, contours: list[dict[str, Any]] | None
 
 
 @_tool()
-def replace_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def replace_contours(name: str, expected_contours: int, contours: list[dict[str, Any]], master: str | None = None, truetype: bool | None = None,
+                     ctx: Context | None = None) -> dict[str, Any]:
     """Redraw contours of one glyph in the font currently open in FontLab 8: each contour you name gets a new outline, in its old place.
 
-    Every contour you do not name stays exactly as it is, and the contour order stays. Naming every contour redraws the whole glyph.
+    Every other contour stays exactly as it is, and so does the order. Naming every contour redraws the whole glyph.
     To end with more or fewer contours use add_contours or remove_contours as well.
 
     Read the glyph with get_glyph_outline FIRST. Pass expected_contours = the number of contours it reported, and one entry per contour:
@@ -18017,13 +18072,13 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
        now, "points": the new outline}
     "points" has draw_path's form: a list of points {"x", "y"} with optional "c1" / "c2" (both control points of the cubic segment that
     ENDS at the point; on the first point they shape the closing segment) and "smooth". The first point becomes the start point.
-    Example, contour 1 of a glyph with 2 contours becomes a triangle:
+    Example, contour 1 of 2 becomes a triangle:
     expected_contours=2, contours=[{"index": 1, "node_count": 4, "start": {"x": 100, "y": 100},
       "points": [{"x": 100, "y": 100}, {"x": 150, "y": 200}, {"x": 200, "y": 100}]}]
-    If anything does not match the glyph as it is now, the whole call is refused and NOTHING changes: read the glyph again.
-    QUADRATIC (TrueType) contours (listener 0.323) use "off" instead of c1 / c2: the list of all control points (kind "Off") of the
-    segment that ENDS at the point: {"x": 500, "y": 300, "off": [{"x": 400, "y": 500}, {"x": 500, "y": 400}]}. Keep the
-    kind the contour has.
+    If anything does not match the glyph now, the call is refused and NOTHING changes: read it again.
+    QUADRATIC (TrueType) contours (listener 0.323) use "off" instead of c1 / c2: all control points (kind "Off") of the
+    segment that ENDS at the point: {"x": 500, "y": 300, "off": [{"x": 400, "y": 500}, {"x": 500, "y": 400}]}. Or
+    give c1 / c2 with truetype=true: converted, at most 1 unit off. Keep the kind the glyph has (curves_note).
     Keep the contour's direction (get_glyph_outline's direction_computed): direction_changed in the reply lists contours that now run the
     other way round; follow agent_instruction.
 
@@ -18052,7 +18107,7 @@ def replace_contours(name: str, expected_contours: int, contours: list[dict[str,
     MASTER_SHORT
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_replace_contours, name, expected_contours, contours)
+    return _with_font_master(master, write_glyph_replace_contours, name, expected_contours, contours, truetype)
 
 
 @_tool()

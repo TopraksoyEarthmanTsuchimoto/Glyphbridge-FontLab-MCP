@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.366)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.367)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -227,6 +227,7 @@ v0.363: research probe only: /debug/tryactions&action=decompose&then=reverse|com
 v0.364: the same probe: a contour is turned round when it runs otherwise than in its source glyph (decompose turns unmirrored ones too, 4649).
 v0.365: POST /glyphs/actions also opens components into outlines and puts them back (components_to_outlines).
 v0.366: POST /glyph/path also draws TrueType curves: a point may have "off", as in /glyph/contours/replace (research 4688-4694).
+v0.367: POST /glyph/contours/add takes "off" too.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -741,7 +742,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.366"
+VERSION = "0.367"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -5533,7 +5534,7 @@ def _path_check_request(contours, closed_flags=None):
 def _route_path_contours(many, quad=False):
     """(parsed, closed_flags, None) or (None, None, error sentence): the "contours" of a draw_path request (/glyph/path, and since v0.207
     /glyph/contours/add) as point dicts {x, y, c1, c2, smooth}, before rule B. Moved here unchanged from the /glyph/path route (v0.207).
-    v0.323: quad=True, only for replace_contours and (v0.366) draw_path: a point may have "off", the quadratic points of the segment that ends there."""
+    v0.323: quad=True, for replace_contours, (v0.366) draw_path and (v0.367) add_contours: a point may have "off", the quadratic points of the segment that ends there."""
     if not isinstance(many, list) or not (1 <= len(many) <= _POLY_MAX_CONTOURS):
         return None, None, f'"contours" must be a list of 1 to {_POLY_MAX_CONTOURS} point lists'
 
@@ -7776,7 +7777,7 @@ def add_contours(name, expected_contours, contours, rounded=None, closed_flags=N
     layouts = [_path_layout(pts) for pts in contours]
     sizes = [len(lay[0]) for lay in layouts]
     old_nodes = sum(len(c["nodes"]) for c in before["contours"])
-    base.update({"points": sum(len(pts) for pts in contours), "segments_curved": sum(1 for pts in contours for p in pts if p["c1"] is not None),
+    base.update({"points": sum(len(pts) for pts in contours), "segments_curved": sum(1 for pts in contours for p in pts if p["c1"] is not None or p.get("off")),
                  "contour_sizes": sizes, "nodes_before": old_nodes})
     if old_nodes + sum(sizes) > _POLY_MAX_TOTAL:
         return dict(base, reason=(f"the glyph would hold {old_nodes + sum(sizes)} nodes after the add ({old_nodes} now, {sum(sizes)} new); "
@@ -33021,7 +33022,7 @@ def _route(method, full_path, body=b""):
             shape_index = payload.get("shape")
             if shape_index is not None and (isinstance(shape_index, bool) or not isinstance(shape_index, int) or not (0 <= shape_index <= _MOVE_INDEX_MAX)):
                 return _build_response(400, {"error": f'"shape" must be a whole number from 0 to {_MOVE_INDEX_MAX} (an element index of get_glyph_outline)'})
-            parsed, flags, why = _route_path_contours(payload["contours"])
+            parsed, flags, why = _route_path_contours(payload["contours"], quad=True)       # v0.367: quad
             if why is not None:
                 return _build_response(400, {"error": why})
             rounded_contours, rounded_report = _path_apply_rule_b(parsed)

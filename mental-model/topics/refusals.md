@@ -65,7 +65,7 @@ Every case a tool refuses, or that no tool supports yet, in one table: which too
 
 **`preview_new_glyph` (0.205)** refuses a letter the font already has drawn (`preview_edit` and the edit tools), an open contour, a font or master not studied to the last page, and letters that are not Latin without a language (the last two by design). TrueType fonts, refused until 0.206, are taken since 0.366 / 0.207, except a curve that would stay more than 1 unit off.
 
-**`add_contours`** draws no quadratic curves (not chosen: the user picked `off` for `replace_contours` only, 2026-12-24; the conversion of 0.366 / 0.207, which `draw_path` has with `truetype=true`, would serve it).
+**`draw_path` and `add_contours`** take no ready-made quadratic points (`off`; the user picked it for `replace_contours` only, 2026-12-24); with `truetype=true` both, and `replace_contours`, convert a cubic drawing (0.366 / 0.207, 0.367 / 0.208). Refused there: a curve that would stay more than 1 unit off.
 
 **`components_to_outlines` (0.365 / 0.204)** refuses a font with several masters (not chosen; `decompose` takes one, 4523) and leaves a glyph alone, with the reason: a Power Brush in it or in a glyph it is built from; an automatic layer; an own element with a transform (expand it first); an open contour; an own outline `take_back` could not build again; a result that does not draw what the glyph drew. `take_back` refuses when a glyph was edited since, or a source or its layer is gone ([font-actions.md](font-actions.md) §8).
 

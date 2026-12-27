@@ -4,6 +4,14 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.367 / server v0.208 (2026-12-27): TrueType curves when editing a letter
+
+- **`add_contours` and `replace_contours` have `truetype=true`:** cubic drawings are converted by the code of `draw_path`, at most 1 unit off; `truetype` in the reply says how far. `off` in `replace_contours` stays as it was, also beside converted contours in one call. POST `/glyph/contours/add` takes `off` too; `replace_contours` needs no new listener.
+- **`curves_note`** in both, when the new contours have another kind of curve than the glyph's other ones, or, beside lines alone, than the usual letters of the font. Nothing is refused or converted unasked.
+- **`preview_edit`** shows the converted shape and gives the same two fields; it also lists what was rounded before the conversion.
+- The description of `replace_contours` was tightened to stay under 4,096 characters; no rule was dropped.
+- Tests: create_unicode section 118, listener lines 3367; 9 planted faults, all caught. Live 4705–4710, as a script.
+
 ## Listener v0.366 / server v0.207 (2026-12-27): new letters in TrueType fonts
 
 - **`draw_path` has `truetype=true`:** the drawing stays cubic; the server converts it to quadratic curves in whole units, at most 1 unit off, and the listener writes them in one step (`off` in a point of POST `/glyph/path`, as `replace_contours` has it). `truetype` in the reply gives the largest deviation and the number of nodes, and the nodes that whole units left no longer smooth. A curve that would stay more than 1 unit off is refused, with the point named.
