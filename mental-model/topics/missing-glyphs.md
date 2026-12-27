@@ -1,11 +1,13 @@
 # Missing glyphs: drawing a letter as its designer would
 
-Research of 2026-12-26, all offline, on font files. **Nothing is built, and nothing here was run in FontLab.** Scripts and how to rerun them: [missing-glyph-research](../../scripts/missing-glyph-research/README.md). The measured data, drawings and pictures hold font outlines, so they stay on the founding PC in `local/missing-glyph-research/`, which git ignores.
+Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from it: `study_typeface` and `preview_new_glyph` (server 0.205), run live on a Latin font as a script and through Claude Code, with three Cyrillic letters chosen by the user and written (MG 4675–4684).** Scripts and how to rerun them: [missing-glyph-research](../../scripts/missing-glyph-research/README.md). The measured data, drawings and pictures hold font outlines, so they stay on the founding PC in `local/missing-glyph-research/`, which git ignores.
 
 ## The goal, in the user's words
 
 - The agent looks at every capital, small letter, figure and punctuation glyph of the font, forms an understanding of its style, and draws the missing glyphs as the designer would, or very close. The tool should be "extremely powerful".
 - **Not wanted:** building a letter from parts of others (`h` from `n` + `l`): "unacceptably crude".
+- **The overall style of the font is always honoured. Look-alike glyphs are evidence, never shapes to copy; only true twins across scripts may share a drawing** (the user, 2026-12-27, on drawing Cyrillic and Greek from the Latin; wording by the agent, approved).
+- **Where several good solutions exist, the agent shows them with its reasons, and the designer chooses, by style or by glyph. No one designer's taste becomes a default for others** (the user, 2026-12-27; wording by the agent, approved).
 - **Focus:** fonts with one master. So a sister style (Bold, Italic) cannot be counted on.
 
 ## Where it stands
@@ -20,29 +22,43 @@ Research of 2026-12-26, all offline, on font files. **Nothing is built, and noth
 | Rehearsal on held-back letters | no gain | dropped |
 | Widths calculated from all fonts | worse than the eye | dropped as a guide |
 | Catalogue of constructions with percentages | hurts a strong agent, helps a weak one | set aside (agent's suggestion; the user went on to item 2) |
-| Look-alike fonts (item 2) | small gain, only with a close match | **open: the eye test** |
-| Automatic critic (item 3) | not started | next after item 2 |
+| Look-alike fonts (item 2) | no help with widths, siblings' numbers included, nor with construction | dropped (two tests, 2026-12-27) |
+| Automatic critic (item 3) | its numbers did not improve drafts; as an alarm for weight 4 of 5 flags right | width and white space dropped; the weight alarm undecided (two tests, 2026-12-27) |
+| Cyrillic and Greek from the Latin | 72 % of constructions right alone; similar fonts and a catalogue just missed or missed their rule | as sources of versions to offer: open, not tested |
 
 ## Resume here
 
-1. **The user's open question:** in the picture `lookalikes2.png`, which new matches are siblings, which only cousins? The user's distinction: some look-alikes are "similar like a sibling while others are more like a cousin".
-2. **The eye test of item 2**, small, only on fonts with a close match: the agent estimates widths and proportions of hidden letters first, then sees the look-alikes' numbers. Three questions: do siblings improve the estimate, do cousins help at all, where is the line? Letters are drawn with and without the numbers only if there is a gain. No gain: drop item 2.
-3. **Item 3, the critic:** learn what is normal for weight, width and white space between letters, and flag a draft outside it (a heavy `S` was seen by eye and left in, see the third trial).
-4. Then propose the build, once, for all that passed. The user takes the items one at a time.
+**Next:** the user's answer to the proposal for server 0.206, then a TrueType font ([CHECKLIST.md](../CHECKLIST.md) row 104). Open too: whether similar fonts and a catalogue are good sources of versions, and the weight alarm.
 
-## Planned design (not approved, not built)
+**Proposed for server 0.206 (2026-12-27, not approved, not built), from the live runs:**
+1. A Cyrillic or Greek letter the font lacks is shown in the words of `preview_new_glyph` as its true Latin twin, and named as a stand-in: `а е о р с у х ѕ і ј`, `А В Е К М Н О Р С Т Х Ѕ І Ј`, `ο`, `Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Υ Χ`. Never where the font has the letter; letters without a twin stay gaps (4679).
+2. The height check compares with all letters and figures seen in the study (4683).
+3. `study_typeface` gives its facts in compact rows (4681).
+
+## The design
 
 1. **Study:** every glyph page by page as large pictures, with height lines and widths; the agent writes down stroke endings, serifs, contrast, curves, joins, proportions. A few questions to the person (model, purpose, size, letters meant to be unusual). Related signs count: `§ $ & @ ß æ œ`, ligatures, alternates.
 2. **Decide:** the list of questions; for each feature the glyphs it rests on, and those that disagree.
 3. **Draw** from this font alone; letters with the most evidence first; an approved letter becomes evidence for the next.
-4. **Check:** width against related letters, the draft large beside its relatives and in words. Only here do siblings speak, as a check ("in the three closest fonts `s` is 0.86 as wide as `c`; yours is 0.78"): the example numbers are invented.
-5. **The person decides;** two versions where the evidence conflicts.
+4. **Check:** width against related letters, the draft large beside its relatives and in words. No look-alike fonts (tested twice).
+5. **The person decides;** two or three versions where there is more than one good solution.
 
-- **Siblings, cousins, strangers:** siblings give numbers, cousins only hints about construction, strangers are not shown. The cousin row is an assumption.
 - **What would ship:** measurements only, never outlines. Fonts on the user's own computer could be measured there.
-- **Two tools proposed for server 0.205** before the user asked for more study: `study_typeface` and `preview_new_glyph`, both read-only; the second refuses until all pages were seen. Then `create_glyph`, `draw_path`, `set_glyph_width`. Probably no listener change: not checked.
 - **Limits known from the code:** `preview_edit` does not take `draw_path`; the drawing tools make cubic curves only, and drawing into a TrueType font was never run ([CHECKLIST.md](../CHECKLIST.md) row 43). The server's Python has neither numpy nor fontTools.
 - No File > Save stage is needed, so the work fits Demo mode.
+
+### What is built (server 0.205, 2026-12-27; approved as described)
+
+Server only; both tools read and never write, from GET `/glyph/table`, `/glyph/drawing` and `/font/current`.
+
+- **`study_typeface`:** the font's glyphs page by page as large pictures with height lines, advance and ink width; capitals, small letters, figures, punctuation, then related signs. The last page returns the list of questions to decide.
+- **`preview_new_glyph`:** drawings that are not in the font yet, in the form of `draw_path`, each with an advance width: large beside letters the agent names, and in words at the font's own spacing. Two or three versions of a letter together, each with its reason; they differ in a design idea, not in details. Facts beside those letters: stroke thickness, ink width, sidebearings, heights. It names a hole that would be filled (contour direction). It refuses until every page was seen, and until the agent has said what each decision rests on and which glyphs disagree.
+- **The choice is the designer's:** first by style, for decisions that many letters share (the arms of `Ж К`, an open or closed `φ`), then glyph by glyph; mixing versions or asking for others is possible. The agent may recommend one and says why. A choice guides the rest of that font only.
+- **Not a matter of taste:** filled holes, uneven heights, an accidental change of weight; the agent corrects or reports them. It asks which language the letters are for (Bulgarian and Serbian forms).
+- **Writing** stays with `create_glyph`, `draw_path` and `set_glyph_width`, after the designer's choice.
+- **Left out:** look-alike fonts, the catalogue, predicted widths and white space, and the weight alarm (undecided, and it would ship relations learned from fonts whose licences are not checked).
+- **Limits:** other scripts are marked as less certain than Latin; one master per call; a TrueType font only after a live test, since `draw_path` draws cubic curves; no kerning for the new glyph.
+- **Agent's choices, not yet reviewed:** 26 glyphs a page; 3 versions of up to 6 letters; accented letters, alternates and other scripts only counted; a height told when it is up to 1.2 % of the em off its neighbours, a weight when over 10 % outside theirs; what was seen is forgotten when the AI app restarts; a letter added later does not ask for another study.
 
 ## How the drawings are scored
 
@@ -208,6 +224,85 @@ A version without a 4 % floor reached 62 % and 83 %, but ignored overall width a
 - Ink width by closeness of the best match, all fonts / look-alikes / both: closest third 14.0 / 11.3 / 11.9; middle 14.5 / 16.6 / 13.2; poorest 19.0 / 28.7 / 19.7. Hand-drawn and display fonts gain nothing.
 - The agent's eye had 9 for the advance, on 12 other letters: not a direct comparison.
 - **Weak still:** a bold condensed font beside a light italic, Bahnschrift for a hairline font, no real handwriting for Tekton. Adobe Devanagari and Minion may be relatives the filter missed.
+
+### The user's sorting: siblings, cousins, strangers (2026-12-27)
+
+The user's distinction: some look-alikes are "similar like a sibling while others are more like a cousin".
+
+- **First sorting** (`lookalikes2.png`, the new matches, 27 pairs; the agent's draft, corrected by the user): 8 siblings, 10 cousins, 9 strangers. Siblings: Swis721 Condensed with Roboto Condensed and Liberation Sans Narrow; Adobe Devanagari Italic with Minion, Linux Libertine and Palatino; Constantia with Fenix and Chaparral; Liberation Serif with David CLM. All matches of Proxy 1 and Tekton are strangers.
+- **Second sorting** (the eye test's fonts, names hidden, 36 pairs): 18 siblings, 18 cousins.
+- **The score tells kin from strangers** (99 %, line near 0.54), **not siblings from cousins:** the sibling was closer in 68 % of the comparisons, then in 54 % (50 % is chance). Letter skeleton did best (89, then 80 %), then relative letter widths (90, then 70 %); each has 4 % of the balance.
+- **The line is soft:** Arial was sorted as a sibling of Myriad Arabic, its near copy Liberation Sans as a cousin. The user, before the third sorting: "The line between cousin and sibling is not clear enough for fruitful results." From then on only strangers were marked.
+
+### The eye test: do look-alikes' numbers help the agent? No
+
+12 fonts without strangers among their three matches, four letters hidden in each. The agent estimated advance and ink width of the 48 letters by eye, then revised them once for each look-alike, always from the first estimate. Each set was locked before the next numbers were shown; the user sorted before the scoring. Three fonts the agent knew by heart were replaced before any estimate.
+
+**The rule set beforehand:** the typical error falls by at least 15 % and at least 60 % of the changed estimates improve.
+
+| Typical error, advance and ink width together | By eye | With the numbers | Changes that improved |
+|---|---:|---:|---:|
+| Siblings (11 fonts) | 10.7 | 13.2 | 33 % |
+| Cousins (9 fonts) | 9.6 | 11.0 | 42 % |
+
+- By eye the advance was 8.6 off over all 48 letters (9 in the second trial); a look-alike's own number, scaled to the font, about 25.
+- **Limits:** one agent, 12 fonts, widths only. The three sets are not fully independent, since the agent had seen earlier numbers. Not tested: siblings as a check on a finished draft.
+
+### The construction test: does seeing a look-alike's letters help to choose? No
+
+16 fonts, `a g J M Q R W` hidden, ten choices each. The agent chose from the font alone, then saw how each of two look-alikes (matched by letter skeleton) drew those letters, and revised, each time from the first answers. Ten of 26 candidates were dropped because the agent recognised them. The true answers are a script's reading, eight of 160 corrected by eye and locked before the user marked the strangers (five of 32, left out).
+
+**The rule set beforehand:** at least 20 % fewer wrong choices, two thirds of the changes improvements, at least 6 changes. Changed before scoring: siblings and cousins count as one group.
+
+- **Alone 84 % right.** After the look-alikes 24 wrong choices became 23 (of 140); 10 of 20 changes were improvements. Copying the look-alike outright: about 80 % right.
+- The tail of `Q` was changed nine times, four times for the better.
+- **Checks:** the same with font 15 counted in; no gain without the four fonts whose letters the agent had already seen as look-alikes of others; with the script's uncorrected reading 15 % fewer errors and 65 % improvements, still a fail.
+- **Limits:** one agent, one slanted font.
+
+## The critic (item 3, 2026-12-27)
+
+For each letter it predicts stroke weight (twice the area over the outline's length), ink width and the white at both sides from the font's other letters, with relations learned from other families, and flags what falls outside the normal range.
+
+### First test: designers' letters, faults and old drafts
+
+281 designs, 155 family groups. **The rule set beforehand, for each check:** at most 3 % false alarms, at least 70 % of the 20 % faults caught, two thirds of the flags on the agent's drafts right; fewer than 6 flags: undecided.
+
+| | False alarms | 20 % faults caught | Flags on 34 old drafts |
+|---|---:|---:|---:|
+| Weight | 2.3 % | 92 % | 2, both right |
+| White space | 2.2 % | 83 % | 0 |
+| Ink width | 2.2 % | 37 % | 0 |
+
+- Faults of 10 % are mostly missed. Hand and display fonts give 7 to 9 % false alarms.
+- **Found on the way:** the hole of the Kaiti `a` (first trial) was filled in the first version, since both contours ran the same way; that is part of its 40 %.
+
+### Second test: do its numbers improve a drawing? No
+
+8 unseen fonts, 16 hidden letters, drawn and locked. The agent then saw the expected weight and white space and chose what to apply; a script applied it. **The rule set beforehand:** the corrected letters at least 10 % closer in area, two thirds of them improved.
+
+- **12 corrected letters: 3 % worse in all, 6 improved.** White space alone (3 letters): 21 % worse, since a total does not say which side is wrong. Weight alone (7): 5 % better.
+- The three drafts more than 8 % off in weight outside the pixel font all improved. The expected weight was as far from the designer's as the draft's own (3.1 against 3.3 %).
+- **Alarms:** 3 on these drafts, 2 right, one false on a pixel font; with the first test 4 of 5 right, one short of the 6 the rule asks for.
+- **The drafts themselves:** the construction right in all 16, both pixel letters exact, median 19 % area off; thin strokes count hard (SimSun `a` 60 %).
+- **Shipping:** the alarm would need relations learned from installed fonts whose licences are not checked, which the decision of 2026-12-12 on kerning values does not allow for kerning ([DECISIONS.md](../DECISIONS.md)).
+
+## Cyrillic and Greek from the Latin (2026-12-27)
+
+The user's question: does studying the font itself still suffice for another script? 10 fonts, everything but Latin, figures and punctuation hidden. The agent chose 12 constructions and 8 widths per font, then revised once with two similar fonts (matched by their Latin) and once with a catalogue (letters and median widths of other families in the same style), each time from the first answers.
+
+**The rule set beforehand:** 20 % fewer wrong constructions with two thirds of at least 6 changes improvements, or widths 15 % closer with 60 % of the changes improved.
+
+| | Latin alone | Similar fonts | Catalogue |
+|---|---:|---:|---:|
+| Wrong constructions of 120 | 33 | 27 (-18 %) | 31 (-6 %) |
+| Changes that improved | | 7 of 8 | 3 of 4 |
+| Typical width error, 8 fonts | 28 | 31 | 27 |
+| Width changes that improved | | 55 % | 68 % |
+
+- **72 % right alone,** against 84 % in the construction test on Latin letters: the user's doubt was right. Often wrong: open or closed `φ`, the form of `α`, pointed `Д Л`.
+- **Both aids fail the rule;** similar fonts narrowly, for constructions.
+- **Drawing:** 12 letters (`ж д я`, `б ф л`, `ξ φ ω`, `δ λ ψ`) drawn, then redrawn after studying the similar fonts' letters. The user found all versions in the blind picture usable, "none of them are totally unacceptable", and did not rank them, since the choice belongs to each designer. So that stage is undecided; the order stays sealed in `local/`.
+- **Flaws:** the first drawings came after small pictures of similar fonts; the agent described changes in chat before the blind picture; two fonts have East Asian full-width cells (their widths left out); the true forms were judged by eye after the answers, some borderline.
 
 ## Lessons of method
 

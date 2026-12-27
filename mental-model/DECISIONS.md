@@ -226,6 +226,12 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-27: missing letters in the font's own style, `study_typeface` and `preview_new_glyph` (server 0.205)
+
+- **The font's overall style is always honoured; look-alike glyphs are evidence, never shapes to copy. Where several good solutions exist, the agent shows them with reasons and the designer chooses, by style or by glyph; no one designer's taste becomes a default.** The user's words and choices. *Reason:* a professional result, and the freedom of other designers.
+- **The agent must see every page of the font and give each decision its evidence before it may show a drawing; nothing is written before the choice.** Part of the approved design. *Reason:* in blind tests the font itself guided better than other fonts, a catalogue or predicted numbers ([topics/missing-glyphs.md](topics/missing-glyphs.md)).
+- **Agent's choices, not yet reviewed:** listed there, under "What is built".
+
 ### 2026-12-26: `remove_overlaps` and `adjust_stems` (listener 0.346 / server 0.195; RA 4429–4459, OJ 4460–4470)
 
 - **Two tools, both through FontLab's own actions, with a picture first; Change weight stays out.** The user's choice ("Build both tools"), on the agent's proposal. *Reason:* Adjust stems reaches the asked thickness exactly; Change weight missed it by far and leaves a scale on the shape (4434).

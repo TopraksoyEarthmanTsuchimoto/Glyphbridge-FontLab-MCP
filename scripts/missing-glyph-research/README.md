@@ -20,6 +20,15 @@ Offline and read-only towards fonts; not part of the product. The results: [ment
 **Look-alikes**
 - `la_pool.py`, `la_test.py`, `la_pic.py`: the pool, matching by black area, picture.
 - `ch_feat.py`, `ch_match.py`, `ch_match2.py` (the version in use), `la_test2.py`, `la_pic2.py`: matching by character, the Bold-finds-Regular test, widths again, `lookalikes2.png`.
+- `eye_prep.py`, `eye_score.py`: the eye test. The first picks 12 fonts blind and seals the answers; the second also needs the locked estimates and the person's sorting (only in `local/`).
+- `con_prep.py`, `con_score.py`: the construction test, in the same way. Without arguments the first seals candidates and draws them; with numbers it drops those and draws all sheets.
+
+**The critic**
+- `crit.py measure` (about four minutes, writes `crit.pkl`), `crit_test.py`, `crit_chk.py`: designers' letters, faults and the old drafts.
+- `dr_prep.py` (with `con_prep_seen.py`, the fonts already met), `dr_out.py` (outlines of visible letters), `dr_num.py`, `dr_fix.py`, `dr_score.py`: the drawing test. They also need `dr_draft.py`, the drafts themselves (only in `local/`).
+
+**Cyrillic and Greek**
+- `cg_load.py`, `cg_prep.py`, `cg_score.py`: the fonts with all three scripts, the sealed test, its score. `cg_out.py`, `cg_draw.py`, `cg_blind.py`: outlines of visible letters, the drawings and the blind picture. The answers and drawings are only in `local/`. Run them with `-X utf8`.
 
 ## The exam's question sheet, to give another agent (ChatGPT, Gemini)
 

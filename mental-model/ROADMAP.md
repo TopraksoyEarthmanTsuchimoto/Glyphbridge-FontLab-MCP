@@ -56,7 +56,7 @@ Finished items are kept to a line or two, with what is still open; their full te
     - Deferred by the user: (a) a trial on a real design file.
     - Open: (d) repairing what `find_drawing_problems` finds; doubled nodes and missing extremes are a first part, 0.340 / 0.188.
     - (f) overlaps, stem weight, components into outlines, and the newer ranked list of 7: [EDITING-IMPROVEMENTS.md](EDITING-IMPROVEMENTS.md).
-14. **Drawing missing glyphs in the font's own style** (the user's wish, 2026-12-26; single-master fonts): research in progress, two tools sketched, not approved ([topics/missing-glyphs.md](topics/missing-glyphs.md)).
+14. **Drawing missing glyphs in the font's own style** (the user's wish, 2026-12-26; single-master fonts): `study_typeface` and `preview_new_glyph` built (server 0.205), run live ([topics/missing-glyphs.md](topics/missing-glyphs.md)).
 
 **~~THE KERNING PANEL~~ (goal 8 in [PROJECT.md](PROJECT.md)):** BUILT in listener 0.136 / server 0.56, 0.57 (research 729–743, live 744–754, [topics/kerning.md](topics/kerning.md) §14): a kerning write that changed an entry asks FontLab to refresh the panel; class entries too since listener 0.194 / server 0.78 (CK 1432). Open: other masters, timing on large fonts.
 

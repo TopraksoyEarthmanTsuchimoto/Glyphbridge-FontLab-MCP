@@ -1,0 +1,5 @@
+"""Fonts the agent met on 2026-12-27; not to be used in a blind test."""
+SEEN="""swis721 roboto liberation nachlieli adobe minion linux palatino constantia fenix chaparral redaction david caladea candara segoe leelawadee myriad katex_sansserif arial proxy firjar
+bahnschrift tekton y14.5-2009 y14.5 ud barlow courier prestige monospac821 groto pt ubuntu sylfaen amiri scheherazade dejavu carlito corbel verdana batangche kozuka freesans source bevan century franklin noto dutch801 xmind
+oswald clarity ms microsoft work yu cuprum open kripa fustat acumin cmss10 biz stixgeneral poplar patua jomhuria times helvetica georgia trebuchet calibri cambria tahoma comic impact garamond bookman""".split()
+SEEN+=['frank', 'cmb10', 'georgia', 'sitka', 'javanese', 'gulim', 'alyamama', 'kufam', 'lucida', 'francois', 'share', 'dotum', 'batang', 'rubik', 'russo', 'alef', 'cmr10', 'timeburner', 'gentium', 'raleway', 'impact', 'trebuchet', 'go', 'dosis', 'josefin', 'yi', 'kaiti', 'hebrew', 'arial', 'meiryo', 'gabriola']

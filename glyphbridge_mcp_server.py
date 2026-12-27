@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.204)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.205)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.204"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.205"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -10078,6 +10078,20 @@ def _shape_contours(data: dict, result: dict) -> list:
     return out
 
 
+def _font_levels() -> tuple:
+    """v0.205, out of read_glyph_shape. (x-height and cap height of the master read last, why one is lacking or None, the /font/current reply)."""
+    last = _MASTER_CALLS[-1] if _MASTER_CALLS else {"master": None, "count": 1}
+    used = _TARGET["name"] or last["master"]
+    font = _call_listener("/font/current")
+    mine = font.get("metrics_master")
+    if mine != used if mine is not None and used is not None else (_TARGET["name"] is not None or last["count"] not in (0, 1)):
+        return {}, ("x-height and cap height are not drawn: Font Info's values can be read for FontLab's current master only"
+                    + (f" ({mine}), and this is {used}." if mine and used else ", and which master they belong to is not known.")), font
+    levels = {k: font[k] for k in ("x_height", "cap_height") if _num(font.get(k)) and font[k] > 0}
+    lacking = [w for k, w in (("x_height", "x-height"), ("cap_height", "cap height")) if k not in levels]
+    return levels, f"Font Info gave no usable {' or '.join(lacking)}: not drawn." if lacking else None, font
+
+
 def read_glyph_shape(name: Any, heights: bool = True) -> dict:
     """One glyph for render_glyph_shape. "_drawing" holds what the picture needs and never reaches the reply."""
     data, result = _read_glyph_outline_with_reply(name)
@@ -10098,18 +10112,9 @@ def read_glyph_shape(name: Any, heights: bool = True) -> dict:
         out["open_contours"] = opened
     levels: dict = {}
     if heights:
-        last = _MASTER_CALLS[-1] if _MASTER_CALLS else {"master": None, "count": 1}
-        used = _TARGET["name"] or last["master"]
-        font = _call_listener("/font/current")
-        mine = font.get("metrics_master")
-        if mine != used if mine is not None and used is not None else (_TARGET["name"] is not None or last["count"] not in (0, 1)):
-            out["heights_note"] = ("x-height and cap height are not drawn: Font Info's values can be read for FontLab's current master only"
-                                   + (f" ({mine}), and this is {used}." if mine and used else ", and which master they belong to is not known."))
-        else:
-            levels = {k: font[k] for k in ("x_height", "cap_height") if _num(font.get(k)) and font[k] > 0}
-            lacking = [w for k, w in (("x_height", "x-height"), ("cap_height", "cap height")) if k not in levels]
-            if lacking:
-                out["heights_note"] = f"Font Info gave no usable {' or '.join(lacking)}: not drawn."
+        levels, note, _font = _font_levels()
+        if note:
+            out["heights_note"] = note
     fonts = list(_FONT_CALLS)
     if any(not _same_font((n, k), (fonts[0][0], fonts[0][1])) for n, k, _c in fonts[1:]):
         raise ToolError("The font in front changed while the glyph was being read, so nothing was drawn. Nothing was changed: bring the right "
@@ -15357,6 +15362,495 @@ def _dp_query(names: list) -> str:
     return "".join("&name=" + quote(n, safe="") for n in names)
 
 
+# ---- v0.205: study_typeface and preview_new_glyph (the user's go of 2026-12-27; mental-model/topics/missing-glyphs.md). Both read only. The first shows
+# the font page by page; the second draws letters that are not in the font yet, and only after every page was seen and each decision was given its reason.
+_NG_PAGE = 26                   # glyphs in one picture of study_typeface
+_NG_STUDY_PX, _NG_LARGE_PX, _NG_WORD_PX = 190, 250, 110      # pixels per em
+_NG_VERSIONS, _NG_LETTERS, _NG_COMPARE, _NG_DECISIONS, _NG_WORDS, _NG_WORD_CHARS = 3, 6, 8, 30, 6, 60
+_NG_TEXT = 400                  # characters of one reason or decision
+_NG_WEIGHT = 0.10               # strokes this much outside those of the letters beside it are told
+_NG_NEAR = 0.012                # a top or bottom this share of the em off its neighbours, but not on them, is told
+_NG_COLOURS = {"ink": (0, 0, 0), "new": (20, 90, 200), "line": (170, 195, 215), "text": (205, 40, 60)}
+_NG_SEEN: dict = {"font": None, "master": None, "names": [], "seen": set(), "truetype": False}      # what the agent was shown, of one font and master; gone with the server
+_NG_SIGNS = ((0x21, 0x24F), (0x2010, 0x205E), (0x20A0, 0x20BF), (0x2116, 0x2116), (0x2122, 0x2122))
+_NG_SCRIPTS = (("Greek", ((0x386, 0x3CE),)), ("Cyrillic", ((0x400, 0x45F), (0x490, 0x491))))
+_NG_QUESTIONS = (
+    "Style in words: weight, contrast, how wide or narrow, the rhythm of black and white, and what makes this font distinctive",
+    "Stroke endings: soft, one corner or cut; the same at the top and at the bottom of a letter; drops, flags or beaks",
+    "Serifs: whether, their shape, on which strokes; the foot of a, d, u and t",
+    "Curves: round or squarish; where they are thickest; how they join the stems",
+    "Diagonals and joints: pointed or flat tips; where the arm and the leg of k and K meet; the leg of R",
+    "Constructions the new letters need: storeys of a and g, straight or hooked tails, crossed or joined strokes",
+    "Heights: baseline, x-height, capitals, ascenders, descenders, and how far round shapes go beyond them",
+    "Widths and sidebearings: which letters of this font are nearest to each new one",
+    "Letters that disagree with the rest: a habit of the designer, or an exception")
+_NG_STUDY_INSTRUCTION = (
+    "Look at the picture and write down what you see before you go on: do not rely on what you know of a font that looks like this one. Show the "
+    "person your description of the style and correct it with them. The picture is drawn by Glyphbridge from FontLab's outlines, not by FontLab.")
+_NG_PREVIEW_INSTRUCTION = (
+    "NOTHING was written. First look at the picture yourself, and correct what is under faults before you show it: a filled hole, uneven heights and an "
+    "accidental change of weight are not matters of taste. Then show the person every version with its reason and let THEM choose: first what many letters "
+    "share, then letter by letter; they may mix versions or ask for others. You may recommend one and say why; never decide for them. The choice guides the "
+    "rest of this font only. What you judge by eye is your opinion: say so. Only after their choice write the letter with create_glyph, draw_path (the same "
+    "contours) and set_glyph_width; the new letter then counts as evidence for the next.")
+_NG_SCRIPT_NOTE = (
+    "These letters are not Latin. In testing, forms chosen from a font's Latin alone were right less often than Latin ones (72 % against 84 %), so tell the "
+    "person that these versions are less certain, and ask them to look closely at the forms themselves.")
+_NG_LEGEND = {"number": "the version", "blue": "the new letters, large, beside letters of the font in black", "small black line": "the words, with the new letters in place",
+              "light blue lines": "the baseline and, where known, x-height and cap height"}
+
+
+def _ng_group(code: int) -> str | None:
+    """Where study_typeface shows a character; None for what it leaves out (accented letters, other scripts, symbols)."""
+    ch = chr(code)
+    cat = unicodedata.category(ch)
+    if unicodedata.decomposition(ch):
+        return None
+    if code < 0x80 and cat in ("Lu", "Ll", "Nd"):
+        return {"Lu": "capitals", "Ll": "small letters", "Nd": "figures"}[cat]
+    if cat[0] == "P" or cat in ("Sm", "Sc", "So"):
+        return "punctuation and signs" if any(a <= code <= b for a, b in _NG_SIGNS) else None
+    if cat in ("Lu", "Ll") and (0x80 <= code < 0x180 or code == 0x1E9E):
+        return "related letters"
+    return next((name for name, spans in _NG_SCRIPTS if cat in ("Lu", "Ll") and any(a <= code <= b for a, b in spans)), None)
+
+
+_NG_GROUPS = ("capitals", "small letters", "figures", "punctuation and signs", "related letters", "Greek", "Cyrillic")
+
+
+def _ng_table() -> tuple:
+    """(rows of the glyph table, {codepoint: name}); the whole font or a refusal, since a letter that was not read would count as missing."""
+    _require_listener(_DP_MIN_LISTENER, "Studying a font and previewing new glyphs")
+    rows, _count, at = _read_font_portions("/glyph/table", _TABLE_COLUMNS, _table_row_ok, "glyph table")
+    if at is not None:
+        raise ToolError("The font is too large to be read in one call, so which letters it has is not known. Nothing was changed.")
+    by_code: dict = {}
+    for r in rows:
+        for u in r["unicodes"] or []:
+            by_code.setdefault(u, r["name"])
+    return rows, by_code
+
+
+def _ng_here() -> tuple:
+    """(the font of this call, the master it reads)."""
+    fonts = list(_FONT_CALLS)
+    if any(not _same_font((n, k), (fonts[0][0], fonts[0][1])) for n, k, _c in fonts[1:]):
+        raise ToolError("The font in front changed while it was being read, so nothing was drawn. Nothing was changed: bring the right font to the front and repeat the call.")
+    return (fonts[-1][:2] if fonts else None), _TARGET["name"] or (_MASTER_CALLS[-1]["master"] if _MASTER_CALLS else None)
+
+
+def _ng_em(font: dict) -> float:
+    if not (_num(font.get("units_per_em")) and font["units_per_em"] > 0):
+        raise ToolError("The font's units per em could not be read, so nothing was drawn. Nothing was changed.")
+    return float(font["units_per_em"])
+
+
+def _ng_facts(drawing: dict, em: float) -> dict:
+    """Widths, sidebearings, heights and the average stroke of a drawing (its closed contours)."""
+    pieces = [p for c in drawing["contours"] if c["closed"] for p in c["pieces"]]
+    if not pieces:
+        return {"advance_width": _tidy_number(drawing["advance"])}
+    spots = [_mp_point(p, t) for p in pieces for t in (0.0, *_mp_axis_roots(p, 0), *_mp_axis_roots(p, 1), 1.0)]
+    x0, x1, y0, y1 = min(s[0] for s in spots), max(s[0] for s in spots), min(s[1] for s in spots), max(s[1] for s in spots)
+    subs, n, ink = _dm_subs(pieces), 200, 0.0
+    for i in range(n):
+        ink += sum(b - a for a, b, _i, _j in _dm_runs(subs, y0 + (i + 0.5) * (y1 - y0) / n)) * (y1 - y0) / n
+    length = 0.0
+    for p in pieces:
+        pts = [_mp_point(p, j / 24) for j in range(25)] if p[0] != "L" else [p[1], p[2]]
+        length += sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+    r = lambda v: _tidy_number(round(v, 1))
+    return {"advance_width": _tidy_number(drawing["advance"]), "ink_width": r(x1 - x0), "left": r(x0),
+            "right": None if drawing["advance"] is None else r(drawing["advance"] - x1), "bottom": r(y0), "top": r(y1),
+            "average_stroke": r(2 * ink / length) if length else None}
+
+
+def _ng_nested(drawing: dict) -> list:
+    """[(index, its winding direction 1 or -1, the index of the contour it lies in or None)] of the closed contours."""
+    shapes = []
+    for c in drawing["contours"]:
+        if c["closed"]:
+            poly = [_mp_point(p, j / 8) for p in c["pieces"] for j in range(1 if p[0] == "L" else 8)]
+            twice = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))
+            shapes.append((c["index"], poly, twice))
+    out = []
+    for i, poly, twice in shapes:
+        round_it = [s for s in shapes if s[0] != i and abs(s[2]) > abs(twice) and all(_dp_winding(x, y, s[1]) for x, y in poly)]
+        out.append((i, 1 if twice > 0 else -1, min(round_it, key=lambda s: abs(s[2]))[0] if round_it else None))
+    return out
+
+
+def _ng_paint(w: int, h: int, placed: list, lines: list, labels: list) -> bytes:
+    """placed: (pieces, x, baseline, pixels per unit, new?); lines: (x, x, y); labels: (x, y, text, size)."""
+    S = _RENDER_SAMPLES
+    edges: tuple = ([], [])
+    for pieces, x, base, px, fresh in placed:
+        for p in pieces:
+            reach = sum(math.dist(a, b) for a, b in zip(p[1:], p[2:])) * px
+            steps = 1 if p[0] == "L" else min(max(6, math.ceil(reach / 5)), 200)
+            pts = [_mp_point(p, j / steps) for j in range(steps + 1)]
+            pts = [((x + a * px) * S, (base - b * px) * S) for a, b in pts]
+            edges[1 if fresh else 0].extend((ax, ay, bx, by, 1 if by > ay else -1) for (ax, ay), (bx, by) in zip(pts, pts[1:]) if ay != by)
+    canvas = _Canvas(w, h)
+    canvas.ground(_png_cover(edges[0], w, h), S * S, _NG_COLOURS["ink"])
+    for y, row in enumerate(_png_cover(edges[1], w, h)) if edges[1] else ():
+        for x, c in enumerate(row):
+            if c:
+                canvas.blend(x, y, _NG_COLOURS["new"], c / (S * S))
+    for x0, x1, y in lines:
+        canvas.line((x0, y), (x1, y), _NG_COLOURS["line"], 1.0)
+    for x, y, text, size in labels:
+        canvas.text(int(x), int(y), text, _NG_COLOURS["text"], size)
+    return canvas.png()
+
+
+def _ng_lay(items: list, px: float, gap: float, start: float = 0.0) -> list:
+    """The items, (pieces, advance, ...), in rows no wider than a picture: [[(item, x)]]."""
+    rows, line, x = [], [], start
+    for it in items:
+        xs = [q[0] for p in it[0] for q in p[1:]]
+        lead = max(0.0, -min(xs, default=0.0)) * px
+        wide = max(it[1], max(xs, default=0.0)) * px + lead
+        if line and x + wide + gap > _SHAPE_WIDTH_MAX:
+            rows.append(line)
+            line, x = [], start
+        line.append((it, x + lead))
+        x += wide + gap
+    return rows + ([line] if line else [])
+
+
+def _ng_closed(drawing: dict) -> list:
+    return [p for c in drawing["contours"] if c["closed"] for p in c["pieces"]]
+
+
+def _ng_font_glyphs(names: list, widths: dict) -> tuple:
+    """({name: drawing}, {name: why it is not drawn}, whether TrueType curves were met) of glyphs of the font, components included."""
+    rows = _read_drawn(names, True)
+    out, left = {}, {}
+    for n in dict.fromkeys(names):
+        shape = _drawn_contours(rows, n)
+        if shape is None:
+            r = rows.get(n)
+            left[n] = ("it could not be read" if r is None or r["state"] == "unreadable" else "it has no outline" if r["state"] != "outline"
+                       else "it holds a Power Brush, or a part that could not be read")
+        else:
+            out[n] = _planned_drawing(shape, widths.get(n))
+    return out, left, any(k == 2 for r in rows.values() for c in r["contours"] or [] for k in c[2][2::3])
+
+
+_NG_TRUETYPE = ("this font is drawn with TrueType (quadratic) curves, and draw_path draws cubic ones; writing them into such a font has not been tested, "
+                "so new letters are not offered here yet")
+
+
+def read_study(page: Any = None) -> dict:
+    """study_typeface: one page of the font's own letters, figures and signs, and what was seen so far."""
+    first = 1 if page is None else page
+    if type(first) is not int or first < 1:
+        raise ToolError("page must be a whole number, 1 or more. Nothing was read.")
+    rows, _by_code = _ng_table()
+    groups: dict = {g: [] for g in _NG_GROUPS}
+    empty, others = [], 0
+    for r in rows:
+        kinds = [(u, _ng_group(u)) for u in r["unicodes"] or []]
+        code, group = next(((u, g) for u, g in kinds if g), (None, None))
+        if group is None:
+            others += r["state"] == "outline"
+        elif r["state"] == "outline":
+            groups[group].append((code, r["name"], group))
+        elif r["state"] != "unreadable":
+            empty.append(chr(code))
+    order = [x for g in _NG_GROUPS for x in sorted(groups[g])]
+    if not order:
+        raise ToolError("The font has no drawn letters, figures or signs to study. Nothing was changed.")
+    pages = math.ceil(len(order) / _NG_PAGE)
+    if first > pages:
+        raise ToolError(f"This font has {pages} page{'s' if pages > 1 else ''}: page must be from 1 to {pages}. Nothing was changed.")
+    levels, note, font = _font_levels()
+    em, here = _ng_em(font), order[(first - 1) * _NG_PAGE:first * _NG_PAGE]
+    widths = {r["name"]: r["width"] for r in rows}
+    drawn, left, truetype = _ng_font_glyphs([x[1] for x in here], widths)
+    where, master = _ng_here()
+    if _NG_SEEN["font"] is None or where is None or not _same_font(_NG_SEEN["font"], where) or _NG_SEEN["master"] != master:
+        _NG_SEEN.update(font=where, master=master, seen=set(), truetype=False)
+    _NG_SEEN["names"] = [x[1] for x in order]
+    _NG_SEEN["seen"].update(x[1] for x in here)
+    _NG_SEEN["truetype"] = _NG_SEEN["truetype"] or truetype
+    open_pages = _ng_open_pages()
+    px, head, gap = _NG_STUDY_PX / em, 20, 26
+    items = [(_ng_closed(drawn[n]), drawn[n]["advance"] or 0.0, str(i), n) for i, (_c, n, _g) in enumerate(here, 1) if n in drawn]
+    listed = []
+    for i, (code, n, group) in enumerate(here, 1):
+        row = {"number": i, "character": chr(code), "name": n, "group": group}
+        listed.append({**row, **_ng_facts(drawn[n], em)} if n in drawn else {**row, "not_drawn": left[n]})
+    out: dict = {"page": first, "pages": pages, "glyphs_to_study": len(order), "heights": levels, "glyphs": listed}
+    if note:
+        out["heights_note"] = note
+    if items:
+        ys = [q[1] for it in items for p in it[0] for q in p[1:]] + [0.0] + list(levels.values())
+        top, low = max(ys) * px, min(ys) * px
+        lines_of = _ng_lay(items, px, gap, gap)
+        high = math.ceil(top - low) + head + gap
+        w = math.ceil(max(x + max(it[1], max((q[0] for p in it[0] for q in p[1:]), default=0.0)) * px for line in lines_of for it, x in line)) + gap
+        placed, lines, labels = [], [], []
+        for r, line in enumerate(lines_of):
+            base = r * high + head + top + gap / 2
+            lines += [(0, w, base - v * px) for v in (0.0, *levels.values())]
+            for it, x in line:
+                placed.append((it[0], x, base, px, False))
+                labels.append((x, r * high + 6, it[2], 2))
+        h = high * len(lines_of) + gap
+        out["_png"] = _ng_paint(w, h, placed, lines, labels)
+        out["picture"] = {"width_px": w, "height_px": h, "format": "PNG"}
+        out["legend"] = {"number": "the glyph's number in glyphs", "light blue lines": "the baseline and, where known, x-height and cap height"}
+    else:
+        raise ToolError("None of the glyphs of this page could be drawn: " + "; ".join(f"{n}: {why}" for n, why in list(left.items())[:5]) + ". The page counts as seen. Nothing was changed.")
+    out["pages_not_seen"] = open_pages
+    lacking = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" if ord(c) not in _by_code] + sorted(c for c in empty if ord(c) < 0x80)
+    if lacking:
+        out["basic_characters_missing_or_empty"] = lacking
+    if others:
+        out["not_shown_here"] = {"count": others, "why": "accented letters, alternates without a Unicode value, other scripts and symbols; get_glyph_table lists them"}
+    if _NG_SEEN["truetype"]:
+        out["truetype_note"] = "Studying works, but preview_new_glyph will refuse: " + _NG_TRUETYPE + "."
+    if not open_pages:
+        out["decide_before_drawing"] = list(_NG_QUESTIONS)
+    out["agent_instruction"] = _NG_STUDY_INSTRUCTION + (
+        f" Go on with page {open_pages[0]}: preview_new_glyph refuses until every page was seen." if open_pages else
+        " Every page was seen. Answer decide_before_drawing for this font, each with the glyphs it rests on and those that disagree. Ask the person what the font "
+        "is for and which letters are meant to be unusual, and for letters that are not Latin which language they are for.")
+    return out
+
+
+def _ng_open_pages() -> list:
+    names = _NG_SEEN["names"]
+    return [p + 1 for p in range(math.ceil(len(names) / _NG_PAGE)) if any(n not in _NG_SEEN["seen"] for n in names[p * _NG_PAGE:(p + 1) * _NG_PAGE])]
+
+
+def _ng_text(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > _NG_TEXT:
+        raise ToolError(f"{what} must be a text of 1 to {_NG_TEXT} characters. Nothing was read.")
+    return value.strip()
+
+
+def _ng_list(value: Any, most: int, what: str, least: int = 1) -> list:
+    if not isinstance(value, list) or not least <= len(value) <= most:
+        raise ToolError(f"{what} must be a list of {least} to {most} entries. Nothing was read.")
+    return value
+
+
+def _ng_versions(versions: Any) -> list:
+    """[(reason, {glyph: (contours as draw_path takes them, width, the coordinates that were rounded)})], every version with the same glyphs."""
+    out: list = []
+    for i, v in enumerate(_ng_list(versions, _NG_VERSIONS, "versions"), 1):
+        if not isinstance(v, dict) or set(v) != {"reason", "glyphs"}:
+            raise ToolError(f'version {i} must be an object with "reason" and "glyphs". Nothing was read.')
+        got: dict = {}
+        for g in _ng_list(v["glyphs"], _NG_LETTERS, f"version {i}: glyphs"):
+            if not isinstance(g, dict) or set(g) != {"glyph", "width", "contours"} or not isinstance(g["glyph"], str) or not g["glyph"].strip():
+                raise ToolError(f'version {i}: each entry of glyphs must be an object with "glyph" (one character, or a glyph name), "width" and "contours". Nothing was read.')
+            key = unicodedata.normalize("NFC", g["glyph"].strip())
+            if key in got:
+                raise ToolError(f"version {i}: {key!r} is given twice. Nothing was read.")
+            if type(g["width"]) is not int or not 0 < g["width"] <= 20000:
+                raise ToolError(f"version {i}, {key!r}: width must be a whole number of font units from 1 to 20000. Nothing was read.")
+            try:
+                clean = _check_path_contours(g["contours"])
+            except ToolError as exc:
+                raise ToolError(f"version {i}, {key!r}: {exc} Nothing was read.") from None
+            if any(isinstance(c, dict) for c in clean):
+                raise ToolError(f"version {i}, {key!r}: every contour must be closed, since an open one has no ink. Nothing was read.")
+            rounded = []
+            for ci, pts in enumerate(clean):
+                for pi, p in enumerate(pts):
+                    for spot in [p] + [p[k] for k in ("c1", "c2") if k in p]:
+                        for axis in ("x", "y"):
+                            whole = math.floor(spot[axis] + 0.5)
+                            if whole != spot[axis]:
+                                rounded.append([ci, pi, axis, _tidy_number(spot[axis]), whole])
+                            spot[axis] = float(whole)
+                _ng_smooth(pts, f"version {i}, {key!r}: contour {ci}")
+            got[key] = (clean, g["width"], rounded)
+        if out and set(got) != set(out[0][1]):
+            raise ToolError(f"Every version must hold the same glyphs: version {i} has {', '.join(sorted(got))}, version 1 {', '.join(sorted(out[0][1]))}. Nothing was read.")
+        for j, (_r, other) in enumerate(out, 1):
+            if all(got[k][:2] == other[k][:2] for k in got):
+                raise ToolError(f"Versions {j} and {i} are the same drawing. Versions must differ in a design idea; one good version is enough where there is no real choice. Nothing was read.")
+        out.append((_ng_text(v["reason"], f"version {i}: reason"), got))
+    return out
+
+
+def _ng_smooth(pts: list, where: str) -> None:
+    """draw_path refuses a smooth point whose neighbours are not on one line through it: said here, before the person chooses the drawing."""
+    for i, p in enumerate(pts):
+        if not p.get("smooth"):
+            continue
+        after = pts[(i + 1) % len(pts)]
+        a, b = p.get("c2") or pts[i - 1], after.get("c1") or after
+        u, v = (p["x"] - a["x"], p["y"] - a["y"]), (b["x"] - p["x"], b["y"] - p["y"])
+        turn = abs(math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])))
+        if u == (0.0, 0.0) or v == (0.0, 0.0) or turn > _PATH_SMOOTH_DEG:
+            raise ToolError(f"{where} point {i} is marked smooth, but its neighbours do not lie on one straight line through it, so draw_path would refuse it. Nothing was read.")
+
+
+def _ng_drawing(contours: list, width: int) -> dict:
+    """A drawing as draw_path would make it, in the form of _planned_drawing."""
+    shapes = []
+    for pts in contours:
+        nodes = []
+        for i, p in enumerate(pts):
+            if i and "c1" in p:
+                nodes += [{**p["c1"], "kind": "Curve"}, {**p["c2"], "kind": "Curve"}]
+            nodes.append({"x": p["x"], "y": p["y"], "kind": "On", "smooth": p.get("smooth", False)})
+        if "c1" in pts[0]:
+            nodes += [{**pts[0]["c1"], "kind": "Curve"}, {**pts[0]["c2"], "kind": "Curve"}]
+        shapes.append({"closed": True, "nodes": nodes})
+    return _planned_drawing(shapes, width)
+
+
+def _ng_decisions(decisions: Any) -> None:
+    """The form of the decisions: each names the glyphs it rests on and those against it, or what comes from the script."""
+    form = '{"decision": "stroke endings cut straight", "from": ["c", "s"], "against": ["r"]}'
+    for i, d in enumerate(_ng_list(decisions, _NG_DECISIONS, "decisions"), 1):
+        if not isinstance(d, dict) or not {"decision", "from", "against"} <= set(d) <= {"decision", "from", "against", "tradition"}:
+            raise ToolError(f"decision {i} must be an object such as {form}; against may be an empty list, and tradition may say what comes from the script, not from the font. Nothing was read.")
+        _ng_text(d["decision"], f"decision {i}: decision")
+        if "tradition" in d:
+            _ng_text(d["tradition"], f"decision {i}: tradition")
+        for k in ("from", "against"):
+            _ng_list(d[k], 60, f"decision {i}: {k}", 0)
+        if not d["from"] and "tradition" not in d:
+            raise ToolError(f"decision {i} rests on nothing: name glyphs of the font in from, or say in tradition what comes from the script. Nothing was read.")
+
+
+def _ng_faults(drawing: dict, facts: dict, beside: dict, outer: int, em: float) -> list:
+    """What is no matter of taste. beside: {name: facts} of the letters of the font it stands beside; outer: the direction of their outer contours."""
+    out, nested = [], _ng_nested(drawing)
+    way = {i: d for i, d, _p in nested}
+    for i, d, inside in nested:
+        if inside is not None and d == way[inside]:
+            out.append({"fault": "filled_hole", "contour": i, "why": f"contour {i} lies inside contour {inside} and runs the same way, so it is no hole: it would be filled. Reverse its points if it is meant as one."})
+    if outer and any(d != outer for _i, d, inside in nested if inside is None):
+        out.append({"fault": "direction", "why": f"the outer contours of the letters beside it run {'counterclockwise' if outer > 0 else 'clockwise'}; those of this drawing do not all do so."})
+    for end in ("top", "bottom"):
+        near = sorted((abs(facts[end] - f[end]), n) for n, f in beside.items() if end in f)
+        if near and 0.5 < near[0][0] <= _NG_NEAR * em:
+            off, n = near[0]
+            out.append({"fault": "height", "where": end, "why": f"its {end} is at {facts[end]}, {_tidy_number(round(off, 1))} off the nearest letter beside it ({n}: {beside[n][end]}): meant, or a slip?"})
+    strokes = [f["average_stroke"] for f in beside.values() if f.get("average_stroke")]
+    if strokes and facts.get("average_stroke") and not min(strokes) * (1 - _NG_WEIGHT) <= facts["average_stroke"] <= max(strokes) * (1 + _NG_WEIGHT):
+        span = f"{min(strokes)} to {max(strokes)}" if min(strokes) != max(strokes) else str(strokes[0])
+        out.append({"fault": "weight", "why": f"its average stroke is {facts['average_stroke']}, beside it stand letters with {span}: too heavy or too light by eye?"})
+    return out
+
+
+def read_new_glyph(versions: Any, compare: Any, decisions: Any, words: Any = None, language: Any = None) -> dict:
+    """preview_new_glyph: the versions large beside letters of the font, and in words."""
+    clean = _ng_versions(versions)
+    beside = _ng_list(compare, _NG_COMPARE, "compare")
+    texts = _ng_list([] if words is None else words, _NG_WORDS, "words", 0)
+    fresh = list(clean[0][1])
+    chars = [g for g in fresh if len(g) == 1]
+    if any(not isinstance(t, str) or not t.strip() for t in texts) or sum(len(t) for t in texts if isinstance(t, str)) > _NG_WORD_CHARS:
+        raise ToolError(f"words must be texts, at most {_NG_WORD_CHARS} characters in all. Nothing was read.")
+    texts = [unicodedata.normalize("NFC", t.strip()) for t in texts]
+    if chars and not texts or any(not set(t) & set(chars) for t in texts):
+        raise ToolError(f"words must hold one or more words, each with a new letter ({', '.join(chars) or 'none here has a character, so leave words out'}): a letter is judged among others. Nothing was read.")
+    foreign = [c for c in chars if unicodedata.category(c)[0] == "L" and not unicodedata.name(c, "").startswith("LATIN")]
+    tongue = None if language is None else _ng_text(language, "language")
+    if foreign and tongue is None:
+        raise ToolError(f"language is needed for letters that are not Latin ({', '.join(foreign)}): ask the person which language they are for, since Bulgarian and Serbian readers, "
+                        "for example, expect some forms that Russian ones do not. Nothing was read.")
+    _ng_decisions(decisions)
+    rows, by_code = _ng_table()
+    where, master = _ng_here()
+    if _NG_SEEN["font"] is None or where is None or not _same_font(_NG_SEEN["font"], where) or _NG_SEEN["master"] != master:
+        raise ToolError("This font, on this master, was not studied since the AI app started: call study_typeface and look at every page first. Nothing was changed.")
+    unseen = _ng_open_pages()
+    if unseen:
+        raise ToolError(f"Not every page of this font was seen yet: call study_typeface with page {', '.join(map(str, unseen))} first. Nothing was changed.")
+    if _NG_SEEN["truetype"]:
+        raise ToolError(f"Nothing was drawn: {_NG_TRUETYPE}. Tell the person. Nothing was changed.")
+    state = {r["name"]: r["state"] for r in rows}
+    known = lambda n: next((x for x in ((by_code.get(ord(n)) if isinstance(n, str) and len(n) == 1 else None), n if isinstance(n, str) else None) if x is not None and state.get(x) == "outline"), None)
+    there = [g for g in fresh if known(g) is not None]
+    if there:
+        raise ToolError(f"The font already has a drawn glyph for {', '.join(there)}. This tool shows letters that are missing; for a changed outline use preview_edit. Nothing was changed.")
+    for i, d in enumerate(decisions, 1):
+        absent = [str(n) for k in ("from", "against") for n in d[k] if known(n) is None]
+        if absent:
+            raise ToolError(f"decision {i} names what the font does not have as a drawn glyph: {', '.join(absent)}. Nothing was changed.")
+    absent = [str(n) for n in beside if known(n) is None]
+    if absent:
+        raise ToolError(f"compare names what the font does not have as a drawn glyph: {', '.join(absent)}. Nothing was changed.")
+    levels, note, font = _font_levels()
+    em, widths = _ng_em(font), {r["name"]: r["width"] for r in rows}
+    near = list(dict.fromkeys(known(n) for n in beside))
+    in_words = {c: by_code.get(ord(c)) for t in texts for c in t if c not in chars and not c.isspace()}
+    drawn, left, truetype = _ng_font_glyphs(near + [n for n in in_words.values() if n is not None], widths)
+    _ng_here()                                     # the same font to the end
+    if truetype:
+        raise ToolError(f"Nothing was drawn: {_NG_TRUETYPE}. Tell the person. Nothing was changed.")
+    if any(n in left for n in near):
+        raise ToolError("compare: " + "; ".join(f"{n}: {left[n]}" for n in near if n in left) + ". Name other letters. Nothing was changed.")
+    facts = {n: _ng_facts(drawn[n], em) for n in near}
+    ways = [d for n in near for _i, d, inside in _ng_nested(drawn[n]) if inside is None]
+    outer = 0 if not ways or abs(sum(ways)) < len(ways) else ways[0]              # only where the font is of one mind
+    out: dict = {"new_glyphs": fresh, "versions": [], "compare": {n: facts[n] for n in near}, "decisions_given": len(decisions), "words": texts}
+    if tongue:
+        out["language"] = tongue
+    placed, lines, labels, y, wide = [], [], [], 0.0, 0.0
+    big, small, gap = _NG_LARGE_PX / em, _NG_WORD_PX / em, 24
+    space = (widths.get(by_code.get(32)) or 0) or em / 4
+    for v, (reason, glyphs) in enumerate(clean, 1):
+        new = {g: _ng_drawing(c, wd) for g, (c, wd, _r) in glyphs.items()}
+        entry: dict = {"version": v, "reason": reason, "glyphs": {}}
+        for g, d in new.items():
+            f = _ng_facts(d, em)
+            entry["glyphs"][g] = f
+            if glyphs[g][2]:
+                f["coordinates_rounded"] = glyphs[g][2][:40]
+            wrong = _ng_faults(d, f, facts, outer, em)
+            if wrong:
+                f["faults"] = wrong
+        out["versions"].append(entry)
+        blocks = [([(_ng_closed(d), d["advance"] or 0.0, True) for d in new.values()] + [(_ng_closed(drawn[n]), drawn[n]["advance"] or 0.0, False) for n in near], big, gap)]
+        for t in texts:
+            line = []
+            for c in t:
+                d = new.get(c) or (drawn.get(in_words.get(c)) if in_words.get(c) else None)
+                line.append((_ng_closed(d), d["advance"] or 0.0, False) if d else ([], space if c.isspace() else em / 2, False))
+            blocks.append((line, small, 0.0))
+        labels.append((8, y + 10, str(v), 4))
+        for items, px, room in blocks:
+            ys = [q[1] for it in items for p in it[0] for q in p[1:]] + [0.0] + (list(levels.values()) if room else [])
+            top, low = max(ys) * px, min(ys) * px
+            for line in _ng_lay(items, px, room, 50):
+                base = y + 14 + top
+                if room:
+                    lines += [(40, None, base - lv * px) for lv in (0.0, *levels.values())]
+                for it, x in line:
+                    placed.append((it[0], x, base, px, it[2]))
+                    wide = max(wide, x + max(it[1], max((q[0] for p in it[0] for q in p[1:]), default=0.0)) * px)
+                y = base - low + 14
+        y += 26
+    w, h = math.ceil(wide) + 30, math.ceil(y)
+    out["_png"] = _ng_paint(w, h, placed, [(a, w if b is None else b, yy) for a, b, yy in lines], labels)
+    out["picture"] = {"width_px": w, "height_px": h, "format": "PNG"}
+    gone = sorted({c for c, n in in_words.items() if n is None or n not in drawn})
+    if gone:
+        out["left_as_a_gap_in_the_words"] = gone
+    if note:
+        out["heights_note"] = note
+    out["spacing_note"] = "The words use the advance widths alone, without kerning: the new letters have none yet."
+    if any("faults" in f for e in out["versions"] for f in e["glyphs"].values()):
+        out["faults_note"] = "Some versions have faults (see faults of each glyph): correct them, or say why they are meant, before the person chooses."
+    if foreign:
+        out["script_note"] = _NG_SCRIPT_NOTE
+    out["legend"] = dict(_NG_LEGEND)
+    out["agent_instruction"] = _NG_PREVIEW_INSTRUCTION
+    return out
+
+
 mcp = MCPServer("Glyphbridge FontLab")
 
 
@@ -16149,6 +16643,69 @@ def render_glyph_shape(name: str, master: str | None = None, with_master: str | 
     """
     _note_client(ctx)
     return _picture_reply(render_shape(name, master, with_master, with_glyph, height, nodes, align))
+
+
+@_tool()
+def study_typeface(page: int | None = None, master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Look at the whole typeface open in FontLab 8, page by page, as large pictures, to understand its style before drawing letters it
+    lacks. Reading only: nothing is written. The pictures are DRAWN by Glyphbridge from FontLab's outlines.
+
+    Use it when the person wants missing letters, figures or signs drawn in the style of their font, Latin or of another script such as
+    Greek or Cyrillic, or asks what characterises the font. (Accented letters whose letter and accent exist: build_accented_letters.)
+    Call it with page 1, then with every further page: preview_new_glyph refuses until all pages of this font and master were seen since
+    the AI app started. The order is capitals, small letters, figures, punctuation and signs, related letters (ß, æ, ø), then Greek and
+    Cyrillic where the font has them. Accented letters, alternates and other scripts are only counted (not_shown_here).
+
+    For each glyph the reply gives its number in the picture, character, name, advance_width, ink_width, left and right sidebearing
+    (from the outline), bottom, top and average_stroke: twice the inked area divided by the length of the outline, in font units, a
+    measure of weight to compare letters with, not the thickness of one stem; contours that overlap make it smaller.
+    basic_characters_missing_or_empty lists the A-Z, a-z and 0-9 the font lacks. Once all pages were seen, decide_before_drawing gives
+    the questions to answer for this font: for each, name the glyphs the answer rests on and those that disagree.
+
+    Write the style down in words and go through it with the person. Never build a new letter by copying parts of a look-alike: the
+    font's overall style decides, every letter is a design of its own, and only true twins across scripts (Latin A, Greek Alpha) may
+    share a drawing. Needs listener 0.319.
+
+    MASTER_PARAM
+    """
+    _note_client(ctx)
+    return _picture_reply(_with_font_master(master, read_study, page))
+
+
+@_tool()
+def preview_new_glyph(versions: list[dict[str, Any]], compare: list[str], decisions: list[dict[str, Any]], words: list[str] | None = None,
+                      language: str | None = None, master: str | None = None, ctx: Context | None = None) -> list[TextContent | Image]:
+    """Show letters that are NOT in the font yet, as you would draw them: large beside letters of the font, and in words, in one or more
+    versions for the person to choose from. Nothing is written. Refused until study_typeface has shown every page of the font.
+
+      versions   1 to 3 of {"reason": "...", "glyphs": [{"glyph": "ж", "width": 780, "contours": [...]}]}. glyph is one character, or a
+                 glyph name such as "a.ss01"; contours have exactly draw_path's form, all closed. A version may hold up to 6 letters, to
+                 show a choice that letters share (the arms of Ж and К); every version holds the same letters. Give two or three versions
+                 where there is more than one good solution; they must differ in a design idea, not in small details. Where there is no real
+                 choice, give one.
+      compare    1 to 8 letters of the font to stand beside the new ones (names or characters): their nearest relatives
+      decisions  what each design decision rests on: [{"decision": "arms straight and thin", "from": ["k", "x"], "against": ["y"]}]. from and
+                 against name drawn glyphs of the font, against may be []. What comes from the script and not from the font goes into
+                 "tradition"; from may then be [].
+      words      up to 6 words, 60 characters in all, each with a new letter; use real words of the language
+      language   needed for letters that are not Latin: ask the person; Bulgarian and Serbian expect some other Cyrillic forms
+
+    The reply gives for every new letter and every letter beside it advance_width, ink_width, left, right, bottom, top and average_stroke
+    (see study_typeface). faults names what is no matter of taste: filled_hole (an inner contour that runs the same way as the one around
+    it), direction, height (a top or bottom slightly off its neighbours), weight (strokes over 10 % outside theirs). Correct them, or say why
+    they are meant. coordinates_rounded: [contour, point, axis, given, used], since FontLab stores whole units.
+
+    The CHOICE is the person's: show every version with its reason, first what many letters share, then letter by letter. They may mix
+    versions or ask for others. You may recommend one and say why. Their choice guides the rest of this font only.
+    AFTER the choice: create_glyph, draw_path with the same contours, set_glyph_width. The new letter then counts as evidence.
+
+    Refused: a letter the font already has drawn (use preview_edit), open contours, a font with TrueType curves (not tested yet). One
+    master per call. The words are drawn without kerning. Needs listener 0.319.
+
+    MASTER_PARAM
+    """
+    _note_client(ctx)
+    return _picture_reply(_with_font_master(master, read_new_glyph, versions, compare, decisions, words, language))
 
 
 @_tool()

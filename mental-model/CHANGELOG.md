@@ -4,6 +4,14 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.205 (2026-12-27): drawing missing letters in the font's own style
+
+- **New tool `study_typeface`** (67 tools): the font's capitals, small letters, figures, signs, related letters, Greek and Cyrillic, 26 a page, as large pictures with height lines, and for each its widths, sidebearings, heights and average stroke. The last page gives the questions to decide.
+- **New tool `preview_new_glyph`:** letters that are not in the font yet, in one to three versions, large beside letters of the font and in words. It refuses until every page was seen and every decision names the glyphs it rests on and those that disagree, and asks for the language of letters that are not Latin. It names a hole that would be filled, contours that run the other way, a height slightly off and strokes over 10 % outside those of the letters beside it (measured on this font alone). The person chooses; writing stays with `create_glyph`, `draw_path` and `set_glyph_width`.
+- Both read only. No new listener route: needs listener 0.319. Refused: a font with TrueType curves, until a live test.
+- Reading x-height and cap height moved out of `render_glyph_shape`'s code into a function of its own; its replies are unchanged.
+- Tests: create_unicode section 115; 22 planted faults, all caught. Live 4675–4684. The research behind it: [topics/missing-glyphs.md](topics/missing-glyphs.md).
+
 ## Listener v0.365 / server v0.204 (2026-12-26): components into outlines
 
 - **New tool `components_to_outlines`** (65 tools): opens the components of 1 to 200 glyphs by FontLab's Decompose, after a picture and always the person's yes, since the glyphs then no longer follow their base letters. Directions, smooth marks, own anchors and width stay right; rounding and changed sidebearing fields are named. `take_back=true` builds the components again. Fonts with one master ([topics/font-actions.md](topics/font-actions.md) §8).

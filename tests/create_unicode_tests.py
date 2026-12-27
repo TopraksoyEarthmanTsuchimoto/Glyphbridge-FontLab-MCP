@@ -6934,3 +6934,82 @@ set114(masters=["R", "B"]); co114("114h two masters", ["Aacute"]); set114(open=F
 _d114 = srv.components_to_outlines.__doc__; print("114i description:", len(_d114) < 4096, all(w in _d114 for w in ("NO LONGER FOLLOWS", "take_back=true", "Needs listener 0.365", "NEVER saves", "one master only")), "SAVE_KEYS" in _d114, s63._FA_MIN_LISTENER, "| the others ask above 30 only:", [s63._fa_asks(t, n) for t in ("remove_overlaps", "components_to_outlines") for n in (0, 1, 30, 31)], srv.SERVER_VERSION)
 for _k, _v in _keep114.items(): setattr(s63, _k, _v)
 s63._FA_SHOWN.update(key=None, plan=None); [v.update(font=None, jobs=[]) for v in s63._FA_LAST.values()]
+
+print("\n==== 115. server 0.205: study_typeface and preview_new_glyph (listener 0.319) ====")
+_keep115 = {k: getattr(s63, k) for k in ("_call_listener", "_NG_PAGE", "_TABLE_SECONDS")}; F115 = {}
+def _c115(*boxes): return [[v for p in b for v in (*p, 0)] for b in boxes]
+def _bx115(x0, y0, x1, y1, ccw=True): p = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]; return p if ccw else p[::-1]
+def font115(**k):
+    two = lambda h: _c115(_bx115(50, 0, 130, h), _bx115(270, 0, 350, h), _bx115(130, h / 2 - 20, 270, h / 2 + 20)); ring = lambda h: _c115(_bx115(40, 0, 360, h), _bx115(120, 60, 280, h - 60, False))
+    f = {"H": ([72], two(700)), "O": ([79], ring(700)), "n": ([110], two(500)), "o": ([111], ring(500)), "one": ([49], two(700)), "period": ([46], _c115(_bx115(50, 0, 130, 80))), "germandbls": ([223], two(700)),
+         "Alpha": ([0x391], two(700)), "acutebase": ([0xB4], two(100)), "Oacute": ([0xD3], None), "o.alt": ([], ring(500)), "a": ([97], []), "space": ([32], []), "brush": ([98], "brush")}
+    f.update(k); return f
+def call115(path, **_k):
+    if path == "/version": return {"version": F115.get("version", "0.319")}
+    n = F115["n"] = F115.get("n", 0) + 1; F115["log"].append(path.split("?")[0]); name = F115.get("name", "T") if n < F115.get("switch", 999) else "Other"
+    s63._FONT_CALLS.append((name, None, 1)); s63._MASTER_CALLS.append({"master": F115.get("master", "R"), "count": F115.get("count", 1), "aligned": [], "created": []})
+    if F115.get("closed"): return {"open": False}
+    if path == "/font/current": return {"open": True, "units_per_em": F115.get("upm", 1000), "x_height": 500, "cap_height": F115.get("cap", 700), "metrics_master": F115.get("master", "R")}
+    q = urllib.parse.parse_qs(path.split("?")[1]); at, want = int(q["start"][0]), q.get("name"); f = F115["font"]
+    if path.startswith("/glyph/table"): rows, cols = [[g, u, 400.0, "empty" if c == [] else "outline", 0 if c is None else len(c), 0, ["O"] if c is None else [], c == "brush", None] for g, (u, c) in f.items()], s63._TABLE_COLUMNS
+    else:
+        cols, rows = s63._DP_COLUMNS, []
+        for g, (u, c) in f.items():
+            if g not in want: continue
+            if c == []: rows.append([g, "empty", None, None, None, None])
+            elif c is None: rows.append([g, "outline", [[2, "O", [1, 0, 0, 1, 10, 0], False]], [], {}, None])
+            else: rows.append([g, "outline", [[len(c), None, None, c == "brush"]] if c != "brush" else [[1, None, None, True]], [] if c == "brush" else [[i, True, x] for i, x in enumerate(c)], {}, None])
+    out = {"open": True, "glyph_count": len(f), "start": at, "columns": list(cols), "rows": rows[at:at + 500], "next_start": None}
+    return out if want is None else dict(out, named=len(rows))
+def set115(**k): F115.clear(); F115.update(dict(font=font115(), log=[]), **k); s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False)
+def t115(tag, fn, *a, keep=None, words=False):
+    s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); F115["log"] = []; F115["n"] = 0; c = s63._CHANGES["session"]
+    try: r = fn(*a)
+    except ToolError as e: print(tag, "-> refused:", str(e)[:420], "| asked", len(F115["log"])); return None
+    png = r.get("_png", b""); print(tag, "->", {q: v for q, v in r.items() if q not in ("_png", "legend", "agent_instruction", "decide_before_drawing") and (keep is None or q in keep)}, "| png", png[:4] == b"\x89PNG", "| changes", s63._CHANGES["session"] - c); return r
+s63._call_listener = call115; set115()
+_r = t115("115a the first of the pages", s63.read_study); print("     ", _r["agent_instruction"][-80:], "| questions yet:", "decide_before_drawing" in _r)
+set115(font={"brush": ([98], "brush")}); t115("115a2 a page that cannot be drawn does not block", s63.read_study); print("     ", s63._ng_open_pages())
+s63._NG_PAGE = 5; set115(); _r = t115("115b page 1 of 2", s63.read_study, 1, keep=("page", "pages", "pages_not_seen", "glyphs_to_study")); print("     ", _r["agent_instruction"][-86:]); _r = t115("115b2 page 2", s63.read_study, 2, keep=("pages_not_seen",)); print("     ", len(_r["decide_before_drawing"]), _r["agent_instruction"][_r["agent_instruction"].index(" Every"):][:60])
+print("     groups:", {chr(c): s63._ng_group(c) for c in (65, 122, 48, 33, 0x2014, 0x20AC, 0xB4, 0xC9, 0xDF, 0x192, 0x2192, 0x3A9, 0x3AC, 0x436, 0x451, 0x491, 0x5D0, 0xBD)})
+for _t, _p in (("0", 0), ("a text", "1"), ("too high", 3)): t115("115c page " + _t, s63.read_study, _p)
+set115(font={"space": ([32], [])}); t115("115c2 nothing drawn", s63.read_study); set115(version="0.318"); t115("115c3 an old listener", s63.read_study); set115(closed=True); t115("115c4 no font", s63.read_study); set115(switch=2); t115("115c5 another font on the way", s63.read_study)
+set115(font=font115(n=([110], [[0, 0, 0, 100, 0, 2, 100, 100, 0, 0, 100, 0]]))); t115("115c6 TrueType curves", s63.read_study, 1, keep=("truetype_note",)); set115(master="R", cap=None); t115("115c7 no cap height", s63.read_study, 1, keep=("heights", "heights_note"))
+s63._NG_PAGE = _keep115["_NG_PAGE"]
+def pt115(*p): return [dict(x=x, y=y) for x, y in p]
+def v115(glyph="u", reason="as n", hole=False, dx=0, width=400, h=500): return {"reason": reason, "glyphs": [{"glyph": glyph, "width": width, "contours": [pt115(*_bx115(40 + dx, 0, 360, h)), pt115(*_bx115(120, 60, 280, h - 60, hole))]}]}
+_d115 = [{"decision": "straight sides", "from": ["n", "o"], "against": []}]; _new = s63.read_new_glyph
+def studied(**k): set115(**k); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); s63.read_study()
+set115(); t115("115d not studied", _new, [v115()], ["n"], _d115, ["un"]); s63._NG_PAGE = 5; s63.read_study(2); t115("115d2 one page not seen", _new, [v115()], ["n"], _d115, ["un"]); s63._NG_PAGE = _keep115["_NG_PAGE"]
+studied(); F115["name"] = "Other"; t115("115d3 another font", _new, [v115()], ["n"], _d115, ["un"]); F115.update(name="T", master="B"); t115("115d4 another master", _new, [v115()], ["n"], _d115, ["un"])
+studied(); _r = t115("115e one version", _new, [v115()], ["n", "o"], _d115, ["unou o"]); print("     ", _r["agent_instruction"][:23], "| legend", sorted(_r["legend"]))
+t115("115e2 two versions, one moved", _new, [v115(), v115(reason="narrower", dx=20)], ["o"], _d115, ["un"], keep=("versions",))
+t115("115f a filled hole", _new, [v115(hole=True)], ["o"], _d115, ["un"], keep=("versions", "faults_note"))
+_cw = v115(); [c.reverse() for c in _cw["glyphs"][0]["contours"]]; t115("115f2 all the other way round", _new, [_cw], ["o"], _d115, ["un"], keep=("versions",))
+t115("115f3 5 above the o", _new, [v115(h=505)], ["o"], _d115, ["un"], keep=("versions",)); t115("115f4 far above: meant", _new, [v115(h=560)], ["o"], _d115, ["un"], keep=("versions",))
+_thin = v115(); _thin["glyphs"][0]["contours"][1] = pt115(*_bx115(60, 20, 340, 480, False)); t115("115f5 thin strokes", _new, [_thin], ["o"], _d115, ["un"], keep=("versions",))
+_half = v115(); _half["glyphs"][0]["contours"][0][0]["x"] = 40.5; t115("115g rounded as draw_path does", _new, [_half], ["o"], _d115, ["un"], keep=("versions",))
+_curve = {"reason": "round", "glyphs": [{"glyph": "u", "width": 400, "contours": [[dict(x=300, y=200, smooth=True, c1=dict(x=255, y=100), c2=dict(x=300, y=145)), dict(x=200, y=300, smooth=True, c1=dict(x=300, y=255), c2=dict(x=255, y=300)), dict(x=100, y=200, smooth=True, c1=dict(x=145, y=300), c2=dict(x=100, y=255)), dict(x=200, y=100, smooth=True, c1=dict(x=100, y=145), c2=dict(x=145, y=100))]]}]}
+t115("115g2 a circle, its first point closed by a curve", _new, [_curve], ["o"], _d115, ["un"], keep=("versions",)); _bad = json.loads(json.dumps(_curve)); _bad["glyphs"][0]["contours"][0][1]["c2"]["y"] = 290; t115("115g3 a smooth point that is not", _new, [_bad], ["o"], _d115, ["un"])
+t115("115h Cyrillic without a language", _new, [v115("\u0436")], ["n"], _d115, ["\u0436o"]); t115("115h2 with it", _new, [v115("\u0436")], ["n"], _d115, ["\u0436o"], "Bulgarian", keep=("language", "script_note", "left_as_a_gap_in_the_words"))
+t115("115h3 a letter the font lacks in the word", _new, [v115()], ["n"], _d115, ["uzn"], keep=("left_as_a_gap_in_the_words",)); t115("115h4 a glyph without a character", _new, [v115("u.alt")], ["n"], _d115, keep=("new_glyphs", "words")); t115("115h5 an accented letter in the word, from its parts", _new, [v115()], ["Oacute"], _d115, ["u\u00d3"], keep=("compare", "left_as_a_gap_in_the_words"))
+t115("115h6 an empty glyph may be drawn", _new, [v115("a")], ["n"], _d115, ["an"], keep=("new_glyphs",))
+_two = v115(); _two["glyphs"].append(dict(_two["glyphs"][0], glyph="v")); t115("115h7 two letters that share a choice", _new, [_two], ["n"], _d115, ["uvn"], keep=("new_glyphs",))
+for _t, _a in (("no versions", ([], ["n"], _d115, ["un"])), ("four versions", ([v115(dx=i) for i in range(4)], ["n"], _d115, ["un"])), ("no reason", ([dict(v115(), reason=" ")], ["n"], _d115, ["un"])), ("the same twice", ([v115(), v115(reason="other")], ["n"], _d115, ["un"])),
+               ("other letters", ([v115(), v115("v", dx=9)], ["n"], _d115, ["un"])), ("a key too many", ([dict(v115(), name="x")], ["n"], _d115, ["un"])), ("a width in halves", ([v115(width=400.5)], ["n"], _d115, ["un"])), ("the same letter twice", ([dict(v115(), glyphs=v115()["glyphs"] * 2)], ["n"], _d115, ["un"])),
+               ("an open contour", ([{"reason": "r", "glyphs": [{"glyph": "u", "width": 400, "contours": [{"points": pt115((0, 0), (9, 9)), "closed": False}]}]}], ["n"], _d115, ["un"])), ("two points", ([{"reason": "r", "glyphs": [{"glyph": "u", "width": 400, "contours": [pt115((0, 0), (9, 9))]}]}], ["n"], _d115, ["un"])),
+               ("already drawn", ([v115("n")], ["o"], _d115, ["on"])), ("no words", ([v115()], ["n"], _d115)), ("a word without it", ([v115()], ["n"], _d115, ["un", "on"])), ("61 characters", ([v115()], ["n"], _d115, ["u" * 61])), ("nothing to compare", ([v115()], [], _d115, ["un"])),
+               ("compare not there", ([v115()], ["x"], _d115, ["un"])), ("compare a brush", ([v115()], ["b"], _d115, ["un"])), ("no decisions", ([v115()], ["n"], [], ["un"])), ("rests on nothing", ([v115()], ["n"], [{"decision": "d", "from": [], "against": []}], ["un"])),
+               ("rests on what is not there", ([v115()], ["n"], [{"decision": "d", "from": ["n"], "against": ["x"]}], ["un"])), ("rests on an empty glyph", ([v115()], ["n"], [{"decision": "d", "from": ["a"], "against": []}], ["un"])), ("no against", ([v115()], ["n"], [{"decision": "d", "from": ["n"]}], ["un"]))): t115("115i " + _t, _new, *_a)
+t115("115j from tradition alone", _new, [v115()], ["n"], [{"decision": "d", "from": [], "against": [], "tradition": "the script's own form"}], ["un"], keep=("decisions_given",))
+studied(font=font115(n=([110], [[0, 0, 0, 100, 0, 2, 100, 100, 0, 0, 100, 0]]))); t115("115k TrueType curves", _new, [v115()], ["n"], _d115, ["un"]); studied(font=font115(z=([122], [[0, 0, 0, 100, 0, 2, 100, 100, 0, 0, 100, 0]]))); t115("115k1 TrueType curves met on a page, not in this call", _new, [v115()], ["n"], _d115, ["un"]); studied(); F115["switch"] = 3; t115("115k2 another font on the way", _new, [v115()], ["n"], _d115, ["un"]); studied(); s63._TABLE_SECONDS = -1.0
+_all115 = s63._read_font_portions; s63._read_font_portions = lambda *a, **k: (*_all115(*a, **k)[:2], 7); t115("115k3 out of time", _new, [v115()], ["n"], _d115, ["un"]); s63._read_font_portions = _all115; s63._TABLE_SECONDS = _keep115["_TABLE_SECONDS"]
+studied(); F115["font"]["u"] = ([117], _c115(_bx115(0, 0, 9, 9))); t115("115l a new letter in the font does not ask for another study", _new, [v115("v")], ["u"], [{"decision": "d", "from": ["u"], "against": []}], ["vu"], keep=("new_glyphs",))
+class _Pic115:
+    def __init__(self, **k): self.__dict__.update(k)
+_cls115 = (s63.TextContent, s63.Image); s63.TextContent = s63.Image = _Pic115
+set115(); s63._FONT_CALLS.clear(); _c = s63.study_typeface(); print("115m the tools:", [sorted(x.__dict__) for x in _c], list(json.loads(_c[0].text))[:2], end=" "); _c = s63.preview_new_glyph([v115()], ["n"], _d115, ["un"]); print([sorted(x.__dict__) for x in _c], [k for k in json.loads(_c[0].text) if k[0] == "_"], "| only read:", sorted(set(F115["log"]))); s63.TextContent, s63.Image = _cls115
+for _f in (s63.study_typeface, s63.preview_new_glyph): print("115n", _f.__name__, "under 4096:", len(_f.__doc__) < 4096, "| placeholder left:", "MASTER_PARAM" in _f.__doc__, "| tools it names:", all(hasattr(s63, t) for t in re.findall(r"\b(?:study_typeface|preview_\w+|create_glyph|draw_path|set_glyph_width|build_accented_letters)\b", _f.__doc__)))
+print("115o limits:", s63._NG_VERSIONS, s63._NG_LETTERS, s63._NG_COMPARE, s63._NG_WORDS, s63._NG_WORD_CHARS, "| text says them:", all(t in s63.preview_new_glyph.__doc__ for t in ("1 to 3 of", "up to 6 letters", "1 to 8 letters", "up to 6 words, 60 characters")))
+for _k, _v in _keep115.items(): setattr(s63, _k, _v)
+s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
