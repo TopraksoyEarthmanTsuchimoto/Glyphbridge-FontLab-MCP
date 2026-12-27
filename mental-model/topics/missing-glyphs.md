@@ -1,6 +1,6 @@
 # Missing glyphs: drawing a letter as its designer would
 
-Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from it: `study_typeface` and `preview_new_glyph` (server 0.205), run live on a Latin font as a script and through Claude Code, with three Cyrillic letters chosen by the user and written (MG 4675–4684).** Scripts and how to rerun them: [missing-glyph-research](../../scripts/missing-glyph-research/README.md). The measured data, drawings and pictures hold font outlines, so they stay on the founding PC in `local/missing-glyph-research/`, which git ignores.
+Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from it: `study_typeface` and `preview_new_glyph` (server 0.205), run live on a Latin font as a script and through Claude Code, with three Cyrillic letters chosen by the user and written (MG 4675–4684); improved in 0.206 (4685–4687); TrueType fonts since listener 0.366 / server 0.207 (4688–4699).** Scripts and how to rerun them: [missing-glyph-research](../../scripts/missing-glyph-research/README.md). The measured data, drawings and pictures hold font outlines, so they stay on the founding PC in `local/missing-glyph-research/`, which git ignores.
 
 ## The goal, in the user's words
 
@@ -28,12 +28,7 @@ Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from 
 
 ## Resume here
 
-**Next:** the user's answer to the proposal for server 0.206, then a TrueType font ([CHECKLIST.md](../CHECKLIST.md) row 104). Open too: whether similar fonts and a catalogue are good sources of versions, and the weight alarm.
-
-**Proposed for server 0.206 (2026-12-27, not approved, not built), from the live runs:**
-1. A Cyrillic or Greek letter the font lacks is shown in the words of `preview_new_glyph` as its true Latin twin, and named as a stand-in: `а е о р с у х ѕ і ј`, `А В Е К М Н О Р С Т Х Ѕ І Ј`, `ο`, `Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Υ Χ`. Never where the font has the letter; letters without a twin stay gaps (4679).
-2. The height check compares with all letters and figures seen in the study (4683).
-3. `study_typeface` gives its facts in compact rows (4681).
+**Next:** a TrueType font through an AI app, and what an export makes of the new letter ([CHECKLIST.md](../CHECKLIST.md) rows 43 and 104). Open too: whether similar fonts and a catalogue are good sources of versions, and the weight alarm.
 
 ## The design
 
@@ -44,20 +39,22 @@ Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from 
 5. **The person decides;** two or three versions where there is more than one good solution.
 
 - **What would ship:** measurements only, never outlines. Fonts on the user's own computer could be measured there.
-- **Limits known from the code:** `preview_edit` does not take `draw_path`; the drawing tools make cubic curves only, and drawing into a TrueType font was never run ([CHECKLIST.md](../CHECKLIST.md) row 43). The server's Python has neither numpy nor fontTools.
+- **Limits known from the code:** `preview_edit` does not take `draw_path`; the drawing tools made cubic curves only until 0.366 / 0.207. The server's Python has neither numpy nor fontTools.
 - No File > Save stage is needed, so the work fits Demo mode.
 
-### What is built (server 0.205, 2026-12-27; approved as described)
+### What is built (servers 0.205 to 0.207, 2026-12-27; approved as described)
 
-Server only; both tools read and never write, from GET `/glyph/table`, `/glyph/drawing` and `/font/current`.
+Both tools read and never write, from GET `/glyph/table`, `/glyph/drawing` and `/font/current`.
 
 - **`study_typeface`:** the font's glyphs page by page as large pictures with height lines, advance and ink width; capitals, small letters, figures, punctuation, then related signs. The last page returns the list of questions to decide.
 - **`preview_new_glyph`:** drawings that are not in the font yet, in the form of `draw_path`, each with an advance width: large beside letters the agent names, and in words at the font's own spacing. Two or three versions of a letter together, each with its reason; they differ in a design idea, not in details. Facts beside those letters: stroke thickness, ink width, sidebearings, heights. It names a hole that would be filled (contour direction). It refuses until every page was seen, and until the agent has said what each decision rests on and which glyphs disagree.
+- **Since 0.206:** in the words a Cyrillic or Greek letter the font lacks is shown as its Latin twin and named as a stand-in (39 pairs; not small `к м н т в`, whose Latin look differs); heights are compared with every letter and figure studied.
+- **TrueType fonts, since 0.366 / 0.207:** the agent draws cubic curves; the server converts them, at most 1 unit off, the same way for the picture and for `draw_path` with `truetype=true`, so the shape chosen is the shape written (4696). A tiny curve becomes a line; whole units can leave a node on a very short handle no longer smooth, and the reply names it.
 - **The choice is the designer's:** first by style, for decisions that many letters share (the arms of `Ж К`, an open or closed `φ`), then glyph by glyph; mixing versions or asking for others is possible. The agent may recommend one and says why. A choice guides the rest of that font only.
 - **Not a matter of taste:** filled holes, uneven heights, an accidental change of weight; the agent corrects or reports them. It asks which language the letters are for (Bulgarian and Serbian forms).
 - **Writing** stays with `create_glyph`, `draw_path` and `set_glyph_width`, after the designer's choice.
 - **Left out:** look-alike fonts, the catalogue, predicted widths and white space, and the weight alarm (undecided, and it would ship relations learned from fonts whose licences are not checked).
-- **Limits:** other scripts are marked as less certain than Latin; one master per call; a TrueType font only after a live test, since `draw_path` draws cubic curves; no kerning for the new glyph.
+- **Limits:** other scripts are marked as less certain than Latin; one master per call; no kerning for the new glyph.
 - **Agent's choices, not yet reviewed:** 26 glyphs a page; 3 versions of up to 6 letters; accented letters, alternates and other scripts only counted; a height told when it is up to 1.2 % of the em off its neighbours, a weight when over 10 % outside theirs; what was seen is forgotten when the AI app restarts; a letter added later does not ask for another study.
 
 ## How the drawings are scored

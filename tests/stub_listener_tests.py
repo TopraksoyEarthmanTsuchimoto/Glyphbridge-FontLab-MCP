@@ -1909,6 +1909,27 @@ p81_setup(); c, d = p72_post("/glyph/polygon", {"name": "fresh", "points": [[0, 
 print("613 polygon rounding      :", d["drawn"], d["coordinates_rounded"], "|", [(n["x"], n["y"]) for n in mo_get()["modern_outline"]["contours"][0]["nodes"]])
 p81_setup(); c, d = p72_post("/glyph/polygon", {"name": "fresh", "points": TRI4}); print("614 polygon, whole numbers:", d["drawn"], d["coordinates_rounded"])
 p81_setup(); c, d = p72_post("/glyph/polygon", {"name": "fresh", "points": [[0, 0], [0.4, 0], [0.3, 0.2]]}); print("615 polygon collapses     :", c, d.get("error"), "| calls", P72["calls"])
+# v0.366: TrueType curves ("off") through the same route
+_q366 = (P81Node.isOff, P81Node.isCurve, getattr(_fm, "flNode", None)); P81Node.isOff = property(lambda s: bool(s._r.get("off"))); P81Node.isCurve = property(lambda s: not s._r["on"] and not s._r.get("off"))
+def _type366(s, v):
+    if not P72["mode"].get("type_ignored"): s._r["on"] = v == 1; s._r["off"] = v == 2
+P81Node.type = property(lambda s: None, _type366); _fm.flNode = type("N366", (), {"NodeType": {"On": 1, "Off": 2, "Curve": 4}})
+def po(x, y, *off, **k): return dict({"x": x, "y": y}, **({"off": [{"x": a, "y": b} for a, b in off]} if off else {}), **k)
+def kinds366(): return [[(n["x"], n["y"], "on" if n["isOn"] else "off" if n["isOff"] else "h", n["smooth"]) for n in c["nodes"]] for c in mo_get()["modern_outline"]["contours"]]
+OFF366 = [po(0, 0, (150, -80), (50, -80)), po(0, 300), po(200, 300, (50, 400), (150, 400), smooth=False), po(200, 0)]
+RING366 = [po(200, 0, (0, 0), smooth=True), po(400, 200, (400, 0), smooth=True), po(200, 400, (400, 400), smooth=True), po(0, 200, (0, 400), smooth=True)]
+p81_setup(); c, d = p72_post("/glyph/path", {"name": "fresh", "contours": [OFF366]}); show_path("3366 TrueType curves, one of them closing", d); print("     nodes read back:", kinds366(), "| cubic handles made:", P72["calls"].count("convertToCurve"))
+p81_setup(); c, d = p72_post("/glyph/path", {"name": "fresh", "contours": [RING366, RRECT]}); show_path("3366b a smooth ring beside a cubic contour", d); print("     nodes read back:", kinds366()[0])
+p81_setup(); c, d = p72_post("/glyph/path", {"name": "fresh", "contours": [[po(0, 0), po(10, 300), po(200, 300, (50.5, 400.2))]]}); show_path("3366c rule B", d); print("     ", d.get("coordinates_rounded"))
+p81_setup(); c, d = p72_post("/glyph/path", {"name": "fresh", "contours": [{"points": [po(0, 0), po(200, 0, (100, 200))], "closed": False}]}); show_path("3366d open", d)
+for _t, _m, _k in (("the type is not taken", {"type_ignored": 1}, [OFF366]), ("placing is not taken", {"place_ignored": 1}, [RING366]), ("not smooth", {}, [[po(0, 0), po(0, 300, smooth=True), po(200, 300, (90, 400))]]), ("both kinds in one contour", {}, [RRECT + [po(-50, 200, (-50, 300))]]),
+                   ("an empty list", {}, [[po(0, 0), po(0, 300), dict(po(200, 300), off=[])]]), ("a point without y", {}, [[po(0, 0), po(0, 300), dict(po(200, 300), off=[{"x": 1}])]])):
+    p81_setup(mode=_m); c, d = p72_post("/glyph/path", {"name": "fresh", "contours": _k}); print("3366e " + _t + ":", c, d.get("drawn"), (d.get("reason") or d.get("error") or "")[:170], "| attached:", "addShape" in P72["calls"])
+c, d = p72_post("/glyph/contours/add", {"name": "fresh", "expected_contours": 1, "contours": [OFF366]}); print("3366f add_contours still takes cubic curves only:", c, d.get("error"))
+print("3366g log line:", ns["_act_describe_write"]("/glyph/path", {"name": "fresh", "contours": [OFF366]}, 200, {"open": True, "drawn": True, "nodes_match": True}))
+P81Node.isOff, P81Node.isCurve = _q366[:2]; del P81Node.type
+if _q366[2] is None: del _fm.flNode
+else: _fm.flNode = _q366[2]
 # refusals before anything is built
 def refuse(tag, payload, mode=None):
     p81_setup(mode=mode); n0 = len(P72["calls"]); c, d = p72_post("/glyph/path", payload)
@@ -18241,7 +18262,7 @@ qp("3936c a cubic one instead         ", QX, "edpS", [{"points": [{"x": 0, "y": 
 for _t, _p in (("cubic and quadratic", [{"x": 0, "y": 0}, {"x": 9, "y": 0, "off": [{"x": 5, "y": 5}]}, {"x": 9, "y": 9, "c1": {"x": 1, "y": 1}, "c2": {"x": 2, "y": 2}}]), ("off is empty", [{"x": 0, "y": 0, "off": []}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]), ("off is one point", [{"x": 0, "y": 0, "off": {"x": 1, "y": 1}}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]), ("off holds text", [{"x": 0, "y": 0, "off": [{"x": "1", "y": 1}]}, {"x": 9, "y": 0}, {"x": 9, "y": 9}]), ("smooth, not in line", [{"x": 0, "y": 0}, {"x": 0, "y": 200, "smooth": True}, {"x": 200, "y": 200, "off": [{"x": 100, "y": 300}]}])):
     qp(f"3936e {_t:20s}        ", QX, "edpS", [{"points": _p}])
 qp("3936f a mixed contour             ", QX, "edpM", [{"points": qp_pts(QP_S)}]); qp("3936g open: off on its first point ", QX, "edpO", [{"closed": False, "points": [{"x": 0, "y": 0, "off": [{"x": 5, "y": 5}]}, {"x": 9, "y": 9}]}]); qp("3936h open                        ", QX, "edpO", [{"closed": False, "points": [{"x": 0, "y": 0}, {"x": 90, "y": 90, "off": [{"x": 50, "y": 5}]}]}])
-qp_setup("edpS"); print("3937 off in the other two routes   :", sbpost("/glyph/path", {"name": "edpq", "contours": [qp_pts(QP_S)]}), sbpost("/glyph/contours/add", {"name": "edpq", "expected_contours": 1, "contours": [qp_pts(QP_S)]}))
+qp_setup("edpS"); print("3937 off in the other two routes (v0.366: draw_path takes it, this glyph is not empty):", sbpost("/glyph/path", {"name": "edpq", "contours": [qp_pts(QP_S)]}), sbpost("/glyph/contours/add", {"name": "edpq", "expected_contours": 1, "contours": [qp_pts(QP_S)]}))
 _xb = lambda *rows: ns["_x_box"]([{"closed": True, "nodes": [{"x": float(r[0]), "y": float(r[1]), "kind": {1: "On", 0: "Off", 4: "Curve"}[r[2] if len(r) > 2 else 1]} for r in rows]}])
 print("3938 box: S, B, a run of four, a bulge left, starts off, mixed, none on:", _xb(*QP_S), _xb(*QP_B), _xb(*QP_G["edpR"][0]), _xb((0, 0), (-100, 50, 0), (0, 100)), _xb(*QP_G["edpT"][0]), _xb(*QP_G["edpM"][0]), _xb(*QP_G["edpA"][0]))
 _g = ns["_nodes_gaps"]; print("3939 a run of two is no cubic:", ns["_tryedit_segment"]([{"x": x, "y": y, "kind": k} for x, y, k in ((0, 0, "On"), (0, 100, "Off"), (200, 100, "Off"), (200, 0, "On"))], True, 0, quad=True)[0].get("quad"), _g(ns["_quad_pieces"]([(0, 0), (0, 100), (200, 100), (200, 0)]), [[(0, 0), (200, 0)]]), _g([[(0, 0), (0, 100), (200, 100), (200, 0)]], [[(0, 0), (200, 0)]]))

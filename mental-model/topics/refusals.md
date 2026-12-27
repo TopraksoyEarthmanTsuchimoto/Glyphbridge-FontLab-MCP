@@ -63,9 +63,9 @@ Every case a tool refuses, or that no tool supports yet, in one table: which too
 
 **`convert_segments` and `set_smooth` (0.260 / 0.131)** refuse the same cases as `insert_nodes`, and also: a segment or node that already is as asked; a line too short for two handles; a closed contour of two nodes left without a curve; a corner between two lines made smooth (FontLab ignores it, 3184); an end of an open contour made smooth; a neighbouring point on top of the node, or both on one spot (no direction); a node whose quadratic curve has a single control point shared with another smooth node (0.323, live 3988, 3989; lifted by a design for turning both).
 
-**`preview_new_glyph` (0.205)** refuses a font with TrueType curves (lifted by a live test of `draw_path` in one), a letter the font already has drawn (`preview_edit` and the edit tools), an open contour, a font or master not studied to the last page, and letters that are not Latin without a language (the last two by design).
+**`preview_new_glyph` (0.205)** refuses a letter the font already has drawn (`preview_edit` and the edit tools), an open contour, a font or master not studied to the last page, and letters that are not Latin without a language (the last two by design). TrueType fonts, refused until 0.206, are taken since 0.366 / 0.207, except a curve that would stay more than 1 unit off.
 
-**`draw_path`, `draw_polygon` and `add_contours`** draw no quadratic curves (not chosen: the user picked `off` for `replace_contours` only, 2026-12-24; the build of 0.323 would serve them).
+**`add_contours`** draws no quadratic curves (not chosen: the user picked `off` for `replace_contours` only, 2026-12-24; the conversion of 0.366 / 0.207, which `draw_path` has with `truetype=true`, would serve it).
 
 **`components_to_outlines` (0.365 / 0.204)** refuses a font with several masters (not chosen; `decompose` takes one, 4523) and leaves a glyph alone, with the reason: a Power Brush in it or in a glyph it is built from; an automatic layer; an own element with a transform (expand it first); an open contour; an own outline `take_back` could not build again; a result that does not draw what the glyph drew. `take_back` refuses when a glyph was edited since, or a source or its layer is gone ([font-actions.md](font-actions.md) §8).
 

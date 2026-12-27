@@ -4,6 +4,21 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.366 / server v0.207 (2026-12-27): new letters in TrueType fonts
+
+- **`draw_path` has `truetype=true`:** the drawing stays cubic; the server converts it to quadratic curves in whole units, at most 1 unit off, and the listener writes them in one step (`off` in a point of POST `/glyph/path`, as `replace_contours` has it). `truetype` in the reply gives the largest deviation and the number of nodes, and the nodes that whole units left no longer smooth. A curve that would stay more than 1 unit off is refused, with the point named.
+- **`curves_note`** says when a letter now has another kind of curve than the font.
+- **`preview_new_glyph` takes TrueType fonts** and shows the converted shape, the same one `draw_path` writes. It needs listener 0.366 there, and 0.319 in other fonts as before.
+- Offline, all 257 drawn glyphs of a cubic font converted: none more than 1 unit off; 107 of 4,043 smooth nodes lost the mark, turned by at most 4.4 degrees.
+- Tests: create_unicode section 117, listener lines 3366; 12 planted faults, all caught. Live 4695–4699, as a script.
+
+## Server v0.206 (2026-12-27): Latin stand-ins, heights of the whole study, shorter study replies
+
+- **`preview_new_glyph` shows a Cyrillic or Greek letter the font lacks as its Latin twin** in the words, 39 pairs, and names it under `latin_stand_ins`; never where the font has the letter. Letters without a twin stay gaps.
+- **Its height check compares with every letter and figure seen in the study,** not only with those beside the new letter; signs do not count.
+- **`study_typeface` gives one line of text a glyph,** the field names once in `columns`: page 1 of Nueva 2,299 characters instead of 7,818.
+- Tests: create_unicode section 116; 9 planted faults, all caught, one only after a test was added (a wrong twin). Live 4685–4687, as a script.
+
 ## Server v0.205 (2026-12-27): drawing missing letters in the font's own style
 
 - **New tool `study_typeface`** (67 tools): the font's capitals, small letters, figures, signs, related letters, Greek and Cyrillic, 26 a page, as large pictures with height lines, and for each its widths, sidebearings, heights and average stroke. The last page gives the questions to decide.

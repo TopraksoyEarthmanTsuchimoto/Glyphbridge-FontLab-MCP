@@ -6961,7 +6961,7 @@ def call115(path, **_k):
             else: rows.append([g, "outline", [[len(c), None, None, c == "brush"]] if c != "brush" else [[1, None, None, True]], [] if c == "brush" else [[i, True, x] for i, x in enumerate(c)], {}, None])
     out = {"open": True, "glyph_count": len(f), "start": at, "columns": list(cols), "rows": rows[at:at + 500], "next_start": None}
     return out if want is None else dict(out, named=len(rows))
-def set115(**k): F115.clear(); F115.update(dict(font=font115(), log=[]), **k); s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False)
+def set115(**k): F115.clear(); F115.update(dict(font=font115(), log=[]), **k); s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False, heights={})
 def t115(tag, fn, *a, keep=None, words=False):
     s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); F115["log"] = []; F115["n"] = 0; c = s63._CHANGES["session"]
     try: r = fn(*a)
@@ -7011,5 +7011,78 @@ _cls115 = (s63.TextContent, s63.Image); s63.TextContent = s63.Image = _Pic115
 set115(); s63._FONT_CALLS.clear(); _c = s63.study_typeface(); print("115m the tools:", [sorted(x.__dict__) for x in _c], list(json.loads(_c[0].text))[:2], end=" "); _c = s63.preview_new_glyph([v115()], ["n"], _d115, ["un"]); print([sorted(x.__dict__) for x in _c], [k for k in json.loads(_c[0].text) if k[0] == "_"], "| only read:", sorted(set(F115["log"]))); s63.TextContent, s63.Image = _cls115
 for _f in (s63.study_typeface, s63.preview_new_glyph): print("115n", _f.__name__, "under 4096:", len(_f.__doc__) < 4096, "| placeholder left:", "MASTER_PARAM" in _f.__doc__, "| tools it names:", all(hasattr(s63, t) for t in re.findall(r"\b(?:study_typeface|preview_\w+|create_glyph|draw_path|set_glyph_width|build_accented_letters)\b", _f.__doc__)))
 print("115o limits:", s63._NG_VERSIONS, s63._NG_LETTERS, s63._NG_COMPARE, s63._NG_WORDS, s63._NG_WORD_CHARS, "| text says them:", all(t in s63.preview_new_glyph.__doc__ for t in ("1 to 3 of", "up to 6 letters", "1 to 8 letters", "up to 6 words, 60 characters")))
+print("\n==== 116. server 0.206: Latin stand-ins, heights of the whole study, compact rows ====")
+set115(); _r = t115("116a the rows", s63.read_study, None, keep=("columns", "glyphs")); print("     fields in columns and in a row:", len(_r["columns"].split()), {len(x.split()) for g in _r["glyphs"].values() for x in g if "not drawn" not in x})
+_s116 = dict(keep=("latin_stand_ins", "left_as_a_gap_in_the_words"))
+studied(); _r = t115("116b real words: a twin, one without a twin, one whose twin is empty", _new, [v115("\u0436")], ["n"], _d115, ["\u0436\u043e\u043b\u0430"], "Russian", **_s116); print("     ", _r["stand_ins_note"][:87])
+t115("116b2 Greek, small and capital", _new, [v115("\u03be")], ["n"], _d115, ["\u03be\u03bf", "\u039f\u0397\u03be"], "Greek", **_s116)
+studied(font=font115(ocy=([0x43E], _c115(_bx115(0, 0, 90, 90))))); t115("116b3 the font has the letter: no stand-in", _new, [v115("\u0436")], ["n"], _d115, ["\u0436\u043e"], "Russian", **_s116)
+studied(font=font115(ocy=([0x43E], []))); t115("116b4 it is there but empty: a stand-in", _new, [v115("\u0436")], ["n"], _d115, ["\u0436\u043e"], "Russian", **_s116)
+studied(font=font115(ocy=([0x43E], "brush"))); t115("116b5 it is there and cannot be drawn: a gap, no stand-in", _new, [v115("\u0436")], ["n"], _d115, ["\u0436\u043e"], "Russian", **_s116)
+studied(); t115("116b6 the new letter itself is no stand-in", _new, [v115("\u0445")], ["n"], _d115, ["\u0445\u043e"], "Russian", keep=("latin_stand_ins", "new_glyphs")); t115("116b7 Latin words: nothing said", _new, [v115()], ["n"], _d115, ["uno"], **_s116)
+_hi116 = lambda **k: font115(c=([99], _c115(_bx115(40, -8, 360, 505), _bx115(120, 60, 280, 445, False))), **k)
+studied(font=_hi116()); t115("116c 505 is a height of c, which does not stand beside it", _new, [v115(h=505)], ["n", "o"], _d115, ["un"], keep=("versions",)); t115("116c2 503: the nearest letter of the font is told", _new, [v115(h=503)], ["n", "o"], _d115, ["un"], keep=("versions",))
+studied(font=font115(hyphen=([45], _c115(_bx115(40, 300, 360, 505))))); t115("116c3 a sign's height does not count", _new, [v115(h=505)], ["o"], _d115, ["un"], keep=("versions",))
+studied(font=_hi116()); F115["name"] = "Other"; F115["font"] = font115(); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear(); s63.read_study(); t115("116c4 the heights of another font are forgotten", _new, [v115(h=505)], ["o"], _d115, ["un"], keep=("versions",))
+import unicodedata
+print("116e every pair:", " ".join(f"U+{ord(c):04X}={t}" for c, t in s63._NG_TWINS.items()))
+print("116d", len(s63._NG_TWINS), "twins, all of them Greek or Cyrillic beside one Latin letter of the same case:", all(unicodedata.name(c).split()[0] in ("GREEK", "CYRILLIC") and t.isascii() and c.isupper() == t.isupper() for c, t in s63._NG_TWINS.items()), "| told in the description:", "latin_stand_ins" in s63.preview_new_glyph.__doc__, "| under 4096:", len(s63.preview_new_glyph.__doc__) < 4096)
+print("\n==== 117. server 0.207: TrueType curves for new letters (listener 0.366) ====")
+import math as _m117
+def cb117(t, a, b, c, d): return tuple((1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * q + 3 * (1 - t) * t * t * r + t ** 3 * z for p, q, r, z in zip(a, b, c, d))
+def far117(old, new):      # measured without the server's own code: every curve of the drawing against its points off the curve, 400 samples each
+    xy = lambda p: (p["x"], p["y"]); worst = 0.0
+    for i, (p, q) in enumerate(zip(old, new)):
+        if "c1" not in p: continue
+        a, d = xy(old[i - 1]), xy(p); one = [cb117(j / 400, a, xy(p["c1"]), xy(p["c2"]), d) for j in range(401)]; off = [xy(o) for o in q.get("off", [])]; two, at = [], a
+        for j, c in enumerate(off):
+            b = d if j == len(off) - 1 else ((c[0] + off[j + 1][0]) / 2, (c[1] + off[j + 1][1]) / 2)
+            two += [tuple((1 - t) ** 2 * u + 2 * (1 - t) * t * v + t * t * w for u, v, w in zip(at, c, b)) for t in (k / 200 for k in range(201))]; at = b
+        two = two or [tuple(u + (v - u) * k / 400 for u, v in zip(a, d)) for k in range(401)]
+        def seg(u, v, w): L = (w[0] - v[0]) ** 2 + (w[1] - v[1]) ** 2; t = 0 if not L else max(0, min(1, ((u[0] - v[0]) * (w[0] - v[0]) + (u[1] - v[1]) * (w[1] - v[1])) / L)); return _m117.dist(u, (v[0] + t * (w[0] - v[0]), v[1] + t * (w[1] - v[1])))
+        def near(u, line): k = min(range(len(line)), key=lambda j: _m117.dist(u, line[j])); return min(seg(u, line[j], line[j + 1]) for j in range(max(0, k - 2), min(len(line) - 1, k + 2)))
+        worst = max([worst] + [near(u, two) for u in one[::8]] + [near(u, one) for u in two[::8]])
+    return worst
+def cp117(x, y, c1=None, c2=None, smooth=False): return dict({"x": float(x), "y": float(y)}, **({"c1": {"x": float(c1[0]), "y": float(c1[1])}, "c2": {"x": float(c2[0]), "y": float(c2[1])}} if c1 else {}), **({"smooth": True} if smooth else {}))
+_k117 = 0.5523; ring117 = lambda r, x=200, y=250, h=250: [cp117(x, y - h, (x - r, y - h * _k117 // 1), (x - r * _k117 // 1, y - h), True), cp117(x + r, y, (x + r * _k117 // 1, y - h), (x + r, y - h * _k117 // 1), True),
+    cp117(x, y + h, (x + r, y + h * _k117 // 1), (x + r * _k117 // 1, y + h), True), cp117(x - r, y, (x - r * _k117 // 1, y + h), (x - r, y + h * _k117 // 1), True)]
+_shapes117 = {"a round": ring117(200), "a small round": ring117(20, 100, 100, 20), "a tiny round": ring117(3, 100, 100, 3), "an S": [cp117(0, 0), cp117(300, 600, (300, 0), (0, 600)), cp117(300, 0)], "a loop back": [cp117(0, 0), cp117(100, 0, (300, 400), (-200, 400)), cp117(50, -300)],
+    "a handle at its node": [cp117(0, 0), cp117(300, 300, (0, 0), (300, 100)), cp117(300, 0)], "both handles at the nodes": [cp117(0, 0), cp117(300, 300, (0, 0), (300, 300)), cp117(300, 0)], "handles on the line": [cp117(0, 0), cp117(300, 0, (100, 0), (200, 0)), cp117(300, 300)],
+    "slanted, smooth": [cp117(0, 0), cp117(103, 41, (40, 0), (81, 19), True), cp117(300, 238, (175, 113), (249, 187), True), cp117(300, 0)], "a very long curve": [cp117(0, 0), cp117(9000, 9000, (0, 5000), (4000, 9000)), cp117(9000, 0)],
+    "handles beyond where they meet": [cp117(0, 0), cp117(100, 100, (0, 260), (-160, 100)), cp117(100, 0)]}
+for _t, _p in _shapes117.items():
+    try: (_q,), _r = s63._tt_contours([_p])
+    except ToolError as e: print("117a " + _t, "-> refused:", e); continue
+    _back = [i for i, p in enumerate(_p) if "c1" in p and _q[i].get("off") for h, o, n in ((p["c1"], _q[i]["off"][0], _p[i - 1]), (p["c2"], _q[i]["off"][-1], p)) if (h["x"] - n["x"]) * (o["x"] - n["x"]) + (h["y"] - n["y"]) * (o["y"] - n["y"]) < 0]
+    print("117a " + _t, "->", _r, "| pieces", [len(p["off"]) for p in _q if "off" in p], "| measured apart:", round(far117(_p, _q), 2), "| whole:", all(v == int(v) for p in _q for o in p.get("off", []) for v in o.values()), "| behind its node:", _back, "| smooth", sum("smooth" in p for p in _q), "of", sum("smooth" in p for p in _p))
+import random as _r117; _r117.seed(7); _bad = _n = _no = 0; _top = 0.0
+for _i in range(150):
+    _v = [(_r117.randint(0, 700), _r117.randint(0, 700)) for _ in range(5)]; _p = [cp117(*_v[0]), cp117(*_v[1], _v[2], _v[3]), cp117(*_v[4])]
+    try: (_q,), _r = s63._tt_contours([_p])
+    except ToolError: _no += 1; continue
+    _d = far117(_p, _q); _n += 1; _top = max(_top, _d); _bad += _d > 1.1
+print("117a2 150 curves at random: converted", _n, "refused", _no, "| more than 1.1 apart:", _bad, "| most:", round(_top, 1))
+_sent = []; _post117 = s63._call_listener_post
+def post117(path, body, **_k): _sent.append((path, json.loads(json.dumps(body)))); return dict(OKPATH, contours=len(body["contours"]), **({"coordinates_rounded": []}))
+s63._call_listener_post = post117; _tt117 = font115(o=([111], [[0, 0, 0, 100, 0, 2, 100, 100, 0, 0, 100, 0]])); _cu117 = font115(o=([111], [[0, 0, 0, 100, 0, 1, 100, 50, 1, 100, 100, 0]]))
+def draw117(tag, font, *a, **k):
+    set115(font=font, **k); _sent.clear(); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+    try: r = s63.write_glyph_path("q", *a)
+    except ToolError as e: print(tag, "-> refused:", str(e)[:300], "| sent", len(_sent)); return
+    print(tag, "->", {k: r[k] for k in ("coordinates_rounded", "truetype", "curves_note") if k in r}, "|", r["note"][:52]); print("      sent:", str(_sent[0][1]["contours"])[:330])
+_half117 = ring117(200); _half117[1]["x"] = 400.5
+draw117("117b converted", _tt117, [ring117(200)], True, version="0.366"); draw117("117b2 rounded first", _tt117, [_half117], True, version="0.366"); draw117("117b3 cubic into a TrueType font", _tt117, [ring117(200)], version="0.366"); draw117("117b4 the other way round", _cu117, [ring117(200)], True, version="0.366")
+draw117("117b5 cubic into a cubic font", _cu117, [ring117(200)], version="0.366"); draw117("117b6 straight lines: no note", _tt117, [pt115((0, 0), (0, 9), (9, 9))], True, version="0.319"); draw117("117b7 an old listener", _tt117, [ring117(200)], True, version="0.365"); draw117("117b8 cubic with an old listener", _cu117, [ring117(200)], version="0.365")
+draw117("117b9 a font of both kinds", dict(_tt117, c=([99], _cu117["o"][1])), [ring117(200)], version="0.366"); draw117("117b10 not a yes or no", _tt117, [ring117(200)], "yes"); draw117("117b11 open", _tt117, [{"points": [cp117(0, 0), cp117(300, 600, (300, 0), (0, 600))], "closed": False}], True, version="0.366")
+draw117("117b12 only the drawn letter itself is TrueType", dict(font115(), q=([113], _tt117["o"][1])), [ring117(200)], version="0.366")
+s63._call_listener_post = _post117
+_v117 = {"reason": "r", "glyphs": [{"glyph": "u", "width": 400, "contours": [ring117(160), ring117(80, h=190)[::1]]}]}
+studied(font=dict(_tt117), version="0.366"); print("117c the study says it:", s63.read_study().get("truetype_note")); _r = t115("117c2 the preview", _new, [_v117], ["n"], _d115, ["un"], keep=("versions", "truetype_note")); print("     ", _r["agent_instruction"][-52:])
+_kept117 = []; _ng117 = s63._ng_drawing; s63._ng_drawing = lambda c, w: (_kept117.append(c), _ng117(c, w))[1]; studied(font=dict(_tt117), version="0.366"); t115("117c3 again", _new, [_v117], ["n"], _d115, ["un"], keep=("words",)); s63._ng_drawing = _ng117
+s63._call_listener_post = post117; _sent.clear(); s63._FONT_CALLS.clear(); s63.write_glyph_path("u", _v117["glyphs"][0]["contours"], True); s63._call_listener_post = _post117; print("117c4 what is shown is what is written:", _kept117[0] == _sent[0][1]["contours"], sum(len(p.get("off", [])) for c in _kept117[0] for p in c))
+studied(font=dict(_tt117), version="0.365"); t115("117c5 an old listener", _new, [_v117], ["n"], _d115, ["un"])
+_d = ring117(160); _d[1] = cp117(360, 250, (1e4, 0), (-9999, 2500)); studied(font=dict(_tt117), version="0.366"); t115("117c6 a curve that cannot be converted", _new, [dict(_v117, glyphs=[dict(_v117["glyphs"][0], contours=[_d])])], ["n"], _d115, ["un"])
+studied(font=dict(_cu117), version="0.319"); t115("117c7 a cubic font needs no new listener", _new, [_v117], ["n"], _d115, ["un"], keep=("versions", "truetype_note"))
+print("117d docs:", ["truetype=true" in f.__doc__ and "0.366" in f.__doc__ for f in (s63.draw_path, s63.preview_new_glyph)])
 for _k, _v in _keep115.items(): setattr(s63, _k, _v)
-s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False, heights={}); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()

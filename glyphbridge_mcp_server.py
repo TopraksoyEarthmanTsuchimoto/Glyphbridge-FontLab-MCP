@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.205)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.207)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.205"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.207"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -4502,13 +4502,159 @@ def _check_path_contours(contours: Any, quad: bool = False) -> list:
     return clean
 
 
-def write_glyph_path(name: str, contours: Any) -> dict:
+# ---- v0.207 (listener 0.366): TrueType curves for new letters (research 4688-4694). The agent draws in cubic curves; here they become quadratic ones,
+# the same way for the preview and for draw_path, so that the person chooses the shape that is written.
+_TT_MIN_LISTENER = (0, 366)
+# (how far the new curve may lie from the drawn one, in units; how far whole units may turn its direction at a node, in degrees): the first pair is
+# tried with up to _TT_PIECES pieces, then the next. The last one is for very short curves, where whole units leave no better point.
+_TT_LIMITS = ((0.5, 0.9), (1.0, 0.9), (1.0, 3.0), (1.0, 30.0))
+_TT_PIECES = 8
+_TT_LOOK = ("o", "e", "c", "s", "a", "n", "O", "C", "S", "G", "zero", "eight")      # glyphs that tell which kind of curve a font has
+
+
+def _tt_gap(piece: tuple, off: list) -> float:
+    """The largest distance between a cubic piece and the quadratic curve with these points off it, both ways."""
+    quads, a = [], piece[1]
+    for i, c in enumerate(off):
+        b = piece[4] if i == len(off) - 1 else _mid(c, off[i + 1])
+        quads.append(("Q", a, c, b))
+        a = b
+    one = [_mp_point(piece, j / 48) for j in range(49)]
+    two = [_mp_point(q, j / 16) for q in quads for j in range(17)]
+    far = lambda pts, line: max(min(_mp_point_seg(p, u, v) for u, v in zip(line, line[1:]) if u != v) for p in pts)
+    return max(far(one, two), far(two, one))
+
+
+def _tt_offs(piece: tuple) -> tuple:
+    """(the quadratic points for one cubic piece, whole units; how far off). Several pieces share their joints, as TrueType does, and begin and end
+    along the drawn handles, so that a smooth node stays one."""
+    p0, c1, c2, p3 = piece[1:]
+    at = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    tries = []
+    to0 = next((q for q in (c1, c2, p3) if q != p0), p3)      # where the curve leaves for, and where it comes from (a handle may lie at its node)
+    to3 = next((q for q in (c2, c1, p0) if q != p3), p0)
+    cross = (c1[0] - p0[0]) * (p3[1] - c2[1]) - (c1[1] - p0[1]) * (p3[0] - c2[0])
+    if abs(cross) > 1e-9:                          # one piece: where the two handles meet
+        t = ((p3[0] - p0[0]) * (p3[1] - c2[1]) - (p3[1] - p0[1]) * (p3[0] - c2[0])) / cross
+        if t > 0:
+            tries.append([at(p0, c1, t)])
+    else:
+        tries.append([((3 * (c1[0] + c2[0]) - p0[0] - p3[0]) / 4, (3 * (c1[1] + c2[1]) - p0[1] - p3[1]) / 4)])
+    for n in range(2, _TT_PIECES + 1):
+        off = []
+        for i in range(n):                         # the cubic from i/n to (i+1)/n, and the one point that stands for it
+            a, b = i / n, (i + 1) / n
+            q0, q3 = _mp_point(piece, a), _mp_point(piece, b)
+            slope = lambda t: tuple(3 * ((1 - t) ** 2 * (c1[k] - p0[k]) + 2 * (1 - t) * t * (c2[k] - c1[k]) + t * t * (p3[k] - c2[k])) for k in (0, 1))
+            d0, d3 = slope(a), slope(b)
+            q1, q2 = ((q0[k] + d0[k] / (3 * n)) for k in (0, 1)), ((q3[k] - d3[k] / (3 * n)) for k in (0, 1))
+            q1, q2 = tuple(q1), tuple(q2)
+            off.append(at(at(q0, q1, 1.5), at(q3, q2, 1.5), i / (n - 1)))
+        tries.append(off)
+    def turned(node, to, spot):                    # how far a whole-number point turns the direction at a node, in degrees
+        u, v = (to[0] - node[0], to[1] - node[1]), (spot[0] - node[0], spot[1] - node[1])
+        return abs(math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]))) if v != (0, 0) and u != (0, 0) else 180.0
+
+    def beside(xy, node, to):                      # the whole-number point next to xy that keeps the direction at the node best
+        spots = [(math.floor(xy[0]) + float(i), math.floor(xy[1]) + float(j)) for i in (-1, 0, 1, 2) for j in (-1, 0, 1, 2)]
+        return min(spots, key=lambda q: (max(turned(node, to, q), 0.9), math.dist(q, xy)))      # the nearest one that keeps it, or else the best
+
+    best = None
+    for limit, turn in _TT_LIMITS:
+        for off in tries:
+            near = [(float(math.floor(x + 0.5)), float(math.floor(y + 0.5))) for x, y in off]
+            if len(off) > 1:
+                whole = [beside(off[0], p0, to0)] + near[1:-1] + [beside(off[-1], p3, to3)]
+            else:
+                whole = [min((beside(off[0], p0, to0), beside(off[0], p3, to3), near[0]), key=lambda q: max(turned(p0, to0, q), turned(p3, to3, q)))]
+            if whole[0] == p0 or whole[-1] == p3 or any(u == v for u, v in zip(whole, whole[1:])):
+                continue
+            if max(turned(p0, to0, whole[0]), turned(p3, to3, whole[-1])) > turn:
+                continue
+            gap = _tt_gap(piece, whole)
+            best = min(best, gap) if best is not None else gap
+            if gap <= limit:
+                return whole, gap
+    flat = max(_mp_point_seg(_mp_point(piece, j / 48), p0, p3) for j in range(49)) if p0 != p3 else 99
+    if flat <= _TT_LIMITS[-1][0]:                         # a curve too small for a point beside it: a straight line
+        return [], flat
+    raise ValueError("it cannot be drawn with TrueType curves within 1 unit" + (f" (the nearest is {best:.1f} off)" if best is not None else ""))
+
+
+def _tt_contours(clean: list) -> tuple:
+    """Contours of _check_path_contours, whole units, with TrueType curves: (contours, {"largest_deviation", "nodes", "no_longer_smooth"})."""
+    out, worst, count, lost = [], 0.0, 0, []
+    for ci, c in enumerate(clean):
+        pts, new = c["points"] if isinstance(c, dict) else c, []
+        for i, p in enumerate(pts):
+            q = {"x": p["x"], "y": p["y"], **({"smooth": True} if p.get("smooth") else {})}
+            if "c1" in p:
+                ends = [(d["x"], d["y"]) for d in (pts[i - 1], p["c1"], p["c2"], p)]
+                if not (ends[0] == ends[1] and ends[2] == ends[3]):      # both handles at their nodes: a straight line
+                    try:
+                        off, gap = _tt_offs(("C", *ends))
+                    except ValueError as exc:
+                        raise ToolError(f"contour {ci}: the curve that ends at point {i} ({_tidy_number(p['x'])}, {_tidy_number(p['y'])}): {exc}. Split it into "
+                                        "shorter curves. Nothing was changed.") from None
+                    if off:
+                        q["off"] = [{"x": x, "y": y} for x, y in off]
+                    worst = max(worst, gap)
+            new.append(q)
+            count += 1 + len(q.get("off", []))
+        for i, q in enumerate(new):                # whole units can turn a very short handle: such a node loses its mark, not its place
+            if q.get("smooth"):
+                a = q["off"][-1] if "off" in q else new[i - 1]
+                b = new[(i + 1) % len(new)]
+                b = b["off"][0] if "off" in b else b
+                u, v = (q["x"] - a["x"], q["y"] - a["y"]), (b["x"] - q["x"], b["y"] - q["y"])
+                if u == (0.0, 0.0) or v == (0.0, 0.0) or abs(math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]))) > _PATH_SMOOTH_DEG:
+                    del q["smooth"]
+                    lost.append([ci, i])
+        out.append({"points": new, "closed": False} if isinstance(c, dict) else new)
+    if count > _POLY_MAX_TOTAL:
+        raise ToolError(f"With TrueType curves the drawing would have {count} nodes, more than the {_POLY_MAX_TOTAL} of one call. Nothing was changed.")
+    return out, {"largest_deviation": _tidy_number(round(worst, 2)), "nodes": count, **({"no_longer_smooth": lost} if lost else {})}
+
+
+def _tt_whole(clean: list) -> tuple:
+    """(the contours in whole units, a half up, as the listener rounds; what changed, in the form of its coordinates_rounded)."""
+    changed, clean = [], json.loads(json.dumps(clean))
+    for ci, c in enumerate(clean):
+        for pi, p in enumerate(c["points"] if isinstance(c, dict) else c):
+            for key, spot in [("", p)] + [(k + ".", p[k]) for k in ("c1", "c2") if k in p]:
+                for axis in ("x", "y"):
+                    used = float(math.floor(spot[axis] + 0.5))
+                    if used != spot[axis]:
+                        changed.append({"contour": ci, "point": pi, "field": key + axis, "requested": _tidy_number(spot[axis]), "used": _tidy_number(used)})
+                    spot[axis] = used
+    return clean, changed
+
+
+def _tt_font_kind(but: str) -> str | None:
+    """"TrueType" or "cubic", as the curves of some usual letters are; None when there are none, both, or they cannot be read. Never raises."""
+    try:
+        rows = _read_drawn([n for n in _TT_LOOK if n != but])
+        kinds = {k for r in rows.values() for c in r["contours"] or [] for k in c[2][2::3]} - {0}
+        return {frozenset({2}): "TrueType", frozenset({1}): "cubic"}.get(frozenset(kinds))
+    except Exception:
+        return None
+
+
+def write_glyph_path(name: str, contours: Any, truetype: Any = None) -> dict:
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
         raise ToolError("Glyph name must not be empty.")
     checked = _check_path_contours(contours)
+    if truetype is not None and not isinstance(truetype, bool):
+        raise ToolError("truetype must be true or false (or left out). Nothing was changed.")
+    curves, converted, rounded_here = any("c1" in p for c in checked for p in (c["points"] if isinstance(c, dict) else c)), None, []
+    if truetype and curves:                        # v0.207
+        checked, rounded_here = _tt_whole(checked)
+        checked, converted = _tt_contours(checked)
     closed_flags = [not isinstance(c, dict) for c in checked]
-    if all(closed_flags):
+    if converted:
+        _require_listener(_TT_MIN_LISTENER, "draw_path with TrueType curves")
+    elif all(closed_flags):
         _require_listener((0, 82), "draw_path")
     else:
         _require_listener((0, 126), "draw_path with open contours")
@@ -4537,7 +4683,7 @@ def write_glyph_path(name: str, contours: Any) -> dict:
         "drawn": True,
         "verified": True,
         "nodes_match": data.get("nodes_match") is True,
-        "coordinates_rounded": _rounded_list(data.get("coordinates_rounded")),
+        "coordinates_rounded": rounded_here + _rounded_list(data.get("coordinates_rounded")),
         "points": data.get("points"),
         "curved_segments": data.get("segments_curved"),
         "contours": data.get("contours") if isinstance(data.get("contours"), int) else len(checked),
@@ -4558,6 +4704,16 @@ def write_glyph_path(name: str, contours: Any) -> dict:
         result["open_contours_note"] = (f"Contour(s) {open_idx} are OPEN (the listener read closed: false for them, before and after attaching): "
                                         "each runs from its first point to its last, with no closing segment, so it has no fill.")
         result["agent_instruction"] = _OPEN_CONTOUR_INSTRUCTION
+    if converted:
+        result["truetype"] = converted
+        result["note"] = result["note"].replace("cubic segments", "TrueType (quadratic) segments", 1).replace("nodes counts", "the drawing was converted (truetype: how far off, in units); nodes counts", 1)
+    kind = _tt_font_kind(clean) if curves else None
+    if kind == "TrueType" and not converted:
+        result["curves_note"] = ("This font is drawn with TrueType (quadratic) curves; this glyph now has cubic ones, so the font holds two kinds. What FontLab's export makes "
+                                 "of that has not been tested. Tell the person; draw_path with truetype=true draws the kind the font has (the glyph must be empty for it).")
+    elif kind == "cubic" and converted:
+        result["curves_note"] = ("This font is drawn with cubic curves; this glyph now has TrueType (quadratic) ones, so the font holds two kinds. Tell the person; without "
+                                 "truetype=true draw_path draws the kind the font has (the glyph must be empty for it).")
     _add_rounding_note(result)
     for key in ("layer_created", "display_note"):
         if data.get(key) is not None:
@@ -15371,9 +15527,14 @@ _NG_TEXT = 400                  # characters of one reason or decision
 _NG_WEIGHT = 0.10               # strokes this much outside those of the letters beside it are told
 _NG_NEAR = 0.012                # a top or bottom this share of the em off its neighbours, but not on them, is told
 _NG_COLOURS = {"ink": (0, 0, 0), "new": (20, 90, 200), "line": (170, 195, 215), "text": (205, 40, 60)}
-_NG_SEEN: dict = {"font": None, "master": None, "names": [], "seen": set(), "truetype": False}      # what the agent was shown, of one font and master; gone with the server
+_NG_SEEN: dict = {"font": None, "master": None, "names": [], "seen": set(), "truetype": False, "heights": {}}      # what the agent was shown, of one font and master; gone with the server
 _NG_SIGNS = ((0x21, 0x24F), (0x2010, 0x205E), (0x20A0, 0x20BF), (0x2116, 0x2116), (0x2122, 0x2122))
 _NG_SCRIPTS = (("Greek", ((0x386, 0x3CE),)), ("Cyrillic", ((0x400, 0x45F), (0x490, 0x491))))
+# v0.206: letters that look the same in Latin, shown in the words of preview_new_glyph where the font lacks the Cyrillic or Greek one (4679)
+_NG_TWINS = {**dict(zip("аеорсухѕіј", "aeopcyxsij")),
+             **dict(zip("АВЕКМНОРСТХЅІЈ", "ABEKMHOPCTXSIJ")),
+             **dict(zip("οΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "oABEZHIKMNOPTYX"))}
+_NG_COLUMNS = ("advance_width", "ink_width", "left", "right", "bottom", "top", "average_stroke")
 _NG_QUESTIONS = (
     "Style in words: weight, contrast, how wide or narrow, the rhythm of black and white, and what makes this font distinctive",
     "Stroke endings: soft, one corner or cut; the same at the top and at the bottom of a letter; drops, flags or beaks",
@@ -15538,8 +15699,8 @@ def _ng_font_glyphs(names: list, widths: dict) -> tuple:
     return out, left, any(k == 2 for r in rows.values() for c in r["contours"] or [] for k in c[2][2::3])
 
 
-_NG_TRUETYPE = ("this font is drawn with TrueType (quadratic) curves, and draw_path draws cubic ones; writing them into such a font has not been tested, "
-                "so new letters are not offered here yet")
+_NG_TRUETYPE = ("This font is drawn with TrueType (quadratic) curves. Draw new letters in cubic curves as always: preview_new_glyph converts them and shows the "
+                "converted shape (truetype: how far it lies from your drawing, in units), and draw_path with truetype=true writes the same one.")
 
 
 def read_study(page: Any = None) -> dict:
@@ -15571,18 +15732,21 @@ def read_study(page: Any = None) -> dict:
     drawn, left, truetype = _ng_font_glyphs([x[1] for x in here], widths)
     where, master = _ng_here()
     if _NG_SEEN["font"] is None or where is None or not _same_font(_NG_SEEN["font"], where) or _NG_SEEN["master"] != master:
-        _NG_SEEN.update(font=where, master=master, seen=set(), truetype=False)
+        _NG_SEEN.update(font=where, master=master, seen=set(), truetype=False, heights={})
     _NG_SEEN["names"] = [x[1] for x in order]
     _NG_SEEN["seen"].update(x[1] for x in here)
     _NG_SEEN["truetype"] = _NG_SEEN["truetype"] or truetype
     open_pages = _ng_open_pages()
     px, head, gap = _NG_STUDY_PX / em, 20, 26
     items = [(_ng_closed(drawn[n]), drawn[n]["advance"] or 0.0, str(i), n) for i, (_c, n, _g) in enumerate(here, 1) if n in drawn]
-    listed = []
-    for i, (code, n, group) in enumerate(here, 1):
-        row = {"number": i, "character": chr(code), "name": n, "group": group}
-        listed.append({**row, **_ng_facts(drawn[n], em)} if n in drawn else {**row, "not_drawn": left[n]})
-    out: dict = {"page": first, "pages": pages, "glyphs_to_study": len(order), "heights": levels, "glyphs": listed}
+    listed: dict = {}
+    for i, (code, n, group) in enumerate(here, 1):             # v0.206: a line of text for each glyph; the field names once, in columns
+        facts = _ng_facts(drawn[n], em) if n in drawn else {}
+        listed.setdefault(group, []).append(f"{i} {chr(code)} {n} " + (" ".join("?" if facts.get(k) is None else str(facts[k]) for k in _NG_COLUMNS) if facts else f"not drawn: {left[n]}"))
+        if "top" in facts and group != "punctuation and signs":
+            for end in ("bottom", "top"):
+                _NG_SEEN["heights"].setdefault(end, {}).setdefault(facts[end], n)
+    out: dict = {"page": first, "pages": pages, "glyphs_to_study": len(order), "heights": levels, "columns": "number character name " + " ".join(_NG_COLUMNS), "glyphs": listed}
     if note:
         out["heights_note"] = note
     if items:
@@ -15611,7 +15775,7 @@ def read_study(page: Any = None) -> dict:
     if others:
         out["not_shown_here"] = {"count": others, "why": "accented letters, alternates without a Unicode value, other scripts and symbols; get_glyph_table lists them"}
     if _NG_SEEN["truetype"]:
-        out["truetype_note"] = "Studying works, but preview_new_glyph will refuse: " + _NG_TRUETYPE + "."
+        out["truetype_note"] = _NG_TRUETYPE
     if not open_pages:
         out["decide_before_drawing"] = list(_NG_QUESTIONS)
     out["agent_instruction"] = _NG_STUDY_INSTRUCTION + (
@@ -15700,9 +15864,11 @@ def _ng_drawing(contours: list, width: int) -> dict:
         for i, p in enumerate(pts):
             if i and "c1" in p:
                 nodes += [{**p["c1"], "kind": "Curve"}, {**p["c2"], "kind": "Curve"}]
+            nodes += [{**o, "kind": "Off"} for o in p.get("off", [])] if i else []
             nodes.append({"x": p["x"], "y": p["y"], "kind": "On", "smooth": p.get("smooth", False)})
         if "c1" in pts[0]:
             nodes += [{**pts[0]["c1"], "kind": "Curve"}, {**pts[0]["c2"], "kind": "Curve"}]
+        nodes += [{**o, "kind": "Off"} for o in pts[0].get("off", [])]
         shapes.append({"closed": True, "nodes": nodes})
     return _planned_drawing(shapes, width)
 
@@ -15732,10 +15898,11 @@ def _ng_faults(drawing: dict, facts: dict, beside: dict, outer: int, em: float) 
     if outer and any(d != outer for _i, d, inside in nested if inside is None):
         out.append({"fault": "direction", "why": f"the outer contours of the letters beside it run {'counterclockwise' if outer > 0 else 'clockwise'}; those of this drawing do not all do so."})
     for end in ("top", "bottom"):
-        near = sorted((abs(facts[end] - f[end]), n) for n, f in beside.items() if end in f)
+        near = sorted([(abs(facts[end] - f[end]), n, f[end]) for n, f in beside.items() if end in f]       # v0.206: also every letter and figure studied (4683)
+                      + [(abs(facts[end] - v), n, v) for v, n in _NG_SEEN["heights"].get(end, {}).items()])
         if near and 0.5 < near[0][0] <= _NG_NEAR * em:
-            off, n = near[0]
-            out.append({"fault": "height", "where": end, "why": f"its {end} is at {facts[end]}, {_tidy_number(round(off, 1))} off the nearest letter beside it ({n}: {beside[n][end]}): meant, or a slip?"})
+            off, n, v = near[0]
+            out.append({"fault": "height", "where": end, "why": f"its {end} is at {facts[end]}, {_tidy_number(round(off, 1))} off the nearest letter of the font ({n}: {v}): meant, or a slip?"})
     strokes = [f["average_stroke"] for f in beside.values() if f.get("average_stroke")]
     if strokes and facts.get("average_stroke") and not min(strokes) * (1 - _NG_WEIGHT) <= facts["average_stroke"] <= max(strokes) * (1 + _NG_WEIGHT):
         span = f"{min(strokes)} to {max(strokes)}" if min(strokes) != max(strokes) else str(strokes[0])
@@ -15768,8 +15935,6 @@ def read_new_glyph(versions: Any, compare: Any, decisions: Any, words: Any = Non
     unseen = _ng_open_pages()
     if unseen:
         raise ToolError(f"Not every page of this font was seen yet: call study_typeface with page {', '.join(map(str, unseen))} first. Nothing was changed.")
-    if _NG_SEEN["truetype"]:
-        raise ToolError(f"Nothing was drawn: {_NG_TRUETYPE}. Tell the person. Nothing was changed.")
     state = {r["name"]: r["state"] for r in rows}
     known = lambda n: next((x for x in ((by_code.get(ord(n)) if isinstance(n, str) and len(n) == 1 else None), n if isinstance(n, str) else None) if x is not None and state.get(x) == "outline"), None)
     there = [g for g in fresh if known(g) is not None]
@@ -15786,10 +15951,13 @@ def read_new_glyph(versions: Any, compare: Any, decisions: Any, words: Any = Non
     em, widths = _ng_em(font), {r["name"]: r["width"] for r in rows}
     near = list(dict.fromkeys(known(n) for n in beside))
     in_words = {c: by_code.get(ord(c)) for t in texts for c in t if c not in chars and not c.isspace()}
+    twins = {c: _NG_TWINS[c] for c, n in in_words.items() if c in _NG_TWINS and state.get(n) != "outline" and known(_NG_TWINS[c]) is not None}
+    in_words.update({c: known(t) for c, t in twins.items()})
     drawn, left, truetype = _ng_font_glyphs(near + [n for n in in_words.values() if n is not None], widths)
     _ng_here()                                     # the same font to the end
-    if truetype:
-        raise ToolError(f"Nothing was drawn: {_NG_TRUETYPE}. Tell the person. Nothing was changed.")
+    truetype = truetype or _NG_SEEN["truetype"]
+    if truetype:                                   # v0.207: refused here until 0.206
+        _require_listener(_TT_MIN_LISTENER, "A new letter for a TrueType font")
     if any(n in left for n in near):
         raise ToolError("compare: " + "; ".join(f"{n}: {left[n]}" for n in near if n in left) + ". Name other letters. Nothing was changed.")
     facts = {n: _ng_facts(drawn[n], em) for n in near}
@@ -15802,10 +15970,19 @@ def read_new_glyph(versions: Any, compare: Any, decisions: Any, words: Any = Non
     big, small, gap = _NG_LARGE_PX / em, _NG_WORD_PX / em, 24
     space = (widths.get(by_code.get(32)) or 0) or em / 4
     for v, (reason, glyphs) in enumerate(clean, 1):
+        told: dict = {}
+        if truetype:
+            try:
+                made = {g: _tt_contours(c) for g, (c, _w, _r) in glyphs.items()}
+            except ToolError as exc:
+                raise ToolError(f"Version {v}: {exc}") from None
+            told, glyphs = {g: t for g, (_c, t) in made.items()}, {g: (made[g][0], wd, r) for g, (_c, wd, r) in glyphs.items()}
         new = {g: _ng_drawing(c, wd) for g, (c, wd, _r) in glyphs.items()}
         entry: dict = {"version": v, "reason": reason, "glyphs": {}}
         for g, d in new.items():
             f = _ng_facts(d, em)
+            if g in told:
+                f["truetype"] = told[g]
             entry["glyphs"][g] = f
             if glyphs[g][2]:
                 f["coordinates_rounded"] = glyphs[g][2][:40]
@@ -15839,6 +16016,10 @@ def read_new_glyph(versions: Any, compare: Any, decisions: Any, words: Any = Non
     gone = sorted({c for c, n in in_words.items() if n is None or n not in drawn})
     if gone:
         out["left_as_a_gap_in_the_words"] = gone
+    if twins:
+        out["latin_stand_ins"] = twins
+        out["stand_ins_note"] = ("The font does not have these letters: the words show Latin letters of the same look in their place, in this picture alone. Tell the person; "
+                                 "the letters themselves are still missing, and their designer may want them to differ.")
     if note:
         out["heights_note"] = note
     out["spacing_note"] = "The words use the advance widths alone, without kerning: the new letters have none yet."
@@ -15846,8 +16027,10 @@ def read_new_glyph(versions: Any, compare: Any, decisions: Any, words: Any = Non
         out["faults_note"] = "Some versions have faults (see faults of each glyph): correct them, or say why they are meant, before the person chooses."
     if foreign:
         out["script_note"] = _NG_SCRIPT_NOTE
+    if truetype:
+        out["truetype_note"] = _NG_TRUETYPE
     out["legend"] = dict(_NG_LEGEND)
-    out["agent_instruction"] = _NG_PREVIEW_INSTRUCTION
+    out["agent_instruction"] = _NG_PREVIEW_INSTRUCTION + (" In this font call draw_path with truetype=true." if truetype else "")
     return out
 
 
@@ -16656,9 +16839,10 @@ def study_typeface(page: int | None = None, master: str | None = None, ctx: Cont
     the AI app started. The order is capitals, small letters, figures, punctuation and signs, related letters (ß, æ, ø), then Greek and
     Cyrillic where the font has them. Accented letters, alternates and other scripts are only counted (not_shown_here).
 
-    For each glyph the reply gives its number in the picture, character, name, advance_width, ink_width, left and right sidebearing
-    (from the outline), bottom, top and average_stroke: twice the inked area divided by the length of the outline, in font units, a
-    measure of weight to compare letters with, not the thickness of one stem; contours that overlap make it smaller.
+    glyphs lists them by group, a line of text for each, its fields in the order of columns: the number in the picture, character, name,
+    advance_width, ink_width, left and right sidebearing (from the outline), bottom, top and average_stroke ("?" = not known). average_stroke
+    is twice the inked area divided by the length of the outline, in font units, a measure of weight to compare letters with, not the
+    thickness of one stem; contours that overlap make it smaller.
     basic_characters_missing_or_empty lists the A-Z, a-z and 0-9 the font lacks. Once all pages were seen, decide_before_drawing gives
     the questions to answer for this font: for each, name the glyphs the answer rests on and those that disagree.
 
@@ -16687,20 +16871,22 @@ def preview_new_glyph(versions: list[dict[str, Any]], compare: list[str], decisi
       decisions  what each design decision rests on: [{"decision": "arms straight and thin", "from": ["k", "x"], "against": ["y"]}]. from and
                  against name drawn glyphs of the font, against may be []. What comes from the script and not from the font goes into
                  "tradition"; from may then be [].
-      words      up to 6 words, 60 characters in all, each with a new letter; use real words of the language
+      words      up to 6 words, 60 characters in all, each with a new letter; use real words of the language, in its own letters: where the
+                 font lacks a Cyrillic or Greek letter with a Latin twin (о, Α), the picture shows the twin (latin_stand_ins: tell the person)
       language   needed for letters that are not Latin: ask the person; Bulgarian and Serbian expect some other Cyrillic forms
 
     The reply gives for every new letter and every letter beside it advance_width, ink_width, left, right, bottom, top and average_stroke
     (see study_typeface). faults names what is no matter of taste: filled_hole (an inner contour that runs the same way as the one around
-    it), direction, height (a top or bottom slightly off its neighbours), weight (strokes over 10 % outside theirs). Correct them, or say why
-    they are meant. coordinates_rounded: [contour, point, axis, given, used], since FontLab stores whole units.
+    it), direction, height (a top or bottom slightly off every letter and figure studied), weight (strokes over 10 % outside those beside
+    it). Correct them, or say why they are meant. coordinates_rounded: [contour, point, axis, given, used], since FontLab stores whole units.
 
     The CHOICE is the person's: show every version with its reason, first what many letters share, then letter by letter. They may mix
     versions or ask for others. You may recommend one and say why. Their choice guides the rest of this font only.
     AFTER the choice: create_glyph, draw_path with the same contours, set_glyph_width. The new letter then counts as evidence.
 
-    Refused: a letter the font already has drawn (use preview_edit), open contours, a font with TrueType curves (not tested yet). One
-    master per call. The words are drawn without kerning. Needs listener 0.319.
+    In a font with TrueType curves draw in cubic curves too: the picture shows them converted (truetype: how far off, how many nodes), and
+    draw_path needs truetype=true (listener 0.366). Refused: a letter the font already has drawn (use preview_edit), open contours.
+    One master per call. The words are drawn without kerning. Needs listener 0.319.
 
     MASTER_PARAM
     """
@@ -17189,7 +17375,8 @@ def draw_polygon(name: str, points: list[list[float]] | None = None,
 
 
 @_tool()
-def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], master: str | None = None, ctx: Context | None = None) -> dict[str, Any]:
+def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], master: str | None = None, truetype: bool | None = None,
+              ctx: Context | None = None) -> dict[str, Any]:
     """Draw contours (closed, or open) with straight AND cubic curve segments into an EMPTY glyph in the font currently open in FontLab 8.
 
     `contours` is a list of 1 to 20 contours (at most 2000 nodes in all, control points included, drawn together as ONE shape). A
@@ -17221,6 +17408,10 @@ def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], 
     FontLab's export dropped open contours without a warning in testing (TrueType and OpenType PS, default settings), so a glyph
     that must appear in a generated font needs closed contours.
 
+    truetype=true, for a font with TrueType (quadratic) curves: draw in cubic curves all the same; they are converted, at most 1 unit off your
+    drawing (truetype in the reply), exactly as preview_new_glyph shows them. Outer contours run clockwise there. Needs listener 0.366.
+    curves_note says when the glyph now has another kind of curve than the font.
+
     RULE B (whole units): FontLab stores whole numbers here. Every coordinate is rounded to the nearest whole unit (a half rounds up)
     and the reply lists each coordinate that changed in coordinates_rounded (with a rounding_note); give whole numbers to avoid that.
 
@@ -17240,7 +17431,7 @@ def draw_path(name: str, contours: list[list[dict[str, Any]] | dict[str, Any]], 
     MASTER_PARAM
     """
     _note_client(ctx)
-    return _with_font_master(master, write_glyph_path, name, contours)
+    return _with_font_master(master, write_glyph_path, name, contours, truetype)
 
 
 @_tool()

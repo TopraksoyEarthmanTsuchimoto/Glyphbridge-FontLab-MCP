@@ -226,6 +226,13 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Glyphs
 
+### 2026-12-27: new letters in TrueType fonts (listener 0.366 / server 0.207; TT 4688–4699)
+
+- **The agent draws cubic curves; the server converts them** (`draw_path` with `truetype=true`), at most 1 unit off, and the listener writes them in one step. Approved as described. *Reason:* both kinds of curves were written and edited correctly in a TrueType font (4688–4694), but a font of two kinds is unproven on export; and placeholder shapes left FontLab's sidebearings behind for a while (4691).
+- **`preview_new_glyph` shows the converted shape,** made by the same code. *Reason:* the designer chooses the shape that is written.
+- **Not automatic:** without `truetype=true` cubic curves are drawn as before, and `curves_note` tells of the other kind.
+- **Agent's choices, not yet reviewed:** at most 8 quadratic pieces a curve; half a unit is tried before one unit; a node that whole units turn by more than 2 degrees loses its smooth mark and is named, not refused.
+
 ### 2026-12-27: missing letters in the font's own style, `study_typeface` and `preview_new_glyph` (server 0.205)
 
 - **The font's overall style is always honoured; look-alike glyphs are evidence, never shapes to copy. Where several good solutions exist, the agent shows them with reasons and the designer chooses, by style or by glyph; no one designer's taste becomes a default.** The user's words and choices. *Reason:* a professional result, and the freedom of other designers.
@@ -356,7 +363,7 @@ Condensed on 2026-11-13; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 ### 2026-12-24: TrueType curves in the edit tools (listener 0.323 / server 0.175; QD 3923–3972, QE 3973–4000)
 
 - **All seven newer edit tools take quadratic contours, and `set_glyph_sidebearings` works from the nodes there.** The user's choice ("Build both"). *Reason:* most of them refused every finished TrueType font.
-- **A point of `replace_contours` may have `off`; `draw_path` and `add_contours` do not take it.** The user's choice ("Add it"). *Reason:* without it a quadratic contour can be neither redrawn nor put back.
+- **A point of `replace_contours` may have `off`; `draw_path` and `add_contours` do not take it.** (`draw_path` converts since 2026-12-27, TT 4688–4699.) The user's choice ("Add it"). *Reason:* without it a quadratic contour can be neither redrawn nor put back.
 - **Agent's choices, autonomous mode, not yet reviewed:** a removed node leaves the control points of both sides, not a fitted curve; a line becomes a curve with one control point; a contour of lines alone follows the glyph's other contours, else cubic; a node sharing a single control point with another smooth node is refused; a contour that starts off the curve is refused by all but `set_start_point`.
 
 ### 2026-12-24: which characters a font has, and one glyph as a large picture (server 0.172, `align` 0.174; FC 3870–3880, AL2 3914–3922)

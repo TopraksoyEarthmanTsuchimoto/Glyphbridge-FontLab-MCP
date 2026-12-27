@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.365)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.366)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -226,6 +226,7 @@ v0.362: draw_path and draw_polygon draw into such a glyph too; the empty element
 v0.363: research probe only: /debug/tryactions&action=decompose&then=reverse|components: mirrored contours turned round, the components put back.
 v0.364: the same probe: a contour is turned round when it runs otherwise than in its source glyph (decompose turns unmirrored ones too, 4649).
 v0.365: POST /glyphs/actions also opens components into outlines and puts them back (components_to_outlines).
+v0.366: POST /glyph/path also draws TrueType curves: a point may have "off", as in /glyph/contours/replace (research 4688-4694).
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -318,7 +319,8 @@ Routes (GET unless marked POST):
                                 into an empty glyph; whole units (coordinates_rounded)
     POST /glyph/path            {"name", "contours"}: contours with cubic curves (c1 / c2, smooth) into an
                                 empty glyph; whole units; verified node by node; a contour given as
-                                {"points": [...], "closed": false} is drawn OPEN (v0.126)
+                                {"points": [...], "closed": false} is drawn OPEN (v0.126); a point may have
+                                "off", quadratic points, instead of c1 / c2 (v0.366)
     POST /glyph/move            {"name", "moves": [{"contour", "node", "from": {x, y}, "to": {x, y}}]} (v0.153):
                                 moves existing nodes of a glyph's plain shapes; every "from" must
                                 match first; whole units; verified node by node
@@ -739,7 +741,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.365"
+VERSION = "0.366"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -5531,7 +5533,7 @@ def _path_check_request(contours, closed_flags=None):
 def _route_path_contours(many, quad=False):
     """(parsed, closed_flags, None) or (None, None, error sentence): the "contours" of a draw_path request (/glyph/path, and since v0.207
     /glyph/contours/add) as point dicts {x, y, c1, c2, smooth}, before rule B. Moved here unchanged from the /glyph/path route (v0.207).
-    v0.323: quad=True, only for replace_contours: a point may have "off", the quadratic points of the segment that ends there."""
+    v0.323: quad=True, only for replace_contours and (v0.366) draw_path: a point may have "off", the quadratic points of the segment that ends there."""
     if not isinstance(many, list) or not (1 <= len(many) <= _POLY_MAX_CONTOURS):
         return None, None, f'"contours" must be a list of 1 to {_POLY_MAX_CONTOURS} point lists'
 
@@ -5690,7 +5692,7 @@ def _path_build_contour(mod, qp, pts, expected, on_index, closed=True):
 
 
 def draw_path(name, contours, rounded=None, closed_flags=None):
-    """Draw contours with straight AND cubic segments as ONE shape into a glyph whose modern layer is empty. `contours`: lists of point
+    """Draw contours with straight, cubic and (v0.366) quadratic segments as ONE shape into a glyph whose modern layer is empty. `contours`: lists of point
     dicts {x, y, c1, c2, smooth} with whole-number coordinates (rule B was applied by the caller; c1 / c2 are (x, y) or None). Everything is
     built and read back DETACHED first (node by node, and smooth collinearity); only layer.addShape touches the glyph, and the modern layer
     is read back afterwards and compared node by node. Never saves. v0.126: closed_flags (one bool per contour, default all True); an open
@@ -5729,7 +5731,7 @@ def draw_path(name, contours, rounded=None, closed_flags=None):
     sizes = [len(lay[0]) for lay in layouts]
     n = sum(sizes)
     on_points = sum(len(pts) for pts in contours)
-    curved = sum(1 for pts in contours for p in pts if p["c1"] is not None)
+    curved = sum(1 for pts in contours for p in pts if p["c1"] is not None or p.get("off"))      # v0.366: off
     base.update({"points": on_points, "segments_curved": curved, "contours": k, "contour_sizes": sizes,
                  "coordinates_rounded": list(rounded) if rounded else []})
     built = []
@@ -32993,7 +32995,7 @@ def _route(method, full_path, body=b""):
             many = payload.get("contours") if isinstance(payload, dict) else None
             if not isinstance(name, str) or not name.strip():
                 return _build_response(400, {"error": '"name" must be a non-empty string'})
-            parsed, flags, why = _route_path_contours(many)       # v0.207: shared with /glyph/contours/add
+            parsed, flags, why = _route_path_contours(many, quad=True)       # v0.207: shared with /glyph/contours/add; v0.366: quad
             if why is not None:
                 return _build_response(400, {"error": why})
             rounded_contours, rounded_report = _path_apply_rule_b(parsed)
@@ -34333,7 +34335,7 @@ def _act_describe_write(path, payload, code, reply):
     lists = [c.get("points") if isinstance(c, dict) else c for c in lists]
     lists = [c for c in lists if isinstance(c, list)]
     points = sum(len(c) for c in lists)
-    curved = sum(1 for c in lists for p in c if isinstance(p, dict) and p.get("c1") is not None)
+    curved = sum(1 for c in lists for p in c if isinstance(p, dict) and (p.get("c1") is not None or p.get("off")))
     size = (f"{len(lists)} contour{'' if len(lists) == 1 else 's'}, {points} points" + (f", {curved} curved" if curved else "")
             + (f", {n_open} open" if n_open else "") if points else "size unreadable")
     if reply.get("drawn") is True:
