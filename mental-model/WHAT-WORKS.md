@@ -161,7 +161,7 @@ Features that need listener 0.104 to 0.224 have their rows in the [archive](arch
 | `components_to_outlines` (a script, 4652–4663; Claude Code, 4664–4668) | 0.365 | 0.204 |
 | `study_typeface`, `preview_new_glyph` (a script, 4675–4680; Claude Code, 4681–4684; stand-ins 0.206, a script, 4686) | 0.319 | 0.205 |
 | The same two and `draw_path` with `truetype=true` in a TrueType font (a script, 4695–4699; Claude Code, 4700–4704) | 0.366 | 0.207 |
-| `add_contours`, `replace_contours` with `truetype=true`, `preview_edit` of the first (a script, 4705–4710) | 0.367 | 0.208 |
+| `add_contours`, `replace_contours` with `truetype=true`, `preview_edit` of both (a script, 4705–4710; Claude Code, 4711–4716) | 0.367 | 0.208 |
 | Undo (one glyph) | 0.357 | 0.199 |
 | `restore_lost_work` | 0.361 | 0.203 |
 | `shift_points`; the picture in `edit_glyphs` | 0.336 | 0.189 (a script, 4351–4364; Claude Code, 4370–4382); red only where the outline goes: 0.190 (4383–4387); accents follow: listener 0.341, server 0.191 (a script, 4388–4395; Claude Code, 4396–4403), letters built through another one: 0.342, 0.192 |
