@@ -1,4 +1,4 @@
-Last verified: 2026-12-27 against commit `4d0933f` (listener 0.367, server 0.208, installer 1.0.2; md5 and sizes match the table; five harnesses PASS; the deployed listener identical and running; server 0.208 running in Claude Code; other AI apps not checked). Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md).
+Last verified: 2026-12-27 against commit `00c69af` plus servers 0.209 to 0.211, built after it (listener 0.367, installer 1.0.2; md5 and sizes match the table; five harnesses PASS; the deployed listener identical and running; server 0.211 run live as a script, Claude Code still runs 0.208; other AI apps not checked). Earlier "Last verified" lines: [archive/CURRENT-STATUS-resume-2026-11-10.md](archive/CURRENT-STATUS-resume-2026-11-10.md).
 
 # Current status
 
@@ -7,10 +7,10 @@ Last verified: 2026-12-27 against commit `4d0933f` (listener 0.367, server 0.208
 | Part | Version | md5 |
 |---|---|---|
 | listener `glyphbridge_fontlab_mcp_listener.py` | `VERSION = "0.367"` | `0241aab219729c64d8db5b7304876ce5` (2,126,389 bytes) |
-| server `glyphbridge_mcp_server.py` | `SERVER_VERSION = "0.208"`, `MIN_LISTENER_VERSION` (0, 82), 67 tools | `8c5820dcfef1216d00e1cef68d095c09` (1,256,962 bytes) |
+| server `glyphbridge_mcp_server.py` | `SERVER_VERSION = "0.211"`, `MIN_LISTENER_VERSION` (0, 82), 67 tools | `4315a52fd7c5bb7b458ec7fc0d084524` (1,258,684 bytes) |
 | Scripts-menu file `Glyphbridge - start listener automatically every time FontLab starts (toggle on-off).py` | no version line; since listener 0.244 | `fd44fe9695a75c9e8188b88e5efa52d6` |
 | installer `install.py` | `INSTALLER_VERSION = "1.0.2"` | `bd9a40247af41136ffcf83bd4638ee09` (33,831 bytes) |
-| tests | 5 harnesses | PASS at **12819 + 414 + 121 + 4931 + 328** lines (2026-12-27) |
+| tests | 5 harnesses | PASS at **12819 + 414 + 121 + 4967 + 328** lines (2026-12-27) |
 
 A row holds the version, md5 and size only. Which version each feature needs: [WHAT-WORKS.md](WHAT-WORKS.md). What each release changed: [CHANGELOG.md](CHANGELOG.md). The rows with their history, as they stood until 2026-12-26: [the resume archive](archive/CURRENT-STATUS-resume-2026-11-10.md), last section.
 
@@ -113,7 +113,7 @@ These items name the founding developer's fonts and programs. In a fork, ask the
 4. **New fonts (P0, the user's choice of 2026-11-11):** `create_font` is built and live-proven (listener 0.146–0.150 / server 0.60–0.62, CF 915–925, PK 932–936; [ROADMAP.md](ROADMAP.md) P0.3, P0.9). Left in P0: P0.3's comparison with File > New Font, (7)–(12), and P0.10 (research, low priority). The required P1.6 kerning group read and the selected pair-removal tool are built and live-proven; class writes are built (0.194 / 0.78) and live-proven (CW, CK).
 5. **Editing existing glyphs (P2.2, the user's requirement of 2026-11-14, [DECISIONS.md](DECISIONS.md)):** the first tool, `move_nodes`, is built and live-proven (listener 0.154 / server 0.65, MN 1016–1025; [topics/geometry.md](topics/geometry.md)); `add_contours` and `remove_contours` followed (listener 0.207 and 0.210); `reverse_contours` and `set_start_point` followed (listener 0.253). `insert_nodes` and `remove_nodes` followed (listener 0.257), `convert_segments` and `set_smooth` (listener 0.260), `replace_contours` (listener 0.262). TrueType curves followed (listener 0.323). Still open: the refused cases; the next candidates: [ROADMAP.md](ROADMAP.md) P2.12.
 
-The next free test number is **4717**; the numbers in use, with their series: [LIVE-TESTS.md](LIVE-TESTS.md). Large-glyph and very-large-read tests stay in the LAST block.
+The next free test number is **4726**; the numbers in use, with their series: [LIVE-TESTS.md](LIVE-TESTS.md). Large-glyph and very-large-read tests stay in the LAST block.
 
 ## Contradictions and watch points
 

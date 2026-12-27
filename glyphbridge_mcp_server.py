@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.208)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.211)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.208"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.211"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -5861,10 +5861,11 @@ _REPLACE_UNDO_NOTE = ("To put the old contours back, call replace_contours again
 
 
 def _replace_turned(old: Any, new: Any) -> bool:
-    """True when a closed contour is now drawn the other way round (the sign of the area inside its nodes, control points included)."""
+    """True when a closed contour is now drawn the other way round (the sign of the area inside its curves; until v0.209 inside all
+    its points, which a control point far outside could turn)."""
     if not (isinstance(old, dict) and isinstance(new, dict)) or old.get("closed") is not True or new.get("closed") is not True:
         return False
-    a, b = (_signed_area([(n["x"], n["y"]) for n in c["nodes"]]) for c in (old, new))
+    a, b = (_closed_area([dict(n, isOn=n.get("kind") == "On", isCurve=n.get("kind") == "Curve") for n in c["nodes"]]) for c in (old, new))
     return a * b < 0
 
 
@@ -8476,12 +8477,23 @@ def _contour_pieces(nodes: list, closed: Any):
     return start, pieces
 
 
+def _closed_area(nodes: list) -> float:
+    """The signed area of ONE closed contour of the modern layer (nodes with x, y, isOn, isCurve), along its curves: positive = counterclockwise. Until 0.208
+    only the nodes on the curve were joined: a TrueType contour may have one or two of them (no direction), or so few that the lines between them turn the
+    other way (Caladea's e and two). What _contour_pieces does not take is judged by all its points."""
+    parsed = _contour_pieces([{"x": n["x"], "y": n["y"], "on": bool(n.get("isOn")), "curve": bool(n.get("isCurve"))} for n in nodes], True)
+    points = ([_mp_point(p, j / 16) for p in parsed[1] for j in range(1 if p[0] == "L" else 16)] if parsed else [(n["x"], n["y"]) for n in nodes])
+    area = _signed_area(points) if len(points) >= 3 else 0.0
+    return area if abs(area) > 1e-6 else 0.0
+
+
 def _modern_outline_result(clean: str, mo: dict, mc: dict, data: dict, modern_first: bool = False) -> dict:
     """The outline as read from FontLab's modern layer (the legacy reader is blind or stale for this glyph, or, since
     v0.42 with modern_first, was deliberately not used: F1)."""
     stale_margins = isinstance(mc, dict) and mc.get("agree") is not False and mc.get("margins_agree") is False
     contours_out, on_points, notes = [], [], []
     has_curves, disagree, open_idx = False, [], []
+    by_points: list = []                              # v0.211: contours whose flag follows the lines through all points, not the curves
     exact_ok, curve_problems, curve_boxes = True, [], []
     for c in mo["contours"]:
         is_open = c.get("closed") is False             # v0.46: open contours (live 581, 583)
@@ -8502,12 +8514,13 @@ def _modern_outline_result(clean: str, mo: dict, mc: dict, data: dict, modern_fi
         if is_open:                                    # an open path has no inside, so no direction (live 581 gave one from the closed polygon)
             computed, inverted = "not applicable (open contour)", None
         else:
-            area = _signed_area(pts) if len(pts) >= 3 else 0.0
+            area = _closed_area(c["nodes"])             # v0.209: along the curves
             computed = "counterclockwise" if area > 0 else "clockwise" if area < 0 else "undetermined"
             # live (two glyphs, both ways round): FontLab's flag is True for a counterclockwise contour (y up) and False for a clockwise one
             inverted = None if computed == "undetermined" or not isinstance(flag, bool) else (flag == (computed == "counterclockwise"))
-        if inverted is False:
-            disagree.append(c.get("index"))
+        if inverted is False:                          # v0.211: explained when the lines through all points turn as the flag says (live 4720-4722)
+            around = _signed_area([(n["x"], n["y"]) for n in c["nodes"]])
+            (by_points if around * area < 0 else disagree).append(c.get("index"))
         entry = {"index": c.get("index"), "closed": c.get("closed"), "node_count": len(nodes), "curve_type": curve_type,
                  "clockwise_reported": flag, "direction_computed": computed, "flag_follows_known_inversion": inverted, "node_list": nodes}
         if not curved:
@@ -8532,9 +8545,12 @@ def _modern_outline_result(clean: str, mo: dict, mc: dict, data: dict, modern_fi
             exact_ok = False
             curve_problems.append(f"contour {c.get('index')}: {curve_type} curve nodes; a contour that mixes cubic and quadratic points is not evaluated")
         contours_out.append(entry)
-    notes.append("direction_computed is the geometric direction in y-up font units (counterclockwise = positive area). FontLab's own clockwise flag "
+    notes.append("direction_computed is the geometric direction in y-up font units, along the curves (counterclockwise = positive area). FontLab's own clockwise flag "
                  "(clockwise_reported) reads the opposite way round on the contours tested live (a counterclockwise contour shows true); it is "
                  "listed for reference only. In the cubic test font the outer contour of FontLab's own glyph A is counterclockwise.")
+    if by_points:
+        notes.append(f"For contour(s) {by_points} FontLab's clockwise flag shows the opposite of direction_computed, and direction_computed is right: a control point lies "
+                     "so far outside that the lines through all points turn the other way round than the curve does, and FontLab's flag goes by those lines.")
     if disagree:
         notes.append(f"WARNING: for contour(s) {disagree} FontLab's clockwise flag does NOT show the usual inversion: check the direction "
                      "before relying on direction_computed.")

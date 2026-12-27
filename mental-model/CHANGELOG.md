@@ -4,6 +4,22 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Server v0.211 (2026-12-27): FontLab's direction flag explained
+
+- **`get_glyph_outline` explains a flag that goes by the lines through all points:** where a control point far outside makes those lines turn the other way round than the curve, a note says that `direction_computed` is right and why FontLab's flag differs. Until 0.210 the WARNING told the agent to doubt the right value. The WARNING stays for a flag that disagrees for any other reason; `flag_follows_known_inversion` is false in both cases, as before.
+- Tests: create_unicode lines 11g3; 3 planted faults, all caught. Live 4723–4725, as a script.
+
+## Server v0.210 (2026-12-27): replace_contours judges a reversed contour by its curves
+
+- **`direction_changed` of `replace_contours`** compares the direction along the curves, as `direction_computed` does since 0.209. It used all points, control points included, which one of them far outside can turn: a false alarm (4720), or none where one is due.
+- Tests: create_unicode lines 72a0; 2 planted faults, both caught. Live 4720–4722, as a script, the old server as control.
+
+## Server v0.209 (2026-12-27): a contour's direction from its curves
+
+- **`direction_computed` in `get_glyph_outline`, and `cw` / `ccw` in `get_compact_outlines`, are worked out along the curves.** Until 0.208 the modern route joined only the nodes on the curve. In Caladea, a TrueType font, 141 of 846 contours had no direction (one or two such nodes) and 15 the wrong one, the outer contours of `e`, its accented forms and `two` among them; `get_glyph_outline` warned that FontLab's flag disagreed, `get_compact_outlines` did not. The older route was right.
+- "undetermined" stays for contours without an area. No tool changed a glyph by this value.
+- Tests: create_unicode lines 11g2; 4 planted faults, one caught only after a shape was added. Live 4717–4719, as a script.
+
 ## Listener v0.367 / server v0.208 (2026-12-27): TrueType curves when editing a letter
 
 - **`add_contours` and `replace_contours` have `truetype=true`:** cubic drawings are converted by the code of `draw_path`, at most 1 unit off; `truetype` in the reply says how far. `off` in `replace_contours` stays as it was, also beside converted contours in one call. POST `/glyph/contours/add` takes `off` too; `replace_contours` needs no new listener.

@@ -882,6 +882,22 @@ r = read11(mo_reply(CW_N, flag=False, margins={"lsb": 0.0, "rsb": 50.0, "advance
 print("11f clockwise points, flag false ->", r["contours"][0]["direction_computed"], "| disagreement noted:", any("clockwise flag" in n for n in r["notes"]), "|", r["verification"]["status"])
 r = read11(mo_reply(CW_N, flag=True, margins={"lsb": 0.0, "rsb": 50.0, "advance": 150.0}))
 print("11g clockwise points, flag true  ->", r["contours"][0]["direction_computed"], "| disagreement noted:", any("clockwise flag" in n for n in r["notes"]))
+def way11(tag, rows, flag):      # v0.209: (x, y, "o" on the curve, "q" quadratic, "c" cubic); every shape also the other way round
+    for t, rs, f in ((tag, rows, flag), (tag + ", turned", rows[:1] + rows[:0:-1], not flag)):
+        c = read11(mo_reply([dict(x=x, y=y, isOn=k == "o", isOff=k == "q", isCurve=k == "c", smooth=False) for x, y, k in rs], flag=f))["contours"][0]
+        print("11g2", t, "->", c["direction_computed"], "| as FontLab's flag:", c["flag_follows_known_inversion"])
+def flag11(tag, rows, flag):      # v0.211: what the notes say when FontLab's flag disagrees
+    r = read11(mo_reply([dict(x=x, y=y, isOn=k == "o", isOff=k == "q", isCurve=k == "c", smooth=False) for x, y, k in rows], flag=flag)); c = r["contours"][0]
+    print("11g3", tag, "->", c["direction_computed"], c["flag_follows_known_inversion"], "|", [n[:330] for n in r["notes"] if "contour(s) [0]" in n])
+_far11 = [(0, 0, "o"), (50, 100, "q"), (100, 0, "o"), (50, 80, "o")]; _farc11 = [(0, 0, "o"), (30, 75, "c"), (70, 75, "c"), (100, 0, "o"), (50, 80, "o")]
+flag11("the flag goes by the lines through all points", _far11, False); flag11("turned", _far11[:1] + _far11[:0:-1], True); flag11("cubic", _farc11, False); flag11("the flag goes by the curve", _far11, True)
+flag11("an ordinary curve and a flag that disagrees: still a warning", [(0, 0, "o"), (0, 200, "q"), (200, 200, "o"), (200, 0, "q")], True); flag11("the same with a flag that agrees", [(0, 0, "o"), (0, 200, "q"), (200, 200, "o"), (200, 0, "q")], False)
+way11("one node on the curve (Caladea's o)", [(106.5, 55, "o"), (53, 117, "q"), (53, 353, "q"), (160, 476, "q"), (370, 476, "q"), (477, 353, "q"), (477, 117, "q"), (370, -7, "q"), (160, -7, "q")], False)
+way11("two, quadratic", [(0, 0, "o"), (0, 200, "q"), (200, 200, "o"), (200, 0, "q")], False); way11("two, cubic", [(0, 0, "o"), (0, 130, "c"), (200, 130, "c"), (200, 0, "o"), (200, -130, "c"), (0, -130, "c")], False)
+way11("the lines between the nodes turn the other way", [(0, 0, "o"), (-300, 300, "q"), (300, 300, "q"), (100, 0, "o"), (50, 40, "o")], False); way11("none on the curve", [(0, 0, "q"), (0, 200, "q"), (200, 200, "q"), (200, 0, "q")], False)
+way11("one curve cubic, one quadratic", [(0, 0, "o"), (0, 130, "c"), (200, 130, "c"), (200, 0, "o"), (100, -100, "q")], False); way11("cubic and quadratic points in one curve", [(0, 0, "o"), (0, 200, "c"), (200, 200, "q"), (200, 0, "o")], False)
+way11("a control point beyond the opposite corner: only the curve itself tells", [(0, 0, "o"), (50, 100, "q"), (100, 0, "o"), (50, 80, "o")], True); way11("the same, cubic", [(0, 0, "o"), (30, 75, "c"), (70, 75, "c"), (100, 0, "o"), (50, 80, "o")], True)
+way11("no area: an eight", [(0, 0, "o"), (200, 200, "o"), (200, 0, "o"), (0, 200, "o")], False); way11("no area: there and back", [(0, 0, "o"), (100, 100, "q"), (200, 0, "o"), (100, 100, "q")], False)
 r = read11(mo_reply(margins={"lsb": 12.0, "rsb": 90.0, "advance": 500.0}))
 print("11h box differs from lsb ->", r["verification"]["status"], "|", r["verification"]["reason"], "|", r["verification"]["bounding_box_vs_margins"]["left_ok"], r["verification"]["bounding_box_vs_margins"]["width_ok"])
 r = read11(mo_reply(margins={"lsb": 10.0, "rsb": 90.0, "advance": 520.0}))
@@ -5223,6 +5239,11 @@ def c72(label, contours, reply=None, version="0.262", name="a", expect=1, keys=(
 _last72 = lambda: [q for q in S9["posts"] if q[0].startswith("/glyph/")][-1:]
 r = c72("72a replace                   ", [_E72], dict(_OK72)); print("72b sent, note               ->", _last72(), "|", r["note"], "| instruction", (r.get("agent_instruction") or "")[:60])
 r = c72("72c the other way, FontLab lags", [_E72], dict(_OK72, after=[_CW72], old_rounded=True, margins={"lsb": 0.0, "rsb": 100.0, "advance": 500.0})); print("72d instruction              ->", r["agent_instruction"])
+_far72 = {"quadratic": [(0, 0, "On"), (50, 100, "Off"), (100, 0, "On"), (50, 80, "On")], "cubic": [(0, 0, "On"), (30, 75, "Curve"), (70, 75, "Curve"), (100, 0, "On"), (50, 80, "On")]}      # v0.210: counterclockwise, though the lines between all points turn clockwise
+for _t, _r in _far72.items():
+    for _w, _rows in (("the same way", _r), ("turned", _r[:1] + _r[:0:-1])):
+        for _o, _old in (("counterclockwise", _OLD72), ("clockwise", dict(_OLD72, nodes=_OLD72["nodes"][::-1]))):
+            c72(f"72a0 {_t}, a control point far outside, {_w}, old one {_o}", [_E72], dict(_OK72, after=[{"closed": True, "nodes": _n72(_rows)}], old_contours=[{"index": 0, "contour": _old}]), keys=("direction_changed",))
 c72("72e an open contour, sent     ", [dict(_E72, points=_E72["points"][:2], closed=False)], dict(_OK72, after=[dict(_CW72, closed=False)], old_contours=[{"index": 0, "contour": dict(_OLD72, closed=False)}]), keys=("replaced", "direction_changed")); print("72f                          ->", _last72())
 c72("72g undo_contours is accepted ", _U72, dict(_OK72), keys=("replaced",)); print("72h                          ->", _last72()); c72("72i closed: true is accepted  ", [dict(_E72, closed=True)], dict(_OK72), keys=("replaced",))
 c72("72j listener too old          ", [_E72], dict(_OK72), version="0.261"); c72("72k no glyph name             ", [_E72], name=" "); c72("72l expected 0                ", [_E72], expect=0); c72("72m no entries                ", []); c72("72n two for one               ", [_E72, _E72])
