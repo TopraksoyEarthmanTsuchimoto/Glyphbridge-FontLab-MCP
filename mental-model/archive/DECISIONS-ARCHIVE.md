@@ -397,6 +397,10 @@ Not core, but budgeted: the root [README.md](../../README.md), the end-user inst
 
 Moved from [DECISIONS.md](../DECISIONS.md) on 2026-11-20 (the user's choice), unchanged except for the link paths; new budget changes are added here, newest first. Rows above that say "condensed … into" a DECISIONS.md entry on word budgets now point here. Current values: [MARKDOWN-MAP.md](../MARKDOWN-MAP.md).
 
+### 2026-12-27: CHECKLIST.md budget 3,400 → 3,900
+
+The user's request ("CHECKLIST.md budget +500"), after the records of tests 4700–4704 left the file at 3,394 words. Nothing was moved. CHECKLIST.md is a startup core file, so the reference totals become 43,000 and 40,550.
+
 ### 2026-12-26: DECISIONS.md budget 17,500 → 19,000, WHAT-WORKS.md budget 7,750 → 9,250, FONTLAB-API-RULES.md budget 10,500 → 12,000, the root README.md budget 2,100 → 2,200
 
 The user's choice and figures, after the documents health check left the four files close to their limits: 17,403, 7,734, 10,430 and 2,089 words. Reference totals then 42,500 and 40,050.

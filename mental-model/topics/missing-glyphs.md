@@ -1,6 +1,6 @@
 # Missing glyphs: drawing a letter as its designer would
 
-Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from it: `study_typeface` and `preview_new_glyph` (server 0.205), run live on a Latin font as a script and through Claude Code, with three Cyrillic letters chosen by the user and written (MG 4675–4684); improved in 0.206 (4685–4687); TrueType fonts since listener 0.366 / server 0.207 (4688–4699).** Scripts and how to rerun them: [missing-glyph-research](../../scripts/missing-glyph-research/README.md). The measured data, drawings and pictures hold font outlines, so they stay on the founding PC in `local/missing-glyph-research/`, which git ignores.
+Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from it: `study_typeface` and `preview_new_glyph` (server 0.205), run live on a Latin font as a script and through Claude Code, with three Cyrillic letters chosen by the user and written (MG 4675–4684); improved in 0.206 (4685–4687); TrueType fonts since listener 0.366 / server 0.207 (4688–4704).** Scripts and how to rerun them: [missing-glyph-research](../../scripts/missing-glyph-research/README.md). The measured data, drawings and pictures hold font outlines, so they stay on the founding PC in `local/missing-glyph-research/`, which git ignores.
 
 ## The goal, in the user's words
 
@@ -28,7 +28,7 @@ Research of 2026-12-26 and 2026-12-27, all offline, on font files. **Built from 
 
 ## Resume here
 
-**Next:** a TrueType font through an AI app, and what an export makes of the new letter ([CHECKLIST.md](../CHECKLIST.md) rows 43 and 104). Open too: whether similar fonts and a catalogue are good sources of versions, and the weight alarm.
+**Next:** what an export makes of new letters in a TrueType font, and other AI apps ([CHECKLIST.md](../CHECKLIST.md) rows 43 and 104). Open too: whether similar fonts and a catalogue are good sources of versions, and the weight alarm.
 
 ## The design
 
