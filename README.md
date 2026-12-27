@@ -15,22 +15,9 @@ What an agent can do today:
 
 **Glyphbridge never saves your font.** You save it yourself (File menu, or Ctrl+S; Cmd+S on macOS).
 
+Before you work on an important font, read the [known limits](#known-limits): when Undo does not help, and a known issue with Power Brush glyphs.
+
 License: [LICENSE](LICENSE). Glyphbridge is free, commercial use included, for individuals, schools, non-profits and organizations with fewer than 10 people. A larger organization needs a separate license: see the contact page in the LICENSE. It is source-available, not open source in the OSI sense: you may change it and share copies and forks at no charge, but not sell it, or post an unmodified copy as a download of its own: link to the [official installation page](https://glyphbridge.manheart-earthman.download/installation/) instead.
-
-## Known limits
-
-- **Edit > Undo takes back a change to one glyph only in that glyph's own window**, and only if the window was open before the change. It does not cover new glyphs, kerning, changes to many glyphs at once, fonts with several masters or Power Brush glyphs: ask the agent to change those back, or close the font unsaved. Pressing Undo repeatedly in the Font window can delete glyphs and kerning the agent added, and Redo does not bring them back. The agent then notices and offers to put them back (fonts with one master, until FontLab is closed); save now and then all the same.
-- **Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
-- **Components:** adding a component keeps the glyph's own anchors and guides, but the component glyph's anchors are not copied; ask the agent to add the ones you need. Glyphs that use an edited glyph as a component normally follow the change. If one stays behind, the agent notices it when it reads that glyph.
-- **Fonts with several masters:** most tools change one master at a time (the current one, or one the agent names), and each master has its own kerning groups. Some edits, kerning group changes included, can be made on every master at once when you ask for it.
-- **Closing without saving:** FontLab usually asks whether to save; however there may be occasions where it could skip.
-- **Kerning:** kerning is read and written in the current master, or in a master the agent names; feature (GPOS) kerning is not. On macOS, with several fonts open, this may need a font saved to a file (not tested there with the newest version).
-- **Spacing pictures and collision scans** are drawn by Glyphbridge from FontLab's outlines and kerning, without hinting, not by FontLab itself. A composite glyph that FontLab reads through its older route is left out, and the reply names it. Whether the marks of intended collisions survive saving and reopening the font has not been tested yet.
-- **Design measurements** are computed by Glyphbridge, not by FontLab, from Latin reference letters. What it cannot measure (the spine of S, for example) it leaves out.
-- **The newest tools** (glyph table and the other overviews, the checks of masters and of drawing, missing letters, pictures of an edit, changes to many glyphs, overlaps, stems) were so far tried on Windows, with Claude Code, on finished fonts and small test fonts.
-- **New letters with TrueType curves** have not yet been tried in a saved or exported font: check the exported font before you share it.
-- **Several fonts open:** the tools work on the font whose window is in front. Keep it in front while the agent works.
-- **Installation:** the installer is new and not yet tried on macOS; the steps by hand work on both systems. The listener must be started each time FontLab starts, unless you turn on its automatic start (below).
 
 ## Requirements
 
@@ -151,5 +138,20 @@ The listener only accepts connections from your own computer (`127.0.0.1:8765`).
 
 - "Cannot reach the Glyphbridge listener": start the listener (step 2 above).
 - Tools missing: check the config file and its path, then fully quit your AI app (**including its tray icon**) and start it again. If tools are still missing or show old descriptions after that, quit and start it a second time. In ChatGPT Desktop, check that the chat is in Work or Codex mode.
+
+## Known limits
+
+- **Edit > Undo takes back a change to one glyph only in that glyph's own window**, and only if the window was open before the change. It does not cover new glyphs, kerning, changes to many glyphs at once, fonts with several masters or Power Brush glyphs: ask the agent to change those back, or close the font unsaved. Pressing Undo repeatedly in the Font window can delete glyphs and kerning the agent added, and Redo does not bring them back. The agent then notices and offers to put them back (fonts with one master, until FontLab is closed); save now and then all the same.
+- **Known issue: Power Brush glyphs.** In tests, creating or deleting a glyph or setting a Unicode value through Glyphbridge sometimes turned glyphs drawn with FontLab's Power Brush into plain outlines, after brush work in FontLab on another glyph. Its cause, and whether other Glyphbridge changes do it too, are not known yet. If your font has such glyphs, save it before using Glyphbridge; a flattened glyph then comes back when you close the font without saving and reopen it.
+- **Components:** adding a component keeps the glyph's own anchors and guides, but the component glyph's anchors are not copied; ask the agent to add the ones you need. Glyphs that use an edited glyph as a component normally follow the change. If one stays behind, the agent notices it when it reads that glyph.
+- **Fonts with several masters:** most tools change one master at a time (the current one, or one the agent names), and each master has its own kerning groups. Some edits, kerning group changes included, can be made on every master at once when you ask for it.
+- **Closing without saving:** FontLab usually asks whether to save; however there may be occasions where it could skip.
+- **Kerning:** kerning is read and written in the current master, or in a master the agent names; feature (GPOS) kerning is not. On macOS, with several fonts open, this may need a font saved to a file (not tested there with the newest version).
+- **Spacing pictures and collision scans** are drawn by Glyphbridge from FontLab's outlines and kerning, without hinting, not by FontLab itself. A composite glyph that FontLab reads through its older route is left out, and the reply names it. Whether the marks of intended collisions survive saving and reopening the font has not been tested yet.
+- **Design measurements** are computed by Glyphbridge, not by FontLab, from Latin reference letters. What it cannot measure (the spine of S, for example) it leaves out.
+- **The newest tools** (glyph table and the other overviews, the checks of masters and of drawing, missing letters, pictures of an edit, changes to many glyphs, overlaps, stems) were so far tried on Windows, with Claude Code, on finished fonts and small test fonts.
+- **New letters with TrueType curves** have not yet been tried in a saved or exported font: check the exported font before you share it.
+- **Several fonts open:** the tools work on the font whose window is in front. Keep it in front while the agent works.
+- **Installation:** the installer is new and not yet tried on macOS; the steps by hand work on both systems. The listener must be started each time FontLab starts, unless you turn on its automatic start (above).
 
 Developer documentation: [mental-model/README.md](https://github.com/TopraksoyEarthmanTsuchimoto/Glyphbridge-FontLab-MCP/blob/main/mental-model/README.md).
