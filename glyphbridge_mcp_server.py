@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  MCP server (v0.211)
+Glyphbridge-FontLab-MCP  -  MCP server (v0.212)
 ================================================
 Version history: mental-model/CHANGELOG.md in the repository.
 
@@ -52,7 +52,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = int(os.environ.get("GLYPHBRIDGE_PORT", "8765"))
 TIMEOUT_SECONDS = 5.0
-SERVER_VERSION = "0.211"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
+SERVER_VERSION = "0.212"  # keep identical to the header line "MCP server (vX.YY)" (a test compares them)
 MIN_LISTENER_VERSION = (0, 82)     # oldest listener this server's features fully work with
 # v0.40: the save shortcut is read from the system the server runs on, which is FontLab's (the listener answers on 127.0.0.1 only)
 SAVE_SHORTCUT = "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"
@@ -508,6 +508,9 @@ _UNDO_WINDOW_NOTE = (
     "FontLab's Edit > Undo takes this change back, and Redo brings it again, but only in this glyph's own window, and only when that window was already open "
     "when the change was made. Not in the Font window: Undo there does not reach this change and can throw other work away. An extra entry \"Before Glyphbridge ...\" in "
     "the Undo list changes nothing.")
+# v0.212: one sentence each, instead of what single tests showed before v0.199. The first is dropped by _undo_way where Undo does work; the second rests on 4598.
+_UNDO_NO_WAY = "FontLab's Edit > Undo is not a way back here, and in the Font window it can throw other work away."
+_UNDO_NEVER = "Never use FontLab's Edit > Undo for this: in the Font window it can take back all glyphs and kerning Glyphbridge added at once."
 
 
 def _undo_way(note: str) -> str:
@@ -3683,8 +3686,8 @@ _KERN_RM_INSTRUCTION = (
     "before, with its source; 'after' is the value FontLab applies now, with its source. class_value_applies true means a kerning class "
     "still kerns the pair: it now kerns at that class value, NOT at 0; say so. A pair marked 'no entry' had no glyph : glyph entry, so "
     "nothing was removed for it; its note says whether a class still kerns it (this tool never removes class kerning). Tell the person "
-    "these facts: {panel} {save} (3) Edit > Undo is not known to bring a removed pair back; to restore one, call set_kerning with its "
-    "'before' value. Other masters, classes and feature-based kerning were not changed."
+    "these facts: {panel} {save} (3) To restore a removed pair, call set_kerning with its 'before' value. " + _UNDO_NEVER + " "
+    "Other masters, classes and feature-based kerning were not changed."
 )
 _KERN_RM_CLASS_NOTE = (
     " A pair with 'kind' has a kerning class side ('@name'): the entry removed was of that kind, and its value no longer applies to any glyph "
@@ -3863,8 +3866,8 @@ def remove_kerning_write(pairs: Any, confirmed_large_write: Any = None) -> dict:
     if any("kind" in e for e in results):        # v0.78: a request with a kerning class side
         instruction = (instruction.replace("had a glyph : glyph entry", "had an entry of its kind (glyph : glyph unless 'kind' says otherwise)")
                        .replace("had no glyph : glyph entry, so", "had no entry of its kind, so")        # v0.79: CK 1430
-                       .replace("to restore one, call set_kerning with its 'before' value.",
-                                "to restore a glyph pair, call set_kerning with its 'before' value; a class pair: see below.")        # v0.79: CK 1429
+                       .replace("To restore a removed pair, call set_kerning with its 'before' value.",
+                                "To restore a glyph pair, call set_kerning with its 'before' value; a class pair: see below.")        # v0.79: CK 1429
                        .replace("(this tool never removes class kerning)", "(class kerning is removed only for a pair written with '@')")
                        .replace("Other masters, classes and feature-based kerning were not changed.", "Other masters, other kerning entries and feature-based kerning were not changed.")
                        + _KERN_RM_CLASS_NOTE)
@@ -3915,8 +3918,8 @@ _KGE_CAUGHT_UP = (
     "when the person says that FontLab shows the old state. ")
 _KGE_COMMON = (
     "FontLab was told that the font changed through one member glyph, whose content did not change (fontlab_changed_mark), and asked to refresh "
-    "its panels (fontlab_panel_refresh)" + _KGE_CAUGHT_UP + "Whether FontLab asks to save after a group edit alone was not tested: do not promise it. Edit > Undo was not tested for "
-    "this either. On a font with several masters only the current master's groups were changed (master names it): each master has its own "
+    "its panels (fontlab_panel_refresh)" + _KGE_CAUGHT_UP + "Whether FontLab asks to save after a group edit alone was not tested: do not promise it. " + _UNDO_NEVER + " "
+    "On a font with several masters only the current master's groups were changed (master names it): each master has its own "
     "kerning groups, so tell the person that the others still have theirs.")
 _KGE_RENAME_INSTRUCTION = (
     "The kerning group was renamed in the current master (master names it) and verified by re-reading both of FontLab's sources: the same "
@@ -4772,8 +4775,7 @@ _MOVE_FONTLAB_LAG_INSTRUCTION = (
     "from the re-read nodes. Tell the person person_note once, in plain words; give no steps to refresh FontLab's display.")
 # v0.65 (live 1023): the mark puts the move on FontLab's undo list, but choosing Edit > Undo left the nodes moved.
 _MOVE_UNDO_NOTE = (
-    "FontLab's Edit > Undo lists this change as \"Glyphbridge Move Nodes\", but in testing choosing it did not move the nodes back. "
-    "To take a move back, ask for the nodes to be moved back to where they were.")
+    "To take a move back, ask for the nodes to be moved back to where they were. " + _UNDO_NO_WAY)
 _MOVE_UNDO_INSTRUCTION = "Tell the person undo_note once per conversation."
 
 
@@ -4975,8 +4977,7 @@ _ADD_FONTLAB_LAG_INSTRUCTION = (
     "from the re-read nodes. Tell the person person_note once, in plain words; give no steps to refresh FontLab's display.")
 # Research ED3 1655 and ED4 1664: after the same edit by the research probe, FontLab's Edit > Undo was greyed out.
 _ADD_UNDO_NOTE = (
-    "In testing, FontLab's Edit > Undo offered nothing after contours were added this way: to take an added contour back, remove it with "
-    "remove_contours (FontLab asks the person first) or delete it in FontLab.")
+    "To take an added contour back, remove it with remove_contours (FontLab asks the person first) or delete it in FontLab. " + _UNDO_NO_WAY)
 
 
 def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, shape: Any = None, truetype: Any = None) -> dict:
@@ -5096,6 +5097,9 @@ def write_glyph_add_contours(name: str, expected_contours: Any, contours: Any, s
 
 
 # ---- v0.127: reverse_contours and set_start_point (listener 0.253; the user's choice of 2026-12-17, research 3116-3120) ----
+_START_UNDO_NOTE = "To put the old start point back, call set_start_point again with the node given in old_start_nodes. " + _UNDO_NO_WAY
+_REVERSE_UNDO_NOTE = "Reversing the same contour again takes this back. " + _UNDO_NO_WAY
+_ALL_REORDER_UNDO_NOTE = "The same tool with all_masters takes this back. " + _UNDO_NO_WAY
 _REORDER_MIN_LISTENER = (0, 253)
 _REORDER_UNCONFIRMED_INSTRUCTION = (
     "The re-read outline does NOT match the request, so the change is not confirmed, and the glyph may now be partly changed (see "
@@ -5166,10 +5170,9 @@ def write_glyph_reorder(tool: str, name: str, expected_contours: Any, contours: 
     if setting:
         back = data.get("old_start_nodes")
         result["old_start_nodes"] = back
-        result["undo_note"] = ("To put the old start point back, call set_start_point again with the node given in old_start_nodes; "
-                               "Edit > Undo was not tried.")
+        result["undo_note"] = _START_UNDO_NOTE
     else:
-        result["undo_note"] = "Reversing the same contour again takes this back; Edit > Undo was not tried."
+        result["undo_note"] = _REVERSE_UNDO_NOTE
     _add_several_shapes_fields(result, data)
     _add_guard_fields(result, data)
     _mark_modified(result, True)
@@ -5184,10 +5187,10 @@ _TRANSFORM_NOTE = ("The steps were done in order and the result rounded once to 
                    "largest_rounding: the largest distance, in units, that rounding moved a node.")
 _ALL_TRANSFORM_SAYS = " This was done on every master; per_master gives each master's own values. after is the outline of read_from."
 _TRANSFORM_UNDO_NOTE = (
-    "FontLab's Edit > Undo is not expected to take this back (not tried). A move is taken back by the opposite move. After other steps, "
+    "A move is taken back by the opposite move. After other steps, "
     "undo_contours holds the old outline: pass it to replace_contours as contours (at most 20 per call), as long as the glyph was not changed "
     "since. That does not bring back the width (set_glyph_width with the old one), the anchors (edit_anchors with the old places in this "
-    "reply) or the guides, which the person moves in FontLab.")
+    "reply) or the guides, which the person moves in FontLab. " + _UNDO_NO_WAY)
 _TRANSFORM_DISPLAY_NOTE = ("If the glyph is open in FontLab, its anchors may still be drawn at their old places for a while; the ANCHORS & PINS "
                            "panel shows the real ones.")
 
@@ -5857,7 +5860,7 @@ _REPLACE_LAG_NOTE = (
     "FontLab's own sidebearing numbers for this glyph may still show the old values for a while; the contours are replaced, and the "
     "values given here are computed from the glyph's nodes.")
 _REPLACE_UNDO_NOTE = ("To put the old contours back, call replace_contours again with undo_contours as contours, as long as those contours were "
-                      "not changed since. Keep this reply for that: in testing, FontLab's Edit > Undo offered nothing after other contour edits.")
+                      "not changed since. Keep this reply for that. " + _UNDO_NO_WAY)
 
 
 def _replace_turned(old: Any, new: Any) -> bool:
@@ -5992,18 +5995,16 @@ _EDIT_NODES_LAG_INSTRUCTION = (
     "left, right and ink_width are computed from the re-read nodes. Tell the person person_note once, in plain words; give no steps to "
     "refresh FontLab's display.")
 _INSERT_UNDO_NOTE = ("To take an inserted node back, remove it with remove_nodes: on a curve the shape can then differ slightly from the "
-                     "first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly). FontLab's Edit > Undo is not expected to offer it: it was greyed out after a removal in testing.")
-_REMOVE_UNDO_NOTE = ("No tool puts a removed node back exactly; removed_nodes lists where the removed nodes and handles were. In "
-                     "testing, FontLab's Edit > Undo was greyed out afterwards.")
+                     "first one (on a quadratic, TrueType, curve more: replace_contours redraws it exactly). " + _UNDO_NO_WAY)
+_REMOVE_UNDO_NOTE = ("No tool puts a removed node back exactly; removed_nodes lists where the removed nodes and handles were. " + _UNDO_NO_WAY)
 
 # v0.131: convert_segments and set_smooth (listener 0.260; the user's choice of 2026-12-23, research 3176-3184)
 _CONVERT_UNDO_NOTE = ("convert_segments takes this back: a line made a curve becomes the same line again. For a curve made a line, turn it into "
                       "a curve again, then move its control points to handles_before with move_nodes, then make the nodes of no_longer_smooth "
                       "smooth again with set_smooth. A quadratic (TrueType) curve that had more than one control point, or was its contour's last "
-                      "curve, does not come back that way: redraw the contour with replace_contours. FontLab's Edit > Undo was greyed out after "
-                      "other node edits in testing.")
+                      "curve, does not come back that way: redraw the contour with replace_contours. " + _UNDO_NO_WAY)
 _SMOOTH_UNDO_NOTE = ("To take this back, set the node to its old state with set_smooth, then move the control points listed in turned back to "
-                     "their from positions with move_nodes. FontLab's Edit > Undo was greyed out after other node edits in testing.")
+                     "their from positions with move_nodes. " + _UNDO_NO_WAY)
 # tool: (route, the reply's success flag, the word in a refusal, the entry's own key, its form in messages, the oldest listener)
 _NODE_TOOLS = {
     "insert_nodes": ("/glyph/nodes/insert", "inserted", "inserted", "fraction", ', "fraction": f}', _EDIT_NODES_MIN_LISTENER),
@@ -6180,7 +6181,7 @@ def _all_reply(tool: str, clean: str, data: dict, flag: str, done: str, indices:
         result["agent_instruction"] = " ".join(x for x in (result.get("agent_instruction"), _SAVE_INSTRUCTION) if x)
     if result[flag]:
         if tool in ("reverse_contours", "set_start_point"):
-            result["undo_note"] = "The same tool with all_masters takes this back; Edit > Undo was not tried."
+            result["undo_note"] = _ALL_REORDER_UNDO_NOTE
         else:
             _add_undo_note(result, {"insert_nodes": _INSERT_UNDO_NOTE, "remove_nodes": _REMOVE_UNDO_NOTE, "convert_segments": _CONVERT_UNDO_NOTE,
                                     "set_smooth": _SMOOTH_UNDO_NOTE, "remove_contours": _RMC_UNDO_NOTE,
@@ -6302,8 +6303,7 @@ _RMC_FONTLAB_LAG_INSTRUCTION = (
     "from the re-read nodes. Tell the person person_note once, in plain words; give no steps to refresh FontLab's display.")
 # Research ED5 1703: after the same removal by the research probe, FontLab's Edit > Undo was greyed out.
 _RMC_UNDO_NOTE = (
-    "In testing, FontLab's Edit > Undo offered nothing after contours were removed this way: to bring a removed contour back, draw it "
-    "again from removed_contours with add_contours (or draw_path when the glyph is empty).")
+    "To bring a removed contour back, draw it again from removed_contours with add_contours (or draw_path when the glyph is empty). " + _UNDO_NO_WAY)
 _RMC_EMPTY_NOTE = ("Every contour was removed: the glyph is empty now (FontLab holds no shape for it after its sync). Its advance width "
                       "is unchanged. Draw into it with draw_path or draw_polygon.")
 
@@ -17202,8 +17202,9 @@ def remove_kerning(pairs: list[list[Any]], confirmed_large_write: bool | None = 
     pairs in one call is refused until the PERSON has approved it: ask them, and only after a yes repeat the call with
     confirmed_large_write=true. Never set confirmed_large_write=true on your own.
     After a removal FontLab is told that the font changed (fontlab_changed_mark) and asked to refresh its KERNING panel
-    (fontlab_panel_refresh). Edit > Undo is not known to bring a removed pair back: to restore a glyph pair, call set_kerning with its
-    'before' value; a class pair, with the same '@' pair and its entry_before. It changes the current font, the one whose window is in
+    (fontlab_panel_refresh). To restore a glyph pair, call set_kerning with its 'before' value; a class pair, with the same '@' pair and its
+    entry_before. Never use FontLab's Edit > Undo for this: in the Font window it can take back
+    all glyphs and kerning Glyphbridge added at once. It changes the current font, the one whose window is in
     front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     Other masters and feature-based kerning are not changed (a font with several masters needs listener 0.272; see master below). Needs listener v0.192; a class side needs listener v0.194.
 
@@ -17231,8 +17232,9 @@ def rename_kerning_group(group: str, new_name: str, master: str | None = None, a
     follow the new name. FontLab gives a renamed group a NEW id (id_before, id_after): that is expected. No question is asked in FontLab: a
     rename is undone by renaming back. After the rename FontLab is told that the font changed (fontlab_changed_mark) and asked to refresh its
     panels (fontlab_panel_refresh); fontlab_caught_up says whether one member glyph already carries the new id: follow
-    agent_instruction if not. Edit > Undo is not known to
-    take it back. It changes the current font, the one whose window is in front; with several fonts open it refuses when that font cannot
+    agent_instruction if not. Never use FontLab's Edit > Undo for this: in the Font window
+    it can take back all glyphs and kerning Glyphbridge added at once.
+    It changes the current font, the one whose window is in front; with several fonts open it refuses when that font cannot
     be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
     own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match.
@@ -17268,7 +17270,9 @@ def remove_kerning_group(group: str, pairs: str, master: str | None = None, all_
     removal is verified by re-reading both of FontLab's sources; the kerning entries themselves are not read (table_size_before and
     table_size_after give the size of the table). No Glyphbridge tool can bring a removed group back. After the removal FontLab is told
     that the font changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); fontlab_caught_up says whether
-    one member glyph already left the group: follow agent_instruction if not. Edit > Undo is not known to take it back. It changes the current font, the one whose window
+    one member glyph already left the group: follow agent_instruction if not. Never use FontLab's Edit > Undo
+    for this: in the Font window it can take back all glyphs and kerning Glyphbridge added at once.
+    It changes the current font, the one whose window
     is in front; with several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267).
     On a font with several masters (listener 0.272) each master has its
     own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
@@ -17305,7 +17309,8 @@ def create_kerning_group(group: str, side: str, glyphs: list[str], existing: str
     sources; the other kerning groups and the kerning entries are checked to be unchanged. After the change FontLab is told that the font
     changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); fontlab_caught_up says whether a member glyph
     already carries the group. More than 250 glyphs in one call is refused until the PERSON has approved it; only after a yes repeat the
-    call with confirmed_large_write=true. Edit > Undo was not tested; to undo, remove the group with remove_kerning_group. It changes the
+    call with confirmed_large_write=true. To take it back, remove the group with remove_kerning_group. Never use
+    FontLab's Edit > Undo for this: in the Font window it can take back all glyphs and kerning Glyphbridge added at once. It changes the
     current font, the one whose window is in front; with several fonts open it refuses when that font cannot be matched to its kerning
     table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
     own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
@@ -17343,8 +17348,9 @@ def change_kerning_group_members(group: str, add: list[str] | None = None, remov
     FontLab's sources; the other kerning groups and the kerning entries are checked to be unchanged. After the change FontLab is told that
     the font changed (fontlab_changed_mark) and asked to refresh its panels (fontlab_panel_refresh); without that refresh get_kerning was
     seen giving the members' old values; fontlab_caught_up says whether a member glyph already carries the group. More than 250 glyphs in
-    one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. Edit > Undo was
-    not tested; to undo, call this tool with the opposite lists. It changes the current font, the one whose window is in front; with
+    one call is refused until the PERSON has approved it; only after a yes repeat the call with confirmed_large_write=true. To take it
+    back, call this tool with the opposite lists. Never use FontLab's Edit > Undo for this: in the Font window
+    it can take back all glyphs and kerning Glyphbridge added at once. It changes the current font, the one whose window is in front; with
     several fonts open it refuses when that font cannot be matched to its kerning table (an unsaved font needs listener 0.267). On a font with several masters (listener 0.272) each master has its
     own kerning groups: only FontLab's current master, or the one named in master, is changed (unless all_masters is true), and the others keep theirs; tell the person, since masters whose groups
     differ may no longer match. Needs listener v0.248.

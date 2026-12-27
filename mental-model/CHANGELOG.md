@@ -4,6 +4,13 @@ One entry per release of the two scripts, newest first. The listener's `VERSION`
 
 Earlier history, in full: [archive/listener-history-to-v0.95.md](archive/listener-history-to-v0.95.md) and [archive/server-history-to-v0.31.md](archive/server-history-to-v0.31.md). What was proven live, and when, is recorded in the topic files and [CHECKLIST.md](CHECKLIST.md).
 
+## Listener v0.368 / server v0.212 (2026-12-27): plain words on Undo, /shutdown and /restart act as they answer
+
+- **`undo_note` of the outline edits, where Undo cannot be promised** (the glyph's window not opened before, several masters, a Power Brush, an older listener): the way back with a tool, then one shared sentence, "FontLab's Edit > Undo is not a way back here, and in the Font window it can throw other work away." Until 0.211 twelve notes quoted single tests from before Undo was built ("was not tried", "was greyed out in testing"). Where Undo works the reply is as before.
+- **Kerning:** `remove_kerning` and the four tools for kerning groups, in seven texts, say never to use Edit > Undo, since in the Font window it can take back all glyphs and kerning Glyphbridge added at once (4598). They said "not tested" or "not known".
+- **Listener, fixed (a false success):** `GET /shutdown?…` and `GET /restart?…` answered "shutting down" or `restarting` true and did nothing. The act now reads the address as the answer does. `POST /shutdown`, never handled, is off the route list.
+- Tests: create_unicode section 119, listener lines 1333a–1333h; 12 planted faults, all caught. Reading the test diffs showed that `remove_kerning` finds one of these sentences by its words to adapt it for class pairs: corrected before the release. Live 4735–4740.
+
 ## Server v0.211 (2026-12-27): FontLab's direction flag explained
 
 - **`get_glyph_outline` explains a flag that goes by the lines through all points:** where a control point far outside makes those lines turn the other way round than the curve, a note says that `direction_computed` is right and why FontLab's flag differs. Until 0.210 the WARNING told the agent to doubt the right value. The WARNING stays for a flag that disagrees for any other reason; `flag_follows_known_inversion` is false in both cases, as before.

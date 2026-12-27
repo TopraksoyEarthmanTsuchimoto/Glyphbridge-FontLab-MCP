@@ -643,6 +643,10 @@ Condensed on 2026-11-24; full text: [archive/DECISIONS-ARCHIVE.md](archive/DECIS
 
 ## Repository and documents
 
+### 2026-12-27: release v0.11.0 without a check in a second AI app
+
+- **v0.11.0 goes out with the new tools run as scripts and through Claude Code only; the check in a second AI app is deferred, and the release notes and the root README say where they were tried.** The user's choice; no reason was given. *Reason for releasing now* (the agent's advice, accepted): in v0.10.0 Undo in the Font window could delete work the tools added.
+
 ### 2026-11-19, 2026-11-20 and 2026-12-12: exceptions to the rule against personal data
 
 Merged on 2026-11-24; each entry in full: [archive/DECISIONS-ARCHIVE.md](archive/DECISIONS-ARCHIVE.md) ("Merged and condensed on 2026-11-24").

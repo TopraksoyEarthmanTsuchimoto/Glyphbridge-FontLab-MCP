@@ -3531,8 +3531,8 @@ print("48x set_kerning docstring        :", [w for w in _need48 if w not in _d48
 _src48 = open(find("glyphbridge_mcp_server.py"), encoding="utf-8").read()
 print("48y no 'cannot be used' left     :", "names cannot be used" not in _src48, "| requires 0.194 in both:", _src48.count("_require_listener((0, 194)"))
 print("--- server 0.79: a class pair's general instruction no longer gives the glyph-pair rules (CK 1421, 1429, 1430)")
-_old48 = ("had no glyph : glyph entry", "to restore one,", "to revert, if 'before'")
-_new48r = ("had no entry of its kind, so nothing was removed", "to restore a glyph pair, call set_kerning with its 'before' value; a class pair: see below.")
+_old48 = ("had no glyph : glyph entry", "To restore a removed pair,", "to revert, if 'before'")
+_new48r = ("had no entry of its kind, so nothing was removed", "To restore a glyph pair, call set_kerning with its 'before' value; a class pair: see below.")
 _new48s = ("to revert a glyph pair, if 'before' was a glyph : glyph entry", "entry and restore the prior state; a class pair: see below.")
 def ins48(label, r, want, gone):
     t = r["agent_instruction"] if isinstance(r, dict) else ""
@@ -6852,8 +6852,8 @@ srv._call_listener_post = _boom112; _uw.update(ask=False, never=False, works=Tru
 try: srv._write_post("/glyph/move", {})
 except srv.OutcomeUnknown: print("112d no answer: works", _uw["works"], "| asks", _uw["ask"])
 srv._call_listener_post = _p112
-for _n in ("_MOVE_UNDO_NOTE", "_ADD_UNDO_NOTE", "_TRANSFORM_UNDO_NOTE", "_REPLACE_UNDO_NOTE", "_INSERT_UNDO_NOTE", "_REMOVE_UNDO_NOTE", "_CONVERT_UNDO_NOTE", "_SMOOTH_UNDO_NOTE", "_RMC_UNDO_NOTE"): print("112e", _n, "->", srv._undo_way(getattr(srv, _n)))
-print("112e start point ->", srv._undo_way("To put the old start point back, call set_start_point again with the node given in old_start_nodes; Edit > Undo was not tried."), "| reversed ->", srv._undo_way("Reversing the same contour again takes this back; Edit > Undo was not tried."))
+for _n in ("_MOVE_UNDO_NOTE", "_ADD_UNDO_NOTE", "_TRANSFORM_UNDO_NOTE", "_REPLACE_UNDO_NOTE", "_INSERT_UNDO_NOTE", "_REMOVE_UNDO_NOTE", "_CONVERT_UNDO_NOTE", "_SMOOTH_UNDO_NOTE", "_RMC_UNDO_NOTE", "_START_UNDO_NOTE", "_REVERSE_UNDO_NOTE", "_ALL_REORDER_UNDO_NOTE"): print("112e", _n, "->", srv._undo_way(getattr(srv, _n)))
+print("112e older wording: start point ->", srv._undo_way("To put the old start point back, call set_start_point again with the node given in old_start_nodes; Edit > Undo was not tried."), "| reversed ->", srv._undo_way("Reversing the same contour again takes this back; Edit > Undo was not tried."))
 def words112(result, works=True): _uw["works"] = works; srv._undo_words(result); return result
 print("112f a width:", words112({"name": "a"}) == {"name": "a", "undo_note": srv._UNDO_WINDOW_NOTE}, "| with a way back:", words112({"undo_note": srv._MOVE_UNDO_NOTE})["undo_note"][len(srv._UNDO_WINDOW_NOTE):], "| not marked:", words112({"undo_note": "x"}, False), "| nothing changed:", words112({"font_modified": False}), "| a list:", words112([1]), "| none:", words112(None))
 _fn112 = srv._with_font.__globals__["_with_font_locked"]; _uw.update(never=True, works=True); print("112g every call starts afresh:", srv._with_font(lambda: {"a": 1}).get("undo_note"), _uw["never"], "| the note comes by itself:", str(srv._with_font(lambda: (_uw.update(works=True), {"a": 1})[1]).get("undo_note"))[:44])
@@ -7143,3 +7143,14 @@ print("118k open:", go118("118k", "replace_contours", [_e118([cp117(0, 0), cp117
 print("118m docs:", ["truetype=true" in f.__doc__ for f in (s63.add_contours, s63.replace_contours)], ["truetype" in s63._PREVIEW_TOOLS[t][1] for t in ("add_contours", "replace_contours")]); s63._PREVIEW_CALL.update(truetype=None, rounded=[]); s63._call_listener_post = _post117
 for _k, _v in _keep115.items(): setattr(s63, _k, _v)
 s63._NG_SEEN.update(font=None, master=None, names=[], seen=set(), truetype=False, heights={}); s63._FONT_CALLS.clear(); s63._MASTER_CALLS.clear()
+
+print("\n==== 119. server 0.212: what the replies say about FontLab's Undo ====")
+_src119 = open(srv.__file__, encoding="utf-8").read(); _flat119 = lambda t: " ".join((t or "").split())
+_edit119 = ["_MOVE_UNDO_NOTE", "_ADD_UNDO_NOTE", "_TRANSFORM_UNDO_NOTE", "_REPLACE_UNDO_NOTE", "_INSERT_UNDO_NOTE", "_REMOVE_UNDO_NOTE", "_CONVERT_UNDO_NOTE", "_SMOOTH_UNDO_NOTE", "_RMC_UNDO_NOTE", "_START_UNDO_NOTE", "_REVERSE_UNDO_NOTE", "_ALL_REORDER_UNDO_NOTE"]
+for _n in _edit119:
+    _t = getattr(srv, _n); print("119a", _n, "| the sentence once, at the end:", _t.count("Undo") == 1 and _t.endswith(" " + srv._UNDO_NO_WAY), "| gone where Undo works, the way back kept:", srv._undo_way(_t) == _t[:-len(srv._UNDO_NO_WAY) - 1], "|", _t[:60])
+print("119b the sentences:", srv._UNDO_NO_WAY, "|", srv._UNDO_NEVER)
+for _n in ("remove_kerning", "rename_kerning_group", "remove_kerning_group", "create_kerning_group", "change_kerning_group_members"):
+    _d = _flat119(getattr(srv, _n).__doc__); print("119c", _n, "| once in the description:", _d.count(srv._UNDO_NEVER), "| no other word on Undo:", _d.count("Edit > Undo"), "| its place:", _d.split(srv._UNDO_NEVER)[0][-70:], "[...]", _d.split(srv._UNDO_NEVER)[1][:30])
+print("119d the instructions:", [n for n in dir(srv) if n.startswith("_K") and isinstance(getattr(srv, n), str) and srv._UNDO_NEVER in getattr(srv, n)])
+print("119e old wording left in the server:", [w for w in ("Undo was not tr", "Undo was not test", "was greyed out a", "Undo offered nothing", "Undo is not known", "not expected to offer", "(not tried). A move", "did not move the nodes back") if w in _flat119("\n".join(l for l in _src119.split("\n") if not l.lstrip().startswith("#")).replace('"\n', "").replace('    "', ""))])

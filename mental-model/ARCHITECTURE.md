@@ -48,7 +48,7 @@ Each outline reply carries a status:
 - `calibrated`: transforms estimated from the bounding box.
 - `unverified`: the coordinates are raw, and the reply says which coordinate space they are in.
 
-On a glyph with components (server 0.50, plain offsets only), an outer box that fits with and without the transforms is settled element by element (`element_boxes_checked`), and a component found behind its source makes the read `unverified` (`source_in_step`): [topics/reading.md](topics/reading.md).
+On a glyph with components (server 0.50; since listener 0.286 / server 0.143 by the source's nodes, not only its box), an outer box that fits with and without the transforms is settled element by element (`element_boxes_checked`), and a component found behind its source makes the read `unverified` (`source_in_step`): [topics/reading.md](topics/reading.md).
 
 Every write is reported as successful only after a re-read agrees. Drawings are compared node by node (`nodes_match`). Details: [topics/reading.md](topics/reading.md) §4 and [topics/geometry.md](topics/geometry.md).
 
@@ -81,7 +81,7 @@ Every write is reported as successful only after a re-read agrees. Drawings are 
 Which version brought each tool and feature: [WHAT-WORKS.md](WHAT-WORKS.md); what each release changed: [CHANGELOG.md](CHANGELOG.md).
 
 **Confirmation and gating:**
-- `delete_glyph`, `remove_kerning_group` and `remove_contours` ask a Yes/No question in FontLab (default No).
+- `delete_glyph`, `remove_kerning_group`, `remove_contours` and `set_listener_starts_with_fontlab` ask a Yes/No question in FontLab.
 - Reversible value writes are not gated, nor is `create_font`, which changes nothing that exists.
 - Probes that construct objects or change UI state need `go=yes`.
 - Environment switches: `GLYPHBRIDGE_PORT`, `GLYPHBRIDGE_MODERN`, `GLYPHBRIDGE_NOTDEF_WARN`.

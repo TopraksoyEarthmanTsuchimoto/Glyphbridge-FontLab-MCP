@@ -3872,6 +3872,20 @@ except Exception as exc:
 _pl_s2 = pl_get("/shutdown")
 pl_poll("1333 poll: shutdown as 8th request", [pl_get("/version") for _ in range(7)] + [_pl_s2])
 ns["_sock"], ns["_timer"] = None, None
+# v0.368: what follows a "?" never parts the answer from the act; POST /shutdown is no route
+_pl_begin, _pl_prep = ns["_restart_begin"], ns["_restart_prepare"]; _pl_began = []
+ns["_restart_begin"] = lambda: _pl_began.append(ns["_RESTART"]["code"])
+def pl_prep(code):
+    def prepare(): ns["_RESTART"]["code"] = code; return {"restarting": code is not None}
+    return prepare
+def pl_post(path): return PLConn(("POST " + path + " HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}").encode())
+for _t, _c, _code in (("1333a GET /shutdown?x=1", pl_get("/shutdown?x=1"), None), ("1333b POST /shutdown", pl_post("/shutdown"), None), ("1333c GET /restart", pl_get("/restart"), "ok"),
+                      ("1333d GET /restart?x=1", pl_get("/restart?x=1"), "ok"), ("1333e GET /restart?x=1, a broken file", pl_get("/restart?x=1"), None), ("1333f POST /restart?x=1", pl_post("/restart?x=1"), "ok"),
+                      ("1333g GET /shutdownx", pl_get("/shutdownx"), None)):
+    _pl_began.clear(); ns["_RESTART"]["code"] = None; ns["_restart_prepare"] = pl_prep(_code); pl_poll(_t, [_c]); print("     reply:", pl_status(_c), "| restarts begun:", _pl_began)
+ns["_restart_begin"], ns["_restart_prepare"], ns["_RESTART"]["code"] = _pl_begin, _pl_prep, None
+print("1333h the route list names no POST /shutdown:", "POST /shutdown " not in ns["__doc__"].split("v0.368:")[1].split("\n", 1)[1], "| the list says:", [l.strip() for l in ns["__doc__"].split("\n") if l.startswith("    /shutdown")])
+ns["_sock"], ns["_timer"] = None, None
 _pl_socket_mod = ns["socket"]
 ns["socket"] = types.SimpleNamespace(AF_INET=2, SOCK_STREAM=1, socket=lambda *a: types.SimpleNamespace(bind=lambda addr: None, listen=lambda n: None, setblocking=lambda b: None))
 qc.QTimer = PLTimer

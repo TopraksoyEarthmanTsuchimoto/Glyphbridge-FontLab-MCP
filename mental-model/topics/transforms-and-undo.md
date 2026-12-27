@@ -164,7 +164,7 @@ The design: [DECISIONS.md](../DECISIONS.md), 2026-12-25; every step: [LIVE-TESTS
 
 ## 14. Undo and Redo of an edit of one glyph (UN 4553–4579, UB 4580–4595, 2026-12-26; listener 0.357 / server 0.199)
 
-**In the glyph's own window, open before the edit, Edit > Undo takes the edit back exactly and Redo brings it again:** `move_nodes`, `add_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `set_glyph_width`, `set_glyph_sidebearings`, `transform_glyph`, `edit_anchors` on one glyph; `remove_contours` too (4632). The reply then says so (`undo_note`).
+**In the glyph's own window, open before the edit, Edit > Undo takes the edit back exactly and Redo brings it again:** `move_nodes`, `add_contours`, `replace_contours`, `reverse_contours`, `set_start_point`, `insert_nodes`, `remove_nodes`, `convert_segments`, `set_smooth`, `set_glyph_width`, `set_glyph_sidebearings`, `transform_glyph`, `edit_anchors` on one glyph; `remove_contours` too (4632). On TrueType curves too: eleven of these tools, point kinds and half units exact (UQ 4729–4734). The reply then says so (`undo_note`).
 
 **How FontLab does it,** as every run fits: undoing an entry of ours puts the glyph back to the last state recorded before the PREVIOUS entry of that window's list; without a previous entry, to its very oldest state. FontLab's own commands and hand edits do not follow this (4587, 4588).
 

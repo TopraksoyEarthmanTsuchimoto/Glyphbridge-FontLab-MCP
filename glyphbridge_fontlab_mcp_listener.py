@@ -1,5 +1,5 @@
 """
-Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.367)
+Glyphbridge-FontLab-MCP  -  FontLab-side listener (v0.368)
 =========================================================
 Runs inside FontLab 8 and gives the Glyphbridge MCP server (glyphbridge_mcp_server.py, a separate
 process) raw facts about the font open in FontLab over local HTTP (127.0.0.1:8765, never exposed).
@@ -228,6 +228,7 @@ v0.364: the same probe: a contour is turned round when it runs otherwise than in
 v0.365: POST /glyphs/actions also opens components into outlines and puts them back (components_to_outlines).
 v0.366: POST /glyph/path also draws TrueType curves: a point may have "off", as in /glyph/contours/replace (research 4688-4694).
 v0.367: POST /glyph/contours/add takes "off" too.
+v0.368: /shutdown and /restart with something after a "?" act as they answer; POST /shutdown, never handled, is off the list below.
 
 NO FONT OPEN (v0.105): every product route answers {"open": false} when CountFonts() is 0 (see _open_font):
 with no font open, CurrentFont() still returns a placeholder font.
@@ -269,7 +270,7 @@ Routes (GET unless marked POST):
                                 request ID (changed / unchanged / unknown / not_seen / not_seen_or_dropped). Reads the log;
                                 since v0.217 each total also gives the time of its first and last change, and
                                 current_font_key names the font in front (one read of its package fgId), nothing else of FontLab
-    /shutdown, POST /shutdown   stops the listener; FontLab keeps running
+    /shutdown                   stops the listener; FontLab keeps running
     /restart                    (v0.235) runs the deployed listener file anew: {"restarting": true, "running", "to", "path"}
                                 and then the restart; or {"restarting": false, "error"} with this listener left running
     /listener/starts-with-fontlab  (v0.244) {"state": "on" | "off" | "unknown", "path"?, "reason"?, "block_current"?, "started_by",
@@ -742,7 +743,7 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = 8765
 POLL_MS = 25
-VERSION = "0.367"
+VERSION = "0.368"
 ENTRY_NAME = "glyphbridge-fontlab"  # the MCP config entry name: the apps put it into the client name they send (v0.106)
 # v0.244: how this listener was started. The block that "Glyphbridge - start listener automatically every time FontLab starts
 # (toggle on-off).py" puts into FontLab's startupScript.py runs this file with _GLYPHBRIDGE_START_MODE = "fontlab_start", and
@@ -34810,9 +34811,10 @@ def _handle(conn):
         if verdict in ("yes", "unknown"):
             _undo_step(body, force=_REQUEST_NET["steps"] if urlsplit(path).path == "/font/restore" else 0)                 # v0.350; after the reply, so that it costs the caller nothing; never raises
             _net_after(path, body, response)                 # v0.358
-        if method == "GET" and path == "/shutdown":
+        asked = urlsplit(path).path if method == "GET" else None     # v0.368: read as _route reads it, so that the act follows the answer
+        if asked == "/shutdown":
             stop()
-        elif method == "GET" and path == "/restart" and _RESTART["code"] is not None:
+        elif asked == "/restart" and _RESTART["code"] is not None:
             _restart_begin()
     except Exception:
         pass

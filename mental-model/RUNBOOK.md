@@ -38,7 +38,7 @@ piped); numbers may print with a decimal comma, depending on the Windows locale 
 slant). The X/Y box at the bottom shows the selected node in the *displayed* (transformed) space, one decimal. The Glyph panel's
 width/LSB/RSB, and the grid bar's, are **rounded down** to whole units (toward minus infinity: 61.75 shows as 61, −38.25 as −39;
 tests 820, 827): compare exact values through the API. Fonts opened from the system get pseudo paths such
-as `:/Arial: Normal`. A new font's Font window uses the encoding Latin Simple, which shows grey placeholder cells for glyphs that do
+as `:/Arial: Normal`. A font made with File > New Font opens with the encoding Latin Simple (one from `create_font` with None), which shows grey placeholder cells for glyphs that do
 not exist: set the Encoding box in the Font window's toolbar to **None** before using the grid as evidence of which glyphs exist
 ([topics/fonts-and-sync.md](topics/fonts-and-sync.md) §8k, test 578). FontLab 8.9.5's File menu (seen 2026-11-10, 811): a `.vfc` or `.vfj` is
 opened with **File > Open Fonts… (Ctrl+O)**; **File > Open** is a submenu with only *Font Folder…* and *Installed Fonts…*
